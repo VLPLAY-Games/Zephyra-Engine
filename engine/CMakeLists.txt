@@ -11,6 +11,7 @@ add_library(zephyra STATIC
   src/audio_alsa.c
   src/audio_win32.c
   src/animation.c
+  src/ui.c
   src/platform_win32.c
   src/renderer.c
   src/scene.c)

@@ -1,6 +1,7 @@
 #include "zephyra/script.h"
 #include "zephyra/audio.h"
 #include "zephyra/animation.h"
+#include "zephyra/ui.h"
 
 #include <stdio.h>
 
@@ -65,6 +66,34 @@ void z_sapi_play_animation(ZGraphCtx *c, const char *clip) {
 void z_sapi_stop_animation(ZGraphCtx *c) { ZEntityData *d = self_data(c); if (d && (d->mask & Z_COMP_ANIMATOR)) d->animator.playing = false; }
 void z_sapi_set_anim_speed(ZGraphCtx *c, float s) { ZEntityData *d = self_data(c); if (d && (d->mask & Z_COMP_ANIMATOR)) d->animator.speed = s; }
 void z_sapi_set_flip_x(ZGraphCtx *c, float f) { ZEntityData *d = self_data(c); if (d && (d->mask & Z_COMP_SPRITE)) d->sprite.flip_x = f != 0.0f; }
+
+static ZEntity find_by_name(const ZScene *s, const char *name) {
+    for (int i = 0; i < s->count; i++)
+        if (s->slots[i].alive && !strcmp(s->slots[i].name, name)) return z_entity_handle(&s->slots[i], i);
+    return Z_NULL_ENTITY;
+}
+
+void z_sapi_set_ui_text(ZGraphCtx *c, const char *target, const char *prefix, float value) {
+    ZEntity e = target[0] ? find_by_name(c->scene, target) : c->self;
+    ZEntityData *d = z_entity_get(c->scene, e);
+    if (d && (d->mask & Z_COMP_UI)) snprintf(d->ui.text, sizeof d->ui.text, "%s%g", prefix, value);
+}
+void z_sapi_set_active_by_name(ZGraphCtx *c, const char *target, float active) {
+    ZEntityData *d = z_entity_get(c->scene, find_by_name(c->scene, target));
+    if (d) d->active = active != 0.0f;
+}
+void z_sapi_spawn_prefab(ZGraphCtx *c, const char *prefab, float x, float y) {
+    ZRuntime *rt = c->rt;
+    if (rt->spawn_count == rt->spawn_cap) {
+        rt->spawn_cap = rt->spawn_cap ? rt->spawn_cap * 2 : 8;
+        rt->spawn_list = z_realloc(rt->spawn_list, sizeof(ZSpawnRequest) * (size_t)rt->spawn_cap);
+    }
+    ZSpawnRequest *r = &rt->spawn_list[rt->spawn_count++];
+    snprintf(r->path, sizeof r->path, "%s", prefab);
+    r->pos = z_v2(x, y);
+}
+void z_sapi_load_scene(ZGraphCtx *c, const char *scene) { snprintf(c->rt->pending_scene, sizeof c->rt->pending_scene, "%s", scene); }
+void z_sapi_quit_game(ZGraphCtx *c) { c->rt->quit_requested = true; }
 
 float z_sapi_key_down(ZGraphCtx *c, int key) {
     return c->rt->input && key > 0 && key < Z_KEY_COUNT && c->rt->input->key_down[key] ? 1.0f : 0.0f;
@@ -188,6 +217,11 @@ static void exec_node(Interp *I, int id, int depth) {
     case ZN_STOP_ANIMATION: z_sapi_stop_animation(c); break;
     case ZN_SET_ANIM_SPEED: z_sapi_set_anim_speed(c, IN(1)); break;
     case ZN_SET_FLIP_X: z_sapi_set_flip_x(c, IN(1)); break;
+    case ZN_SET_UI_TEXT: z_sapi_set_ui_text(c, n->text, n->text2, IN(1)); break;
+    case ZN_SET_ACTIVE_BY_NAME: z_sapi_set_active_by_name(c, n->text, IN(1)); break;
+    case ZN_SPAWN_PREFAB: z_sapi_spawn_prefab(c, n->text, IN(1), IN(2)); break;
+    case ZN_LOAD_SCENE: z_sapi_load_scene(c, n->text); return;
+    case ZN_QUIT_GAME: z_sapi_quit_game(c); return;
     case ZN_PRINT: z_sapi_print(c, n->text, IN(1)); break;
     default: break;
     }
@@ -195,10 +229,10 @@ static void exec_node(Interp *I, int id, int depth) {
 #undef IN
 }
 
-typedef enum Event { EV_START, EV_UPDATE, EV_COLLISION_ENTER, EV_COLLISION_EXIT, EV_TRIGGER_ENTER, EV_KEY } Event;
+typedef enum Event { EV_START, EV_UPDATE, EV_COLLISION_ENTER, EV_COLLISION_EXIT, EV_TRIGGER_ENTER, EV_KEY, EV_UI_CLICK } Event;
 
 static void interpret(const ZGraph *g, ZGraphCtx *c, Event ev, int key) {
-    static const ZNodeType type_of[] = {ZN_ON_START, ZN_ON_UPDATE, ZN_ON_COLLISION_ENTER, ZN_ON_COLLISION_EXIT, ZN_ON_TRIGGER_ENTER, ZN_ON_KEY_PRESSED};
+    static const ZNodeType type_of[] = {ZN_ON_START, ZN_ON_UPDATE, ZN_ON_COLLISION_ENTER, ZN_ON_COLLISION_EXIT, ZN_ON_TRIGGER_ENTER, ZN_ON_KEY_PRESSED, ZN_ON_UI_CLICK};
     Interp *I = z_alloc(sizeof *I);
     I->g = g; I->c = c;
     for (int i = 0; i < g->node_count; i++) {
@@ -223,6 +257,7 @@ void z_script_register(const ZScriptVTable *vt) {
 }
 
 void z_script_cache_clear(void) {
+    z_prefab_cache_clear();
     for (int i = 0; i < g_cache_count; i++) { z_graph_free(&g_cache[i]->graph); z_free(g_cache[i]); }
     g_cache_count = 0;
 }
@@ -258,6 +293,7 @@ static void dispatch(ZRuntime *rt, ZEntity e, Event ev, ZEntity other, int key) 
         case EV_COLLISION_EXIT: if (vt->on_collision_exit) vt->on_collision_exit(&c); break;
         case EV_TRIGGER_ENTER: if (vt->on_trigger_enter) vt->on_trigger_enter(&c); break;
         case EV_KEY: if (vt->on_key_pressed) vt->on_key_pressed(&c, key); break;
+        case EV_UI_CLICK: if (vt->on_ui_click) vt->on_ui_click(&c); break;
         }
         return;
     }
@@ -286,12 +322,19 @@ void z_runtime_free(ZRuntime *rt) {
     z_audio_stop_all();
     z_physics_free(&rt->physics);
     z_free(rt->destroy_list);
+    z_free(rt->spawn_list);
     memset(rt, 0, sizeof *rt);
 }
 
 static void flush_destroys(ZRuntime *rt) {
     for (int i = 0; i < rt->destroy_count; i++) z_entity_destroy(rt->scene, rt->destroy_list[i]);
     rt->destroy_count = 0;
+    /* spawns are deferred too: creating entities may move the scene's slot array */
+    for (int i = 0; i < rt->spawn_count; i++) {
+        ZEntity e = z_prefab_instantiate(rt->scene, rt->spawn_list[i].path, Z_NULL_ENTITY);
+        if (e) z_entity_set_world_position(rt->scene, e, rt->spawn_list[i].pos);
+    }
+    rt->spawn_count = 0;
 }
 
 void z_runtime_update(ZRuntime *rt, float dt) {
@@ -324,6 +367,11 @@ void z_runtime_update(ZRuntime *rt, float dt) {
     for (int i = 0; i < s->count; i++) {
         ZEntityData *d = &s->slots[i];
         if (d->alive && d->active && (d->mask & Z_COMP_SCRIPT) && d->script.started) dispatch(rt, z_entity_handle(d, i), EV_UPDATE, Z_NULL_ENTITY, 0);
+    }
+    if (rt->view_w > 0 && rt->view_h > 0) {   // UI buttons -> "On UI Click"
+        ZEntity clicked[16];
+        int n = z_ui_update(s, rt->view_w, rt->view_h, rt->mouse, rt->mouse_down, clicked, 16);
+        for (int i = 0; i < n; i++) dispatch(rt, clicked[i], EV_UI_CLICK, Z_NULL_ENTITY, 0);
     }
     flush_destroys(rt);
     z_animators_update(s, dt);

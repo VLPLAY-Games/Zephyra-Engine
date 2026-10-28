@@ -38,7 +38,28 @@ int main(void) {
             if (ev.type == Z_EVENT_KEY && ev.down && ev.key == Z_KEY_ESCAPE && (ev.mods & Z_MOD_SHIFT)) running = false;
         }
 
+        {
+            const ZInput *in = z_window_input(win);
+            int vw, vh;
+            z_window_size(win, &vw, &vh);
+            rt.view_w = vw; rt.view_h = vh;
+            rt.mouse = (ZVec2){in->mouse_x, in->mouse_y};
+            rt.mouse_down = in->mouse_down[Z_MOUSE_LEFT];
+        }
         z_runtime_update(&rt, dt);
+        if (rt.quit_requested) running = false;
+        if (rt.pending_scene[0]) {
+            ZScene next;
+            z_scene_init(&next, "Game");
+            if (z_scene_load(&next, rt.pending_scene)) {
+                z_scene_free(&scene);
+                scene = next;
+                z_physics_reset(&rt.physics);
+            } else {
+                z_scene_free(&next);
+            }
+            rt.pending_scene[0] = 0;
+        }
 
         int w, h;
         z_window_size(win, &w, &h);
@@ -52,11 +73,13 @@ int main(void) {
         } else {
             z_renderer_clear((ZColor){0, 0, 0, 1});
         }
+        z_ui_render(&scene, w, h);
         z_window_swap(win);
     }
 
     z_runtime_free(&rt);
     z_scene_free(&scene);
+    z_font_cache_clear();
     z_audio_shutdown();
     z_renderer_shutdown();
     z_window_destroy(win);

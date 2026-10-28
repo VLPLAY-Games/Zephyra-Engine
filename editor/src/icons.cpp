@@ -86,6 +86,14 @@ void draw_icon(ImDrawList *dl, Icon icon, ImVec2 c, float size, ImU32 col) {
     case Icon::Entity:
         dl->AddRect(ImVec2(c.x - h * 0.6f, c.y - h * 0.6f), ImVec2(c.x + h * 0.6f, c.y + h * 0.6f), col, 2, th, ImDrawFlags_None);
         break;
+    case Icon::Prefab:
+        dl->AddRect(ImVec2(c.x - h * 0.5f, c.y - h * 0.25f), ImVec2(c.x + h * 0.9f, c.y + h * 0.85f), col, 1.0f, th);
+        dl->AddRectFilled(ImVec2(c.x - h * 0.9f, c.y - h * 0.8f), ImVec2(c.x + h * 0.3f, c.y + h * 0.3f), col, 1.0f);
+        break;
+    case Icon::UIElement:
+        dl->AddRect(ImVec2(c.x - h * 0.9f, c.y - h * 0.6f), ImVec2(c.x + h * 0.9f, c.y + h * 0.6f), col, 3.0f, th);
+        dl->AddLine(ImVec2(c.x - h * 0.45f, c.y), ImVec2(c.x + h * 0.45f, c.y), col, th);
+        break;
     case Icon::Audio:
         dl->AddRectFilled(ImVec2(c.x - h * 0.8f, c.y - h * 0.3f), ImVec2(c.x - h * 0.3f, c.y + h * 0.3f), col, 1);
         dl->AddTriangleFilled(ImVec2(c.x - h * 0.3f, c.y - h * 0.3f), ImVec2(c.x + h * 0.2f, c.y - h * 0.8f), ImVec2(c.x + h * 0.2f, c.y + h * 0.8f), col);
@@ -142,6 +150,7 @@ Icon icon_for_path(const std::string &path, bool is_dir) {
     if (ends(".png") || ends(".jpg") || ends(".jpeg") || ends(".bmp") || ends(".tga")) return Icon::Image;
     if (ends(".zscene")) return Icon::Scene;
     if (ends(".zgraph")) return Icon::Graph;
+    if (ends(".zprefab")) return Icon::Prefab;
     if (ends(".wav") || ends(".ogg")) return Icon::Audio;
     if (ends(".zanim")) return Icon::Animation;
     return Icon::File;

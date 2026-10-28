@@ -1,0 +1,35 @@
+/* Zephyra Engine - in-game UI: fonts, anchored layout, rendering and button interaction. */
+#ifndef ZEPHYRA_UI_H
+#define ZEPHYRA_UI_H
+
+#include "zephyra/scene.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef struct ZFont ZFont;
+
+/* TrueType font baked at a pixel size (ASCII + Cyrillic). Cached per path/size; NULL when the file is missing. */
+ZFont *z_font_get(const char *path, float size);
+float  z_font_text_width(ZFont *f, const char *utf8);
+float  z_font_line_height(ZFont *f);
+/* Draws text with its top-left corner at (x, y) in the current renderer space (y down). */
+void   z_font_draw(ZFont *f, float x, float y, const char *utf8, ZColor color);
+void   z_font_cache_clear(void);
+
+#define Z_DEFAULT_FONT "Assets/Fonts/default.ttf"
+
+/* Pixel rectangle (top-left origin) of a UI entity for a view of w x h pixels. */
+ZRect z_ui_rect(const ZScene *s, ZEntity e, int w, int h);
+/* Draws every active UI element in hierarchy order. Calls z_renderer_begin/end itself. */
+void  z_ui_render(const ZScene *s, int w, int h);
+/* Topmost UI element under p, or Z_NULL_ENTITY. */
+ZEntity z_ui_pick(const ZScene *s, int w, int h, ZVec2 p);
+/* Updates hover/pressed state of buttons. Entities of buttons clicked this call are written to `clicked`. */
+int   z_ui_update(ZScene *s, int w, int h, ZVec2 mouse, bool mouse_down, ZEntity *clicked, int max_clicked);
+
+#ifdef __cplusplus
+}
+#endif
+#endif

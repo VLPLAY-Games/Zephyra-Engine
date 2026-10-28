@@ -64,6 +64,57 @@ static void generate_player_graph(const char *path) {
     z_graph_connect(&g, key2, 0, imp, 0);
     z_graph_connect(&g, jump, 0, imp, 2);
     z_graph_connect(&g, imp, 0, ps, 0);
+
+    /* picking up coins: bump the score variable and show it in the HUD */
+    z_graph_add_var(&g, "score", 0.0f);
+    int tev = z_graph_add_node(&g, ZN_ON_TRIGGER_ENTER, 40, 660);
+    int who = z_graph_add_node(&g, ZN_OTHER_NAME_IS, 40, 780);
+    int br = z_graph_add_node(&g, ZN_BRANCH, 300, 660);
+    int getsc = z_graph_add_node(&g, ZN_GET_VAR, 300, 800);
+    int add1 = z_graph_add_node(&g, ZN_ADD, 540, 800);
+    int setsc = z_graph_add_node(&g, ZN_SET_VAR, 780, 660);
+    int getsc2 = z_graph_add_node(&g, ZN_GET_VAR, 780, 800);
+    int settext = z_graph_add_node(&g, ZN_SET_UI_TEXT, 1040, 660);
+    snprintf(z_graph_find_node(&g, who)->text, 128, "Coin");
+    z_graph_find_node(&g, getsc)->ivalue = 2;
+    z_graph_find_node(&g, getsc2)->ivalue = 2;
+    z_graph_find_node(&g, setsc)->ivalue = 2;
+    z_graph_find_node(&g, add1)->defaults[1] = 1;
+    snprintf(z_graph_find_node(&g, settext)->text, 128, "ScoreText");
+    snprintf(z_graph_find_node(&g, settext)->text2, 128, "Score: ");
+    z_graph_connect(&g, tev, 0, br, 0);
+    z_graph_connect(&g, who, 0, br, 1);
+    z_graph_connect(&g, br, 0, setsc, 0);
+    z_graph_connect(&g, getsc, 0, add1, 0);
+    z_graph_connect(&g, add1, 0, setsc, 1);
+    z_graph_connect(&g, setsc, 0, settext, 0);
+    z_graph_connect(&g, getsc2, 0, settext, 1);
+
+    /* E drops a crate above the player (runtime prefab spawn) */
+    int kev = z_graph_add_node(&g, ZN_ON_KEY_PRESSED, 40, 960);
+    int spawn = z_graph_add_node(&g, ZN_SPAWN_PREFAB, 540, 960);
+    int px = z_graph_add_node(&g, ZN_GET_POS_X, 300, 1040);
+    int py = z_graph_add_node(&g, ZN_GET_POS_Y, 60, 1100);
+    int py3 = z_graph_add_node(&g, ZN_ADD, 300, 1100);
+    z_graph_find_node(&g, kev)->ivalue = Z_KEY_E;
+    z_graph_find_node(&g, py3)->defaults[1] = 3;
+    snprintf(z_graph_find_node(&g, spawn)->text, 128, "Assets/Prefabs/Crate.zprefab");
+    z_graph_connect(&g, kev, 0, spawn, 0);
+    z_graph_connect(&g, px, 0, spawn, 1);
+    z_graph_connect(&g, py, 0, py3, 0);
+    z_graph_connect(&g, py3, 0, spawn, 2);
+    z_graph_save(&g, path);
+    z_graph_free(&g);
+}
+
+static void generate_reset_graph(const char *path) {
+    if (z_file_exists(path)) return;
+    ZGraph g;
+    z_graph_init(&g, "ResetButton");
+    int ev = z_graph_add_node(&g, ZN_ON_UI_CLICK, 40, 40);
+    int ld = z_graph_add_node(&g, ZN_LOAD_SCENE, 300, 40);
+    snprintf(z_graph_find_node(&g, ld)->text, 128, "Assets/Scenes/Main.zscene");
+    z_graph_connect(&g, ev, 0, ld, 0);
     z_graph_save(&g, path);
     z_graph_free(&g);
 }
@@ -98,8 +149,10 @@ void ed_init() {
     fs::create_directories("Assets/Sprites", ec);
     fs::create_directories("Assets/Scripts", ec);
     fs::create_directories("Assets/Audio", ec);
+    fs::create_directories("Assets/Prefabs", ec);
+    fs::create_directories("Assets/Fonts", ec);
     fs::create_directories("Assets/Animations", ec);
-    if (ed.project_template == "sandbox") { generate_player_graph("Assets/Scripts/PlayerController.zgraph"); generate_coin_graph("Assets/Scripts/CoinPickup.zgraph"); }
+    if (ed.project_template == "sandbox") { generate_player_graph("Assets/Scripts/PlayerController.zgraph"); generate_coin_graph("Assets/Scripts/CoinPickup.zgraph"); generate_reset_graph("Assets/Scripts/ResetButton.zgraph"); }
     ed_generate_default_assets();
     if (z_file_exists(ed.scene_path.c_str())) {
         ed_open_scene(ed.scene_path);
@@ -151,18 +204,50 @@ void ed_init() {
             Z_SCENE_FOREACH(&ed.scene, ce)
                 if (strcmp(z_entity_get(&ed.scene, ce)->name, name) == 0) phys(ce, Z_BODY_DYNAMIC, false);
         }
-        for (int i = 0; i < 3; i++) {
-            ZEntity coin = ed_create_animated_sprite();
-            auto *cd = z_entity_get(&ed.scene, coin);
-            snprintf(cd->name, sizeof cd->name, "Coin %d", i + 1);
+        {   // prefabs: a spinning coin with its pickup script, and a crate
+            ZEntity tmp = ed_create_animated_sprite();
+            auto *cd = z_entity_get(&ed.scene, tmp);
+            snprintf(cd->name, sizeof cd->name, "Coin");
             snprintf(cd->animator.clip, sizeof cd->animator.clip, "Assets/Animations/CoinSpin.zanim");
-            cd->transform.position = {-1.0f + i * 1.8f, -1.6f};
             cd->transform.scale = {0.7f, 0.7f};
             cd->sprite.layer = 4;
             z_entity_add_collider(cd);
             cd->collider.shape = Z_SHAPE_CIRCLE; cd->collider.radius = 0.5f; cd->collider.is_trigger = true;
             cd->mask |= Z_COMP_SCRIPT;
             snprintf(cd->script.graph, sizeof cd->script.graph, "Assets/Scripts/CoinPickup.zgraph");
+            z_prefab_save(&ed.scene, tmp, "Assets/Prefabs/Coin.zprefab");
+            z_entity_destroy(&ed.scene, tmp);
+
+            ZEntity crate = ed_create_sprite("Crate", "Assets/Sprites/checker.png");
+            auto *kd = z_entity_get(&ed.scene, crate);
+            kd->sprite.color = {0.95f, 0.65f, 0.25f, 1}; kd->sprite.layer = 1;
+            phys(crate, Z_BODY_DYNAMIC, false);
+            z_prefab_save(&ed.scene, crate, "Assets/Prefabs/Crate.zprefab");
+            z_entity_destroy(&ed.scene, crate);
+        }
+        for (int i = 0; i < 3; i++) {
+            ZEntity coin = z_prefab_instantiate(&ed.scene, "Assets/Prefabs/Coin.zprefab", Z_NULL_ENTITY);
+            z_entity_get(&ed.scene, coin)->transform.position = {-1.0f + i * 1.8f, -1.6f};
+        }
+        {   // HUD
+            ZEntity score = ed_create_ui(Z_UI_TEXT);
+            ZUI &u = z_entity_get(&ed.scene, score)->ui;
+            snprintf(z_entity_get(&ed.scene, score)->name, 64, "ScoreText");
+            snprintf(u.text, sizeof u.text, "Score: 0");
+            u.anchor = Z_ANCHOR_TOP_LEFT; u.pivot = {0, 0}; u.offset = {20, 14}; u.size = {320, 44}; u.font_size = 32; u.align = 0;
+            ZEntity hint = ed_create_ui(Z_UI_TEXT);
+            ZUI &h = z_entity_get(&ed.scene, hint)->ui;
+            snprintf(z_entity_get(&ed.scene, hint)->name, 64, "Hint");
+            snprintf(h.text, sizeof h.text, "Arrows - move     Space - jump     E - drop a crate");
+            h.anchor = Z_ANCHOR_BOTTOM; h.pivot = {0.5f, 1}; h.offset = {0, -14}; h.size = {760, 30}; h.font_size = 18; h.align = 1;
+            h.color = {0.8f, 0.86f, 1.0f, 0.85f};
+            ZEntity reset = ed_create_ui(Z_UI_BUTTON);
+            auto *rd = z_entity_get(&ed.scene, reset);
+            snprintf(rd->name, 64, "RestartButton");
+            snprintf(rd->ui.text, sizeof rd->ui.text, "Restart");
+            rd->ui.anchor = Z_ANCHOR_TOP_RIGHT; rd->ui.pivot = {1, 0}; rd->ui.offset = {-20, 14}; rd->ui.size = {140, 44};
+            rd->mask |= Z_COMP_SCRIPT;
+            snprintf(rd->script.graph, sizeof rd->script.graph, "Assets/Scripts/ResetButton.zgraph");
         }
         for (int side = -1; side <= 1; side += 2) {
             ZEntity wall = ed_create_sprite("Wall", "Assets/Sprites/square.png");
@@ -181,6 +266,7 @@ void ed_init() {
 }
 
 void ed_shutdown() {
+    z_font_cache_clear();
     z_audio_shutdown();
     if (ed.rt_active) z_runtime_free(&ed.rt);
     z_graph_free(&ed.graph);
@@ -248,6 +334,95 @@ ZEntity ed_create_camera(ZEntity parent) {
     d->camera = {5.0f, {0.1f, 0.1f, 0.12f, 1}, first};
     if (d->camera.primary) snprintf(d->name, sizeof d->name, "Main Camera");
     return e;
+}
+
+ZEntity ed_create_ui(ZUIType type, ZEntity parent) {
+    static const char *names[] = {"Panel", "Text", "Image", "Button"};
+    ZEntity e = z_entity_create(&ed.scene, names[type], parent);
+    ZEntityData *d = z_entity_get(&ed.scene, e);
+    z_entity_add_ui(d, type);
+    if (type == Z_UI_IMAGE) snprintf(d->ui.image, sizeof d->ui.image, "Assets/Sprites/square.png");
+    return e;
+}
+
+/* ------------------------------------------------------------------ prefabs */
+
+bool ed_create_prefab(ZEntity e) {
+    ZEntityData *d = z_entity_get(&ed.scene, e);
+    if (!d) return false;
+    std::string base;
+    for (char c : std::string(d->name)) base += (isalnum((unsigned char)c) || c == '_' || c == '-') ? c : '_';
+    if (base.empty()) base = "Prefab";
+    std::error_code ec;
+    fs::create_directories("Assets/Prefabs", ec);
+    std::string path = "Assets/Prefabs/" + base + ".zprefab";
+    for (int i = 1; fs::exists(path); i++) path = "Assets/Prefabs/" + base + "_" + std::to_string(i) + ".zprefab";
+    if (!z_prefab_save(&ed.scene, e, path.c_str())) { Z_ERROR("Cannot write prefab %s", path.c_str()); return false; }
+    snprintf(d->prefab, sizeof d->prefab, "%s", path.c_str());
+    ed_rescan_assets(true);
+    ed_mark_edited();
+    Z_INFO("Created prefab %s", path.c_str());
+    return true;
+}
+
+ZEntity ed_instantiate_prefab(const std::string &path, ZEntity parent, const ZVec2 *pos) {
+    z_prefab_cache_clear();
+    ZEntity e = z_prefab_instantiate(&ed.scene, path.c_str(), parent);
+    if (!e) return Z_NULL_ENTITY;
+    if (pos) z_entity_set_world_position(&ed.scene, e, *pos);
+    ed_mark_edited();
+    return e;
+}
+
+// Replaces an instance with a fresh copy of its prefab, keeping its place in the hierarchy and its transform.
+static ZEntity replace_instance(ZEntity e) {
+    ZEntityData *d = z_entity_get(&ed.scene, e);
+    if (!d) return Z_NULL_ENTITY;
+    std::string path = d->prefab;
+    ZTransform tr = d->transform;
+    ZEntity parent = d->parent, next = d->next_sibling;
+    bool active = d->active;
+    std::string name = d->name;
+    z_entity_destroy(&ed.scene, e);
+    ZEntity ne = z_prefab_instantiate(&ed.scene, path.c_str(), parent);
+    ZEntityData *nd = z_entity_get(&ed.scene, ne);
+    if (!nd) return Z_NULL_ENTITY;
+    nd->transform = tr;
+    nd->active = active;
+    snprintf(nd->name, sizeof nd->name, "%s", name.c_str());
+    if (next && z_entity_valid(&ed.scene, next)) z_entity_set_parent(&ed.scene, ne, parent, next, false);
+    return ne;
+}
+
+void ed_apply_prefab(ZEntity root) {
+    ZEntityData *d = z_entity_get(&ed.scene, root);
+    if (!d || !d->prefab[0]) return;
+    std::string path = d->prefab;
+    if (!z_prefab_save(&ed.scene, root, path.c_str())) { Z_ERROR("Cannot write %s", path.c_str()); return; }
+    snprintf(z_entity_get(&ed.scene, root)->prefab, 256, "%s", path.c_str());   // saving works on a copy: keep the link
+    std::vector<ZEntity> others;
+    Z_SCENE_FOREACH(&ed.scene, e)
+        if (e != root && path == z_entity_get(&ed.scene, e)->prefab) others.push_back(e);
+    ZEntity sel = ed.selected;
+    for (ZEntity o : others) { ZEntity n = replace_instance(o); if (o == sel) sel = n; }
+    ed_select(sel);
+    ed_mark_edited();
+    Z_INFO("Applied changes to %s (%d other instance%s updated)", path.c_str(), (int)others.size(), others.size() == 1 ? "" : "s");
+}
+
+ZEntity ed_revert_prefab(ZEntity root) {
+    z_prefab_cache_clear();
+    ZEntity n = replace_instance(root);
+    ed_select(n);
+    ed_mark_edited();
+    return n;
+}
+
+void ed_unpack_prefab(ZEntity root) {
+    ZEntityData *d = z_entity_get(&ed.scene, root);
+    if (!d) return;
+    d->prefab[0] = 0;
+    ed_mark_edited();
 }
 
 ZEntity ed_create_audio_source(ZEntity parent) {
@@ -451,7 +626,26 @@ void ed_tick(float dt) {
     bool run = ed.play == PlayState::Playing || (ed.play == PlayState::Paused && ed.step_requested);
     if (run && ed.rt_active) {
         float step = ed.step_requested ? 1.0f / 60.0f : (dt > 0.1f ? 0.1f : dt);
+        ed.rt.view_w = ed.game_view_w; ed.rt.view_h = ed.game_view_h;
+        ed.rt.mouse = ed.game_mouse; ed.rt.mouse_down = ed.game_mouse_down;
         z_runtime_update(&ed.rt, step);
+        if (ed.rt.quit_requested) { Z_INFO("Quit Game requested by a script: leaving play mode"); ed_stop(); return; }
+        if (ed.rt.pending_scene[0]) {
+            std::string path = ed.rt.pending_scene;
+            ed.rt.pending_scene[0] = 0;
+            ZScene next;
+            z_scene_init(&next, "next");
+            if (z_scene_load(&next, path.c_str())) {
+                z_script_cache_clear();
+                z_scene_free(&ed.scene);
+                ed.scene = next;
+                z_physics_reset(&ed.rt.physics);
+                ed.selected = Z_NULL_ENTITY;
+                Z_INFO("Play mode loaded scene %s", path.c_str());
+            } else {
+                z_scene_free(&next);
+            }
+        }
         ed.play_time += step;
         // an entity destroyed by a script must not stay selected
         if (!z_entity_valid(&ed.scene, ed.selected)) ed.selected = Z_NULL_ENTITY;
@@ -471,6 +665,8 @@ void ed_rescan_assets(bool force) {
     ed.graph_assets.clear();
     ed.audio_assets.clear();
     ed.anim_assets.clear();
+    ed.prefab_assets.clear();
+    ed.scene_assets.clear();
     std::error_code ec;
     for (fs::recursive_directory_iterator it("Assets", ec), end; !ec && it != end; it.increment(ec)) {
         if (!it->is_regular_file()) continue;
@@ -480,11 +676,15 @@ void ed_rescan_assets(bool force) {
         else if (ic == Icon::Graph) ed.graph_assets.push_back(p);
         else if (ic == Icon::Audio) ed.audio_assets.push_back(p);
         else if (ic == Icon::Animation) ed.anim_assets.push_back(p);
+        else if (ic == Icon::Prefab) ed.prefab_assets.push_back(p);
+        else if (ic == Icon::Scene) ed.scene_assets.push_back(p);
     }
     std::sort(ed.image_assets.begin(), ed.image_assets.end());
     std::sort(ed.graph_assets.begin(), ed.graph_assets.end());
     std::sort(ed.audio_assets.begin(), ed.audio_assets.end());
     std::sort(ed.anim_assets.begin(), ed.anim_assets.end());
+    std::sort(ed.prefab_assets.begin(), ed.prefab_assets.end());
+    std::sort(ed.scene_assets.begin(), ed.scene_assets.end());
 }
 
 static void write_sprite(const char *path, int n, float (*shape)(int, int, int)) {
@@ -529,7 +729,18 @@ static void write_coin_sheet(const char *path) {
     stbi_write_png(path, w, cell, 4, px.data(), w * 4);
 }
 
+static void ensure_default_font() {
+    if (z_file_exists(Z_DEFAULT_FONT)) return;
+    fs::path candidates[] = {fs::path(ed.exe_dir) / "assets/fonts/Roboto-Medium.ttf", fs::path(ZEPHYRA_SOURCE_DIR) / "editor/assets/fonts/Roboto-Medium.ttf"};
+    for (auto &c : candidates) {
+        std::error_code ec;
+        if (fs::exists(c) && fs::copy_file(c, Z_DEFAULT_FONT, ec)) { Z_INFO("Installed default UI font: %s", Z_DEFAULT_FONT); return; }
+    }
+    Z_WARN("No default UI font available: UI text will not render until %s exists", Z_DEFAULT_FONT);
+}
+
 void ed_generate_default_assets() {
+    ensure_default_font();
     write_sound("Assets/Audio/jump.wav", 0.18f, [](float t, float d) { float f = 300 + 500 * t / d; return sinf(2 * Z_PI * f * t) * (1 - t / d) * 0.8f; });
     write_sound("Assets/Audio/hit.wav", 0.14f, [](float t, float d) { float n = sinf(t * 91237.0f) * sinf(t * 7919.0f); return (n * 0.6f + sinf(2 * Z_PI * 120 * t) * 0.5f) * (1 - t / d); });
     write_sound("Assets/Audio/coin.wav", 0.22f, [](float t, float d) { float f = t < 0.08f ? 988 : 1319; return sinf(2 * Z_PI * f * t) * (1 - t / d) * 0.7f; });
@@ -568,6 +779,21 @@ static void create_menu_items(ZEntity parent) {
     if (ImGui::MenuItem("Camera")) { ed.selected = ed_create_camera(parent); ed_mark_edited(); }
     if (ImGui::MenuItem("Animated Sprite")) { ed.selected = ed_create_animated_sprite(parent); ed_mark_edited(); }
     if (ImGui::MenuItem("Audio Source")) { ed.selected = ed_create_audio_source(parent); ed_mark_edited(); }
+    if (ImGui::BeginMenu("UI")) {
+        if (ImGui::MenuItem("Panel")) { ed.selected = ed_create_ui(Z_UI_PANEL, parent); ed_mark_edited(); }
+        if (ImGui::MenuItem("Text")) { ed.selected = ed_create_ui(Z_UI_TEXT, parent); ed_mark_edited(); }
+        if (ImGui::MenuItem("Button")) { ed.selected = ed_create_ui(Z_UI_BUTTON, parent); ed_mark_edited(); }
+        if (ImGui::MenuItem("Image")) { ed.selected = ed_create_ui(Z_UI_IMAGE, parent); ed_mark_edited(); }
+        ImGui::EndMenu();
+    }
+    if (ImGui::BeginMenu("Prefab", !ed.prefab_assets.empty())) {
+        for (auto &pf : ed.prefab_assets)
+            if (ImGui::MenuItem(std::filesystem::path(pf).stem().string().c_str())) {
+                ZEntity n = ed_instantiate_prefab(pf, parent, nullptr);
+                if (n) ed.selected = n;
+            }
+        ImGui::EndMenu();
+    }
     ImGui::Separator();
     if (ImGui::MenuItem("Box Body (dynamic)")) { ed.selected = ed_create_physics_box("Box Body", Z_BODY_DYNAMIC); ed_mark_edited(); }
     if (ImGui::MenuItem("Circle Body (dynamic)")) { ed.selected = ed_create_physics_box("Circle Body", Z_BODY_DYNAMIC); ed_mark_edited(); }
@@ -605,6 +831,7 @@ void ed_draw_menu_bar() {
             if (ImGui::MenuItem("Duplicate", "Ctrl+D", false, has)) ed_duplicate_selected();
             if (ImGui::MenuItem("Delete", "Del", false, has)) ed_delete_selected();
             if (ImGui::MenuItem("Rename", "F2", false, has)) ed_begin_rename(ed.selected);
+            if (ImGui::MenuItem("Create Prefab from Selection", nullptr, false, has)) ed_create_prefab(ed.selected);
             ImGui::Separator();
             if (ImGui::MenuItem("Deselect All")) ed.selected = Z_NULL_ENTITY;
             ImGui::EndMenu();

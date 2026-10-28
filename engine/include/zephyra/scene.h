@@ -19,7 +19,8 @@ typedef enum ZComponentBit {
     Z_COMP_COLLIDER = 1u << 3,
     Z_COMP_SCRIPT = 1u << 4,
     Z_COMP_AUDIO = 1u << 5,
-    Z_COMP_ANIMATOR = 1u << 6
+    Z_COMP_ANIMATOR = 1u << 6,
+    Z_COMP_UI = 1u << 7
 } ZComponentBit;
 
 typedef struct ZTransform {
@@ -89,6 +90,34 @@ typedef struct ZAnimator {
     bool playing;
 } ZAnimator;
 
+typedef enum ZUIType { Z_UI_PANEL, Z_UI_TEXT, Z_UI_IMAGE, Z_UI_BUTTON } ZUIType;
+
+/* Anchor presets, laid out like a numpad grid. Stretch fills the parent minus `offset` margins. */
+typedef enum ZUIAnchor {
+    Z_ANCHOR_TOP_LEFT, Z_ANCHOR_TOP, Z_ANCHOR_TOP_RIGHT,
+    Z_ANCHOR_LEFT, Z_ANCHOR_CENTER, Z_ANCHOR_RIGHT,
+    Z_ANCHOR_BOTTOM_LEFT, Z_ANCHOR_BOTTOM, Z_ANCHOR_BOTTOM_RIGHT,
+    Z_ANCHOR_STRETCH
+} ZUIAnchor;
+
+/* Screen-space UI element (pixels, y down). The entity Transform is ignored. */
+typedef struct ZUI {
+    ZUIType type;
+    int anchor;
+    ZVec2 offset;           /* pixels from the anchor point (stretch: margin) */
+    ZVec2 size;             /* pixels */
+    ZVec2 pivot;            /* 0..1 inside the element, (0.5,0.5) = centre */
+    ZColor color;
+    char text[128];
+    char font[256];         /* empty = Assets/Fonts/default.ttf */
+    char image[256];
+    float font_size;
+    int align;              /* 0 left, 1 centre, 2 right */
+    ZColor hover_color, pressed_color;
+    bool interactable;
+    bool hovered, pressed;  /* runtime */
+} ZUI;
+
 typedef struct ZEntityData {
     uint32_t gen;       /* current generation of this slot */
     bool alive;
@@ -104,6 +133,8 @@ typedef struct ZEntityData {
     ZScript script;
     ZAudioSource audio;
     ZAnimator animator;
+    ZUI ui;
+    char prefab[256];       /* set on the root of a prefab instance: source .zprefab */
 } ZEntityData;
 
 typedef struct ZScene {
@@ -164,8 +195,18 @@ void z_entity_add_rigidbody(ZEntityData *d);
 void z_entity_add_collider(ZEntityData *d);
 void z_entity_add_audio(ZEntityData *d);
 void z_entity_add_animator(ZEntityData *d);
+void z_entity_add_ui(ZEntityData *d, ZUIType type);
+
+/* Deep-copies the subtree under src_root of `src` into `dst` below dst_parent. Works across scenes. */
+ZEntity z_entity_copy_tree(ZScene *dst, const ZScene *src, ZEntity src_root, ZEntity dst_parent);
 /* World-space size of the entity's sprite, taking the current animation frame into account. */
 ZVec2 z_entity_sprite_size(const ZScene *s, ZEntity e);
+
+/* Prefabs: reusable entity trees stored as .zprefab (scene format with one root). */
+bool    z_prefab_save(const ZScene *s, ZEntity root, const char *path);
+/* Instantiates the prefab below `parent`; the new root remembers its source in .prefab. */
+ZEntity z_prefab_instantiate(ZScene *dst, const char *path, ZEntity parent);
+void    z_prefab_cache_clear(void);
 
 /* Scene (de)serialization: human readable, diff-friendly text (.zscene). */
 bool z_scene_save(const ZScene *s, const char *path);

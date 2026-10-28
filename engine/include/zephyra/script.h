@@ -20,7 +20,18 @@ typedef struct ZRuntime {
     uint32_t rng;
     ZEntity *destroy_list;
     int destroy_count, destroy_cap;
+    struct ZSpawnRequest *spawn_list;
+    int spawn_count, spawn_cap;
+    /* host -> runtime: size of the game view and the mouse in it (pixels, top-left origin) */
+    int view_w, view_h;
+    ZVec2 mouse;
+    bool mouse_down;
+    /* runtime -> host */
+    char pending_scene[256];
+    bool quit_requested;
 } ZRuntime;
+
+typedef struct ZSpawnRequest { char path[256]; ZVec2 pos; } ZSpawnRequest;
 
 /* What a running script event can see. */
 typedef struct ZGraphCtx {
@@ -42,6 +53,7 @@ typedef struct ZScriptVTable {
     void (*on_collision_exit)(ZGraphCtx *);
     void (*on_trigger_enter)(ZGraphCtx *);
     void (*on_key_pressed)(ZGraphCtx *, int key);
+    void (*on_ui_click)(ZGraphCtx *);
 } ZScriptVTable;
 
 /* Compiled scripts take priority over interpreting the .zgraph file. */
@@ -83,6 +95,11 @@ void  z_sapi_play_animation(ZGraphCtx *c, const char *clip);
 void  z_sapi_stop_animation(ZGraphCtx *c);
 void  z_sapi_set_anim_speed(ZGraphCtx *c, float speed);
 void  z_sapi_set_flip_x(ZGraphCtx *c, float flip);
+void  z_sapi_set_ui_text(ZGraphCtx *c, const char *target, const char *prefix, float value);
+void  z_sapi_set_active_by_name(ZGraphCtx *c, const char *target, float active);
+void  z_sapi_spawn_prefab(ZGraphCtx *c, const char *prefab, float x, float y);
+void  z_sapi_load_scene(ZGraphCtx *c, const char *scene);
+void  z_sapi_quit_game(ZGraphCtx *c);
 void  z_sapi_print(ZGraphCtx *c, const char *label, float value);
 
 #ifdef __cplusplus

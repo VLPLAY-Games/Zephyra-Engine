@@ -10,14 +10,30 @@ static PendingMove g_move;
 
 void ed_begin_rename(ZEntity e) { g_rename = e; g_open_rename = true; }
 
+static std::string g_prefab_drop;
+static ZEntity g_prefab_parent;
+
 static void accept_entity_drop(ZEntity parent, ZEntity before) {
     if (const ImGuiPayload *p = ImGui::AcceptDragDropPayload("ENTITY")) {
         g_move = {*(const ZEntity *)p->Data, parent, before, true};
+    }
+    // a prefab dragged from the Content Browser becomes a new child
+    if (const ImGuiPayload *p = ImGui::AcceptDragDropPayload("ASSET_PATH")) {
+        if (icon_for_path((const char *)p->Data, false) == Icon::Prefab) { g_prefab_drop = (const char *)p->Data; g_prefab_parent = parent; }
     }
 }
 
 static void context_menu(ZEntity e) {
     if (ImGui::BeginMenu("Create Child")) { ed_draw_create_menu(e); ImGui::EndMenu(); }
+    ImGui::Separator();
+    ZEntityData *ed_ = z_entity_get(&ed.scene, e);
+    if (ed_ && ed_->prefab[0]) {
+        if (ImGui::MenuItem("Prefab: Apply")) ed_apply_prefab(e);
+        if (ImGui::MenuItem("Prefab: Revert")) ed_revert_prefab(e);
+        if (ImGui::MenuItem("Prefab: Unpack")) ed_unpack_prefab(e);
+    } else if (ImGui::MenuItem("Create Prefab")) {
+        ed_create_prefab(e);
+    }
     ImGui::Separator();
     if (ImGui::MenuItem("Rename", "F2")) ed_begin_rename(e);
     if (ImGui::MenuItem("Duplicate", "Ctrl+D")) { ed_select(e); ed_duplicate_selected(); }
@@ -34,6 +50,7 @@ static bool matches_filter(const ZEntityData *d) {
 
 static Icon entity_icon(const ZEntityData *d) {
     if (d->mask & Z_COMP_CAMERA) return Icon::Camera;
+    if (d->mask & Z_COMP_UI) return Icon::UIElement;
     if (d->mask & Z_COMP_RIGIDBODY) return Icon::Body;
     if (d->mask & Z_COMP_ANIMATOR) return Icon::Animation;
     if ((d->mask & Z_COMP_AUDIO) && !(d->mask & Z_COMP_SPRITE)) return Icon::Audio;
@@ -63,10 +80,11 @@ static void draw_node(ZEntity e, bool flat) {
     if (e == ed.selected) flags |= ImGuiTreeNodeFlags_Selected;
     bool dim = !z_entity_active_in_hierarchy(&ed.scene, e);
     if (dim) ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+    else if (d->prefab[0]) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.45f, 0.7f, 1.0f, 1));
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(4, 2));
     bool open = ImGui::TreeNodeEx("##node", flags, "      %s", d->name);
     ImGui::PopStyleVar();
-    if (dim) ImGui::PopStyleColor();
+    if (dim || d->prefab[0]) ImGui::PopStyleColor();
 
     // Icon in front of the label.
     ImVec2 mn = ImGui::GetItemRectMin(), mx = ImGui::GetItemRectMax();
@@ -152,6 +170,11 @@ void panel_hierarchy() {
     ImGui::PopStyleVar(2);
     ImGui::EndChild();
 
+    if (!g_prefab_drop.empty()) {
+        ZEntity n = ed_instantiate_prefab(g_prefab_drop, g_prefab_parent, nullptr);
+        if (n) ed_select(n);
+        g_prefab_drop.clear();
+    }
     if (g_move.valid && z_entity_set_parent(&ed.scene, g_move.src, g_move.parent, g_move.before, true)) ed_mark_edited();
 
     if (g_open_rename) { ImGui::OpenPopup("##rename"); g_open_rename = false; }

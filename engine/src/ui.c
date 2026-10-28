@@ -1,0 +1,267 @@
+#include "zephyra/ui.h"
+
+#include <stdio.h>
+
+#define STB_TRUETYPE_IMPLEMENTATION
+#include "stb_truetype.h"
+
+/* -------------------------------------------------------------------- fonts */
+
+#define ATLAS 1024
+#define ASCII_FIRST 32
+#define ASCII_COUNT 95
+#define CYR_FIRST 0x400
+#define CYR_COUNT 256
+
+struct ZFont {
+    char path[256];
+    float size;
+    stbtt_packedchar ascii[ASCII_COUNT], cyr[CYR_COUNT];
+    unsigned char *bitmap;   /* kept until the GL texture is created */
+    ZTexture atlas;
+    float ascent, descent, line_height;
+    bool ok;
+};
+
+static ZFont *g_fonts[32];
+static int g_font_count;
+
+static const stbtt_packedchar *glyph(const ZFont *f, uint32_t cp) {
+    if (cp >= ASCII_FIRST && cp < ASCII_FIRST + ASCII_COUNT) return &f->ascii[cp - ASCII_FIRST];
+    if (cp >= CYR_FIRST && cp < CYR_FIRST + CYR_COUNT) return &f->cyr[cp - CYR_FIRST];
+    return &f->ascii['?' - ASCII_FIRST];
+}
+
+static uint32_t next_codepoint(const char **p) {
+    const unsigned char *s = (const unsigned char *)*p;
+    uint32_t cp; int len;
+    if (s[0] < 0x80) { cp = s[0]; len = 1; }
+    else if ((s[0] >> 5) == 6) { cp = s[0] & 0x1F; len = 2; }
+    else if ((s[0] >> 4) == 14) { cp = s[0] & 0x0F; len = 3; }
+    else if ((s[0] >> 3) == 30) { cp = s[0] & 0x07; len = 4; }
+    else { *p += 1; return '?'; }
+    for (int i = 1; i < len; i++) {
+        if ((s[i] & 0xC0) != 0x80) { *p += i; return '?'; }
+        cp = (cp << 6) | (s[i] & 0x3F);
+    }
+    *p += len;
+    return cp;
+}
+
+ZFont *z_font_get(const char *path, float size) {
+    if (!path || !path[0]) return NULL;
+    if (size < 6) size = 6;
+    if (size > 64) size = 64;
+    size = floorf(size + 0.5f);
+    for (int i = 0; i < g_font_count; i++)
+        if (g_fonts[i]->size == size && !strcmp(g_fonts[i]->path, path)) return g_fonts[i]->ok ? g_fonts[i] : NULL;
+    if (g_font_count >= (int)Z_ARRAY_LEN(g_fonts)) return NULL;
+    ZFont *f = z_alloc(sizeof *f);
+    snprintf(f->path, sizeof f->path, "%s", path);
+    f->size = size;
+    g_fonts[g_font_count++] = f;
+
+    size_t n;
+    unsigned char *ttf = (unsigned char *)z_read_file(path, &n);
+    if (!ttf) { Z_ERROR("Font '%s' not found", path); return NULL; }
+    stbtt_fontinfo info;
+    if (!stbtt_InitFont(&info, ttf, stbtt_GetFontOffsetForIndex(ttf, 0))) { Z_ERROR("Font '%s' is not a valid TTF", path); z_free(ttf); return NULL; }
+    f->bitmap = z_alloc((size_t)ATLAS * ATLAS);
+    stbtt_pack_context pc;
+    stbtt_PackBegin(&pc, f->bitmap, ATLAS, ATLAS, 0, 1, NULL);
+    stbtt_PackFontRange(&pc, ttf, 0, size, ASCII_FIRST, ASCII_COUNT, f->ascii);
+    stbtt_PackFontRange(&pc, ttf, 0, size, CYR_FIRST, CYR_COUNT, f->cyr);
+    stbtt_PackEnd(&pc);
+    int asc, desc, gap;
+    stbtt_GetFontVMetrics(&info, &asc, &desc, &gap);
+    float scale = stbtt_ScaleForPixelHeight(&info, size);
+    f->ascent = (float)asc * scale;
+    f->descent = (float)desc * scale;
+    f->line_height = (float)(asc - desc + gap) * scale;
+    z_free(ttf);
+    f->ok = true;
+    return f;
+}
+
+void z_font_cache_clear(void) {
+    for (int i = 0; i < g_font_count; i++) {
+        z_texture_destroy(&g_fonts[i]->atlas);
+        z_free(g_fonts[i]->bitmap);
+        z_free(g_fonts[i]);
+    }
+    g_font_count = 0;
+}
+
+static void ensure_atlas(ZFont *f) {
+    if (f->atlas.id || !f->bitmap) return;
+    unsigned char *rgba = z_alloc((size_t)ATLAS * ATLAS * 4);
+    for (int i = 0; i < ATLAS * ATLAS; i++) { rgba[i * 4] = rgba[i * 4 + 1] = rgba[i * 4 + 2] = 255; rgba[i * 4 + 3] = f->bitmap[i]; }
+    f->atlas = z_texture_create(rgba, ATLAS, ATLAS, true);
+    z_free(rgba);
+    z_free(f->bitmap);
+    f->bitmap = NULL;
+}
+
+float z_font_text_width(ZFont *f, const char *text) {
+    float w = 0;
+    for (const char *p = text; *p;) w += glyph(f, next_codepoint(&p))->xadvance;
+    return w;
+}
+
+float z_font_line_height(ZFont *f) { return f->line_height; }
+
+void z_font_draw(ZFont *f, float x, float y, const char *text, ZColor color) {
+    ensure_atlas(f);
+    float bx = x, by = y + f->ascent;   /* baseline */
+    for (const char *p = text; *p;) {
+        uint32_t cp = next_codepoint(&p);
+        if (cp == '\n') { bx = x; by += f->line_height; continue; }
+        const stbtt_packedchar *g = glyph(f, cp);
+        stbtt_aligned_quad q;
+        float cx = bx, cy = by;
+        float tmpx = cx, tmpy = cy;
+        stbtt_GetPackedQuad(g, ATLAS, ATLAS, 0, &tmpx, &tmpy, &q, 0);
+        (void)cy;
+        float w = q.x1 - q.x0, h = q.y1 - q.y0;
+        if (w > 0 && h > 0) {
+            ZMat4 m = z_mat4_trs(z_v2((q.x0 + q.x1) * 0.5f, (q.y0 + q.y1) * 0.5f), 0, z_v2(1, 1));
+            z_draw_sprite(&f->atlas, m, z_v2(w, h), color, (ZRect){q.s0, q.t0, q.s1 - q.s0, q.t1 - q.t0}, false, true);
+        }
+        bx += g->xadvance;
+    }
+}
+
+/* ------------------------------------------------------------------- layout */
+
+static const ZEntityData *ui_data(const ZScene *s, ZEntity e) {
+    const ZEntityData *d = z_entity_get_const(s, e);
+    return d && (d->mask & Z_COMP_UI) ? d : NULL;
+}
+
+static ZRect parent_rect(const ZScene *s, const ZEntityData *d, int w, int h) {
+    for (ZEntity p = d->parent; p; p = z_entity_get_const(s, p)->parent)
+        if (ui_data(s, p)) return z_ui_rect(s, p, w, h);
+    return (ZRect){0, 0, (float)w, (float)h};
+}
+
+ZRect z_ui_rect(const ZScene *s, ZEntity e, int w, int h) {
+    const ZEntityData *d = ui_data(s, e);
+    if (!d) return (ZRect){0, 0, 0, 0};
+    ZRect pr = parent_rect(s, d, w, h);
+    const ZUI *u = &d->ui;
+    if (u->anchor == Z_ANCHOR_STRETCH)
+        return (ZRect){pr.x + u->offset.x, pr.y + u->offset.y, pr.w - 2 * u->offset.x, pr.h - 2 * u->offset.y};
+    float ax = pr.x + pr.w * 0.5f * (float)(u->anchor % 3), ay = pr.y + pr.h * 0.5f * (float)(u->anchor / 3);
+    return (ZRect){ax + u->offset.x - u->pivot.x * u->size.x, ay + u->offset.y - u->pivot.y * u->size.y, u->size.x, u->size.y};
+}
+
+/* ---------------------------------------------------------------- rendering */
+
+static void draw_label(const ZScene *s, const ZEntityData *d, ZRect r) {
+    const ZUI *u = &d->ui;
+    (void)s;
+    if (!u->text[0]) return;
+    ZFont *f = z_font_get(u->font[0] ? u->font : Z_DEFAULT_FONT, u->font_size > 0 ? u->font_size : 24);
+    if (!f) return;
+    float lines = 1;
+    for (const char *c = u->text; *c; c++) if (*c == '\n') lines++;
+    float th = lines * f->line_height;
+    float y = r.y + (r.h - th) * 0.5f;
+    /* per line alignment */
+    char line[128];
+    const char *p = u->text;
+    while (*p || p == u->text) {
+        size_t n = 0;
+        while (p[n] && p[n] != '\n' && n < sizeof line - 1) n++;
+        memcpy(line, p, n);
+        line[n] = 0;
+        float tw = z_font_text_width(f, line);
+        float x = u->align == 1 ? r.x + (r.w - tw) * 0.5f : u->align == 2 ? r.x + r.w - tw : r.x;
+        z_font_draw(f, floorf(x), floorf(y), line, u->color.a > 0 && u->type == Z_UI_BUTTON ? (ZColor){1, 1, 1, 1} : u->color);
+        y += f->line_height;
+        p += n;
+        if (*p == '\n') p++; else break;
+    }
+}
+
+static void render_rec(const ZScene *s, ZEntity e, int w, int h) {
+    const ZEntityData *d = z_entity_get_const(s, e);
+    if (!d || !d->active) return;
+    if (d->mask & Z_COMP_UI) {
+        const ZUI *u = &d->ui;
+        ZRect r = z_ui_rect(s, e, w, h);
+        ZMat4 m = z_mat4_trs(z_v2(r.x + r.w * 0.5f, r.y + r.h * 0.5f), 0, z_v2(1, 1));
+        switch (u->type) {
+        case Z_UI_PANEL: z_draw_sprite(NULL, m, z_v2(r.w, r.h), u->color, (ZRect){0, 0, 1, 1}, false, true); break;
+        case Z_UI_IMAGE: {
+            const ZTexture *t = z_texture_cache_get(u->image);
+            z_draw_sprite(t, m, z_v2(r.w, r.h), u->color, (ZRect){0, 0, 1, 1}, false, true);
+            break;
+        }
+        case Z_UI_BUTTON: {
+            ZColor c = (u->pressed && u->hovered) ? u->pressed_color : u->hovered ? u->hover_color : u->color;
+            if (!u->interactable) c = (ZColor){c.r * 0.5f, c.g * 0.5f, c.b * 0.5f, c.a};
+            z_draw_sprite(NULL, m, z_v2(r.w, r.h), c, (ZRect){0, 0, 1, 1}, false, true);
+            draw_label(s, d, r);
+            break;
+        }
+        case Z_UI_TEXT: draw_label(s, d, r); break;
+        }
+    }
+    for (ZEntity c = d->first_child; c; c = z_entity_get_const(s, c)->next_sibling) render_rec(s, c, w, h);
+}
+
+void z_ui_render(const ZScene *s, int w, int h) {
+    bool any = false;
+    for (int i = 0; i < s->count && !any; i++) any = s->slots[i].alive && (s->slots[i].mask & Z_COMP_UI);
+    if (!any) return;
+    z_renderer_begin(z_mat4_ortho(0, (float)w, (float)h, 0, -1, 1));
+    for (ZEntity e = s->root_first; e; e = z_entity_get_const(s, e)->next_sibling) render_rec(s, e, w, h);
+    z_renderer_end();
+}
+
+/* -------------------------------------------------------------- interaction */
+
+static bool contains(ZRect r, ZVec2 p) { return p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h; }
+
+static ZEntity pick_rec(const ZScene *s, ZEntity e, int w, int h, ZVec2 p) {
+    const ZEntityData *d = z_entity_get_const(s, e);
+    if (!d || !d->active) return Z_NULL_ENTITY;
+    ZEntity hit = Z_NULL_ENTITY;
+    if ((d->mask & Z_COMP_UI) && contains(z_ui_rect(s, e, w, h), p)) hit = e;
+    for (ZEntity c = d->first_child; c; c = z_entity_get_const(s, c)->next_sibling) {
+        ZEntity ch = pick_rec(s, c, w, h, p);
+        if (ch) hit = ch;   /* later siblings and children draw on top */
+    }
+    return hit;
+}
+
+ZEntity z_ui_pick(const ZScene *s, int w, int h, ZVec2 p) {
+    ZEntity hit = Z_NULL_ENTITY;
+    for (ZEntity e = s->root_first; e; e = z_entity_get_const(s, e)->next_sibling) {
+        ZEntity r = pick_rec(s, e, w, h, p);
+        if (r) hit = r;
+    }
+    return hit;
+}
+
+int z_ui_update(ZScene *s, int w, int h, ZVec2 mouse, bool down, ZEntity *clicked, int max) {
+    static bool prev_down;
+    bool edge = down && !prev_down;
+    prev_down = down;
+    int n = 0;
+    ZEntity over = z_ui_pick(s, w, h, mouse);
+    for (int i = 0; i < s->count; i++) {
+        ZEntityData *d = &s->slots[i];
+        if (!d->alive || !(d->mask & Z_COMP_UI) || d->ui.type != Z_UI_BUTTON) continue;
+        ZEntity e = z_entity_handle(d, i);
+        bool hover = d->ui.interactable && over == e && z_entity_active_in_hierarchy(s, e);
+        if (edge && hover) d->ui.pressed = true;          /* armed on press ... */
+        if (!down) {                                      /* ... fires on release over the same button */
+            if (d->ui.pressed && hover && n < max) clicked[n++] = e;
+            d->ui.pressed = false;
+        }
+        d->ui.hovered = hover;
+    }
+    return n;
+}

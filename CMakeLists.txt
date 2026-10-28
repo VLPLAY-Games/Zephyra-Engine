@@ -25,3 +25,6 @@ add_test(NAME scripts COMMAND ${CMAKE_SOURCE_DIR}/tests/run_script_test.sh $<TAR
 add_executable(audio_anim_test tests/audio_anim_test.c)
 target_link_libraries(audio_anim_test PRIVATE zephyra)
 add_test(NAME audio_animation COMMAND audio_anim_test WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+add_executable(ui_prefab_test tests/ui_prefab_test.c)
+target_link_libraries(ui_prefab_test PRIVATE zephyra)
+add_test(NAME ui_prefab COMMAND ui_prefab_test ${CMAKE_SOURCE_DIR}/editor/assets/fonts/Roboto-Medium.ttf WORKING_DIRECTORY ${CMAKE_BINARY_DIR})

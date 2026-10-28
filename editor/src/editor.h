@@ -58,6 +58,9 @@ struct Editor {
     bool step_requested = false;
     bool game_input_enabled = false;
     ZInput game_input{};
+    int game_view_w = 0, game_view_h = 0;    // size of the Game view image (UI layout space)
+    ZVec2 game_mouse{0, 0};
+    bool game_mouse_down = false;
 
     // Visual script editor
     ZGraph graph{};
@@ -88,6 +91,8 @@ struct Editor {
     std::vector<std::string> graph_assets;   // every .zgraph under Assets/
     std::vector<std::string> audio_assets;   // .wav / .ogg
     std::vector<std::string> anim_assets;    // .zanim
+    std::vector<std::string> prefab_assets;  // .zprefab
+    std::vector<std::string> scene_assets;   // .zscene
     double assets_scanned_at = -100;
 
     // Frame info
@@ -116,6 +121,13 @@ ZEntity ed_create_empty(ZEntity parent = Z_NULL_ENTITY);
 ZEntity ed_create_sprite(const char *name, const char *texture, ZEntity parent = Z_NULL_ENTITY);
 ZEntity ed_create_camera(ZEntity parent = Z_NULL_ENTITY);
 ZEntity ed_create_audio_source(ZEntity parent = Z_NULL_ENTITY);
+ZEntity ed_create_ui(ZUIType type, ZEntity parent = Z_NULL_ENTITY);
+// prefabs
+bool    ed_create_prefab(ZEntity e);                                   // saves e as Assets/Prefabs/<name>.zprefab and links it
+ZEntity ed_instantiate_prefab(const std::string &path, ZEntity parent, const ZVec2 *world_pos);
+void    ed_apply_prefab(ZEntity root);                                 // write instance back + refresh other instances
+ZEntity ed_revert_prefab(ZEntity root);                                // reload the instance from the prefab file
+void    ed_unpack_prefab(ZEntity root);
 ZEntity ed_create_animated_sprite(ZEntity parent = Z_NULL_ENTITY);
 void ed_delete_selected();
 void ed_duplicate_selected();
@@ -162,7 +174,7 @@ void apply_theme();
 void load_fonts(const std::string &exe_dir);
 
 // icons.cpp - vector icons drawn with ImDrawList (font independent)
-enum class Icon { Audio, Animation, Graph, Body, Collider, Play, Pause, Step, Stop, Hand, Move, Rotate, Scale, Folder, File, Image, Scene, Plus, Eye, Camera, Sprite, Entity, Grid };
+enum class Icon { Prefab, UIElement, Audio, Animation, Graph, Body, Collider, Play, Pause, Step, Stop, Hand, Move, Rotate, Scale, Folder, File, Image, Scene, Plus, Eye, Camera, Sprite, Entity, Grid };
 void draw_icon(ImDrawList *dl, Icon icon, ImVec2 center, float size, ImU32 color);
 bool icon_button(const char *id, Icon icon, bool active, ImVec2 size, ImU32 active_color = 0, const char *tooltip = nullptr);
 Icon icon_for_path(const std::string &path, bool is_dir);

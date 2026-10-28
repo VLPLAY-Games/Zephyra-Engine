@@ -124,25 +124,28 @@ void z_entity_destroy(ZScene *s, ZEntity e) {
     if (z_entity_valid(s, e)) destroy_recursive(s, e);
 }
 
-static ZEntity duplicate_into(ZScene *s, ZEntity src, ZEntity parent) {
-    ZEntityData copy = *z_entity_get(s, src); /* slots may move while creating */
-    ZEntity e = z_entity_create(s, copy.name, parent);
-    ZEntityData *d = z_entity_get(s, e);
+ZEntity z_entity_copy_tree(ZScene *dst, const ZScene *src, ZEntity src_root, ZEntity dst_parent) {
+    const ZEntityData *sd = z_entity_get_const(src, src_root);
+    if (!sd) return Z_NULL_ENTITY;
+    ZEntityData copy = *sd;   /* dst slots may move while creating (dst can be src) */
+    ZEntity e = z_entity_create(dst, copy.name, dst_parent);
+    ZEntityData *d = z_entity_get(dst, e);
     d->active = copy.active; d->mask = copy.mask; d->transform = copy.transform;
-    d->sprite = copy.sprite; d->camera = copy.camera;
-    d->body = copy.body; d->collider = copy.collider; d->script = copy.script;
-    d->script.started = false;
-    d->audio = copy.audio; d->audio.started = false; d->audio.voice = 0; d->animator = copy.animator;
+    d->sprite = copy.sprite; d->camera = copy.camera; d->body = copy.body; d->collider = copy.collider;
+    d->script = copy.script; d->script.started = false;
+    d->audio = copy.audio; d->audio.started = false; d->audio.voice = 0;
+    d->animator = copy.animator; d->ui = copy.ui; d->ui.hovered = d->ui.pressed = false;
+    memcpy(d->prefab, copy.prefab, sizeof d->prefab);
     d->camera.primary = false;
-    for (ZEntity c = copy.first_child; c; c = z_entity_get(s, c)->next_sibling)
-        duplicate_into(s, c, e);
+    for (ZEntity c = copy.first_child; c; c = z_entity_get_const(src, c)->next_sibling)
+        z_entity_copy_tree(dst, src, c, e);
     return e;
 }
 
 ZEntity z_entity_duplicate(ZScene *s, ZEntity e) {
     if (!z_entity_valid(s, e)) return Z_NULL_ENTITY;
     ZEntity parent = z_entity_get(s, e)->parent;
-    ZEntity dup = duplicate_into(s, e, parent);
+    ZEntity dup = z_entity_copy_tree(s, s, e, parent);
     /* place the copy right after the original */
     ZEntity next = z_entity_get(s, e)->next_sibling;
     if (next && next != dup) z_entity_set_parent(s, dup, parent, next, false);
@@ -214,6 +217,28 @@ void z_entity_add_collider(ZEntityData *d) {
 void z_entity_add_audio(ZEntityData *d) {
     d->mask |= Z_COMP_AUDIO;
     d->audio = (ZAudioSource){{0}, 1.0f, false, true, false, 0};
+}
+
+void z_entity_add_ui(ZEntityData *d, ZUIType type) {
+    d->mask |= Z_COMP_UI;
+    ZUI u = {0};
+    u.type = type;
+    u.anchor = Z_ANCHOR_CENTER;
+    u.pivot = (ZVec2){0.5f, 0.5f};
+    u.color = Z_COLOR_WHITE;
+    u.font_size = 24;
+    u.size = type == Z_UI_TEXT ? (ZVec2){240, 40} : type == Z_UI_BUTTON ? (ZVec2){180, 48} : (ZVec2){200, 120};
+    if (type == Z_UI_PANEL) u.color = (ZColor){0.1f, 0.12f, 0.16f, 0.85f};
+    if (type == Z_UI_BUTTON) {
+        u.color = (ZColor){0.2f, 0.45f, 0.85f, 1};
+        u.hover_color = (ZColor){0.3f, 0.55f, 0.95f, 1};
+        u.pressed_color = (ZColor){0.12f, 0.3f, 0.65f, 1};
+        u.interactable = true;
+        u.align = 1;
+        snprintf(u.text, sizeof u.text, "Button");
+    }
+    if (type == Z_UI_TEXT) snprintf(u.text, sizeof u.text, "Text");
+    d->ui = u;
 }
 
 void z_entity_add_animator(ZEntityData *d) {
@@ -355,6 +380,19 @@ static void write_entity(FILE *f, const ZScene *s, ZEntity e, int parent_id, int
         fprintf(f, "collider %d %g %g %g %g %g %d %g %g\n", d->collider.shape, d->collider.size.x, d->collider.size.y,
                 d->collider.radius, d->collider.offset.x, d->collider.offset.y, d->collider.is_trigger,
                 d->collider.friction, d->collider.restitution);
+    if (d->prefab[0]) fprintf(f, "prefab \"%s\"\n", d->prefab);
+    if (d->mask & Z_COMP_UI) {
+        const ZUI *u = &d->ui;
+        char text[128], font[256], image[256];
+        snprintf(text, sizeof text, "%s", u->text);
+        for (char *c = text; *c; c++) if (*c == '"' || *c == '\n') *c = '\'';
+        snprintf(font, sizeof font, "%s", u->font);
+        snprintf(image, sizeof image, "%s", u->image);
+        fprintf(f, "ui %d %d %g %g %g %g %g %g %g %g %g %g %g %g %g %g %g %g %g %g %g %d %d \"%s\" \"%s\" \"%s\"\n", u->type, u->anchor,
+                u->offset.x, u->offset.y, u->size.x, u->size.y, u->pivot.x, u->pivot.y, u->color.r, u->color.g, u->color.b, u->color.a,
+                u->hover_color.r, u->hover_color.g, u->hover_color.b, u->hover_color.a, u->pressed_color.r, u->pressed_color.g,
+                u->pressed_color.b, u->pressed_color.a, u->font_size, u->align, u->interactable, text, font, image);
+    }
     if (d->mask & Z_COMP_AUDIO)
         fprintf(f, "audio %g %d %d \"%s\"\n", d->audio.volume, d->audio.loop, d->audio.play_on_start, d->audio.clip);
     if (d->mask & Z_COMP_ANIMATOR)
@@ -371,6 +409,25 @@ bool z_scene_save(const ZScene *s, const char *path) {
     for (ZEntity e = s->root_first; e; e = z_entity_get_const(s, e)->next_sibling) write_entity(f, s, e, -1, &next);
     fclose(f);
     return true;
+}
+
+/* n-th double-quoted string of a line (0-based). */
+static bool read_quoted_n(const char *line, int n, char *out, size_t cap) {
+    const char *p = line;
+    for (int i = 0;; i++) {
+        const char *a = strchr(p, '"');
+        if (!a) { if (cap) out[0] = 0; return false; }
+        const char *b = strchr(a + 1, '"');
+        if (!b) { if (cap) out[0] = 0; return false; }
+        if (i == n) {
+            size_t len = (size_t)(b - a - 1);
+            if (len >= cap) len = cap - 1;
+            memcpy(out, a + 1, len);
+            out[len] = 0;
+            return true;
+        }
+        p = b + 1;
+    }
 }
 
 static bool read_quoted(const char *line, char *out, size_t cap) {
@@ -435,6 +492,20 @@ bool z_scene_load(ZScene *s, const char *path) {
                 sscanf(line + 9, "%d %f %f %f %f %f %d %f %f", &shape, &d->collider.size.x, &d->collider.size.y, &d->collider.radius,
                        &d->collider.offset.x, &d->collider.offset.y, &trig, &d->collider.friction, &d->collider.restitution);
                 d->collider.shape = (ZShapeType)shape; d->collider.is_trigger = trig != 0;
+            } else if (strncmp(line, "prefab ", 7) == 0) {
+                read_quoted(line, d->prefab, sizeof d->prefab);
+            } else if (strncmp(line, "ui ", 3) == 0) {
+                ZUI *u = &d->ui;
+                int type = 0, interactable = 0;
+                z_entity_add_ui(d, Z_UI_PANEL);
+                sscanf(line + 3, "%d %d %f %f %f %f %f %f %f %f %f %f %f %f %f %f %f %f %f %f %f %d %d", &type, &u->anchor, &u->offset.x, &u->offset.y,
+                       &u->size.x, &u->size.y, &u->pivot.x, &u->pivot.y, &u->color.r, &u->color.g, &u->color.b, &u->color.a, &u->hover_color.r,
+                       &u->hover_color.g, &u->hover_color.b, &u->hover_color.a, &u->pressed_color.r, &u->pressed_color.g, &u->pressed_color.b,
+                       &u->pressed_color.a, &u->font_size, &u->align, &interactable);
+                u->type = (ZUIType)type; u->interactable = interactable != 0;
+                read_quoted_n(line, 0, u->text, sizeof u->text);
+                read_quoted_n(line, 1, u->font, sizeof u->font);
+                read_quoted_n(line, 2, u->image, sizeof u->image);
             } else if (strncmp(line, "audio ", 6) == 0) {
                 int lp = 0, pos = 1;
                 z_entity_add_audio(d);
@@ -465,4 +536,49 @@ bool z_scene_load(ZScene *s, const char *path) {
     z_scene_free(s);
     *s = fresh;
     return true;
+}
+
+
+/* ----------------------------------------------------------------- prefabs */
+
+bool z_prefab_save(const ZScene *s, ZEntity root, const char *path) {
+    if (!z_entity_valid(s, root)) return false;
+    ZScene tmp;
+    z_scene_init(&tmp, z_entity_get_const(s, root)->name);
+    ZEntity copy = z_entity_copy_tree(&tmp, s, root, Z_NULL_ENTITY);
+    z_entity_get(&tmp, copy)->prefab[0] = 0;
+    z_entity_get(&tmp, copy)->camera.primary = z_entity_get_const(s, root)->camera.primary;
+    bool ok = z_scene_save(&tmp, path);
+    z_scene_free(&tmp);
+    z_prefab_cache_clear();
+    return ok;
+}
+
+typedef struct PrefabCache { char path[256]; ZScene scene; bool ok; } PrefabCache;
+static PrefabCache *g_prefabs[64];
+static int g_prefab_count;
+
+void z_prefab_cache_clear(void) {
+    for (int i = 0; i < g_prefab_count; i++) { z_scene_free(&g_prefabs[i]->scene); z_free(g_prefabs[i]); }
+    g_prefab_count = 0;
+}
+
+static PrefabCache *prefab_get(const char *path) {
+    for (int i = 0; i < g_prefab_count; i++) if (!strcmp(g_prefabs[i]->path, path)) return g_prefabs[i];
+    if (g_prefab_count >= (int)Z_ARRAY_LEN(g_prefabs)) return NULL;
+    PrefabCache *c = z_alloc(sizeof *c);
+    snprintf(c->path, sizeof c->path, "%s", path);
+    z_scene_init(&c->scene, "prefab");
+    c->ok = z_scene_load(&c->scene, path) && c->scene.root_first;
+    g_prefabs[g_prefab_count++] = c;
+    return c;
+}
+
+ZEntity z_prefab_instantiate(ZScene *dst, const char *path, ZEntity parent) {
+    PrefabCache *c = prefab_get(path);
+    if (!c || !c->ok) { Z_ERROR("Prefab '%s' cannot be loaded", path); return Z_NULL_ENTITY; }
+    ZEntity e = z_entity_copy_tree(dst, &c->scene, c->scene.root_first, parent);
+    ZEntityData *d = z_entity_get(dst, e);
+    if (d) snprintf(d->prefab, sizeof d->prefab, "%s", path);
+    return e;
 }

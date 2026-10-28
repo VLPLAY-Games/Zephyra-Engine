@@ -10,4 +10,5 @@
 #include "zephyra/script.h"
 #include "zephyra/audio.h"
 #include "zephyra/animation.h"
+#include "zephyra/ui.h"
 #endif

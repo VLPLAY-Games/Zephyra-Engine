@@ -17,7 +17,7 @@ typedef enum ZPinType { Z_PIN_EXEC, Z_PIN_FLOAT, Z_PIN_BOOL } ZPinType;
 
 typedef enum ZNodeType {
     /* events */
-    ZN_ON_START, ZN_ON_UPDATE, ZN_ON_COLLISION_ENTER, ZN_ON_COLLISION_EXIT, ZN_ON_TRIGGER_ENTER, ZN_ON_KEY_PRESSED,
+    ZN_ON_START, ZN_ON_UPDATE, ZN_ON_COLLISION_ENTER, ZN_ON_COLLISION_EXIT, ZN_ON_TRIGGER_ENTER, ZN_ON_KEY_PRESSED, ZN_ON_UI_CLICK,
     /* flow */
     ZN_BRANCH, ZN_SEQUENCE, ZN_REPEAT,
     /* variables */
@@ -37,10 +37,12 @@ typedef enum ZNodeType {
     ZN_SET_COLOR, ZN_OTHER_NAME_IS, ZN_PRINT,
     /* audio & animation */
     ZN_PLAY_SOUND, ZN_STOP_SOUNDS, ZN_PLAY_ANIMATION, ZN_STOP_ANIMATION, ZN_SET_ANIM_SPEED, ZN_SET_FLIP_X,
+    /* UI, prefabs, game flow */
+    ZN_SET_UI_TEXT, ZN_SET_ACTIVE_BY_NAME, ZN_SPAWN_PREFAB, ZN_LOAD_SCENE, ZN_QUIT_GAME,
     ZN_COUNT
 } ZNodeType;
 
-enum { ZP_VAR = 1, ZP_KEY = 2, ZP_KEY2 = 4, ZP_TEXT = 8, ZP_AUDIO = 16, ZP_ANIM = 32 };   /* which extra parameters a node uses */
+enum { ZP_VAR = 1, ZP_KEY = 2, ZP_KEY2 = 4, ZP_TEXT = 8, ZP_AUDIO = 16, ZP_ANIM = 32, ZP_TEXT2 = 64, ZP_PREFAB = 128, ZP_SCENE = 256 };   /* which extra parameters a node uses */
 
 #define Z_NODE_MAX_IN 5
 #define Z_NODE_MAX_OUT 3
@@ -64,6 +66,7 @@ typedef struct ZGraphNode {
     float x, y;                 /* position in the editor canvas */
     int ivalue, ivalue2;        /* variable index / key codes */
     char text[128];             /* label / entity name / asset path */
+    char text2[128];            /* second string (e.g. text prefix) */
     float defaults[Z_NODE_MAX_IN];   /* values of unconnected data inputs */
 } ZGraphNode;
 

@@ -150,7 +150,20 @@ void panel_inspector() {
     ImGui::SetNextItemWidth(-FLT_MIN);
     ImGui::InputText("##name", d->name, sizeof d->name);
     if (ImGui::IsItemEdited()) ed_mark_edited();
-    ImGui::TextDisabled("ID %u   Layer-sorted 2D entity", ed.selected & 0xFFFFF);
+    ImGui::TextDisabled("ID %u", ed.selected & 0xFFFFF);
+    if (d->prefab[0]) {
+        ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.45f, 0.7f, 1.0f, 1));
+        ImGui::Text("Prefab: %s", std::filesystem::path(d->prefab).filename().string().c_str());
+        ImGui::PopStyleColor();
+        if (ImGui::SmallButton("Apply")) ed_apply_prefab(ed.selected);
+        ImGui::SameLine();
+        if (ImGui::SmallButton("Revert")) { ed_revert_prefab(ed.selected); ImGui::End(); return; }
+        ImGui::SameLine();
+        if (ImGui::SmallButton("Unpack")) ed_unpack_prefab(ed.selected);
+        ImGui::SameLine();
+        if (ImGui::SmallButton("Select Asset")) { ed.content_dir = std::filesystem::path(d->prefab).parent_path().generic_string(); }
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Apply writes this object to the prefab and updates all other instances in the scene.\nRevert reloads it from the prefab file.");
+    }
     ImGui::Spacing();
 
     // Transform
@@ -204,6 +217,7 @@ void panel_inspector() {
             ImGui::EndTable();
         }
     }
+    bool remove_ui = false;
     bool remove_body = false, remove_collider = false, remove_script = false, remove_audio = false, remove_anim = false;
     if (d->mask & Z_COMP_RIGIDBODY) {
         if (component_header("Rigidbody 2D", &remove_body, Icon::Body) && begin_props("##body")) {
@@ -251,6 +265,77 @@ void panel_inspector() {
             if (ImGui::DragFloat("##fr", &c.friction, 0.01f, 0, 2, "%.2f")) ed_mark_edited();
             begin_row("Bounciness");
             if (ImGui::DragFloat("##rest", &c.restitution, 0.01f, 0, 1.5f, "%.2f")) ed_mark_edited();
+            ImGui::EndTable();
+        }
+    }
+    if (d->mask & Z_COMP_UI) {
+        if (component_header("UI Element", &remove_ui, Icon::UIElement) && begin_props("##ui")) {
+            ZUI &u = d->ui;
+            begin_row("Type");
+            const char *types[] = {"Panel", "Text", "Image", "Button"};
+            int t = (int)u.type;
+            if (ImGui::Combo("##uitype", &t, types, 4)) { u.type = (ZUIType)t; ed_mark_edited(); }
+            begin_row("Anchor");
+            {
+                static const char *labels[] = {"TL", "T", "TR", "L", "C", "R", "BL", "B", "BR"};
+                for (int i = 0; i < 9; i++) {
+                    ImGui::PushID(i);
+                    bool on = u.anchor == i;
+                    if (on) ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.24f, 0.55f, 1.0f, 1));
+                    if (ImGui::Button(labels[i], ImVec2(30, 22))) { u.anchor = i; ed_mark_edited(); }
+                    if (on) ImGui::PopStyleColor();
+                    ImGui::PopID();
+                    if (i % 3 != 2) ImGui::SameLine(0, 2);
+                }
+                bool st = u.anchor == Z_ANCHOR_STRETCH;
+                if (st) ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.24f, 0.55f, 1.0f, 1));
+                if (ImGui::Button("Stretch", ImVec2(96, 22))) { u.anchor = Z_ANCHOR_STRETCH; ed_mark_edited(); }
+                if (st) ImGui::PopStyleColor();
+            }
+            if (u.anchor == Z_ANCHOR_STRETCH) {
+                if (vec2_row("Margin", &u.offset.x, 0.5f, 0, "%.0f")) ed_mark_edited();
+            } else {
+                if (vec2_row("Offset (px)", &u.offset.x, 0.5f, 0, "%.0f")) ed_mark_edited();
+                if (vec2_row("Size (px)", &u.size.x, 0.5f, 100, "%.0f")) ed_mark_edited();
+                if (vec2_row("Pivot", &u.pivot.x, 0.01f, 0.5f, "%.2f")) ed_mark_edited();
+            }
+            begin_row(u.type == Z_UI_TEXT ? "Text Color" : "Color");
+            if (ImGui::ColorEdit4("##uicol", &u.color.r, ImGuiColorEditFlags_AlphaBar)) ed_mark_edited();
+            if (u.type == Z_UI_TEXT || u.type == Z_UI_BUTTON) {
+                begin_row("Text");
+                if (ImGui::InputTextMultiline("##uitext", u.text, sizeof u.text, ImVec2(-FLT_MIN, 54))) ed_mark_edited();
+                begin_row("Font Size");
+                if (ImGui::DragFloat("##uifs", &u.font_size, 0.2f, 6, 64, "%.0f px")) ed_mark_edited();
+                begin_row("Align");
+                const char *aligns[] = {"Left", "Center", "Right"};
+                if (ImGui::Combo("##uialign", &u.align, aligns, 3)) ed_mark_edited();
+            }
+            if (u.type == Z_UI_IMAGE) {
+                begin_row("Image");
+                std::string nm = u.image[0] ? std::filesystem::path(u.image).filename().string() : "None";
+                if (ImGui::Button(nm.c_str(), ImVec2(-FLT_MIN, 0))) ImGui::OpenPopup("##uiimg");
+                if (ImGui::BeginDragDropTarget()) {
+                    if (const ImGuiPayload *pl = ImGui::AcceptDragDropPayload("ASSET_PATH")) {
+                        const char *path = (const char *)pl->Data;
+                        if (icon_for_path(path, false) == Icon::Image) { snprintf(u.image, sizeof u.image, "%s", path); ed_mark_edited(); }
+                    }
+                    ImGui::EndDragDropTarget();
+                }
+                ed_rescan_assets(false);
+                if (ImGui::BeginPopup("##uiimg")) {
+                    for (auto &a : ed.image_assets)
+                        if (ImGui::Selectable(a.c_str(), a == u.image)) { snprintf(u.image, sizeof u.image, "%s", a.c_str()); ed_mark_edited(); }
+                    ImGui::EndPopup();
+                }
+            }
+            if (u.type == Z_UI_BUTTON) {
+                begin_row("Hover");
+                if (ImGui::ColorEdit4("##uih", &u.hover_color.r, ImGuiColorEditFlags_AlphaBar)) ed_mark_edited();
+                begin_row("Pressed");
+                if (ImGui::ColorEdit4("##uip", &u.pressed_color.r, ImGuiColorEditFlags_AlphaBar)) ed_mark_edited();
+                begin_row("Interactable");
+                if (ImGui::Checkbox("##uiint", &u.interactable)) ed_mark_edited();
+            }
             ImGui::EndTable();
         }
     }
@@ -342,6 +427,7 @@ void panel_inspector() {
             ImGui::EndTable();
         }
     }
+    if (remove_ui) { d->mask &= ~Z_COMP_UI; ed_mark_edited(); }
     if (remove_audio) { d->mask &= ~Z_COMP_AUDIO; ed_mark_edited(); }
     if (remove_anim) { d->mask &= ~Z_COMP_ANIMATOR; ed_mark_edited(); }
     if (remove_body) { d->mask &= ~Z_COMP_RIGIDBODY; ed_mark_edited(); }
@@ -378,6 +464,13 @@ void panel_inspector() {
             ed_mark_edited();
         }
         if (ImGui::MenuItem("Script (Visual)", nullptr, false, !(d->mask & Z_COMP_SCRIPT))) { d->mask |= Z_COMP_SCRIPT; d->script.graph[0] = 0; ed_mark_edited(); }
+        if (ImGui::BeginMenu("UI Element", !(d->mask & Z_COMP_UI))) {
+            if (ImGui::MenuItem("Panel")) { z_entity_add_ui(d, Z_UI_PANEL); ed_mark_edited(); }
+            if (ImGui::MenuItem("Text")) { z_entity_add_ui(d, Z_UI_TEXT); ed_mark_edited(); }
+            if (ImGui::MenuItem("Button")) { z_entity_add_ui(d, Z_UI_BUTTON); ed_mark_edited(); }
+            if (ImGui::MenuItem("Image")) { z_entity_add_ui(d, Z_UI_IMAGE); ed_mark_edited(); }
+            ImGui::EndMenu();
+        }
         if (ImGui::MenuItem("Animator", nullptr, false, !(d->mask & Z_COMP_ANIMATOR))) { z_entity_add_animator(d); ed_mark_edited(); }
         if (ImGui::MenuItem("Audio Source", nullptr, false, !(d->mask & Z_COMP_AUDIO))) { z_entity_add_audio(d); ed_mark_edited(); }
         ImGui::BeginDisabled();

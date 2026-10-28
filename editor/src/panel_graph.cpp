@@ -42,6 +42,9 @@ ImU32 category_color(const char *c) {
     if (!strcmp(c, "Sprite")) return IM_COL32(40, 130, 90, 255);
     if (!strcmp(c, "Audio")) return IM_COL32(40, 140, 110, 255);
     if (!strcmp(c, "Animation")) return IM_COL32(150, 70, 150, 255);
+    if (!strcmp(c, "UI")) return IM_COL32(60, 120, 170, 255);
+    if (!strcmp(c, "Prefab")) return IM_COL32(70, 100, 190, 255);
+    if (!strcmp(c, "Game")) return IM_COL32(170, 90, 60, 255);
     return IM_COL32(90, 90, 100, 255);
 }
 
@@ -117,7 +120,7 @@ void draw_add_menu() {
     ImGui::SetNextItemWidth(220);
     ImGui::InputTextWithHint("##search", "Search nodes...", g_search, sizeof g_search);
     ImGui::Separator();
-    static const char *cats[] = {"Events", "Flow", "Variables", "Math", "Logic", "Input", "Time", "Transform", "Physics", "Sprite", "Audio", "Animation", "Debug"};
+    static const char *cats[] = {"Events", "Flow", "Variables", "Math", "Logic", "Input", "Time", "Transform", "Physics", "Sprite", "Audio", "Animation", "UI", "Prefab", "Game", "Debug"};
     if (g_search[0]) {
         for (int t = 0; t < ZN_COUNT; t++) {
             const ZNodeDef *d = z_node_def((ZNodeType)t);
@@ -167,10 +170,10 @@ void draw_node_widgets(ZGraph &g, ZGraphNode &n, const NodeBox &b, const ZNodeDe
                     ImGui::EndCombo();
                 }
             }
-        } else if (d->params & (ZP_AUDIO | ZP_ANIM)) {
-            const std::vector<std::string> &list = (d->params & ZP_AUDIO) ? ed.audio_assets : ed.anim_assets;
+        } else if (d->params & (ZP_AUDIO | ZP_ANIM | ZP_PREFAB | ZP_SCENE)) {
+            const std::vector<std::string> &list = (d->params & ZP_AUDIO) ? ed.audio_assets : (d->params & ZP_PREFAB) ? ed.prefab_assets : (d->params & ZP_SCENE) ? ed.scene_assets : ed.anim_assets;
             ImGui::SetNextItemWidth(w);
-            const char *cur = n.text[0] ? n.text : ((d->params & ZP_AUDIO) ? "(choose sound)" : "(choose animation)");
+            const char *cur = n.text[0] ? n.text : ((d->params & ZP_AUDIO) ? "(choose sound)" : (d->params & ZP_PREFAB) ? "(choose prefab)" : (d->params & ZP_SCENE) ? "(choose scene)" : "(choose animation)");
             if (ImGui::BeginCombo("##asset", cur)) {
                 for (auto &a : list)
                     if (ImGui::Selectable(a.c_str(), a == n.text)) { snprintf(n.text, sizeof n.text, "%s", a.c_str()); mark(); }
@@ -179,14 +182,22 @@ void draw_node_widgets(ZGraph &g, ZGraphNode &n, const NodeBox &b, const ZNodeDe
             }
             if (ImGui::BeginDragDropTarget()) {
                 if (const ImGuiPayload *pl = ImGui::AcceptDragDropPayload("ASSET_PATH")) {
-                    Icon want = (d->params & ZP_AUDIO) ? Icon::Audio : Icon::Animation;
+                    Icon want = (d->params & ZP_AUDIO) ? Icon::Audio : (d->params & ZP_PREFAB) ? Icon::Prefab : (d->params & ZP_SCENE) ? Icon::Scene : Icon::Animation;
                     if (icon_for_path((const char *)pl->Data, false) == want) { snprintf(n.text, sizeof n.text, "%s", (const char *)pl->Data); mark(); }
                 }
                 ImGui::EndDragDropTarget();
             }
         } else if (d->params & ZP_TEXT) {
-            ImGui::SetNextItemWidth(w);
-            if (ImGui::InputTextWithHint("##text", n.type == ZN_OTHER_NAME_IS ? "entity name" : "label", n.text, sizeof n.text)) mark();
+            bool two = (d->params & ZP_TEXT2) != 0;
+            float cw = two ? (w - 6) / 2 : w;
+            ImGui::SetNextItemWidth(cw);
+            const char *hint = n.type == ZN_OTHER_NAME_IS ? "entity name" : n.type == ZN_SET_UI_TEXT ? "UI element name" : n.type == ZN_SET_ACTIVE_BY_NAME ? "entity name" : "label";
+            if (ImGui::InputTextWithHint("##text", hint, n.text, sizeof n.text)) mark();
+            if (two) {
+                ImGui::SameLine(0, 6);
+                ImGui::SetNextItemWidth(cw);
+                if (ImGui::InputTextWithHint("##text2", "text prefix", n.text2, sizeof n.text2)) mark();
+            }
         }
     }
     // inline constants for unconnected data inputs

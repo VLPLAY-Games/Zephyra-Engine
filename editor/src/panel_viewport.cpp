@@ -305,7 +305,11 @@ void panel_scene_view() {
     if (ImGui::BeginDragDropTarget()) {
         if (const ImGuiPayload *pl = ImGui::AcceptDragDropPayload("ASSET_PATH")) {
             std::string path = (const char *)pl->Data;
-            if (icon_for_path(path, false) == Icon::Image) {
+            if (icon_for_path(path, false) == Icon::Prefab) {
+                ZVec2 wp = v.screen_to_world(mouse);
+                ZEntity e = ed_instantiate_prefab(path, Z_NULL_ENTITY, &wp);
+                if (e) ed_select(e);
+            } else if (icon_for_path(path, false) == Icon::Image) {
                 ZEntity e = ed_create_sprite(std::filesystem::path(path).stem().string().c_str(), path.c_str());
                 z_entity_set_world_position(&ed.scene, e, v.screen_to_world(mouse));
                 ed_select(e);
@@ -413,14 +417,41 @@ void panel_game_view() {
     } else {
         z_renderer_clear({0, 0, 0, 1});
     }
+    z_ui_render(&ed.scene, w, h);
     ZRenderStats gs = z_renderer_stats();
+    ed.game_view_w = w; ed.game_view_h = h;
     int ww, wh;
     z_window_size(ed.window, &ww, &wh);
     z_rt_bind(nullptr, ww, wh);
 
     ImVec2 origin = ImGui::GetCursorScreenPos();
     ImGui::Image(tex_id(ed.game_rt.color), avail, ImVec2(0, 1), ImVec2(1, 0));
+    bool game_hovered = ImGui::IsItemHovered();
     ImDrawList *dl = ImGui::GetWindowDrawList();
+    {   // mouse in game-view pixels, for UI buttons while playing
+        ImVec2 m = ImGui::GetIO().MousePos;
+        ed.game_mouse = {m.x - origin.x, m.y - origin.y};
+        ed.game_mouse_down = game_hovered && ImGui::IsMouseDown(0);
+    }
+    // Editing UI directly in the Game view (edit mode): click to select, drag to move.
+    static ZEntity dragging_ui = Z_NULL_ENTITY;
+    if (ed.play == PlayState::Edit && game_hovered) {
+        if (ImGui::IsMouseClicked(0)) {
+            ZEntity hit = z_ui_pick(&ed.scene, w, h, ed.game_mouse);
+            if (hit) { ed_select(hit); dragging_ui = hit; }
+        }
+    }
+    if (dragging_ui) {
+        ZEntityData *ud = z_entity_get(&ed.scene, dragging_ui);
+        if (ImGui::IsMouseDown(0) && ud && ud->ui.anchor != Z_ANCHOR_STRETCH) {
+            ImVec2 dm = ImGui::GetIO().MouseDelta;
+            if (dm.x != 0 || dm.y != 0) { ud->ui.offset.x += dm.x; ud->ui.offset.y += dm.y; ed_mark_edited(); }
+        } else if (!ImGui::IsMouseDown(0)) dragging_ui = Z_NULL_ENTITY;
+    }
+    if (ed.play == PlayState::Edit && z_entity_valid(&ed.scene, ed.selected) && (z_entity_get(&ed.scene, ed.selected)->mask & Z_COMP_UI)) {
+        ZRect r = z_ui_rect(&ed.scene, ed.selected, w, h);
+        dl->AddRect(ImVec2(origin.x + r.x, origin.y + r.y), ImVec2(origin.x + r.x + r.w, origin.y + r.y + r.h), IM_COL32(255, 220, 70, 255), 0.0f, 2.0f);
+    }
     if (!cam) {
         const char *msg = "No camera rendering";
         ImVec2 ts = ImGui::CalcTextSize(msg);

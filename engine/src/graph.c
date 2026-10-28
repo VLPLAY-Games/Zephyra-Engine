@@ -17,6 +17,8 @@ static const ZNodeDef g_defs[ZN_COUNT] = {
     [ZN_ON_TRIGGER_ENTER]   = {"on_trigger_enter", "On Trigger Enter", "Events", 0, 1, {{0}}, {{"", E, 0}}, 0},
     [ZN_ON_KEY_PRESSED]     = {"on_key_pressed", "On Key Pressed", "Events", 0, 1, {{0}}, {{"", E, 0}}, ZP_KEY},
 
+    [ZN_ON_UI_CLICK]        = {"on_ui_click", "On UI Click", "Events", 0, 1, {{0}}, {{"", E, 0}}, 0},
+
     [ZN_BRANCH]   = {"branch", "Branch", "Flow", 2, 2, {{"", E, 0}, {"Condition", B, 0}}, {{"True", E, 0}, {"False", E, 0}}, 0},
     [ZN_SEQUENCE] = {"sequence", "Sequence", "Flow", 1, 3, {{"", E, 0}}, {{"Then 0", E, 0}, {"Then 1", E, 0}, {"Then 2", E, 0}}, 0},
     [ZN_REPEAT]   = {"repeat", "Repeat", "Flow", 2, 3, {{"", E, 0}, {"Count", F, 3}}, {{"Body", E, 0}, {"Done", E, 0}, {"Index", F, 0}}, 0},
@@ -78,6 +80,11 @@ static const ZNodeDef g_defs[ZN_COUNT] = {
     [ZN_PLAY_ANIMATION] = {"play_animation", "Play Animation", "Animation", 1, 1, {{"", E, 0}}, {{"", E, 0}}, ZP_ANIM},
     [ZN_STOP_ANIMATION] = {"stop_animation", "Stop Animation", "Animation", 1, 1, {{"", E, 0}}, {{"", E, 0}}, 0},
     [ZN_SET_ANIM_SPEED] = {"set_anim_speed", "Set Animation Speed", "Animation", 2, 1, {{"", E, 0}, {"Speed", F, 1}}, {{"", E, 0}}, 0},
+    [ZN_SET_UI_TEXT]       = {"set_ui_text", "Set UI Text", "UI", 2, 1, {{"", E, 0}, {"Value", F, 0}}, {{"", E, 0}}, ZP_TEXT | ZP_TEXT2},
+    [ZN_SET_ACTIVE_BY_NAME]= {"set_active_by_name", "Set Active By Name", "UI", 2, 1, {{"", E, 0}, {"Active", B, 1}}, {{"", E, 0}}, ZP_TEXT},
+    [ZN_SPAWN_PREFAB]      = {"spawn_prefab", "Spawn Prefab", "Prefab", 3, 1, {{"", E, 0}, {"X", F, 0}, {"Y", F, 0}}, {{"", E, 0}}, ZP_PREFAB},
+    [ZN_LOAD_SCENE]        = {"load_scene", "Load Scene", "Game", 1, 0, {{"", E, 0}}, {{0}}, ZP_SCENE},
+    [ZN_QUIT_GAME]         = {"quit_game", "Quit Game", "Game", 1, 0, {{"", E, 0}}, {{0}}, 0},
     [ZN_SET_FLIP_X]     = {"set_flip_x", "Set Flip X", "Sprite", 2, 1, {{"", E, 0}, {"Flip", B, 0}}, {{"", E, 0}}, 0},
 };
 
@@ -86,7 +93,7 @@ static const ZNodeDef g_defs[ZN_COUNT] = {
 #undef B
 
 const ZNodeDef *z_node_def(ZNodeType t) { return (t >= 0 && t < ZN_COUNT) ? &g_defs[t] : &g_defs[0]; }
-bool z_node_is_event(ZNodeType t) { return t >= ZN_ON_START && t <= ZN_ON_KEY_PRESSED; }
+bool z_node_is_event(ZNodeType t) { return t >= ZN_ON_START && t <= ZN_ON_UI_CLICK; }
 
 /* ---- keys ---- */
 
@@ -210,20 +217,46 @@ int z_graph_add_var(ZGraph *g, const char *name, float def) {
  *   link <from_node> <from_pin> <to_node> <to_pin>
  */
 
+/* Strings are stored between double quotes, so quotes and line breaks are replaced. */
+static const char *clean(const char *in, char *out) {
+    size_t i = 0;
+    for (; in[i] && i < 127; i++) out[i] = (in[i] == '"' || in[i] == '\n') ? '\'' : in[i];
+    out[i] = 0;
+    return out;
+}
+
 bool z_graph_save(const ZGraph *g, const char *path) {
+    char a[128], b[128];
     FILE *f = fopen(path, "wb");
     if (!f) { Z_ERROR("Cannot write graph '%s'", path); return false; }
     fprintf(f, "ZGRAPH 1\nname \"%s\"\n", g->name);
     for (int i = 0; i < g->var_count; i++) fprintf(f, "var \"%s\" %g\n", g->vars[i].name, g->vars[i].def);
     for (int i = 0; i < g->node_count; i++) {
         const ZGraphNode *n = &g->nodes[i];
-        fprintf(f, "node %d %s %g %g %d %d %g %g %g %g %g \"%s\"\n", n->id, z_node_def(n->type)->key, n->x, n->y, n->ivalue,
-                n->ivalue2, n->defaults[0], n->defaults[1], n->defaults[2], n->defaults[3], n->defaults[4], n->text);
+        fprintf(f, "node %d %s %g %g %d %d %g %g %g %g %g \"%s\" \"%s\"\n", n->id, z_node_def(n->type)->key, n->x, n->y, n->ivalue,
+                n->ivalue2, n->defaults[0], n->defaults[1], n->defaults[2], n->defaults[3], n->defaults[4], clean(n->text, a), clean(n->text2, b));
     }
     for (int i = 0; i < g->link_count; i++)
         fprintf(f, "link %d %d %d %d\n", g->links[i].from_node, g->links[i].from_pin, g->links[i].to_node, g->links[i].to_pin);
     fclose(f);
     return true;
+}
+
+static bool quoted_n(const char *line, int n, char *out, size_t cap) {
+    const char *p = line;
+    for (int i = 0;; i++) {
+        const char *a = strchr(p, '"');
+        const char *b = a ? strchr(a + 1, '"') : NULL;
+        if (!b) { if (cap) out[0] = 0; return false; }
+        if (i == n) {
+            size_t len = (size_t)(b - a - 1);
+            if (len >= cap) len = cap - 1;
+            memcpy(out, a + 1, len);
+            out[len] = 0;
+            return true;
+        }
+        p = b + 1;
+    }
 }
 
 static bool quoted(const char *line, char *out, size_t cap) {
@@ -266,7 +299,8 @@ bool z_graph_load(ZGraph *g, const char *path) {
             if (id >= fresh.next_id) fresh.next_id = id + 1;
             n->ivalue = iv; n->ivalue2 = iv2;
             memcpy(n->defaults, d, sizeof d);
-            quoted(line, n->text, sizeof n->text);
+            quoted_n(line, 0, n->text, sizeof n->text);
+            quoted_n(line, 1, n->text2, sizeof n->text2);
         } else if (strncmp(line, "link ", 5) == 0) {
             int a, b, c, d;
             if (sscanf(line + 5, "%d %d %d %d", &a, &b, &c, &d) == 4) z_graph_connect(&fresh, a, b, c, d);
@@ -464,6 +498,31 @@ static void emit_chain(const ZGraph *g, SB *sb, int node_id, int ind, int depth)
         break;
     }
     case ZN_STOP_SOUNDS: emit_call(g, sb, n, "stop_sounds", 0, ind, depth); break;
+    case ZN_SET_UI_TEXT: {
+        char *t = cstr(n->text), *p = cstr(n->text2), *v = expr_in(g, n, 1, depth);
+        sb_add(sb, "%*sz_sapi_set_ui_text(c, %s, %s, %s);\n", ind, "", t, p, v);
+        z_free(t); z_free(p); z_free(v);
+        break;
+    }
+    case ZN_SET_ACTIVE_BY_NAME: {
+        char *t = cstr(n->text), *v = expr_in(g, n, 1, depth);
+        sb_add(sb, "%*sz_sapi_set_active_by_name(c, %s, %s);\n", ind, "", t, v);
+        z_free(t); z_free(v);
+        break;
+    }
+    case ZN_SPAWN_PREFAB: {
+        char *t = cstr(n->text), *x = expr_in(g, n, 1, depth), *y = expr_in(g, n, 2, depth);
+        sb_add(sb, "%*sz_sapi_spawn_prefab(c, %s, %s, %s);\n", ind, "", t, x, y);
+        z_free(t); z_free(x); z_free(y);
+        break;
+    }
+    case ZN_LOAD_SCENE: {
+        char *t = cstr(n->text);
+        sb_add(sb, "%*sz_sapi_load_scene(c, %s);\n", ind, "", t);
+        z_free(t);
+        return;
+    }
+    case ZN_QUIT_GAME: emit_call(g, sb, n, "quit_game", 0, ind, depth); return;
     case ZN_PLAY_ANIMATION: {
         char *s = cstr(n->text);
         sb_add(sb, "%*sz_sapi_play_animation(c, %s);\n", ind, "", s);
@@ -519,10 +578,12 @@ char *z_graph_to_c(const ZGraph *g, const char *ident) {
     emit_event_fn(g, &sb, ident, "on_collision_exit", ZN_ON_COLLISION_EXIT, false);
     emit_event_fn(g, &sb, ident, "on_trigger_enter", ZN_ON_TRIGGER_ENTER, false);
     emit_event_fn(g, &sb, ident, "on_key_pressed", ZN_ON_KEY_PRESSED, true);
+    emit_event_fn(g, &sb, ident, "on_ui_click", ZN_ON_UI_CLICK, false);
 
     static const struct { const char *fn; ZNodeType t; } evs[] = {
         {"on_start", ZN_ON_START}, {"on_update", ZN_ON_UPDATE}, {"on_collision_enter", ZN_ON_COLLISION_ENTER},
-        {"on_collision_exit", ZN_ON_COLLISION_EXIT}, {"on_trigger_enter", ZN_ON_TRIGGER_ENTER}, {"on_key_pressed", ZN_ON_KEY_PRESSED}};
+        {"on_collision_exit", ZN_ON_COLLISION_EXIT}, {"on_trigger_enter", ZN_ON_TRIGGER_ENTER}, {"on_key_pressed", ZN_ON_KEY_PRESSED},
+        {"on_ui_click", ZN_ON_UI_CLICK}};
     sb_add(&sb, "const ZScriptVTable zg_%s_vtable = {\n    \"%s\",\n    zg_%s_init,\n", ident, g->path, ident);
     for (size_t i = 0; i < Z_ARRAY_LEN(evs); i++) {
         bool used = false;

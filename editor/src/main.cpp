@@ -127,6 +127,7 @@ int main(int argc, char **argv) {
         imgui_platform_apply_cursor();
 
         ed_update_game_input();
+        if (autotest && !strcmp(autotest, "play") && (frame_no == 100 || frame_no == 118)) ed.game_input.key_pressed[Z_KEY_E] = true;
         if (autotest && !strcmp(autotest, "play") && frame_no > 60 && frame_no < 140) ed.game_input.key_down[Z_KEY_RIGHT] = true;
         ed_tick(dt);
         ed_handle_shortcuts();

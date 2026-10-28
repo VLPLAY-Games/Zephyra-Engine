@@ -53,6 +53,42 @@ int main(int argc, char **argv) {
     if (!z_graph_load(&g, "test.zgraph")) { printf("FAIL: load\n"); return 1; }
     printf("graph: %d nodes, %d links after reload\n", g.node_count, g.link_count);
 
+    if (argc > 2) {   /* kitchen sink: every node type wired in, only to prove the generated C compiles */
+        ZGraph k;
+        z_graph_init(&k, "kitchen");
+        z_graph_add_var(&k, "v", 1);
+        int pure[ZN_COUNT], np = 0, prev = z_graph_add_node(&k, ZN_ON_UPDATE, 0, 0), prev_pin = 0;
+        for (int t = 0; t < ZN_COUNT; t++) {
+            const ZNodeDef *d = z_node_def((ZNodeType)t);
+            if (d->n_in && d->in[0].type == Z_PIN_EXEC) continue;
+            if (z_node_is_event((ZNodeType)t)) continue;
+            int id = z_graph_add_node(&k, (ZNodeType)t, 0, 0);
+            z_graph_find_node(&k, id)->ivalue = 0;
+            if (d->params & (ZP_TEXT | ZP_AUDIO | ZP_ANIM | ZP_PREFAB | ZP_SCENE)) snprintf(z_graph_find_node(&k, id)->text, 128, "a \"quoted\" \\ name");
+            pure[np++] = id;
+        }
+        int pool = 0;
+        for (int t = 0; t < ZN_COUNT; t++) {
+            const ZNodeDef *d = z_node_def((ZNodeType)t);
+            if (!(d->n_in && d->in[0].type == Z_PIN_EXEC) || z_node_is_event((ZNodeType)t)) continue;
+            int id = z_graph_add_node(&k, (ZNodeType)t, 0, 0);
+            z_graph_find_node(&k, id)->ivalue = 0;
+            if (d->params & (ZP_TEXT | ZP_AUDIO | ZP_ANIM | ZP_PREFAB | ZP_SCENE)) snprintf(z_graph_find_node(&k, id)->text, 128, "x");
+            for (int i = 1; i < d->n_in; i++) z_graph_connect(&k, pure[pool++ % np], 0, id, i);
+            z_graph_connect(&k, prev, prev_pin, id, 0);
+            if (d->n_out && d->out[0].type == Z_PIN_EXEC && t != ZN_BRANCH && t != ZN_SEQUENCE && t != ZN_REPEAT) { prev = id; prev_pin = 0; }
+            else if (t == ZN_REPEAT) { prev = id; prev_pin = 1; }
+        }
+        for (int t = 0; t < ZN_COUNT; t++) {   /* one print chain behind every event */
+            if (!z_node_is_event((ZNodeType)t) || t == ZN_ON_UPDATE) continue;
+            int e = z_graph_add_node(&k, (ZNodeType)t, 0, 0), p = z_graph_add_node(&k, ZN_PRINT, 0, 0);
+            z_graph_connect(&k, e, 0, p, 0);
+        }
+        char *code = z_graph_to_c(&k, "kitchen");
+        z_write_file(argv[2], code, strlen(code));
+        z_free(code);
+        z_graph_free(&k);
+    }
     if (argc > 1) {
         char *code = z_graph_to_c(&g, "test");
         z_write_file(argv[1], code, strlen(code));

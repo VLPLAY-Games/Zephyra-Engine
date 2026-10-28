@@ -45,12 +45,27 @@ physics and sprite nodes.
 - **Animation**: sprite-sheet clips (`.zanim`) with the Animation Clip editor (grid, frame order, live preview),
   an `Animator` component and *Play Animation* / *Set Animation Speed* / *Set Flip X* nodes.
 
+## In-game UI
+
+Screen-space UI elements (`UI Element` component: Panel, Text, Image, Button) laid out by anchors (9 presets + stretch),
+pixel offset/size/pivot, nested inside each other. Text uses TrueType fonts (Latin + Cyrillic) from `Assets/Fonts/`
+(`default.ttf` is installed into every project). Edit UI right in the Game view: click to select, drag to move.
+Buttons raise *On UI Click*; nodes *Set UI Text*, *Set Active By Name*, *Load Scene*, *Quit Game*.
+
+## Prefabs
+
+Right-click an entity in the Hierarchy > *Create Prefab* (or drag it into the Content Browser) to save it as
+`Assets/Prefabs/*.zprefab`. Drag prefabs into the Scene view or Hierarchy to instantiate; scripts spawn them at runtime with
+the *Spawn Prefab* node. Instances are linked: **Apply** writes the instance back to the prefab and refreshes all other
+instances (keeping their transforms), **Revert** reloads it, **Unpack** removes the link. Per-property overrides are not
+tracked yet.
+
 ## Tests
 
 ```bash
-ctest --test-dir build --output-on-failure   # physics, interpreter-vs-generated-C, audio mixer, animation
+ctest --test-dir build --output-on-failure   # physics, interpreter-vs-generated-C (all node types), audio, animation, UI layout/clicks, prefabs
 ```
 
 ## Roadmap
 
-Tilemaps, particles, UI system, prefabs, delay/timeline nodes, MP3 import, positional audio, asset import settings, Windows build verification.
+Tilemaps, particles, prefab overrides and nested prefabs, UI layout groups / scroll views, delay/timeline nodes, MP3 import, positional audio, asset import settings, Windows build verification.

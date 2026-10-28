@@ -145,7 +145,7 @@ void panel_content() {
             ImVec2 o(tp.x + (ts - isz.x) * 0.5f, tp.y + (ts - isz.y) * 0.5f);
             dl->AddImage(tex_id(*tex), o, ImVec2(o.x + isz.x, o.y + isz.y));
         } else {
-            ImU32 col = it.dir ? IM_COL32(230, 190, 90, 255) : icon == Icon::Scene ? IM_COL32(120, 190, 255, 255) : icon == Icon::Graph ? IM_COL32(255, 150, 110, 255) : icon == Icon::Audio ? IM_COL32(120, 220, 160, 255) : icon == Icon::Animation ? IM_COL32(230, 130, 220, 255) : IM_COL32(170, 172, 180, 255);
+            ImU32 col = it.dir ? IM_COL32(230, 190, 90, 255) : icon == Icon::Scene ? IM_COL32(120, 190, 255, 255) : icon == Icon::Prefab ? IM_COL32(110, 170, 255, 255) : icon == Icon::Graph ? IM_COL32(255, 150, 110, 255) : icon == Icon::Audio ? IM_COL32(120, 220, 160, 255) : icon == Icon::Animation ? IM_COL32(230, 130, 220, 255) : IM_COL32(170, 172, 180, 255);
             draw_icon(dl, icon, ImVec2(tp.x + ts * 0.5f, tp.y + ts * 0.5f), ts * 0.5f, col);
         }
         clipped_label(dl, ImVec2(p.x + 4, p.y + cell + 1), cell - 8, name, ImGui::GetColorU32(ImGuiCol_Text));
@@ -164,11 +164,25 @@ void panel_content() {
             ImGui::Text("%s", name.c_str());
             ImGui::EndDragDropSource();
         }
+        if (!it.dir && icon == Icon::Prefab && ImGui::BeginPopupContextItem("##ctx")) {
+            if (ImGui::MenuItem("Instantiate in Scene")) { ZEntity n = ed_instantiate_prefab(gp, Z_NULL_ENTITY, nullptr); if (n) ed_select(n); }
+            ImGui::EndPopup();
+        }
         if (ImGui::IsItemHovered()) ImGui::SetItemTooltip("%s", gp.c_str());
         ImGui::PopID();
         idx++;
     }
     if (items.empty()) ImGui::TextDisabled("This folder is empty");
+    // Dropping a hierarchy entity here turns it into a prefab.
+    ImGui::NewLine();
+    ImVec2 rest = ImGui::GetContentRegionAvail();
+    if (rest.x > 4 && rest.y > 4) {
+        ImGui::InvisibleButton("##dropzone", rest);
+        if (ImGui::BeginDragDropTarget()) {
+            if (const ImGuiPayload *pl = ImGui::AcceptDragDropPayload("ENTITY")) ed_create_prefab(*(const ZEntity *)pl->Data);
+            ImGui::EndDragDropTarget();
+        }
+    }
     ImGui::EndChild();
     ImGui::End();
 }
