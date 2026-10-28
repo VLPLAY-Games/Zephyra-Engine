@@ -1,4 +1,6 @@
 #include "zephyra/script.h"
+#include "zephyra/audio.h"
+#include "zephyra/animation.h"
 
 #include <stdio.h>
 
@@ -49,6 +51,20 @@ void z_sapi_set_color(ZGraphCtx *c, float r, float g, float b, float a) {
     ZEntityData *d = self_data(c);
     if (d && (d->mask & Z_COMP_SPRITE)) d->sprite.color = (ZColor){r, g, b, a};
 }
+
+void z_sapi_play_sound(ZGraphCtx *c, const char *clip, float volume) { (void)c; z_audio_play(z_audio_clip_get(clip), volume, 1.0f, false); }
+void z_sapi_stop_sounds(ZGraphCtx *c) { (void)c; z_audio_stop_all(); }
+void z_sapi_play_animation(ZGraphCtx *c, const char *clip) {
+    ZEntityData *d = self_data(c);
+    if (!d) return;
+    if (!(d->mask & Z_COMP_ANIMATOR)) z_entity_add_animator(d);
+    if (strcmp(d->animator.clip, clip) != 0) { snprintf(d->animator.clip, sizeof d->animator.clip, "%s", clip); d->animator.time = 0; }
+    else if (!d->animator.playing) d->animator.time = 0;   /* restart a finished clip */
+    d->animator.playing = true;
+}
+void z_sapi_stop_animation(ZGraphCtx *c) { ZEntityData *d = self_data(c); if (d && (d->mask & Z_COMP_ANIMATOR)) d->animator.playing = false; }
+void z_sapi_set_anim_speed(ZGraphCtx *c, float s) { ZEntityData *d = self_data(c); if (d && (d->mask & Z_COMP_ANIMATOR)) d->animator.speed = s; }
+void z_sapi_set_flip_x(ZGraphCtx *c, float f) { ZEntityData *d = self_data(c); if (d && (d->mask & Z_COMP_SPRITE)) d->sprite.flip_x = f != 0.0f; }
 
 float z_sapi_key_down(ZGraphCtx *c, int key) {
     return c->rt->input && key > 0 && key < Z_KEY_COUNT && c->rt->input->key_down[key] ? 1.0f : 0.0f;
@@ -166,6 +182,12 @@ static void exec_node(Interp *I, int id, int depth) {
     case ZN_SET_VEL_Y: z_sapi_set_vel_y(c, IN(1)); break;
     case ZN_ADD_IMPULSE: z_sapi_add_impulse(c, IN(1), IN(2)); break;
     case ZN_SET_COLOR: z_sapi_set_color(c, IN(1), IN(2), IN(3), IN(4)); break;
+    case ZN_PLAY_SOUND: z_sapi_play_sound(c, n->text, IN(1)); break;
+    case ZN_STOP_SOUNDS: z_sapi_stop_sounds(c); break;
+    case ZN_PLAY_ANIMATION: z_sapi_play_animation(c, n->text); break;
+    case ZN_STOP_ANIMATION: z_sapi_stop_animation(c); break;
+    case ZN_SET_ANIM_SPEED: z_sapi_set_anim_speed(c, IN(1)); break;
+    case ZN_SET_FLIP_X: z_sapi_set_flip_x(c, IN(1)); break;
     case ZN_PRINT: z_sapi_print(c, n->text, IN(1)); break;
     default: break;
     }
@@ -261,6 +283,7 @@ void z_runtime_init(ZRuntime *rt, ZScene *scene, const ZInput *input) {
 }
 
 void z_runtime_free(ZRuntime *rt) {
+    z_audio_stop_all();
     z_physics_free(&rt->physics);
     z_free(rt->destroy_list);
     memset(rt, 0, sizeof *rt);
@@ -283,6 +306,12 @@ void z_runtime_update(ZRuntime *rt, float dt) {
         init_script(rt, d);
         dispatch(rt, z_entity_handle(d, i), EV_START, Z_NULL_ENTITY, 0);
     }
+    for (int i = 0; i < s->count; i++) {   /* audio sources that start with the scene */
+        ZEntityData *d = &s->slots[i];
+        if (!d->alive || !d->active || !(d->mask & Z_COMP_AUDIO) || d->audio.started) continue;
+        d->audio.started = true;
+        if (d->audio.play_on_start) d->audio.voice = z_audio_play(z_audio_clip_get(d->audio.clip), d->audio.volume, 1.0f, d->audio.loop);
+    }
     if (rt->input) {
         for (int k = 1; k < Z_KEY_COUNT; k++) {
             if (!rt->input->key_pressed[k]) continue;
@@ -297,6 +326,7 @@ void z_runtime_update(ZRuntime *rt, float dt) {
         if (d->alive && d->active && (d->mask & Z_COMP_SCRIPT) && d->script.started) dispatch(rt, z_entity_handle(d, i), EV_UPDATE, Z_NULL_ENTITY, 0);
     }
     flush_destroys(rt);
+    z_animators_update(s, dt);
 
     z_physics_update(&rt->physics, s, dt);
     for (int i = 0; i < rt->physics.event_count; i++) {

@@ -1,5 +1,6 @@
 // Zephyra Editor entry point.
 #include "editor.h"
+#include "project.h"
 
 #include <filesystem>
 
@@ -9,6 +10,7 @@
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
+#include <process.h>
 #else
 #include <unistd.h>
 #endif
@@ -42,6 +44,7 @@ static void build_default_layout(ImGuiID dock) {
     ImGui::DockBuilderDockWindow("Content Browser", bottom);
     ImGui::DockBuilderDockWindow("Console", bottom);
     ImGui::DockBuilderDockWindow("Visual Script", center);
+    ImGui::DockBuilderDockWindow("Animation Clip", center);
     ImGui::DockBuilderFinish(dock);
 }
 
@@ -58,11 +61,19 @@ int main(int argc, char **argv) {
     }
 
     // The working directory is the project root: <project>/Assets, imgui.ini, ...
-    fs::path project = argc > 1 ? fs::path(argv[1]) : fs::path("Sandbox");
+    ProjectInfo proj;
     std::error_code ec;
-    fs::create_directories(project, ec);
-    fs::current_path(project, ec);
-    if (ec) { fprintf(stderr, "Cannot open project '%s': %s\n", project.string().c_str(), ec.message().c_str()); return 1; }
+    if (argc > 1 && argv[1][0] != '-') {
+        fs::create_directories(argv[1], ec);
+        project_read(argv[1], proj);
+    } else if (!run_hub(ed.exe_dir, proj)) {
+        return 0;   // launcher closed without choosing a project
+    }
+    fs::current_path(proj.path, ec);
+    if (ec) { fprintf(stderr, "Cannot open project '%s': %s\n", proj.path.c_str(), ec.message().c_str()); return 1; }
+    recent_projects_add(proj);
+    ed.project_name = proj.name;
+    ed.project_template = proj.template_id;
 
     ed.window = z_window_create("Zephyra Editor", 1680, 960);
     if (!ed.window) return 1;
@@ -106,6 +117,7 @@ int main(int argc, char **argv) {
         if (autotest && frame_no == 30) {
             if (!strcmp(autotest, "graph")) ed_open_graph("Assets/Scripts/PlayerController.zgraph");
             else if (!strcmp(autotest, "play")) ed_play();
+            else if (!strcmp(autotest, "anim")) ed_open_clip("Assets/Animations/CoinSpin.zanim");
         }
         if (autotest && !strcmp(autotest, "play") && frame_no > 60 && frame_no < 140) ed.game_input.key_down[Z_KEY_RIGHT] = true;
 
@@ -148,13 +160,14 @@ int main(int argc, char **argv) {
         panel_content();
         panel_console();
         panel_graph();
+        panel_animation();
         if (ed.show_demo) ImGui::ShowDemoWindow(&ed.show_demo);
 
         ed_draw_status_bar(status_h);
         ed_commit_if_idle();
 
         char title[256];
-        snprintf(title, sizeof title, "Zephyra Editor - %s%s", ed.scene.name, ed.dirty ? "*" : "");
+        snprintf(title, sizeof title, "Zephyra Editor - %s - %s%s", ed.project_name.c_str(), ed.scene.name, ed.dirty ? "*" : "");
         static char last_title[256];
         if (strcmp(title, last_title) != 0) { z_window_set_title(ed.window, title); strcpy(last_title, title); }
 
@@ -174,5 +187,13 @@ int main(int argc, char **argv) {
     z_rt_destroy(&ed.game_rt);
     z_renderer_shutdown();
     z_window_destroy(ed.window);
+#ifndef _WIN32
+    if (ed.relaunch) {   // back to the project hub
+        std::string exe = (fs::path(ed.exe_dir) / "zephyra_editor").string();
+        execl(exe.c_str(), exe.c_str(), (char *)nullptr);
+    }
+#else
+    if (ed.relaunch) _spawnl(_P_NOWAIT, (fs::path(ed.exe_dir) / "zephyra_editor.exe").string().c_str(), "zephyra_editor.exe", nullptr);
+#endif
     return 0;
 }

@@ -26,6 +26,8 @@ struct LogLine {
 struct Editor {
     ZWindow *window = nullptr;
     std::string exe_dir;
+    std::string project_name = "Project", project_template = "sandbox";
+    bool relaunch = false;   // restart into the project hub
 
     // Document
     ZScene scene{};
@@ -62,6 +64,11 @@ struct Editor {
     bool graph_open = false, graph_dirty = false, show_graph = true;
     int graph_selected = -1;
 
+    // Animation clip editor
+    ZAnimClip clip{};
+    bool clip_open = false, clip_dirty = false, show_anim = true, focus_anim_tab = false;
+    float clip_preview_time = 0;
+
     // Build
     std::atomic<bool> build_running{false};
     std::vector<std::string> pending_logs;   // lines from the build thread, flushed on the UI thread
@@ -79,6 +86,8 @@ struct Editor {
     std::string content_dir = "Assets";
     std::vector<std::string> image_assets;   // every image under Assets/ (cached)
     std::vector<std::string> graph_assets;   // every .zgraph under Assets/
+    std::vector<std::string> audio_assets;   // .wav / .ogg
+    std::vector<std::string> anim_assets;    // .zanim
     double assets_scanned_at = -100;
 
     // Frame info
@@ -106,6 +115,8 @@ void ed_pause_toggle();
 ZEntity ed_create_empty(ZEntity parent = Z_NULL_ENTITY);
 ZEntity ed_create_sprite(const char *name, const char *texture, ZEntity parent = Z_NULL_ENTITY);
 ZEntity ed_create_camera(ZEntity parent = Z_NULL_ENTITY);
+ZEntity ed_create_audio_source(ZEntity parent = Z_NULL_ENTITY);
+ZEntity ed_create_animated_sprite(ZEntity parent = Z_NULL_ENTITY);
 void ed_delete_selected();
 void ed_duplicate_selected();
 void ed_rescan_assets(bool force);
@@ -134,6 +145,10 @@ void panel_game_view();
 void panel_content();
 void panel_console();
 void panel_graph();
+void panel_animation();
+bool ed_open_clip(const std::string &path);
+bool ed_save_clip();
+bool ed_create_clip(const std::string &path);
 void ed_begin_rename(ZEntity e);
 
 // platform_imgui.cpp
@@ -147,7 +162,7 @@ void apply_theme();
 void load_fonts(const std::string &exe_dir);
 
 // icons.cpp - vector icons drawn with ImDrawList (font independent)
-enum class Icon { Graph, Body, Collider, Play, Pause, Step, Stop, Hand, Move, Rotate, Scale, Folder, File, Image, Scene, Plus, Eye, Camera, Sprite, Entity, Grid };
+enum class Icon { Audio, Animation, Graph, Body, Collider, Play, Pause, Step, Stop, Hand, Move, Rotate, Scale, Folder, File, Image, Scene, Plus, Eye, Camera, Sprite, Entity, Grid };
 void draw_icon(ImDrawList *dl, Icon icon, ImVec2 center, float size, ImU32 color);
 bool icon_button(const char *id, Icon icon, bool active, ImVec2 size, ImU32 active_color = 0, const char *tooltip = nullptr);
 Icon icon_for_path(const std::string &path, bool is_dir);

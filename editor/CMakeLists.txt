@@ -18,7 +18,9 @@ add_executable(zephyra_editor
   src/main.cpp
   src/editor.cpp
   src/build.cpp
+  src/hub.cpp
   src/panel_graph.cpp
+  src/panel_animation.cpp
   src/platform_imgui.cpp
   src/theme.cpp
   src/icons.cpp

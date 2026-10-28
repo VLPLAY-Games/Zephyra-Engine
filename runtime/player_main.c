@@ -13,6 +13,7 @@ int main(void) {
     if (!win) return 1;
     z_window_set_vsync(win, true);
     if (!z_renderer_init()) return 1;
+    z_audio_init();
     zg_register_all();
 
     ZScene scene;
@@ -56,6 +57,7 @@ int main(void) {
 
     z_runtime_free(&rt);
     z_scene_free(&scene);
+    z_audio_shutdown();
     z_renderer_shutdown();
     z_window_destroy(win);
     return 0;

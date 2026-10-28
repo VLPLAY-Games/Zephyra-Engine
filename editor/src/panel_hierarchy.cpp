@@ -35,6 +35,8 @@ static bool matches_filter(const ZEntityData *d) {
 static Icon entity_icon(const ZEntityData *d) {
     if (d->mask & Z_COMP_CAMERA) return Icon::Camera;
     if (d->mask & Z_COMP_RIGIDBODY) return Icon::Body;
+    if (d->mask & Z_COMP_ANIMATOR) return Icon::Animation;
+    if ((d->mask & Z_COMP_AUDIO) && !(d->mask & Z_COMP_SPRITE)) return Icon::Audio;
     if (d->mask & Z_COMP_SPRITE) return Icon::Sprite;
     return Icon::Entity;
 }

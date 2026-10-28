@@ -40,6 +40,8 @@ ImU32 category_color(const char *c) {
     if (!strcmp(c, "Transform")) return IM_COL32(50, 90, 170, 255);
     if (!strcmp(c, "Physics")) return IM_COL32(110, 70, 170, 255);
     if (!strcmp(c, "Sprite")) return IM_COL32(40, 130, 90, 255);
+    if (!strcmp(c, "Audio")) return IM_COL32(40, 140, 110, 255);
+    if (!strcmp(c, "Animation")) return IM_COL32(150, 70, 150, 255);
     return IM_COL32(90, 90, 100, 255);
 }
 
@@ -115,7 +117,7 @@ void draw_add_menu() {
     ImGui::SetNextItemWidth(220);
     ImGui::InputTextWithHint("##search", "Search nodes...", g_search, sizeof g_search);
     ImGui::Separator();
-    static const char *cats[] = {"Events", "Flow", "Variables", "Math", "Logic", "Input", "Time", "Transform", "Physics", "Sprite", "Debug"};
+    static const char *cats[] = {"Events", "Flow", "Variables", "Math", "Logic", "Input", "Time", "Transform", "Physics", "Sprite", "Audio", "Animation", "Debug"};
     if (g_search[0]) {
         for (int t = 0; t < ZN_COUNT; t++) {
             const ZNodeDef *d = z_node_def((ZNodeType)t);
@@ -164,6 +166,23 @@ void draw_node_widgets(ZGraph &g, ZGraphNode &n, const NodeBox &b, const ZNodeDe
                         if (ImGui::Selectable(z_graph_key_name(i), z_graph_key_code(i) == n.ivalue2)) { n.ivalue2 = z_graph_key_code(i); mark(); }
                     ImGui::EndCombo();
                 }
+            }
+        } else if (d->params & (ZP_AUDIO | ZP_ANIM)) {
+            const std::vector<std::string> &list = (d->params & ZP_AUDIO) ? ed.audio_assets : ed.anim_assets;
+            ImGui::SetNextItemWidth(w);
+            const char *cur = n.text[0] ? n.text : ((d->params & ZP_AUDIO) ? "(choose sound)" : "(choose animation)");
+            if (ImGui::BeginCombo("##asset", cur)) {
+                for (auto &a : list)
+                    if (ImGui::Selectable(a.c_str(), a == n.text)) { snprintf(n.text, sizeof n.text, "%s", a.c_str()); mark(); }
+                if (list.empty()) ImGui::TextDisabled("No assets found in Assets/");
+                ImGui::EndCombo();
+            }
+            if (ImGui::BeginDragDropTarget()) {
+                if (const ImGuiPayload *pl = ImGui::AcceptDragDropPayload("ASSET_PATH")) {
+                    Icon want = (d->params & ZP_AUDIO) ? Icon::Audio : Icon::Animation;
+                    if (icon_for_path((const char *)pl->Data, false) == want) { snprintf(n.text, sizeof n.text, "%s", (const char *)pl->Data); mark(); }
+                }
+                ImGui::EndDragDropTarget();
             }
         } else if (d->params & ZP_TEXT) {
             ImGui::SetNextItemWidth(w);

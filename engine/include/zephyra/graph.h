@@ -35,10 +35,12 @@ typedef enum ZNodeType {
     ZN_GET_VEL_X, ZN_GET_VEL_Y, ZN_SET_VELOCITY, ZN_SET_VEL_X, ZN_SET_VEL_Y, ZN_ADD_IMPULSE,
     /* misc */
     ZN_SET_COLOR, ZN_OTHER_NAME_IS, ZN_PRINT,
+    /* audio & animation */
+    ZN_PLAY_SOUND, ZN_STOP_SOUNDS, ZN_PLAY_ANIMATION, ZN_STOP_ANIMATION, ZN_SET_ANIM_SPEED, ZN_SET_FLIP_X,
     ZN_COUNT
 } ZNodeType;
 
-enum { ZP_VAR = 1, ZP_KEY = 2, ZP_KEY2 = 4, ZP_TEXT = 8 };   /* which extra parameters a node uses */
+enum { ZP_VAR = 1, ZP_KEY = 2, ZP_KEY2 = 4, ZP_TEXT = 8, ZP_AUDIO = 16, ZP_ANIM = 32 };   /* which extra parameters a node uses */
 
 #define Z_NODE_MAX_IN 5
 #define Z_NODE_MAX_OUT 3
@@ -61,7 +63,7 @@ typedef struct ZGraphNode {
     ZNodeType type;
     float x, y;                 /* position in the editor canvas */
     int ivalue, ivalue2;        /* variable index / key codes */
-    char text[64];
+    char text[128];             /* label / entity name / asset path */
     float defaults[Z_NODE_MAX_IN];   /* values of unconnected data inputs */
 } ZGraphNode;
 

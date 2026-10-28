@@ -68,6 +68,7 @@ void panel_content() {
             std::error_code ec;
             fs::create_directories(fs::path(ed.content_dir) / "New Folder", ec);
         }
+        if (ImGui::MenuItem("Animation Clip")) ed_create_clip(ed.content_dir + "/NewAnimation.zanim");
         if (ImGui::MenuItem("Visual Script")) ed_create_graph(ed.content_dir + "/NewScript.zgraph");
         if (ImGui::MenuItem("Scene")) {
             std::string path = ed.content_dir + "/NewScene.zscene";
@@ -144,7 +145,7 @@ void panel_content() {
             ImVec2 o(tp.x + (ts - isz.x) * 0.5f, tp.y + (ts - isz.y) * 0.5f);
             dl->AddImage(tex_id(*tex), o, ImVec2(o.x + isz.x, o.y + isz.y));
         } else {
-            ImU32 col = it.dir ? IM_COL32(230, 190, 90, 255) : icon == Icon::Scene ? IM_COL32(120, 190, 255, 255) : icon == Icon::Graph ? IM_COL32(255, 150, 110, 255) : IM_COL32(170, 172, 180, 255);
+            ImU32 col = it.dir ? IM_COL32(230, 190, 90, 255) : icon == Icon::Scene ? IM_COL32(120, 190, 255, 255) : icon == Icon::Graph ? IM_COL32(255, 150, 110, 255) : icon == Icon::Audio ? IM_COL32(120, 220, 160, 255) : icon == Icon::Animation ? IM_COL32(230, 130, 220, 255) : IM_COL32(170, 172, 180, 255);
             draw_icon(dl, icon, ImVec2(tp.x + ts * 0.5f, tp.y + ts * 0.5f), ts * 0.5f, col);
         }
         clipped_label(dl, ImVec2(p.x + 4, p.y + cell + 1), cell - 8, name, ImGui::GetColorU32(ImGuiCol_Text));
@@ -153,6 +154,8 @@ void panel_content() {
             if (it.dir) ed.content_dir = gp;
             else if (icon == Icon::Scene) { ed_stop(); ed_open_scene(gp); }
             else if (icon == Icon::Graph) ed_open_graph(gp);
+            else if (icon == Icon::Animation) ed_open_clip(gp);
+            else if (icon == Icon::Audio) z_audio_play(z_audio_clip_get(gp.c_str()), 1.0f, 1.0f, false);   // preview
         }
         if (!it.dir && ImGui::BeginDragDropSource(ImGuiDragDropFlags_SourceAllowNullID)) {
             char buf[512];

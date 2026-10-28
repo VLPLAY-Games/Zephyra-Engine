@@ -86,6 +86,17 @@ void draw_icon(ImDrawList *dl, Icon icon, ImVec2 c, float size, ImU32 col) {
     case Icon::Entity:
         dl->AddRect(ImVec2(c.x - h * 0.6f, c.y - h * 0.6f), ImVec2(c.x + h * 0.6f, c.y + h * 0.6f), col, 2, th, ImDrawFlags_None);
         break;
+    case Icon::Audio:
+        dl->AddRectFilled(ImVec2(c.x - h * 0.8f, c.y - h * 0.3f), ImVec2(c.x - h * 0.3f, c.y + h * 0.3f), col, 1);
+        dl->AddTriangleFilled(ImVec2(c.x - h * 0.3f, c.y - h * 0.3f), ImVec2(c.x + h * 0.2f, c.y - h * 0.8f), ImVec2(c.x + h * 0.2f, c.y + h * 0.8f), col);
+        dl->AddTriangleFilled(ImVec2(c.x - h * 0.3f, c.y + h * 0.3f), ImVec2(c.x + h * 0.2f, c.y + h * 0.8f), ImVec2(c.x + h * 0.2f, c.y - h * 0.8f), col);
+        dl->PathArcTo(c, h * 0.75f, -0.7f, 0.7f, 10);
+        dl->PathStroke(col, th);
+        break;
+    case Icon::Animation:
+        for (int i = 0; i < 3; i++)
+            dl->AddRect(ImVec2(c.x - h * 0.9f + i * h * 0.45f, c.y - h * 0.5f + i * h * 0.2f), ImVec2(c.x - h * 0.1f + i * h * 0.45f, c.y + h * 0.3f + i * h * 0.2f), col, 1.0f, th * 0.8f);
+        break;
     case Icon::Graph:
         dl->AddRectFilled(ImVec2(c.x - h * 0.9f, c.y - h * 0.7f), ImVec2(c.x - h * 0.2f, c.y - h * 0.1f), col, 2);
         dl->AddRectFilled(ImVec2(c.x + h * 0.2f, c.y + h * 0.1f), ImVec2(c.x + h * 0.9f, c.y + h * 0.7f), col, 2);
@@ -131,5 +142,7 @@ Icon icon_for_path(const std::string &path, bool is_dir) {
     if (ends(".png") || ends(".jpg") || ends(".jpeg") || ends(".bmp") || ends(".tga")) return Icon::Image;
     if (ends(".zscene")) return Icon::Scene;
     if (ends(".zgraph")) return Icon::Graph;
+    if (ends(".wav") || ends(".ogg")) return Icon::Audio;
+    if (ends(".zanim")) return Icon::Animation;
     return Icon::File;
 }

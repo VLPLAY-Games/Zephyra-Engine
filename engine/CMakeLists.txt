@@ -7,6 +7,10 @@ add_library(zephyra STATIC
   src/physics.c
   src/graph.c
   src/script.c
+  src/audio.c
+  src/audio_alsa.c
+  src/audio_win32.c
+  src/animation.c
   src/platform_win32.c
   src/renderer.c
   src/scene.c)
@@ -21,10 +25,11 @@ else()
 endif()
 
 if(WIN32)
-  target_link_libraries(zephyra PUBLIC opengl32 gdi32 user32)
+  target_link_libraries(zephyra PUBLIC opengl32 gdi32 user32 winmm)
 else()
   target_compile_definitions(zephyra PRIVATE _GNU_SOURCE)
+  find_package(Threads REQUIRED)
   find_package(X11 REQUIRED)
   find_package(OpenGL REQUIRED)
-  target_link_libraries(zephyra PUBLIC X11::X11 OpenGL::GL m)
+  target_link_libraries(zephyra PUBLIC X11::X11 OpenGL::GL m ${CMAKE_DL_LIBS} Threads::Threads)
 endif()

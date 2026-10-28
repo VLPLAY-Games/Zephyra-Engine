@@ -72,6 +72,13 @@ static const ZNodeDef g_defs[ZN_COUNT] = {
     [ZN_SET_COLOR]     = {"set_color", "Set Sprite Color", "Sprite", 5, 1, {{"", E, 0}, {"R", F, 1}, {"G", F, 1}, {"B", F, 1}, {"A", F, 1}}, {{"", E, 0}}, 0},
     [ZN_OTHER_NAME_IS] = {"other_name_is", "Other Name Is", "Events", 0, 1, {{0}}, {{"Match", B, 0}}, ZP_TEXT},
     [ZN_PRINT]         = {"print", "Print", "Debug", 2, 1, {{"", E, 0}, {"Value", F, 0}}, {{"", E, 0}}, ZP_TEXT},
+
+    [ZN_PLAY_SOUND]     = {"play_sound", "Play Sound", "Audio", 2, 1, {{"", E, 0}, {"Volume", F, 1}}, {{"", E, 0}}, ZP_AUDIO},
+    [ZN_STOP_SOUNDS]    = {"stop_sounds", "Stop All Sounds", "Audio", 1, 1, {{"", E, 0}}, {{"", E, 0}}, 0},
+    [ZN_PLAY_ANIMATION] = {"play_animation", "Play Animation", "Animation", 1, 1, {{"", E, 0}}, {{"", E, 0}}, ZP_ANIM},
+    [ZN_STOP_ANIMATION] = {"stop_animation", "Stop Animation", "Animation", 1, 1, {{"", E, 0}}, {{"", E, 0}}, 0},
+    [ZN_SET_ANIM_SPEED] = {"set_anim_speed", "Set Animation Speed", "Animation", 2, 1, {{"", E, 0}, {"Speed", F, 1}}, {{"", E, 0}}, 0},
+    [ZN_SET_FLIP_X]     = {"set_flip_x", "Set Flip X", "Sprite", 2, 1, {{"", E, 0}, {"Flip", B, 0}}, {{"", E, 0}}, 0},
 };
 
 #undef E
@@ -312,7 +319,7 @@ static char *lit(float v) {
 }
 
 static char *cstr(const char *s) {
-    char tmp[256]; size_t k = 0;
+    char tmp[320]; size_t k = 0;
     tmp[k++] = '"';
     for (; *s && k < sizeof tmp - 3; s++) {
         if (*s == '"' || *s == '\\') tmp[k++] = '\\';
@@ -450,6 +457,22 @@ static void emit_chain(const ZGraph *g, SB *sb, int node_id, int ind, int depth)
     case ZN_SET_VEL_Y: emit_call(g, sb, n, "set_vel_y", 1, ind, depth); break;
     case ZN_ADD_IMPULSE: emit_call(g, sb, n, "add_impulse", 2, ind, depth); break;
     case ZN_SET_COLOR: emit_call(g, sb, n, "set_color", 4, ind, depth); break;
+    case ZN_PLAY_SOUND: {
+        char *s = cstr(n->text), *v = expr_in(g, n, 1, depth);
+        sb_add(sb, "%*sz_sapi_play_sound(c, %s, %s);\n", ind, "", s, v);
+        z_free(s); z_free(v);
+        break;
+    }
+    case ZN_STOP_SOUNDS: emit_call(g, sb, n, "stop_sounds", 0, ind, depth); break;
+    case ZN_PLAY_ANIMATION: {
+        char *s = cstr(n->text);
+        sb_add(sb, "%*sz_sapi_play_animation(c, %s);\n", ind, "", s);
+        z_free(s);
+        break;
+    }
+    case ZN_STOP_ANIMATION: emit_call(g, sb, n, "stop_animation", 0, ind, depth); break;
+    case ZN_SET_ANIM_SPEED: emit_call(g, sb, n, "set_anim_speed", 1, ind, depth); break;
+    case ZN_SET_FLIP_X: emit_call(g, sb, n, "set_flip_x", 1, ind, depth); break;
     case ZN_PRINT: {
         char *s = cstr(n->text), *v = expr_in(g, n, 1, depth);
         sb_add(sb, "%*sz_sapi_print(c, %s, %s);\n", ind, "", s, v);

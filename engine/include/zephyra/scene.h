@@ -17,7 +17,9 @@ typedef enum ZComponentBit {
     Z_COMP_CAMERA = 1u << 1,
     Z_COMP_RIGIDBODY = 1u << 2,
     Z_COMP_COLLIDER = 1u << 3,
-    Z_COMP_SCRIPT = 1u << 4
+    Z_COMP_SCRIPT = 1u << 4,
+    Z_COMP_AUDIO = 1u << 5,
+    Z_COMP_ANIMATOR = 1u << 6
 } ZComponentBit;
 
 typedef struct ZTransform {
@@ -73,6 +75,20 @@ typedef struct ZScript {
     bool started;
 } ZScript;
 
+typedef struct ZAudioSource {
+    char clip[256];
+    float volume;
+    bool loop, play_on_start;
+    bool started;           /* runtime */
+    int voice;              /* runtime */
+} ZAudioSource;
+
+typedef struct ZAnimator {
+    char clip[256];         /* .zanim asset; overrides the sprite texture while set */
+    float time, speed;
+    bool playing;
+} ZAnimator;
+
 typedef struct ZEntityData {
     uint32_t gen;       /* current generation of this slot */
     bool alive;
@@ -86,6 +102,8 @@ typedef struct ZEntityData {
     ZRigidbody body;
     ZCollider collider;
     ZScript script;
+    ZAudioSource audio;
+    ZAnimator animator;
 } ZEntityData;
 
 typedef struct ZScene {
@@ -144,6 +162,10 @@ ZMat4   z_camera_view_proj(const ZScene *s, ZEntity cam, float aspect);
 /* Default-initialises a component and sets its mask bit. */
 void z_entity_add_rigidbody(ZEntityData *d);
 void z_entity_add_collider(ZEntityData *d);
+void z_entity_add_audio(ZEntityData *d);
+void z_entity_add_animator(ZEntityData *d);
+/* World-space size of the entity's sprite, taking the current animation frame into account. */
+ZVec2 z_entity_sprite_size(const ZScene *s, ZEntity e);
 
 /* Scene (de)serialization: human readable, diff-friendly text (.zscene). */
 bool z_scene_save(const ZScene *s, const char *path);

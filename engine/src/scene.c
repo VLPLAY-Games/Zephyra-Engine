@@ -1,4 +1,5 @@
 #include "zephyra/scene.h"
+#include "zephyra/animation.h"
 
 #include <stdio.h>
 
@@ -131,6 +132,7 @@ static ZEntity duplicate_into(ZScene *s, ZEntity src, ZEntity parent) {
     d->sprite = copy.sprite; d->camera = copy.camera;
     d->body = copy.body; d->collider = copy.collider; d->script = copy.script;
     d->script.started = false;
+    d->audio = copy.audio; d->audio.started = false; d->audio.voice = 0; d->animator = copy.animator;
     d->camera.primary = false;
     for (ZEntity c = copy.first_child; c; c = z_entity_get(s, c)->next_sibling)
         duplicate_into(s, c, e);
@@ -209,6 +211,16 @@ void z_entity_add_collider(ZEntityData *d) {
     d->collider = (ZCollider){Z_SHAPE_BOX, {1, 1}, 0.5f, {0, 0}, false, 0.4f, 0.0f};
 }
 
+void z_entity_add_audio(ZEntityData *d) {
+    d->mask |= Z_COMP_AUDIO;
+    d->audio = (ZAudioSource){{0}, 1.0f, false, true, false, 0};
+}
+
+void z_entity_add_animator(ZEntityData *d) {
+    d->mask |= Z_COMP_ANIMATOR;
+    d->animator = (ZAnimator){{0}, 0, 1.0f, true};
+}
+
 /* ---------------------------------------------------------------- rendering */
 
 ZVec2 z_sprite_size(const ZSprite *sp) {
@@ -216,6 +228,30 @@ ZVec2 z_sprite_size(const ZSprite *sp) {
     const ZTexture *t = z_texture_cache_get(sp->texture);
     float ppu = sp->pixels_per_unit > 0 ? sp->pixels_per_unit : 100.0f;
     return t ? z_v2((float)t->width / ppu, (float)t->height / ppu) : z_v2(1, 1);
+}
+
+/* What actually gets drawn: the sprite texture, or the current frame of the animator's clip. */
+typedef struct SpriteView { const ZTexture *tex; ZRect uv; ZVec2 size; } SpriteView;
+
+static SpriteView sprite_view(const ZEntityData *d) {
+    const ZSprite *sp = &d->sprite;
+    SpriteView v = {NULL, {0, 0, 1, 1}, {1, 1}};
+    const ZAnimClip *clip = (d->mask & Z_COMP_ANIMATOR) ? z_anim_clip_get(d->animator.clip) : NULL;
+    if (clip) {
+        v.tex = z_texture_cache_get(clip->texture[0] ? clip->texture : sp->texture);
+        v.uv = z_anim_cell_uv(clip, z_anim_sheet_cell_at(clip, d->animator.time));
+    } else {
+        v.tex = z_texture_cache_get(sp->texture);
+    }
+    float ppu = sp->pixels_per_unit > 0 ? sp->pixels_per_unit : 100.0f;
+    if (sp->size.x > 0 && sp->size.y > 0) v.size = sp->size;
+    else if (v.tex) v.size = z_v2((float)v.tex->width * v.uv.w / ppu, (float)v.tex->height * v.uv.h / ppu);
+    return v;
+}
+
+ZVec2 z_entity_sprite_size(const ZScene *s, ZEntity e) {
+    const ZEntityData *d = z_entity_get_const(s, e);
+    return d ? sprite_view(d).size : z_v2(1, 1);
 }
 
 typedef struct DrawItem { ZEntity e; int layer; int order; } DrawItem;
@@ -245,10 +281,9 @@ void z_scene_render(const ZScene *s) {
     int n;
     DrawItem *items = gather(s, &n);
     for (int i = 0; i < n; i++) {
-        const ZSprite *sp = &z_entity_get_const(s, items[i].e)->sprite;
-        const ZTexture *tex = z_texture_cache_get(sp->texture);
-        z_draw_sprite(tex, z_entity_world_matrix(s, items[i].e), z_sprite_size(sp), sp->color,
-                      (ZRect){0, 0, 1, 1}, sp->flip_x, sp->flip_y);
+        const ZEntityData *d = z_entity_get_const(s, items[i].e);
+        SpriteView v = sprite_view(d);
+        z_draw_sprite(v.tex, z_entity_world_matrix(s, items[i].e), v.size, d->sprite.color, v.uv, d->sprite.flip_x, d->sprite.flip_y);
     }
     z_free(items);
 }
@@ -258,9 +293,8 @@ ZEntity z_scene_pick(const ZScene *s, ZVec2 p) {
     DrawItem *items = gather(s, &n);
     ZEntity hit = Z_NULL_ENTITY;
     for (int i = n - 1; i >= 0 && !hit; i--) {
-        const ZSprite *sp = &z_entity_get_const(s, items[i].e)->sprite;
         ZVec2 local = z_mat4_point(z_mat4_inverse_affine(z_entity_world_matrix(s, items[i].e)), p);
-        ZVec2 half = z_v2_mul(z_sprite_size(sp), 0.5f);
+        ZVec2 half = z_v2_mul(z_entity_sprite_size(s, items[i].e), 0.5f);
         if (fabsf(local.x) <= half.x && fabsf(local.y) <= half.y) hit = items[i].e;
     }
     z_free(items);
@@ -321,6 +355,10 @@ static void write_entity(FILE *f, const ZScene *s, ZEntity e, int parent_id, int
         fprintf(f, "collider %d %g %g %g %g %g %d %g %g\n", d->collider.shape, d->collider.size.x, d->collider.size.y,
                 d->collider.radius, d->collider.offset.x, d->collider.offset.y, d->collider.is_trigger,
                 d->collider.friction, d->collider.restitution);
+    if (d->mask & Z_COMP_AUDIO)
+        fprintf(f, "audio %g %d %d \"%s\"\n", d->audio.volume, d->audio.loop, d->audio.play_on_start, d->audio.clip);
+    if (d->mask & Z_COMP_ANIMATOR)
+        fprintf(f, "animator %g %d \"%s\"\n", d->animator.speed, d->animator.playing, d->animator.clip);
     if (d->mask & Z_COMP_SCRIPT) fprintf(f, "script \"%s\"\n", d->script.graph);
     for (ZEntity c = d->first_child; c; c = z_entity_get_const(s, c)->next_sibling) write_entity(f, s, c, id, next_id);
 }
@@ -397,6 +435,18 @@ bool z_scene_load(ZScene *s, const char *path) {
                 sscanf(line + 9, "%d %f %f %f %f %f %d %f %f", &shape, &d->collider.size.x, &d->collider.size.y, &d->collider.radius,
                        &d->collider.offset.x, &d->collider.offset.y, &trig, &d->collider.friction, &d->collider.restitution);
                 d->collider.shape = (ZShapeType)shape; d->collider.is_trigger = trig != 0;
+            } else if (strncmp(line, "audio ", 6) == 0) {
+                int lp = 0, pos = 1;
+                z_entity_add_audio(d);
+                sscanf(line + 6, "%f %d %d", &d->audio.volume, &lp, &pos);
+                d->audio.loop = lp != 0; d->audio.play_on_start = pos != 0;
+                read_quoted(line, d->audio.clip, sizeof d->audio.clip);
+            } else if (strncmp(line, "animator ", 9) == 0) {
+                int pl = 1;
+                z_entity_add_animator(d);
+                sscanf(line + 9, "%f %d", &d->animator.speed, &pl);
+                d->animator.playing = pl != 0;
+                read_quoted(line, d->animator.clip, sizeof d->animator.clip);
             } else if (strncmp(line, "script ", 7) == 0) {
                 d->mask |= Z_COMP_SCRIPT;
                 d->script.graph[0] = 0;

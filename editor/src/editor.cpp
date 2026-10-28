@@ -50,6 +50,8 @@ static void generate_player_graph(const char *path) {
     int key2 = z_graph_add_node(&g, ZN_ON_KEY_PRESSED, 40, 500);
     int jump = z_graph_add_node(&g, ZN_GET_VAR, 300, 560);
     int imp = z_graph_add_node(&g, ZN_ADD_IMPULSE, 520, 400);
+    int ps = z_graph_add_node(&g, ZN_PLAY_SOUND, 780, 400);
+    snprintf(z_graph_find_node(&g, ps)->text, 128, "Assets/Audio/jump.wav");
     z_graph_find_node(&g, speed)->ivalue = 0;
     z_graph_find_node(&g, jump)->ivalue = 1;
     z_graph_find_node(&g, key)->ivalue = Z_KEY_SPACE;
@@ -61,12 +63,33 @@ static void generate_player_graph(const char *path) {
     z_graph_connect(&g, key, 0, imp, 0);
     z_graph_connect(&g, key2, 0, imp, 0);
     z_graph_connect(&g, jump, 0, imp, 2);
+    z_graph_connect(&g, imp, 0, ps, 0);
+    z_graph_save(&g, path);
+    z_graph_free(&g);
+}
+
+static void generate_coin_graph(const char *path) {
+    if (z_file_exists(path)) return;
+    ZGraph g;
+    z_graph_init(&g, "CoinPickup");
+    int ev = z_graph_add_node(&g, ZN_ON_TRIGGER_ENTER, 40, 40);
+    int who = z_graph_add_node(&g, ZN_OTHER_NAME_IS, 40, 180);
+    int br = z_graph_add_node(&g, ZN_BRANCH, 300, 40);
+    int snd = z_graph_add_node(&g, ZN_PLAY_SOUND, 560, 40);
+    int kill = z_graph_add_node(&g, ZN_DESTROY_SELF, 820, 40);
+    snprintf(z_graph_find_node(&g, who)->text, 128, "Player");
+    snprintf(z_graph_find_node(&g, snd)->text, 128, "Assets/Audio/coin.wav");
+    z_graph_connect(&g, ev, 0, br, 0);
+    z_graph_connect(&g, who, 0, br, 1);
+    z_graph_connect(&g, br, 0, snd, 0);
+    z_graph_connect(&g, snd, 0, kill, 0);
     z_graph_save(&g, path);
     z_graph_free(&g);
 }
 
 void ed_init() {
     z_log_set_callback(on_log, nullptr);
+    z_audio_init();
     z_scene_init(&ed.scene, "Main");
     z_scene_init(&ed.baseline, "Main");
     z_scene_init(&ed.play_backup, "Backup");
@@ -74,7 +97,9 @@ void ed_init() {
     fs::create_directories("Assets/Scenes", ec);
     fs::create_directories("Assets/Sprites", ec);
     fs::create_directories("Assets/Scripts", ec);
-    generate_player_graph("Assets/Scripts/PlayerController.zgraph");
+    fs::create_directories("Assets/Audio", ec);
+    fs::create_directories("Assets/Animations", ec);
+    if (ed.project_template == "sandbox") { generate_player_graph("Assets/Scripts/PlayerController.zgraph"); generate_coin_graph("Assets/Scripts/CoinPickup.zgraph"); }
     ed_generate_default_assets();
     if (z_file_exists(ed.scene_path.c_str())) {
         ed_open_scene(ed.scene_path);
@@ -84,6 +109,7 @@ void ed_init() {
         snprintf(ed.scene.name, sizeof ed.scene.name, "Main");
         // Demo content so the first launch is not an empty void.
         z_entity_get(&ed.scene, z_scene_primary_camera(&ed.scene))->camera.clear_color = {0.10f, 0.12f, 0.17f, 1};
+        if (ed.project_template == "sandbox") {
         ZEntity bg = ed_create_sprite("Background", "Assets/Sprites/checker.png");
         auto *b = z_entity_get(&ed.scene, bg);
         b->transform.scale = {18, 10}; b->sprite.color = {0.16f, 0.2f, 0.28f, 1}; b->sprite.layer = -10;
@@ -125,12 +151,26 @@ void ed_init() {
             Z_SCENE_FOREACH(&ed.scene, ce)
                 if (strcmp(z_entity_get(&ed.scene, ce)->name, name) == 0) phys(ce, Z_BODY_DYNAMIC, false);
         }
+        for (int i = 0; i < 3; i++) {
+            ZEntity coin = ed_create_animated_sprite();
+            auto *cd = z_entity_get(&ed.scene, coin);
+            snprintf(cd->name, sizeof cd->name, "Coin %d", i + 1);
+            snprintf(cd->animator.clip, sizeof cd->animator.clip, "Assets/Animations/CoinSpin.zanim");
+            cd->transform.position = {-1.0f + i * 1.8f, -1.6f};
+            cd->transform.scale = {0.7f, 0.7f};
+            cd->sprite.layer = 4;
+            z_entity_add_collider(cd);
+            cd->collider.shape = Z_SHAPE_CIRCLE; cd->collider.radius = 0.5f; cd->collider.is_trigger = true;
+            cd->mask |= Z_COMP_SCRIPT;
+            snprintf(cd->script.graph, sizeof cd->script.graph, "Assets/Scripts/CoinPickup.zgraph");
+        }
         for (int side = -1; side <= 1; side += 2) {
             ZEntity wall = ed_create_sprite("Wall", "Assets/Sprites/square.png");
             auto *wd = z_entity_get(&ed.scene, wall);
             wd->transform.position = {side * 7.5f, 0}; wd->transform.scale = {1, 10};
             wd->sprite.color = {0.2f, 0.25f, 0.35f, 1};
             phys(wall, Z_BODY_STATIC, false);
+        }
         }
         z_scene_save(&ed.scene, ed.scene_path.c_str());
     }
@@ -141,6 +181,7 @@ void ed_init() {
 }
 
 void ed_shutdown() {
+    z_audio_shutdown();
     if (ed.rt_active) z_runtime_free(&ed.rt);
     z_graph_free(&ed.graph);
     free_stack(ed.undo);
@@ -205,6 +246,18 @@ ZEntity ed_create_camera(ZEntity parent) {
     d->mask |= Z_COMP_CAMERA;
     d->camera = {5.0f, {0.1f, 0.1f, 0.12f, 1}, !z_scene_primary_camera(&ed.scene)};
     if (d->camera.primary) snprintf(d->name, sizeof d->name, "Main Camera");
+    return e;
+}
+
+ZEntity ed_create_audio_source(ZEntity parent) {
+    ZEntity e = z_entity_create(&ed.scene, "Audio Source", parent);
+    z_entity_add_audio(z_entity_get(&ed.scene, e));
+    return e;
+}
+
+ZEntity ed_create_animated_sprite(ZEntity parent) {
+    ZEntity e = ed_create_sprite("Animated Sprite", "", parent);
+    z_entity_add_animator(z_entity_get(&ed.scene, e));
     return e;
 }
 
@@ -315,13 +368,48 @@ bool ed_create_graph(const std::string &path) {
     return ok;
 }
 
+/* ---------------------------------------------------------- animation clips */
+
+bool ed_save_clip() {
+    if (!ed.clip_open || !ed.clip.path[0]) return false;
+    if (!z_anim_clip_save(&ed.clip, ed.clip.path)) return false;
+    ed.clip_dirty = false;
+    z_anim_cache_clear();
+    Z_INFO("Saved animation %s", ed.clip.path);
+    return true;
+}
+
+bool ed_open_clip(const std::string &path) {
+    if (ed.clip_open && ed.clip_dirty) ed_save_clip();
+    ZAnimClip c;
+    if (!z_anim_clip_load(&c, path.c_str())) { Z_ERROR("Cannot open animation %s", path.c_str()); return false; }
+    ed.clip = c;
+    ed.clip_open = true;
+    ed.clip_dirty = false;
+    ed.clip_preview_time = 0;
+    ed.show_anim = true;
+    ed.focus_anim_tab = true;
+    return true;
+}
+
+bool ed_create_clip(const std::string &path) {
+    ZAnimClip c;
+    z_anim_clip_default(&c);
+    if (!ed.image_assets.empty()) snprintf(c.texture, sizeof c.texture, "%s", ed.image_assets[0].c_str());
+    bool ok = z_anim_clip_save(&c, path.c_str());
+    if (ok) { Z_INFO("Created %s", path.c_str()); ed_rescan_assets(true); }
+    return ok;
+}
+
 /* -------------------------------------------------------------- play mode */
 
 void ed_play() {
     if (ed.play != PlayState::Edit) return;
     ed_commit_if_idle();
     if (ed.graph_open && ed.graph_dirty) ed_save_graph();
+    if (ed.clip_open && ed.clip_dirty) ed_save_clip();
     z_script_cache_clear();   // re-read graphs from disk so the latest edits run
+    z_anim_cache_clear();
     z_scene_copy(&ed.play_backup, &ed.scene);
     z_runtime_init(&ed.rt, &ed.scene, &ed.game_input);
     ed.rt_active = true;
@@ -380,6 +468,8 @@ void ed_rescan_assets(bool force) {
     ed.assets_scanned_at = now;
     ed.image_assets.clear();
     ed.graph_assets.clear();
+    ed.audio_assets.clear();
+    ed.anim_assets.clear();
     std::error_code ec;
     for (fs::recursive_directory_iterator it("Assets", ec), end; !ec && it != end; it.increment(ec)) {
         if (!it->is_regular_file()) continue;
@@ -387,9 +477,13 @@ void ed_rescan_assets(bool force) {
         Icon ic = icon_for_path(p, false);
         if (ic == Icon::Image) ed.image_assets.push_back(p);
         else if (ic == Icon::Graph) ed.graph_assets.push_back(p);
+        else if (ic == Icon::Audio) ed.audio_assets.push_back(p);
+        else if (ic == Icon::Animation) ed.anim_assets.push_back(p);
     }
     std::sort(ed.image_assets.begin(), ed.image_assets.end());
     std::sort(ed.graph_assets.begin(), ed.graph_assets.end());
+    std::sort(ed.audio_assets.begin(), ed.audio_assets.end());
+    std::sort(ed.anim_assets.begin(), ed.anim_assets.end());
 }
 
 static void write_sprite(const char *path, int n, float (*shape)(int, int, int)) {
@@ -406,7 +500,46 @@ static void write_sprite(const char *path, int n, float (*shape)(int, int, int))
     stbi_write_png(path, n, n, 4, px.data(), n * 4);
 }
 
+static void write_sound(const char *path, float seconds, float (*gen)(float t, float dur)) {
+    if (z_file_exists(path)) return;
+    const int rate = 22050;
+    int n = (int)(seconds * rate);
+    std::vector<short> pcm((size_t)n);
+    for (int i = 0; i < n; i++) pcm[(size_t)i] = (short)(z_clamp(gen((float)i / rate, seconds), -1, 1) * 22000);
+    z_audio_write_wav(path, pcm.data(), n, rate);
+}
+
+static void write_coin_sheet(const char *path) {
+    if (z_file_exists(path)) return;
+    const int cell = 64, frames = 6, w = cell * frames;
+    std::vector<unsigned char> px((size_t)w * cell * 4, 0);
+    for (int f = 0; f < frames; f++) {
+        float sx = fmaxf(0.18f, fabsf(cosf((float)f * Z_PI / (float)frames)));
+        for (int y = 0; y < cell; y++)
+            for (int x = 0; x < cell; x++) {
+                float dx = ((float)x + 0.5f - cell * 0.5f) / (28.0f * sx), dy = ((float)y + 0.5f - cell * 0.5f) / 28.0f;
+                float d = sqrtf(dx * dx + dy * dy);
+                if (d > 1.0f) continue;
+                float rim = d > 0.82f ? 0.6f : z_clamp(0.85f - 0.15f * dy, 0.6f, 1.0f);
+                unsigned char *p = &px[((size_t)y * w + (size_t)(f * cell + x)) * 4];
+                p[0] = (unsigned char)(255 * rim); p[1] = (unsigned char)(205 * rim); p[2] = (unsigned char)(60 * rim); p[3] = 255;
+            }
+    }
+    stbi_write_png(path, w, cell, 4, px.data(), w * 4);
+}
+
 void ed_generate_default_assets() {
+    write_sound("Assets/Audio/jump.wav", 0.18f, [](float t, float d) { float f = 300 + 500 * t / d; return sinf(2 * Z_PI * f * t) * (1 - t / d) * 0.8f; });
+    write_sound("Assets/Audio/hit.wav", 0.14f, [](float t, float d) { float n = sinf(t * 91237.0f) * sinf(t * 7919.0f); return (n * 0.6f + sinf(2 * Z_PI * 120 * t) * 0.5f) * (1 - t / d); });
+    write_sound("Assets/Audio/coin.wav", 0.22f, [](float t, float d) { float f = t < 0.08f ? 988 : 1319; return sinf(2 * Z_PI * f * t) * (1 - t / d) * 0.7f; });
+    write_coin_sheet("Assets/Sprites/coin_sheet.png");
+    if (!z_file_exists("Assets/Animations/CoinSpin.zanim")) {
+        ZAnimClip c;
+        z_anim_clip_default(&c);
+        snprintf(c.texture, sizeof c.texture, "Assets/Sprites/coin_sheet.png");
+        c.cols = 6; c.rows = 1; c.fps = 10;
+        z_anim_clip_save(&c, "Assets/Animations/CoinSpin.zanim");
+    }
     write_sprite("Assets/Sprites/square.png", 64, [](int x, int y, int n) {
         float r = 8, cx = fminf((float)x + 0.5f, (float)n - (float)x - 0.5f), cy = fminf((float)y + 0.5f, (float)n - (float)y - 0.5f);
         if (cx >= r || cy >= r) return 1.0f;
@@ -432,6 +565,8 @@ static void create_menu_items(ZEntity parent) {
     if (ImGui::MenuItem("Sprite")) { ed.selected = ed_create_sprite("Sprite", "Assets/Sprites/square.png", parent); ed_mark_edited(); }
     if (ImGui::MenuItem("Circle")) { ed.selected = ed_create_sprite("Circle", "Assets/Sprites/circle.png", parent); ed_mark_edited(); }
     if (ImGui::MenuItem("Camera")) { ed.selected = ed_create_camera(parent); ed_mark_edited(); }
+    if (ImGui::MenuItem("Animated Sprite")) { ed.selected = ed_create_animated_sprite(parent); ed_mark_edited(); }
+    if (ImGui::MenuItem("Audio Source")) { ed.selected = ed_create_audio_source(parent); ed_mark_edited(); }
     ImGui::Separator();
     if (ImGui::MenuItem("Box Body (dynamic)")) { ed.selected = ed_create_physics_box("Box Body", Z_BODY_DYNAMIC); ed_mark_edited(); }
     if (ImGui::MenuItem("Circle Body (dynamic)")) { ed.selected = ed_create_physics_box("Circle Body", Z_BODY_DYNAMIC); ed_mark_edited(); }
@@ -452,6 +587,12 @@ void ed_draw_menu_bar() {
                 g_save_as_popup = true;
             }
             ImGui::Separator();
+            if (ImGui::MenuItem("Switch Project...")) {
+                if (ed.dirty) ed_save_scene(ed.scene_path);
+                ed_stop();
+                ed.relaunch = true;
+                ed.want_quit = true;
+            }
             if (ImGui::MenuItem("Exit", "Alt+F4")) ed.want_quit = true;
             ImGui::EndMenu();
         }
@@ -487,6 +628,7 @@ void ed_draw_menu_bar() {
             ImGui::MenuItem("Content Browser", nullptr, &ed.show_content);
             ImGui::MenuItem("Console", nullptr, &ed.show_console);
             ImGui::MenuItem("Visual Script", nullptr, &ed.show_graph);
+            ImGui::MenuItem("Animation Clip", nullptr, &ed.show_anim);
             ImGui::MenuItem("Statistics", nullptr, &ed.show_stats);
             ImGui::Separator();
             if (ImGui::MenuItem("Reset Layout")) ed.reset_layout = true;

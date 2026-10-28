@@ -251,7 +251,7 @@ void draw_world_overlays() {
             }
         }
         if (sel && (d->mask & Z_COMP_SPRITE))
-            z_draw_rect_outline(z_entity_world_matrix(&ed.scene, e), z_sprite_size(&d->sprite), (ZColor){1, 0.78f, 0.2f, 1});
+            z_draw_rect_outline(z_entity_world_matrix(&ed.scene, e), z_entity_sprite_size(&ed.scene, e), (ZColor){1, 0.78f, 0.2f, 1});
     }
 }
 

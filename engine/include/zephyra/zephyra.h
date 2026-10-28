@@ -8,4 +8,6 @@
 #include "zephyra/physics.h"
 #include "zephyra/graph.h"
 #include "zephyra/script.h"
+#include "zephyra/audio.h"
+#include "zephyra/animation.h"
 #endif

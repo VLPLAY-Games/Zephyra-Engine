@@ -204,7 +204,7 @@ void panel_inspector() {
             ImGui::EndTable();
         }
     }
-    bool remove_body = false, remove_collider = false, remove_script = false;
+    bool remove_body = false, remove_collider = false, remove_script = false, remove_audio = false, remove_anim = false;
     if (d->mask & Z_COMP_RIGIDBODY) {
         if (component_header("Rigidbody 2D", &remove_body, Icon::Body) && begin_props("##body")) {
             ZRigidbody &b = d->body;
@@ -254,6 +254,68 @@ void panel_inspector() {
             ImGui::EndTable();
         }
     }
+    if (d->mask & Z_COMP_ANIMATOR) {
+        if (component_header("Animator", &remove_anim, Icon::Animation) && begin_props("##animator")) {
+            ZAnimator &an = d->animator;
+            begin_row("Clip");
+            std::string name = an.clip[0] ? std::filesystem::path(an.clip).filename().string() : "None";
+            if (ImGui::Button(name.c_str(), ImVec2(ImGui::GetContentRegionAvail().x - 52, 0))) ImGui::OpenPopup("##pickclip");
+            if (ImGui::BeginDragDropTarget()) {
+                if (const ImGuiPayload *pl = ImGui::AcceptDragDropPayload("ASSET_PATH")) {
+                    const char *path = (const char *)pl->Data;
+                    if (icon_for_path(path, false) == Icon::Animation) { snprintf(an.clip, sizeof an.clip, "%s", path); an.time = 0; ed_mark_edited(); }
+                }
+                ImGui::EndDragDropTarget();
+            }
+            ImGui::SameLine();
+            if (ImGui::Button("Edit") && an.clip[0]) ed_open_clip(an.clip);
+            ed_rescan_assets(false);
+            if (ImGui::BeginPopup("##pickclip")) {
+                if (ImGui::Selectable("None")) { an.clip[0] = 0; ed_mark_edited(); }
+                for (auto &a : ed.anim_assets)
+                    if (ImGui::Selectable(a.c_str(), a == an.clip)) { snprintf(an.clip, sizeof an.clip, "%s", a.c_str()); an.time = 0; ed_mark_edited(); }
+                if (ed.anim_assets.empty()) ImGui::TextDisabled("No clips yet: Content Browser > + Add > Animation Clip");
+                ImGui::EndPopup();
+            }
+            begin_row("Speed");
+            if (ImGui::DragFloat("##aspd", &an.speed, 0.02f, -10, 10, "%.2f")) ed_mark_edited();
+            begin_row("Playing");
+            if (ImGui::Checkbox("##aplay", &an.playing)) ed_mark_edited();
+            ImGui::EndTable();
+        }
+    }
+    if (d->mask & Z_COMP_AUDIO) {
+        if (component_header("Audio Source", &remove_audio, Icon::Audio) && begin_props("##audio")) {
+            ZAudioSource &au = d->audio;
+            begin_row("Clip");
+            std::string name = au.clip[0] ? std::filesystem::path(au.clip).filename().string() : "None";
+            if (ImGui::Button(name.c_str(), ImVec2(ImGui::GetContentRegionAvail().x - 52, 0))) ImGui::OpenPopup("##pickaudio");
+            if (ImGui::BeginDragDropTarget()) {
+                if (const ImGuiPayload *pl = ImGui::AcceptDragDropPayload("ASSET_PATH")) {
+                    const char *path = (const char *)pl->Data;
+                    if (icon_for_path(path, false) == Icon::Audio) { snprintf(au.clip, sizeof au.clip, "%s", path); ed_mark_edited(); }
+                }
+                ImGui::EndDragDropTarget();
+            }
+            ImGui::SameLine();
+            if (ImGui::Button("Play") && au.clip[0]) z_audio_play(z_audio_clip_get(au.clip), au.volume, 1.0f, false);
+            ed_rescan_assets(false);
+            if (ImGui::BeginPopup("##pickaudio")) {
+                if (ImGui::Selectable("None")) { au.clip[0] = 0; ed_mark_edited(); }
+                for (auto &a : ed.audio_assets)
+                    if (ImGui::Selectable(a.c_str(), a == au.clip)) { snprintf(au.clip, sizeof au.clip, "%s", a.c_str()); ed_mark_edited(); }
+                if (ed.audio_assets.empty()) ImGui::TextDisabled("Put .wav / .ogg files into Assets/");
+                ImGui::EndPopup();
+            }
+            begin_row("Volume");
+            if (ImGui::SliderFloat("##vol", &au.volume, 0, 1, "%.2f")) ed_mark_edited();
+            begin_row("Loop");
+            if (ImGui::Checkbox("##loop", &au.loop)) ed_mark_edited();
+            begin_row("Play On Start");
+            if (ImGui::Checkbox("##pos", &au.play_on_start)) ed_mark_edited();
+            ImGui::EndTable();
+        }
+    }
     if (d->mask & Z_COMP_SCRIPT) {
         if (component_header("Script (Visual)", &remove_script, Icon::Graph) && begin_props("##script")) {
             ZScript &sc = d->script;
@@ -280,6 +342,8 @@ void panel_inspector() {
             ImGui::EndTable();
         }
     }
+    if (remove_audio) { d->mask &= ~Z_COMP_AUDIO; ed_mark_edited(); }
+    if (remove_anim) { d->mask &= ~Z_COMP_ANIMATOR; ed_mark_edited(); }
     if (remove_body) { d->mask &= ~Z_COMP_RIGIDBODY; ed_mark_edited(); }
     if (remove_collider) { d->mask &= ~Z_COMP_COLLIDER; ed_mark_edited(); }
     if (remove_script) { d->mask &= ~Z_COMP_SCRIPT; ed_mark_edited(); }
@@ -313,9 +377,10 @@ void panel_inspector() {
             ed_mark_edited();
         }
         if (ImGui::MenuItem("Script (Visual)", nullptr, false, !(d->mask & Z_COMP_SCRIPT))) { d->mask |= Z_COMP_SCRIPT; d->script.graph[0] = 0; ed_mark_edited(); }
+        if (ImGui::MenuItem("Animator", nullptr, false, !(d->mask & Z_COMP_ANIMATOR))) { z_entity_add_animator(d); ed_mark_edited(); }
+        if (ImGui::MenuItem("Audio Source", nullptr, false, !(d->mask & Z_COMP_AUDIO))) { z_entity_add_audio(d); ed_mark_edited(); }
         ImGui::BeginDisabled();
-        ImGui::TextDisabled("Coming soon: Animator, Audio Source,");
-        ImGui::TextDisabled("Particles, Tilemap");
+        ImGui::TextDisabled("Coming soon: Particles, Tilemap");
         ImGui::EndDisabled();
         ImGui::EndPopup();
     }

@@ -8,8 +8,11 @@
 pip install --user cmake ninja   # if cmake is missing
 cmake -S . -B build -G Ninja
 cmake --build build
-./build/editor/zephyra_editor [project_dir]   # default project: ./Sandbox
+./build/editor/zephyra_editor            # opens the project hub (recent projects / new project)
+./build/editor/zephyra_editor <project>  # open a project folder directly
 ```
+
+Projects live outside the engine folder (default `~/ZephyraProjects/<name>`), each with a `<name>.zproject` file and an `Assets/` folder.
 
 Linux needs X11 + OpenGL development headers. Windows (Win32/WGL) code is written but not yet tested.
 
@@ -35,12 +38,19 @@ physics and sprite nodes.
   copies the assets: run `Build/game` from inside `Build/`. Headless: `zephyra_editor --build <project> [scene]`.
 - *View C Code* in the graph panel shows the generated source.
 
+## Audio and animation
+
+- **Audio**: WAV and OGG Vorbis decoding, software mixer (volume, pitch, loop), ALSA output on Linux (loaded at runtime,
+  no dev package needed) and winmm on Windows. `Audio Source` component plus *Play Sound* / *Stop All Sounds* nodes.
+- **Animation**: sprite-sheet clips (`.zanim`) with the Animation Clip editor (grid, frame order, live preview),
+  an `Animator` component and *Play Animation* / *Set Animation Speed* / *Set Flip X* nodes.
+
 ## Tests
 
 ```bash
-ctest --test-dir build --output-on-failure   # physics + interpreter-vs-generated-C comparison
+ctest --test-dir build --output-on-failure   # physics, interpreter-vs-generated-C, audio mixer, animation
 ```
 
 ## Roadmap
 
-Audio, animation, tilemaps, particles, UI system, prefabs, delay/timeline nodes, asset import settings, Windows build verification.
+Tilemaps, particles, UI system, prefabs, delay/timeline nodes, MP3 import, positional audio, asset import settings, Windows build verification.

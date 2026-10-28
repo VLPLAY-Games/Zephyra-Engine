@@ -77,6 +77,12 @@ float z_sapi_other_name_is(ZGraphCtx *c, const char *name);
 float z_sapi_random(ZGraphCtx *c, float lo, float hi);
 float z_sapi_divide(float a, float b);
 float z_sapi_sqrt(float v);
+void  z_sapi_play_sound(ZGraphCtx *c, const char *clip, float volume);
+void  z_sapi_stop_sounds(ZGraphCtx *c);
+void  z_sapi_play_animation(ZGraphCtx *c, const char *clip);
+void  z_sapi_stop_animation(ZGraphCtx *c);
+void  z_sapi_set_anim_speed(ZGraphCtx *c, float speed);
+void  z_sapi_set_flip_x(ZGraphCtx *c, float flip);
 void  z_sapi_print(ZGraphCtx *c, const char *label, float value);
 
 #ifdef __cplusplus
