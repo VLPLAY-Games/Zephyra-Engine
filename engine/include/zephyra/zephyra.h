@@ -1,0 +1,11 @@
+/* Zephyra Engine - umbrella header. */
+#ifndef ZEPHYRA_H
+#define ZEPHYRA_H
+#include "zephyra/core.h"
+#include "zephyra/platform.h"
+#include "zephyra/renderer.h"
+#include "zephyra/scene.h"
+#include "zephyra/physics.h"
+#include "zephyra/graph.h"
+#include "zephyra/script.h"
+#endif

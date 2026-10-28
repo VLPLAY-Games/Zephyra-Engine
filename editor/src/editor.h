@@ -1,0 +1,158 @@
+// Zephyra Editor - shared editor state and panel entry points.
+#pragma once
+
+#include <atomic>
+#include <string>
+#include <vector>
+#include <cstring>
+#ifdef _WIN32
+#define strcasecmp _stricmp
+#else
+#include <strings.h>
+#endif
+
+#include "imgui.h"
+#include "zephyra/zephyra.h"
+
+enum class Tool { Hand, Move, Rotate, Scale };
+enum class PlayState { Edit, Playing, Paused };
+
+struct LogLine {
+    ZLogLevel level;
+    std::string text;
+    double time;
+};
+
+struct Editor {
+    ZWindow *window = nullptr;
+    std::string exe_dir;
+
+    // Document
+    ZScene scene{};
+    ZScene baseline{};            // scene state at the last undo commit
+    std::vector<ZScene> undo, redo;
+    bool edit_pending = false;    // an edit happened this frame; commit when idle
+    bool dirty = false;
+    std::string scene_path = "Assets/Scenes/Main.zscene";
+    ZEntity selected = Z_NULL_ENTITY;
+
+    // Play mode
+    PlayState play = PlayState::Edit;
+    ZScene play_backup{};
+    double play_time = 0;
+
+    // Scene view
+    Tool tool = Tool::Move;
+    ZVec2 cam_pos{0, 0};
+    float cam_zoom = 64.0f;       // pixels per world unit
+    bool show_grid = true, show_gizmos = true, snap = false;
+    float snap_move = 0.25f, snap_rot = 15.0f, snap_scale = 0.1f;
+    ZRenderTarget scene_rt{}, game_rt{};
+    bool focus_game_tab = false, focus_scene_tab = false, focus_graph_tab = false;
+
+    // Runtime (play mode)
+    ZRuntime rt{};
+    bool rt_active = false;
+    bool step_requested = false;
+    bool game_input_enabled = false;
+    ZInput game_input{};
+
+    // Visual script editor
+    ZGraph graph{};
+    bool graph_open = false, graph_dirty = false, show_graph = true;
+    int graph_selected = -1;
+
+    // Build
+    std::atomic<bool> build_running{false};
+    std::vector<std::string> pending_logs;   // lines from the build thread, flushed on the UI thread
+
+    // Panels
+    bool show_hierarchy = true, show_inspector = true, show_scene = true, show_game = true,
+         show_content = true, show_console = true, show_stats = false, show_demo = false;
+    bool reset_layout = false;
+
+    // Console
+    std::vector<LogLine> log;
+    int log_infos = 0, log_warns = 0, log_errors = 0;
+
+    // Assets
+    std::string content_dir = "Assets";
+    std::vector<std::string> image_assets;   // every image under Assets/ (cached)
+    std::vector<std::string> graph_assets;   // every .zgraph under Assets/
+    double assets_scanned_at = -100;
+
+    // Frame info
+    float dt = 0, fps = 0;
+    ZRenderStats scene_stats{};
+    bool want_quit = false;
+};
+
+extern Editor ed;
+
+// editor.cpp - document operations
+void ed_init();
+void ed_shutdown();
+void ed_mark_edited();                 // call whenever the scene was modified
+void ed_commit_if_idle();              // end of frame: push undo snapshot when no widget is active
+void ed_undo();
+void ed_redo();
+void ed_select(ZEntity e);
+void ed_new_scene();
+bool ed_open_scene(const std::string &path);
+bool ed_save_scene(const std::string &path);
+void ed_play();
+void ed_stop();
+void ed_pause_toggle();
+ZEntity ed_create_empty(ZEntity parent = Z_NULL_ENTITY);
+ZEntity ed_create_sprite(const char *name, const char *texture, ZEntity parent = Z_NULL_ENTITY);
+ZEntity ed_create_camera(ZEntity parent = Z_NULL_ENTITY);
+void ed_delete_selected();
+void ed_duplicate_selected();
+void ed_rescan_assets(bool force);
+ZEntity ed_create_physics_box(const char *name, ZBodyType type);
+// visual scripts
+bool ed_open_graph(const std::string &path);
+bool ed_save_graph();
+bool ed_create_graph(const std::string &path);
+// build (build.cpp)
+void ed_start_build();
+void ed_flush_build_logs();     // call from the UI thread
+bool build_project(const std::string &start_scene, void (*log)(const char *line, void *user), void *user);
+void ed_generate_default_assets();
+void ed_tick(float dt);
+void ed_update_game_input();
+void ed_draw_menu_bar();
+void ed_draw_toolbar(float height);
+void ed_draw_status_bar(float height);
+void ed_handle_shortcuts();
+
+// panels
+void panel_hierarchy();
+void panel_inspector();
+void panel_scene_view();
+void panel_game_view();
+void panel_content();
+void panel_console();
+void panel_graph();
+void ed_begin_rename(ZEntity e);
+
+// platform_imgui.cpp
+void imgui_platform_init(ZWindow *w);
+void imgui_platform_event(const ZEvent &e);
+void imgui_platform_new_frame(ZWindow *w, float dt);
+void imgui_platform_apply_cursor();
+
+// theme.cpp
+void apply_theme();
+void load_fonts(const std::string &exe_dir);
+
+// icons.cpp - vector icons drawn with ImDrawList (font independent)
+enum class Icon { Graph, Body, Collider, Play, Pause, Step, Stop, Hand, Move, Rotate, Scale, Folder, File, Image, Scene, Plus, Eye, Camera, Sprite, Entity, Grid };
+void draw_icon(ImDrawList *dl, Icon icon, ImVec2 center, float size, ImU32 color);
+bool icon_button(const char *id, Icon icon, bool active, ImVec2 size, ImU32 active_color = 0, const char *tooltip = nullptr);
+Icon icon_for_path(const std::string &path, bool is_dir);
+
+static inline ImTextureID tex_id(const ZTexture &t) { return (ImTextureID)(intptr_t)t.id; }
+static inline ImVec2 to_im(ZVec2 v) { return ImVec2(v.x, v.y); }
+
+void ed_draw_create_menu(ZEntity parent);

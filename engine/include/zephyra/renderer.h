@@ -1,0 +1,49 @@
+/* Zephyra Engine - 2D batch renderer, textures and render targets. */
+#ifndef ZEPHYRA_RENDERER_H
+#define ZEPHYRA_RENDERER_H
+
+#include "zephyra/core.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef struct ZTexture { uint32_t id; int width, height; } ZTexture;
+
+ZTexture z_texture_create(const void *rgba, int width, int height, bool filter);
+ZTexture z_texture_load(const char *path, bool filter); /* id == 0 on failure */
+void     z_texture_destroy(ZTexture *t);
+
+/* Path-keyed texture cache. Returns NULL (and logs once) when loading fails.
+ * Pixel-art friendly: set nearest = true to use point filtering. */
+const ZTexture *z_texture_cache_get(const char *path);
+void z_texture_cache_invalidate(const char *path); /* reload on next get */
+void z_texture_cache_clear(void);
+
+typedef struct ZRenderTarget { uint32_t fbo; ZTexture color; } ZRenderTarget;
+
+bool z_rt_create(ZRenderTarget *rt, int width, int height);
+void z_rt_resize(ZRenderTarget *rt, int width, int height); /* no-op if unchanged */
+void z_rt_destroy(ZRenderTarget *rt);
+/* Binds rt (or the default framebuffer when NULL) and sets the viewport. */
+void z_rt_bind(const ZRenderTarget *rt, int fallback_width, int fallback_height);
+
+typedef struct ZRenderStats { int draw_calls, quads, lines; } ZRenderStats;
+
+bool z_renderer_init(void);
+void z_renderer_shutdown(void);
+void z_renderer_clear(ZColor c);
+void z_renderer_begin(ZMat4 view_proj);
+void z_renderer_end(void);
+ZRenderStats z_renderer_stats(void);   /* stats of the last begin/end pair */
+
+/* model maps the unit quad [-0.5,0.5]^2 scaled by `size` into world space. */
+void z_draw_sprite(const ZTexture *tex, ZMat4 model, ZVec2 size, ZColor color, ZRect uv, bool flip_x, bool flip_y);
+void z_draw_line(ZVec2 a, ZVec2 b, ZColor color);
+void z_draw_rect_outline(ZMat4 model, ZVec2 size, ZColor color);
+void z_draw_circle_outline(ZVec2 center, float radius, ZColor color, int segments);
+
+#ifdef __cplusplus
+}
+#endif
+#endif

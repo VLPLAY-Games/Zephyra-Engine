@@ -1,0 +1,155 @@
+/* Zephyra Engine - scene graph / entity-component storage and scene rendering. */
+#ifndef ZEPHYRA_SCENE_H
+#define ZEPHYRA_SCENE_H
+
+#include "zephyra/renderer.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* Entity handle: low 20 bits = slot index + 1, high 12 bits = generation. 0 = null. */
+typedef uint32_t ZEntity;
+#define Z_NULL_ENTITY 0u
+
+typedef enum ZComponentBit {
+    Z_COMP_SPRITE = 1u << 0,
+    Z_COMP_CAMERA = 1u << 1,
+    Z_COMP_RIGIDBODY = 1u << 2,
+    Z_COMP_COLLIDER = 1u << 3,
+    Z_COMP_SCRIPT = 1u << 4
+} ZComponentBit;
+
+typedef struct ZTransform {
+    ZVec2 position;
+    float rotation; /* degrees, counter-clockwise */
+    ZVec2 scale;
+} ZTransform;
+
+typedef struct ZSprite {
+    char texture[256];  /* path relative to the working directory; empty = white */
+    ZColor color;
+    ZVec2 size;         /* world units at scale 1; (0,0) = texture size / pixels_per_unit */
+    float pixels_per_unit;
+    int layer;          /* sorting layer / z-order, higher draws on top */
+    bool flip_x, flip_y;
+} ZSprite;
+
+typedef struct ZCamera {
+    float ortho_size;   /* half of the vertical view height, world units */
+    ZColor clear_color;
+    bool primary;
+} ZCamera;
+
+typedef enum ZBodyType { Z_BODY_STATIC, Z_BODY_DYNAMIC, Z_BODY_KINEMATIC } ZBodyType;
+
+typedef struct ZRigidbody {
+    ZBodyType type;
+    float mass;
+    float gravity_scale;
+    float linear_drag, angular_drag;
+    bool fixed_rotation;
+    ZVec2 velocity;             /* runtime state, kept in the component */
+    float angular_velocity;     /* radians / second */
+} ZRigidbody;
+
+typedef enum ZShapeType { Z_SHAPE_BOX, Z_SHAPE_CIRCLE } ZShapeType;
+
+typedef struct ZCollider {
+    ZShapeType shape;
+    ZVec2 size;                 /* box: full extents in local units (scaled by transform) */
+    float radius;               /* circle: local units */
+    ZVec2 offset;
+    bool is_trigger;
+    float friction, restitution;
+} ZCollider;
+
+#define Z_SCRIPT_MAX_VARS 16
+
+/* Visual script attached to an entity; the graph lives in a .zgraph asset. */
+typedef struct ZScript {
+    char graph[256];
+    float vars[Z_SCRIPT_MAX_VARS];  /* runtime instance variables */
+    bool started;
+} ZScript;
+
+typedef struct ZEntityData {
+    uint32_t gen;       /* current generation of this slot */
+    bool alive;
+    bool active;
+    char name[64];
+    uint32_t mask;      /* ZComponentBit flags */
+    ZEntity parent, first_child, next_sibling, prev_sibling;
+    ZTransform transform;
+    ZSprite sprite;
+    ZCamera camera;
+    ZRigidbody body;
+    ZCollider collider;
+    ZScript script;
+} ZEntityData;
+
+typedef struct ZScene {
+    char name[64];
+    ZEntityData *slots;
+    int count, capacity;      /* slots in use / allocated */
+    int *free_list;
+    int free_count, free_capacity;
+    ZEntity root_first;       /* first root entity (linked through next_sibling) */
+    ZEntity root_last;
+} ZScene;
+
+void z_scene_init(ZScene *s, const char *name);
+void z_scene_free(ZScene *s);
+void z_scene_clear(ZScene *s);
+void z_scene_copy(ZScene *dst, const ZScene *src);   /* deep copy; dst is (re)initialised */
+
+ZEntity z_entity_create(ZScene *s, const char *name, ZEntity parent);
+ZEntity z_entity_duplicate(ZScene *s, ZEntity e);    /* deep (children included) */
+void    z_entity_destroy(ZScene *s, ZEntity e);      /* destroys children too */
+bool    z_entity_valid(const ZScene *s, ZEntity e);
+ZEntityData *z_entity_get(ZScene *s, ZEntity e);     /* NULL when invalid */
+const ZEntityData *z_entity_get_const(const ZScene *s, ZEntity e);
+
+/* Moves e under new_parent (Z_NULL_ENTITY = root) before `before` (or last).
+ * keep_world preserves the world transform. Returns false for cycles. */
+bool    z_entity_set_parent(ZScene *s, ZEntity e, ZEntity new_parent, ZEntity before, bool keep_world);
+bool    z_entity_is_descendant(const ZScene *s, ZEntity e, ZEntity ancestor);
+
+ZMat4   z_entity_local_matrix(const ZScene *s, ZEntity e);
+ZMat4   z_entity_world_matrix(const ZScene *s, ZEntity e);
+bool    z_entity_active_in_hierarchy(const ZScene *s, ZEntity e);
+void    z_entity_set_world_position(ZScene *s, ZEntity e, ZVec2 world_pos);
+
+/* Iteration over all live entities in creation order. */
+#define Z_SCENE_FOREACH(scene, ent)                                                         \
+    for (int _i = 0; _i < (scene)->count; _i++)                                             \
+        if ((scene)->slots[_i].alive)                                                       \
+            for (ZEntity ent = z_entity_handle(&(scene)->slots[_i], _i), _once = 1; _once; _once = 0)
+
+static inline ZEntity z_entity_handle(const ZEntityData *d, int index) {
+    return ((d->gen & 0xFFFu) << 20) | (uint32_t)(index + 1);
+}
+
+/* Rendering. Draws every active sprite sorted by layer then hierarchy order.
+ * Caller binds the target and calls z_renderer_begin/end around it. */
+void z_scene_render(const ZScene *s);
+ZEntity z_scene_primary_camera(const ZScene *s);
+/* World-space size of a sprite (explicit size, else texture size / pixels_per_unit). */
+ZVec2   z_sprite_size(const ZSprite *sp);
+/* Returns the topmost sprite entity under world point p, or Z_NULL_ENTITY. */
+ZEntity z_scene_pick(const ZScene *s, ZVec2 p);
+/* View-projection for a camera entity rendering into an aspect ratio. */
+ZMat4   z_camera_view_proj(const ZScene *s, ZEntity cam, float aspect);
+
+/* Default-initialises a component and sets its mask bit. */
+void z_entity_add_rigidbody(ZEntityData *d);
+void z_entity_add_collider(ZEntityData *d);
+
+/* Scene (de)serialization: human readable, diff-friendly text (.zscene). */
+bool z_scene_save(const ZScene *s, const char *path);
+bool z_scene_load(ZScene *s, const char *path);
+
+#ifdef __cplusplus
+}
+#endif
+#endif

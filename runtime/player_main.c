@@ -1,0 +1,62 @@
+/* Zephyra standalone player: runs ZG_START_SCENE with compiled scripts.
+ * Built by the editor's "Build Game" command together with generated/registry.c. */
+#include "zephyra/zephyra.h"
+
+#ifndef ZG_START_SCENE
+#define ZG_START_SCENE "Assets/Scenes/Main.zscene"
+#endif
+
+extern void zg_register_all(void);
+
+int main(void) {
+    ZWindow *win = z_window_create("Zephyra Game", 1280, 720);
+    if (!win) return 1;
+    z_window_set_vsync(win, true);
+    if (!z_renderer_init()) return 1;
+    zg_register_all();
+
+    ZScene scene;
+    z_scene_init(&scene, "Game");
+    if (!z_scene_load(&scene, ZG_START_SCENE)) { Z_ERROR("Cannot load start scene %s", ZG_START_SCENE); return 1; }
+
+    ZRuntime rt;
+    z_runtime_init(&rt, &scene, z_window_input(win));
+
+    bool running = true;
+    double last = z_time_now();
+    while (running) {
+        double now = z_time_now();
+        float dt = (float)(now - last);
+        last = now;
+        if (dt > 0.1f) dt = 0.1f;
+
+        z_window_new_frame(win);
+        ZEvent ev;
+        while (z_window_poll(win, &ev)) {
+            if (ev.type == Z_EVENT_CLOSE) running = false;
+            if (ev.type == Z_EVENT_KEY && ev.down && ev.key == Z_KEY_ESCAPE && (ev.mods & Z_MOD_SHIFT)) running = false;
+        }
+
+        z_runtime_update(&rt, dt);
+
+        int w, h;
+        z_window_size(win, &w, &h);
+        z_rt_bind(NULL, w, h);
+        ZEntity cam = z_scene_primary_camera(&scene);
+        if (cam) {
+            z_renderer_clear(z_entity_get(&scene, cam)->camera.clear_color);
+            z_renderer_begin(z_camera_view_proj(&scene, cam, h > 0 ? (float)w / (float)h : 1.0f));
+            z_scene_render(&scene);
+            z_renderer_end();
+        } else {
+            z_renderer_clear((ZColor){0, 0, 0, 1});
+        }
+        z_window_swap(win);
+    }
+
+    z_runtime_free(&rt);
+    z_scene_free(&scene);
+    z_renderer_shutdown();
+    z_window_destroy(win);
+    return 0;
+}

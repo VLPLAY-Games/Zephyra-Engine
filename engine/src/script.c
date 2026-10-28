@@ -1,0 +1,316 @@
+#include "zephyra/script.h"
+
+#include <stdio.h>
+
+_Static_assert(Z_GRAPH_MAX_VARS == Z_SCRIPT_MAX_VARS, "graph and script variable limits must match");
+
+/* ----------------------------------------------------------- script API */
+
+static ZEntityData *self_data(ZGraphCtx *c) { return z_entity_get(c->scene, c->self); }
+
+float z_sapi_pos_x(ZGraphCtx *c) { ZMat4 m = z_entity_world_matrix(c->scene, c->self); return m.m[12]; }
+float z_sapi_pos_y(ZGraphCtx *c) { ZMat4 m = z_entity_world_matrix(c->scene, c->self); return m.m[13]; }
+void z_sapi_set_position(ZGraphCtx *c, float x, float y) { z_entity_set_world_position(c->scene, c->self, z_v2(x, y)); }
+void z_sapi_translate(ZGraphCtx *c, float dx, float dy) {
+    ZMat4 m = z_entity_world_matrix(c->scene, c->self);
+    z_entity_set_world_position(c->scene, c->self, z_v2(m.m[12] + dx, m.m[13] + dy));
+}
+float z_sapi_rotation(ZGraphCtx *c) { ZEntityData *d = self_data(c); return d ? d->transform.rotation : 0; }
+void z_sapi_set_rotation(ZGraphCtx *c, float deg) { ZEntityData *d = self_data(c); if (d) d->transform.rotation = deg; }
+void z_sapi_rotate(ZGraphCtx *c, float deg) { ZEntityData *d = self_data(c); if (d) d->transform.rotation += deg; }
+void z_sapi_set_scale(ZGraphCtx *c, float x, float y) { ZEntityData *d = self_data(c); if (d) d->transform.scale = z_v2(x, y); }
+
+static void queue_destroy(ZRuntime *rt, ZEntity e) {
+    if (!e) return;
+    if (rt->destroy_count == rt->destroy_cap) {
+        rt->destroy_cap = rt->destroy_cap ? rt->destroy_cap * 2 : 16;
+        rt->destroy_list = z_realloc(rt->destroy_list, sizeof(ZEntity) * (size_t)rt->destroy_cap);
+    }
+    rt->destroy_list[rt->destroy_count++] = e;
+}
+void z_sapi_destroy_self(ZGraphCtx *c) { queue_destroy(c->rt, c->self); }
+void z_sapi_destroy_other(ZGraphCtx *c) { queue_destroy(c->rt, c->other); }
+void z_sapi_set_active(ZGraphCtx *c, float a) { ZEntityData *d = self_data(c); if (d) d->active = a != 0.0f; }
+
+float z_sapi_vel_x(ZGraphCtx *c) { ZEntityData *d = self_data(c); return d ? d->body.velocity.x : 0; }
+float z_sapi_vel_y(ZGraphCtx *c) { ZEntityData *d = self_data(c); return d ? d->body.velocity.y : 0; }
+static ZRigidbody *body_of(ZGraphCtx *c) {
+    ZEntityData *d = self_data(c);
+    return d && (d->mask & Z_COMP_RIGIDBODY) ? &d->body : NULL;
+}
+void z_sapi_set_velocity(ZGraphCtx *c, float x, float y) { ZRigidbody *b = body_of(c); if (b) b->velocity = z_v2(x, y); }
+void z_sapi_set_vel_x(ZGraphCtx *c, float x) { ZRigidbody *b = body_of(c); if (b) b->velocity.x = x; }
+void z_sapi_set_vel_y(ZGraphCtx *c, float y) { ZRigidbody *b = body_of(c); if (b) b->velocity.y = y; }
+void z_sapi_add_impulse(ZGraphCtx *c, float x, float y) {
+    ZRigidbody *b = body_of(c);
+    if (b && b->type == Z_BODY_DYNAMIC && b->mass > 0) b->velocity = z_v2_add(b->velocity, z_v2(x / b->mass, y / b->mass));
+}
+void z_sapi_set_color(ZGraphCtx *c, float r, float g, float b, float a) {
+    ZEntityData *d = self_data(c);
+    if (d && (d->mask & Z_COMP_SPRITE)) d->sprite.color = (ZColor){r, g, b, a};
+}
+
+float z_sapi_key_down(ZGraphCtx *c, int key) {
+    return c->rt->input && key > 0 && key < Z_KEY_COUNT && c->rt->input->key_down[key] ? 1.0f : 0.0f;
+}
+float z_sapi_key_axis(ZGraphCtx *c, int neg, int pos) { return z_sapi_key_down(c, pos) - z_sapi_key_down(c, neg); }
+float z_sapi_other_name_is(ZGraphCtx *c, const char *name) {
+    const ZEntityData *o = z_entity_get_const(c->scene, c->other);
+    return o && strcmp(o->name, name) == 0 ? 1.0f : 0.0f;
+}
+float z_sapi_random(ZGraphCtx *c, float lo, float hi) {
+    uint32_t *s = &c->rt->rng;
+    *s = *s * 1664525u + 1013904223u;
+    return lo + (hi - lo) * ((float)(*s >> 8) / 16777216.0f);
+}
+float z_sapi_divide(float a, float b) { return b != 0.0f ? a / b : 0.0f; }
+float z_sapi_sqrt(float v) { return v > 0 ? sqrtf(v) : 0; }
+void z_sapi_print(ZGraphCtx *c, const char *label, float value) {
+    const ZEntityData *d = self_data(c);
+    Z_INFO("[%s] %s%s%g", d ? d->name : "?", label, label[0] ? ": " : "", value);
+}
+
+/* ---------------------------------------------------------- interpreter */
+
+typedef struct Interp {
+    const ZGraph *g;
+    ZGraphCtx *c;
+    float loop_idx[Z_GRAPH_MAX_NODES];
+    int steps;
+} Interp;
+
+static float eval_out(Interp *I, const ZGraphNode *n, int pin, int depth);
+
+static float eval_in(Interp *I, const ZGraphNode *n, int pin, int depth) {
+    const ZGraphLink *l = z_graph_link_into(I->g, n->id, pin);
+    if (l && depth < 64) {
+        const ZGraphNode *src = z_graph_find_node(I->g, l->from_node);
+        if (src) return eval_out(I, src, l->from_pin, depth + 1);
+    }
+    return n->defaults[pin];
+}
+
+static float eval_out(Interp *I, const ZGraphNode *n, int pin, int depth) {
+    ZGraphCtx *c = I->c;
+#define IN(i) eval_in(I, n, i, depth)
+    switch (n->type) {
+    case ZN_ON_UPDATE: return c->dt;
+    case ZN_REPEAT: return I->loop_idx[n - I->g->nodes];
+    case ZN_GET_VAR: return c->script->vars[(unsigned)n->ivalue % Z_SCRIPT_MAX_VARS];
+    case ZN_ADD: return IN(0) + IN(1);
+    case ZN_SUB: return IN(0) - IN(1);
+    case ZN_MUL: return IN(0) * IN(1);
+    case ZN_DIV: return z_sapi_divide(IN(0), IN(1));
+    case ZN_MIN: return fminf(IN(0), IN(1));
+    case ZN_MAX: return fmaxf(IN(0), IN(1));
+    case ZN_ABS: return fabsf(IN(0));
+    case ZN_SIN: return sinf(IN(0));
+    case ZN_COS: return cosf(IN(0));
+    case ZN_SQRT: return z_sapi_sqrt(IN(0));
+    case ZN_CLAMP: return z_clamp(IN(0), IN(1), IN(2));
+    case ZN_LERP: return z_lerp(IN(0), IN(1), IN(2));
+    case ZN_RANDOM: return z_sapi_random(c, IN(0), IN(1));
+    case ZN_GREATER: return IN(0) > IN(1) ? 1.0f : 0.0f;
+    case ZN_LESS: return IN(0) < IN(1) ? 1.0f : 0.0f;
+    case ZN_EQUAL: return fabsf(IN(0) - IN(1)) < 0.0001f ? 1.0f : 0.0f;
+    case ZN_AND: return (IN(0) != 0.0f && IN(1) != 0.0f) ? 1.0f : 0.0f;
+    case ZN_OR: return (IN(0) != 0.0f || IN(1) != 0.0f) ? 1.0f : 0.0f;
+    case ZN_NOT: return IN(0) != 0.0f ? 0.0f : 1.0f;
+    case ZN_KEY_DOWN: return z_sapi_key_down(c, n->ivalue);
+    case ZN_KEY_AXIS: return z_sapi_key_axis(c, n->ivalue, n->ivalue2);
+    case ZN_DELTA_TIME: return c->dt;
+    case ZN_TIME: return (float)c->time;
+    case ZN_GET_POS_X: return z_sapi_pos_x(c);
+    case ZN_GET_POS_Y: return z_sapi_pos_y(c);
+    case ZN_GET_ROTATION: return z_sapi_rotation(c);
+    case ZN_GET_VEL_X: return z_sapi_vel_x(c);
+    case ZN_GET_VEL_Y: return z_sapi_vel_y(c);
+    case ZN_OTHER_NAME_IS: return z_sapi_other_name_is(c, n->text);
+    default: (void)pin; return 0.0f;
+    }
+#undef IN
+}
+
+static void exec_node(Interp *I, int id, int depth);
+
+static void run_from(Interp *I, const ZGraphNode *n, int out_pin, int depth) {
+    const ZGraphLink *l = z_graph_link_from(I->g, n->id, out_pin);
+    if (l) exec_node(I, l->to_node, depth + 1);
+}
+
+static void exec_node(Interp *I, int id, int depth) {
+    const ZGraphNode *n = z_graph_find_node(I->g, id);
+    if (!n || depth > 64 || ++I->steps > 200000) return;
+    ZGraphCtx *c = I->c;
+#define IN(i) eval_in(I, n, i, 0)
+    switch (n->type) {
+    case ZN_BRANCH: run_from(I, n, IN(1) != 0.0f ? 0 : 1, depth); return;
+    case ZN_SEQUENCE: for (int i = 0; i < 3; i++) run_from(I, n, i, depth); return;
+    case ZN_REPEAT: {
+        int count = (int)IN(1);
+        for (int i = 0; i < count && i < 100000; i++) { I->loop_idx[n - I->g->nodes] = (float)i; run_from(I, n, 0, depth); }
+        run_from(I, n, 1, depth);
+        return;
+    }
+    case ZN_SET_VAR: c->script->vars[(unsigned)n->ivalue % Z_SCRIPT_MAX_VARS] = IN(1); break;
+    case ZN_SET_POSITION: z_sapi_set_position(c, IN(1), IN(2)); break;
+    case ZN_TRANSLATE: z_sapi_translate(c, IN(1), IN(2)); break;
+    case ZN_SET_ROTATION: z_sapi_set_rotation(c, IN(1)); break;
+    case ZN_ROTATE: z_sapi_rotate(c, IN(1)); break;
+    case ZN_SET_SCALE: z_sapi_set_scale(c, IN(1), IN(2)); break;
+    case ZN_DESTROY_SELF: z_sapi_destroy_self(c); return;
+    case ZN_DESTROY_OTHER: z_sapi_destroy_other(c); break;
+    case ZN_SET_ACTIVE: z_sapi_set_active(c, IN(1)); break;
+    case ZN_SET_VELOCITY: z_sapi_set_velocity(c, IN(1), IN(2)); break;
+    case ZN_SET_VEL_X: z_sapi_set_vel_x(c, IN(1)); break;
+    case ZN_SET_VEL_Y: z_sapi_set_vel_y(c, IN(1)); break;
+    case ZN_ADD_IMPULSE: z_sapi_add_impulse(c, IN(1), IN(2)); break;
+    case ZN_SET_COLOR: z_sapi_set_color(c, IN(1), IN(2), IN(3), IN(4)); break;
+    case ZN_PRINT: z_sapi_print(c, n->text, IN(1)); break;
+    default: break;
+    }
+    run_from(I, n, 0, depth);
+#undef IN
+}
+
+typedef enum Event { EV_START, EV_UPDATE, EV_COLLISION_ENTER, EV_COLLISION_EXIT, EV_TRIGGER_ENTER, EV_KEY } Event;
+
+static void interpret(const ZGraph *g, ZGraphCtx *c, Event ev, int key) {
+    static const ZNodeType type_of[] = {ZN_ON_START, ZN_ON_UPDATE, ZN_ON_COLLISION_ENTER, ZN_ON_COLLISION_EXIT, ZN_ON_TRIGGER_ENTER, ZN_ON_KEY_PRESSED};
+    Interp *I = z_alloc(sizeof *I);
+    I->g = g; I->c = c;
+    for (int i = 0; i < g->node_count; i++) {
+        const ZGraphNode *n = &g->nodes[i];
+        if (n->type != type_of[ev] || (ev == EV_KEY && n->ivalue != key)) continue;
+        run_from(I, n, 0, 0);
+    }
+    z_free(I);
+}
+
+/* ------------------------------------------------ registry and graph cache */
+
+static const ZScriptVTable *g_compiled[256];
+static int g_compiled_count;
+
+typedef struct CacheEntry { char path[256]; ZGraph graph; bool ok; } CacheEntry;
+static CacheEntry *g_cache[128];
+static int g_cache_count;
+
+void z_script_register(const ZScriptVTable *vt) {
+    if (g_compiled_count < (int)Z_ARRAY_LEN(g_compiled)) g_compiled[g_compiled_count++] = vt;
+}
+
+void z_script_cache_clear(void) {
+    for (int i = 0; i < g_cache_count; i++) { z_graph_free(&g_cache[i]->graph); z_free(g_cache[i]); }
+    g_cache_count = 0;
+}
+
+static const ZScriptVTable *find_compiled(const char *path) {
+    for (int i = 0; i < g_compiled_count; i++) if (strcmp(g_compiled[i]->path, path) == 0) return g_compiled[i];
+    return NULL;
+}
+
+static const ZGraph *find_graph(const char *path) {
+    for (int i = 0; i < g_cache_count; i++) if (strcmp(g_cache[i]->path, path) == 0) return g_cache[i]->ok ? &g_cache[i]->graph : NULL;
+    if (g_cache_count >= (int)Z_ARRAY_LEN(g_cache)) return NULL;
+    CacheEntry *e = z_alloc(sizeof *e);
+    snprintf(e->path, sizeof e->path, "%s", path);
+    z_graph_init(&e->graph, "");
+    e->ok = z_graph_load(&e->graph, path);
+    g_cache[g_cache_count++] = e;
+    return e->ok ? &e->graph : NULL;
+}
+
+/* ------------------------------------------------------------- dispatch */
+
+static void dispatch(ZRuntime *rt, ZEntity e, Event ev, ZEntity other, int key) {
+    ZEntityData *d = z_entity_get(rt->scene, e);
+    if (!d || !(d->mask & Z_COMP_SCRIPT) || !d->script.graph[0]) return;
+    ZGraphCtx c = {rt, rt->scene, e, other, &d->script, rt->dt, rt->time};
+    const ZScriptVTable *vt = find_compiled(d->script.graph);
+    if (vt) {
+        switch (ev) {
+        case EV_START: if (vt->on_start) vt->on_start(&c); break;
+        case EV_UPDATE: if (vt->on_update) vt->on_update(&c); break;
+        case EV_COLLISION_ENTER: if (vt->on_collision_enter) vt->on_collision_enter(&c); break;
+        case EV_COLLISION_EXIT: if (vt->on_collision_exit) vt->on_collision_exit(&c); break;
+        case EV_TRIGGER_ENTER: if (vt->on_trigger_enter) vt->on_trigger_enter(&c); break;
+        case EV_KEY: if (vt->on_key_pressed) vt->on_key_pressed(&c, key); break;
+        }
+        return;
+    }
+    const ZGraph *g = find_graph(d->script.graph);
+    if (g) interpret(g, &c, ev, key);
+}
+
+static void init_script(ZRuntime *rt, ZEntityData *d) {
+    memset(d->script.vars, 0, sizeof d->script.vars);
+    const ZScriptVTable *vt = find_compiled(d->script.graph);
+    if (vt) { if (vt->init) vt->init(&d->script); return; }
+    const ZGraph *g = find_graph(d->script.graph);
+    if (g) for (int i = 0; i < g->var_count; i++) d->script.vars[i] = g->vars[i].def;
+    (void)rt;
+}
+
+void z_runtime_init(ZRuntime *rt, ZScene *scene, const ZInput *input) {
+    memset(rt, 0, sizeof *rt);
+    rt->scene = scene;
+    rt->input = input;
+    rt->rng = 0x2545F491u;
+    z_physics_init(&rt->physics);
+}
+
+void z_runtime_free(ZRuntime *rt) {
+    z_physics_free(&rt->physics);
+    z_free(rt->destroy_list);
+    memset(rt, 0, sizeof *rt);
+}
+
+static void flush_destroys(ZRuntime *rt) {
+    for (int i = 0; i < rt->destroy_count; i++) z_entity_destroy(rt->scene, rt->destroy_list[i]);
+    rt->destroy_count = 0;
+}
+
+void z_runtime_update(ZRuntime *rt, float dt) {
+    ZScene *s = rt->scene;
+    rt->dt = dt;
+    rt->time += dt;
+
+    for (int i = 0; i < s->count; i++) {
+        ZEntityData *d = &s->slots[i];
+        if (!d->alive || !(d->mask & Z_COMP_SCRIPT) || d->script.started || !d->active) continue;
+        d->script.started = true;
+        init_script(rt, d);
+        dispatch(rt, z_entity_handle(d, i), EV_START, Z_NULL_ENTITY, 0);
+    }
+    if (rt->input) {
+        for (int k = 1; k < Z_KEY_COUNT; k++) {
+            if (!rt->input->key_pressed[k]) continue;
+            for (int i = 0; i < s->count; i++) {
+                ZEntityData *d = &s->slots[i];
+                if (d->alive && d->active && (d->mask & Z_COMP_SCRIPT)) dispatch(rt, z_entity_handle(d, i), EV_KEY, Z_NULL_ENTITY, k);
+            }
+        }
+    }
+    for (int i = 0; i < s->count; i++) {
+        ZEntityData *d = &s->slots[i];
+        if (d->alive && d->active && (d->mask & Z_COMP_SCRIPT) && d->script.started) dispatch(rt, z_entity_handle(d, i), EV_UPDATE, Z_NULL_ENTITY, 0);
+    }
+    flush_destroys(rt);
+
+    z_physics_update(&rt->physics, s, dt);
+    for (int i = 0; i < rt->physics.event_count; i++) {
+        const ZContactEvent *ev = &rt->physics.events[i];
+        if (ev->type != Z_CONTACT_ENTER) continue;
+        Event kind = ev->trigger ? EV_TRIGGER_ENTER : EV_COLLISION_ENTER;
+        dispatch(rt, ev->a, kind, ev->b, 0);
+        dispatch(rt, ev->b, kind, ev->a, 0);
+    }
+    for (int i = 0; i < rt->physics.event_count; i++) {
+        const ZContactEvent *ev = &rt->physics.events[i];
+        if (ev->type != Z_CONTACT_EXIT || ev->trigger) continue;
+        dispatch(rt, ev->a, EV_COLLISION_EXIT, ev->b, 0);
+        dispatch(rt, ev->b, EV_COLLISION_EXIT, ev->a, 0);
+    }
+    flush_destroys(rt);
+}

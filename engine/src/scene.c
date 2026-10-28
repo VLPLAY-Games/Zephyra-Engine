@@ -1,0 +1,418 @@
+#include "zephyra/scene.h"
+
+#include <stdio.h>
+
+#define INDEX_MASK 0xFFFFFu
+
+static int slot_index(ZEntity e) { return (int)(e & INDEX_MASK) - 1; }
+
+void z_scene_init(ZScene *s, const char *name) {
+    memset(s, 0, sizeof *s);
+    snprintf(s->name, sizeof s->name, "%s", name ? name : "Untitled");
+}
+
+void z_scene_free(ZScene *s) {
+    z_free(s->slots);
+    z_free(s->free_list);
+    memset(s, 0, sizeof *s);
+}
+
+void z_scene_clear(ZScene *s) {
+    char name[64];
+    snprintf(name, sizeof name, "%s", s->name);
+    z_scene_free(s);
+    z_scene_init(s, name);
+}
+
+void z_scene_copy(ZScene *dst, const ZScene *src) {
+    z_scene_free(dst);
+    *dst = *src;
+    dst->slots = z_alloc(sizeof(ZEntityData) * (size_t)(src->capacity ? src->capacity : 1));
+    memcpy(dst->slots, src->slots, sizeof(ZEntityData) * (size_t)src->count);
+    dst->free_list = z_alloc(sizeof(int) * (size_t)(src->free_capacity ? src->free_capacity : 1));
+    memcpy(dst->free_list, src->free_list, sizeof(int) * (size_t)src->free_count);
+}
+
+bool z_entity_valid(const ZScene *s, ZEntity e) {
+    int i = slot_index(e);
+    return e && i >= 0 && i < s->count && s->slots[i].alive && (s->slots[i].gen & 0xFFFu) == (e >> 20);
+}
+
+ZEntityData *z_entity_get(ZScene *s, ZEntity e) { return z_entity_valid(s, e) ? &s->slots[slot_index(e)] : NULL; }
+const ZEntityData *z_entity_get_const(const ZScene *s, ZEntity e) { return z_entity_valid(s, e) ? &s->slots[slot_index(e)] : NULL; }
+
+/* ---- sibling list helpers: children of `parent` (or roots when null) ---- */
+
+static ZEntity *first_ref(ZScene *s, ZEntity parent) { return parent ? &z_entity_get(s, parent)->first_child : &s->root_first; }
+
+static void link_before(ZScene *s, ZEntity e, ZEntity parent, ZEntity before) {
+    ZEntityData *d = z_entity_get(s, e);
+    d->parent = parent;
+    d->next_sibling = d->prev_sibling = Z_NULL_ENTITY;
+    ZEntity *first = first_ref(s, parent);
+    if (before && z_entity_valid(s, before) && z_entity_get(s, before)->parent == parent) {
+        ZEntityData *b = z_entity_get(s, before);
+        d->next_sibling = before;
+        d->prev_sibling = b->prev_sibling;
+        if (b->prev_sibling) z_entity_get(s, b->prev_sibling)->next_sibling = e; else *first = e;
+        b->prev_sibling = e;
+        return;
+    }
+    /* append at the tail */
+    ZEntity tail = *first;
+    if (!tail) { *first = e; if (!parent) s->root_last = e; return; }
+    while (z_entity_get(s, tail)->next_sibling) tail = z_entity_get(s, tail)->next_sibling;
+    z_entity_get(s, tail)->next_sibling = e;
+    d->prev_sibling = tail;
+    if (!parent) s->root_last = e;
+}
+
+static void unlink_entity(ZScene *s, ZEntity e) {
+    ZEntityData *d = z_entity_get(s, e);
+    if (d->prev_sibling) z_entity_get(s, d->prev_sibling)->next_sibling = d->next_sibling;
+    else *first_ref(s, d->parent) = d->next_sibling;
+    if (d->next_sibling) z_entity_get(s, d->next_sibling)->prev_sibling = d->prev_sibling;
+    else if (!d->parent) s->root_last = d->prev_sibling;
+    d->parent = d->next_sibling = d->prev_sibling = Z_NULL_ENTITY;
+}
+
+ZEntity z_entity_create(ZScene *s, const char *name, ZEntity parent) {
+    int idx;
+    if (s->free_count) {
+        idx = s->free_list[--s->free_count];
+    } else {
+        if (s->count == s->capacity) {
+            s->capacity = s->capacity ? s->capacity * 2 : 64;
+            s->slots = z_realloc(s->slots, sizeof(ZEntityData) * (size_t)s->capacity);
+        }
+        idx = s->count++;
+        memset(&s->slots[idx], 0, sizeof(ZEntityData));
+    }
+    ZEntityData *d = &s->slots[idx];
+    uint32_t gen = d->gen;
+    memset(d, 0, sizeof *d);
+    d->gen = gen;
+    d->alive = d->active = true;
+    snprintf(d->name, sizeof d->name, "%s", name ? name : "Entity");
+    d->transform = (ZTransform){{0, 0}, 0, {1, 1}};
+    ZEntity e = z_entity_handle(d, idx);
+    link_before(s, e, z_entity_valid(s, parent) ? parent : Z_NULL_ENTITY, Z_NULL_ENTITY);
+    return e;
+}
+
+static void destroy_recursive(ZScene *s, ZEntity e) {
+    ZEntityData *d = z_entity_get(s, e);
+    for (ZEntity c = d->first_child; c;) {
+        ZEntity next = z_entity_get(s, c)->next_sibling;
+        destroy_recursive(s, c);
+        c = next;
+    }
+    unlink_entity(s, e);
+    int idx = slot_index(e);
+    d = &s->slots[idx];
+    d->alive = false;
+    d->gen = (d->gen + 1) & 0xFFFu;
+    if (s->free_count == s->free_capacity) {
+        s->free_capacity = s->free_capacity ? s->free_capacity * 2 : 32;
+        s->free_list = z_realloc(s->free_list, sizeof(int) * (size_t)s->free_capacity);
+    }
+    s->free_list[s->free_count++] = idx;
+}
+
+void z_entity_destroy(ZScene *s, ZEntity e) {
+    if (z_entity_valid(s, e)) destroy_recursive(s, e);
+}
+
+static ZEntity duplicate_into(ZScene *s, ZEntity src, ZEntity parent) {
+    ZEntityData copy = *z_entity_get(s, src); /* slots may move while creating */
+    ZEntity e = z_entity_create(s, copy.name, parent);
+    ZEntityData *d = z_entity_get(s, e);
+    d->active = copy.active; d->mask = copy.mask; d->transform = copy.transform;
+    d->sprite = copy.sprite; d->camera = copy.camera;
+    d->body = copy.body; d->collider = copy.collider; d->script = copy.script;
+    d->script.started = false;
+    d->camera.primary = false;
+    for (ZEntity c = copy.first_child; c; c = z_entity_get(s, c)->next_sibling)
+        duplicate_into(s, c, e);
+    return e;
+}
+
+ZEntity z_entity_duplicate(ZScene *s, ZEntity e) {
+    if (!z_entity_valid(s, e)) return Z_NULL_ENTITY;
+    ZEntity parent = z_entity_get(s, e)->parent;
+    ZEntity dup = duplicate_into(s, e, parent);
+    /* place the copy right after the original */
+    ZEntity next = z_entity_get(s, e)->next_sibling;
+    if (next && next != dup) z_entity_set_parent(s, dup, parent, next, false);
+    return dup;
+}
+
+bool z_entity_is_descendant(const ZScene *s, ZEntity e, ZEntity ancestor) {
+    for (const ZEntityData *d = z_entity_get_const(s, e); d; d = z_entity_get_const(s, d->parent))
+        if (d->parent == ancestor) return true;
+    return false;
+}
+
+bool z_entity_set_parent(ZScene *s, ZEntity e, ZEntity parent, ZEntity before, bool keep_world) {
+    if (!z_entity_valid(s, e)) return false;
+    if (parent && (!z_entity_valid(s, parent) || parent == e || z_entity_is_descendant(s, parent, e))) return false;
+    ZMat4 world = z_entity_world_matrix(s, e);
+    unlink_entity(s, e);
+    link_before(s, e, parent, before);
+    if (keep_world) {
+        ZMat4 pw = parent ? z_entity_world_matrix(s, parent) : z_mat4_identity();
+        ZMat4 local = z_mat4_mul(z_mat4_inverse_affine(pw), world);
+        ZTransform *t = &z_entity_get(s, e)->transform;
+        t->position = z_v2(local.m[12], local.m[13]);
+        t->scale = z_v2(hypotf(local.m[0], local.m[1]), hypotf(local.m[4], local.m[5]));
+        t->rotation = atan2f(local.m[1], local.m[0]) * Z_RAD2DEG;
+    }
+    return true;
+}
+
+ZMat4 z_entity_local_matrix(const ZScene *s, ZEntity e) {
+    const ZEntityData *d = z_entity_get_const(s, e);
+    if (!d) return z_mat4_identity();
+    return z_mat4_trs(d->transform.position, d->transform.rotation * Z_DEG2RAD, d->transform.scale);
+}
+
+ZMat4 z_entity_world_matrix(const ZScene *s, ZEntity e) {
+    ZMat4 m = z_mat4_identity();
+    int guard = 0;
+    for (const ZEntityData *d = z_entity_get_const(s, e); d && guard < 256; guard++) {
+        m = z_mat4_mul(z_mat4_trs(d->transform.position, d->transform.rotation * Z_DEG2RAD, d->transform.scale), m);
+        d = z_entity_get_const(s, d->parent);
+    }
+    return m;
+}
+
+bool z_entity_active_in_hierarchy(const ZScene *s, ZEntity e) {
+    for (const ZEntityData *d = z_entity_get_const(s, e); d; d = z_entity_get_const(s, d->parent))
+        if (!d->active) return false;
+    return z_entity_valid(s, e);
+}
+
+void z_entity_set_world_position(ZScene *s, ZEntity e, ZVec2 wp) {
+    ZEntityData *d = z_entity_get(s, e);
+    if (!d) return;
+    ZMat4 pw = d->parent ? z_entity_world_matrix(s, d->parent) : z_mat4_identity();
+    d->transform.position = z_mat4_point(z_mat4_inverse_affine(pw), wp);
+}
+
+void z_entity_add_rigidbody(ZEntityData *d) {
+    d->mask |= Z_COMP_RIGIDBODY;
+    d->body = (ZRigidbody){Z_BODY_DYNAMIC, 1.0f, 1.0f, 0.0f, 0.05f, false, {0, 0}, 0};
+}
+
+void z_entity_add_collider(ZEntityData *d) {
+    d->mask |= Z_COMP_COLLIDER;
+    d->collider = (ZCollider){Z_SHAPE_BOX, {1, 1}, 0.5f, {0, 0}, false, 0.4f, 0.0f};
+}
+
+/* ---------------------------------------------------------------- rendering */
+
+ZVec2 z_sprite_size(const ZSprite *sp) {
+    if (sp->size.x > 0 && sp->size.y > 0) return sp->size;
+    const ZTexture *t = z_texture_cache_get(sp->texture);
+    float ppu = sp->pixels_per_unit > 0 ? sp->pixels_per_unit : 100.0f;
+    return t ? z_v2((float)t->width / ppu, (float)t->height / ppu) : z_v2(1, 1);
+}
+
+typedef struct DrawItem { ZEntity e; int layer; int order; } DrawItem;
+
+static int cmp_items(const void *a, const void *b) {
+    const DrawItem *x = a, *y = b;
+    if (x->layer != y->layer) return x->layer - y->layer;
+    return x->order - y->order;
+}
+
+static DrawItem *gather(const ZScene *s, int *out_n) {
+    DrawItem *items = z_alloc(sizeof(DrawItem) * (size_t)(s->count ? s->count : 1));
+    int n = 0;
+    for (int i = 0; i < s->count; i++) {
+        const ZEntityData *d = &s->slots[i];
+        if (!d->alive || !(d->mask & Z_COMP_SPRITE)) continue;
+        ZEntity e = z_entity_handle(d, i);
+        if (!z_entity_active_in_hierarchy(s, e)) continue;
+        items[n++] = (DrawItem){e, d->sprite.layer, i};
+    }
+    qsort(items, (size_t)n, sizeof *items, cmp_items);
+    *out_n = n;
+    return items;
+}
+
+void z_scene_render(const ZScene *s) {
+    int n;
+    DrawItem *items = gather(s, &n);
+    for (int i = 0; i < n; i++) {
+        const ZSprite *sp = &z_entity_get_const(s, items[i].e)->sprite;
+        const ZTexture *tex = z_texture_cache_get(sp->texture);
+        z_draw_sprite(tex, z_entity_world_matrix(s, items[i].e), z_sprite_size(sp), sp->color,
+                      (ZRect){0, 0, 1, 1}, sp->flip_x, sp->flip_y);
+    }
+    z_free(items);
+}
+
+ZEntity z_scene_pick(const ZScene *s, ZVec2 p) {
+    int n;
+    DrawItem *items = gather(s, &n);
+    ZEntity hit = Z_NULL_ENTITY;
+    for (int i = n - 1; i >= 0 && !hit; i--) {
+        const ZSprite *sp = &z_entity_get_const(s, items[i].e)->sprite;
+        ZVec2 local = z_mat4_point(z_mat4_inverse_affine(z_entity_world_matrix(s, items[i].e)), p);
+        ZVec2 half = z_v2_mul(z_sprite_size(sp), 0.5f);
+        if (fabsf(local.x) <= half.x && fabsf(local.y) <= half.y) hit = items[i].e;
+    }
+    z_free(items);
+    return hit;
+}
+
+ZEntity z_scene_primary_camera(const ZScene *s) {
+    ZEntity first = Z_NULL_ENTITY;
+    for (int i = 0; i < s->count; i++) {
+        const ZEntityData *d = &s->slots[i];
+        if (!d->alive || !(d->mask & Z_COMP_CAMERA)) continue;
+        ZEntity e = z_entity_handle(d, i);
+        if (!z_entity_active_in_hierarchy(s, e)) continue;
+        if (d->camera.primary) return e;
+        if (!first) first = e;
+    }
+    return first;
+}
+
+ZMat4 z_camera_view_proj(const ZScene *s, ZEntity cam, float aspect) {
+    const ZEntityData *d = z_entity_get_const(s, cam);
+    float h = d ? d->camera.ortho_size : 5.0f, w = h * aspect;
+    ZMat4 proj = z_mat4_ortho(-w, w, -h, h, -1, 1);
+    ZMat4 view = z_mat4_inverse_affine(z_entity_world_matrix(s, cam));
+    return z_mat4_mul(proj, view);
+}
+
+/* ------------------------------------------------------------ serialization */
+
+/* Format (one record per line, entities are listed parents-first and refer to
+ * their parent by file index):
+ *   ZSCENE 1
+ *   scene <name>
+ *   entity <id> <parent|-1> <active> "<name>"
+ *   transform <px> <py> <rot> <sx> <sy>
+ *   sprite <r> <g> <b> <a> <w> <h> <ppu> <layer> <flipx> <flipy> "<texture>"
+ *   camera <ortho> <cr> <cg> <cb> <ca> <primary>
+ */
+
+static void write_entity(FILE *f, const ZScene *s, ZEntity e, int parent_id, int *next_id) {
+    const ZEntityData *d = z_entity_get_const(s, e);
+    int id = (*next_id)++;
+    fprintf(f, "entity %d %d %d \"%s\"\n", id, parent_id, d->active, d->name);
+    fprintf(f, "transform %g %g %g %g %g\n", d->transform.position.x, d->transform.position.y,
+            d->transform.rotation, d->transform.scale.x, d->transform.scale.y);
+    if (d->mask & Z_COMP_SPRITE) {
+        const ZSprite *sp = &d->sprite;
+        fprintf(f, "sprite %g %g %g %g %g %g %g %d %d %d \"%s\"\n", sp->color.r, sp->color.g, sp->color.b, sp->color.a,
+                sp->size.x, sp->size.y, sp->pixels_per_unit, sp->layer, sp->flip_x, sp->flip_y, sp->texture);
+    }
+    if (d->mask & Z_COMP_CAMERA)
+        fprintf(f, "camera %g %g %g %g %g %d\n", d->camera.ortho_size, d->camera.clear_color.r, d->camera.clear_color.g,
+                d->camera.clear_color.b, d->camera.clear_color.a, d->camera.primary);
+    if (d->mask & Z_COMP_RIGIDBODY)
+        fprintf(f, "rigidbody %d %g %g %g %g %d\n", d->body.type, d->body.mass, d->body.gravity_scale, d->body.linear_drag,
+                d->body.angular_drag, d->body.fixed_rotation);
+    if (d->mask & Z_COMP_COLLIDER)
+        fprintf(f, "collider %d %g %g %g %g %g %d %g %g\n", d->collider.shape, d->collider.size.x, d->collider.size.y,
+                d->collider.radius, d->collider.offset.x, d->collider.offset.y, d->collider.is_trigger,
+                d->collider.friction, d->collider.restitution);
+    if (d->mask & Z_COMP_SCRIPT) fprintf(f, "script \"%s\"\n", d->script.graph);
+    for (ZEntity c = d->first_child; c; c = z_entity_get_const(s, c)->next_sibling) write_entity(f, s, c, id, next_id);
+}
+
+bool z_scene_save(const ZScene *s, const char *path) {
+    FILE *f = fopen(path, "wb");
+    if (!f) { Z_ERROR("Cannot write scene '%s'", path); return false; }
+    fprintf(f, "ZSCENE 1\nscene \"%s\"\n", s->name);
+    int next = 0;
+    for (ZEntity e = s->root_first; e; e = z_entity_get_const(s, e)->next_sibling) write_entity(f, s, e, -1, &next);
+    fclose(f);
+    return true;
+}
+
+static bool read_quoted(const char *line, char *out, size_t cap) {
+    const char *a = strchr(line, '"'), *b = strrchr(line, '"');
+    if (!a || b <= a) return false;
+    size_t n = (size_t)(b - a - 1);
+    if (n >= cap) n = cap - 1;
+    memcpy(out, a + 1, n);
+    out[n] = 0;
+    return true;
+}
+
+bool z_scene_load(ZScene *s, const char *path) {
+    char *text = z_read_file(path, NULL);
+    if (!text) { Z_ERROR("Cannot read scene '%s'", path); return false; }
+    ZScene fresh;
+    z_scene_init(&fresh, "Untitled");
+    ZEntity *by_id = NULL;
+    int ids = 0, cap = 0;
+    ZEntity cur = Z_NULL_ENTITY;
+    bool header = false;
+    char *save = NULL;
+    for (char *line = strtok_r(text, "\r\n", &save); line; line = strtok_r(NULL, "\r\n", &save)) {
+        char name[256];
+        if (!header) {
+            if (strncmp(line, "ZSCENE", 6) != 0) { Z_ERROR("'%s' is not a Zephyra scene", path); z_scene_free(&fresh); z_free(text); return false; }
+            header = true;
+        } else if (strncmp(line, "scene ", 6) == 0) {
+            if (read_quoted(line, name, sizeof name)) snprintf(fresh.name, sizeof fresh.name, "%.63s", name);
+        } else if (strncmp(line, "entity ", 7) == 0) {
+            int id, parent, active;
+            if (sscanf(line + 7, "%d %d %d", &id, &parent, &active) != 3 || !read_quoted(line, name, sizeof name)) continue;
+            ZEntity par = (parent >= 0 && parent < ids) ? by_id[parent] : Z_NULL_ENTITY;
+            cur = z_entity_create(&fresh, name, par);
+            z_entity_get(&fresh, cur)->active = active != 0;
+            if (id >= cap) { cap = id + 16; by_id = z_realloc(by_id, sizeof(ZEntity) * (size_t)cap); }
+            by_id[id] = cur;
+            if (id >= ids) ids = id + 1;
+        } else if (cur) {
+            ZEntityData *d = z_entity_get(&fresh, cur);
+            if (strncmp(line, "transform ", 10) == 0) {
+                sscanf(line + 10, "%f %f %f %f %f", &d->transform.position.x, &d->transform.position.y,
+                       &d->transform.rotation, &d->transform.scale.x, &d->transform.scale.y);
+            } else if (strncmp(line, "sprite ", 7) == 0) {
+                ZSprite *sp = &d->sprite;
+                int fx = 0, fy = 0;
+                sscanf(line + 7, "%f %f %f %f %f %f %f %d %d %d", &sp->color.r, &sp->color.g, &sp->color.b, &sp->color.a,
+                       &sp->size.x, &sp->size.y, &sp->pixels_per_unit, &sp->layer, &fx, &fy);
+                sp->flip_x = fx; sp->flip_y = fy;
+                sp->texture[0] = 0;
+                read_quoted(line, sp->texture, sizeof sp->texture);
+                d->mask |= Z_COMP_SPRITE;
+            } else if (strncmp(line, "rigidbody ", 10) == 0) {
+                int type = 1, fixed = 0;
+                z_entity_add_rigidbody(d);
+                sscanf(line + 10, "%d %f %f %f %f %d", &type, &d->body.mass, &d->body.gravity_scale, &d->body.linear_drag,
+                       &d->body.angular_drag, &fixed);
+                d->body.type = (ZBodyType)type; d->body.fixed_rotation = fixed != 0;
+            } else if (strncmp(line, "collider ", 9) == 0) {
+                int shape = 0, trig = 0;
+                z_entity_add_collider(d);
+                sscanf(line + 9, "%d %f %f %f %f %f %d %f %f", &shape, &d->collider.size.x, &d->collider.size.y, &d->collider.radius,
+                       &d->collider.offset.x, &d->collider.offset.y, &trig, &d->collider.friction, &d->collider.restitution);
+                d->collider.shape = (ZShapeType)shape; d->collider.is_trigger = trig != 0;
+            } else if (strncmp(line, "script ", 7) == 0) {
+                d->mask |= Z_COMP_SCRIPT;
+                d->script.graph[0] = 0;
+                read_quoted(line, d->script.graph, sizeof d->script.graph);
+            } else if (strncmp(line, "camera ", 7) == 0) {
+                int primary = 0;
+                sscanf(line + 7, "%f %f %f %f %f %d", &d->camera.ortho_size, &d->camera.clear_color.r, &d->camera.clear_color.g,
+                       &d->camera.clear_color.b, &d->camera.clear_color.a, &primary);
+                d->camera.primary = primary != 0;
+                d->mask |= Z_COMP_CAMERA;
+            }
+        }
+    }
+    z_free(by_id);
+    z_free(text);
+    z_scene_free(s);
+    *s = fresh;
+    return true;
+}

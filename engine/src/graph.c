@@ -1,0 +1,511 @@
+#include "zephyra/graph.h"
+#include "zephyra/platform.h"
+
+#include <ctype.h>
+#include <stdarg.h>
+#include <stdio.h>
+
+#define E Z_PIN_EXEC
+#define F Z_PIN_FLOAT
+#define B Z_PIN_BOOL
+
+static const ZNodeDef g_defs[ZN_COUNT] = {
+    [ZN_ON_START]           = {"on_start", "On Start", "Events", 0, 1, {{0}}, {{"", E, 0}}, 0},
+    [ZN_ON_UPDATE]          = {"on_update", "On Update", "Events", 0, 2, {{0}}, {{"", E, 0}, {"Delta Time", F, 0}}, 0},
+    [ZN_ON_COLLISION_ENTER] = {"on_collision_enter", "On Collision Enter", "Events", 0, 1, {{0}}, {{"", E, 0}}, 0},
+    [ZN_ON_COLLISION_EXIT]  = {"on_collision_exit", "On Collision Exit", "Events", 0, 1, {{0}}, {{"", E, 0}}, 0},
+    [ZN_ON_TRIGGER_ENTER]   = {"on_trigger_enter", "On Trigger Enter", "Events", 0, 1, {{0}}, {{"", E, 0}}, 0},
+    [ZN_ON_KEY_PRESSED]     = {"on_key_pressed", "On Key Pressed", "Events", 0, 1, {{0}}, {{"", E, 0}}, ZP_KEY},
+
+    [ZN_BRANCH]   = {"branch", "Branch", "Flow", 2, 2, {{"", E, 0}, {"Condition", B, 0}}, {{"True", E, 0}, {"False", E, 0}}, 0},
+    [ZN_SEQUENCE] = {"sequence", "Sequence", "Flow", 1, 3, {{"", E, 0}}, {{"Then 0", E, 0}, {"Then 1", E, 0}, {"Then 2", E, 0}}, 0},
+    [ZN_REPEAT]   = {"repeat", "Repeat", "Flow", 2, 3, {{"", E, 0}, {"Count", F, 3}}, {{"Body", E, 0}, {"Done", E, 0}, {"Index", F, 0}}, 0},
+
+    [ZN_GET_VAR] = {"get_var", "Get Variable", "Variables", 0, 1, {{0}}, {{"Value", F, 0}}, ZP_VAR},
+    [ZN_SET_VAR] = {"set_var", "Set Variable", "Variables", 2, 1, {{"", E, 0}, {"Value", F, 0}}, {{"", E, 0}}, ZP_VAR},
+
+    [ZN_ADD]    = {"add", "Add", "Math", 2, 1, {{"A", F, 0}, {"B", F, 0}}, {{"Result", F, 0}}, 0},
+    [ZN_SUB]    = {"sub", "Subtract", "Math", 2, 1, {{"A", F, 0}, {"B", F, 0}}, {{"Result", F, 0}}, 0},
+    [ZN_MUL]    = {"mul", "Multiply", "Math", 2, 1, {{"A", F, 1}, {"B", F, 1}}, {{"Result", F, 0}}, 0},
+    [ZN_DIV]    = {"div", "Divide", "Math", 2, 1, {{"A", F, 1}, {"B", F, 1}}, {{"Result", F, 0}}, 0},
+    [ZN_MIN]    = {"min", "Min", "Math", 2, 1, {{"A", F, 0}, {"B", F, 0}}, {{"Result", F, 0}}, 0},
+    [ZN_MAX]    = {"max", "Max", "Math", 2, 1, {{"A", F, 0}, {"B", F, 0}}, {{"Result", F, 0}}, 0},
+    [ZN_ABS]    = {"abs", "Abs", "Math", 1, 1, {{"Value", F, 0}}, {{"Result", F, 0}}, 0},
+    [ZN_SIN]    = {"sin", "Sin", "Math", 1, 1, {{"Radians", F, 0}}, {{"Result", F, 0}}, 0},
+    [ZN_COS]    = {"cos", "Cos", "Math", 1, 1, {{"Radians", F, 0}}, {{"Result", F, 0}}, 0},
+    [ZN_SQRT]   = {"sqrt", "Square Root", "Math", 1, 1, {{"Value", F, 0}}, {{"Result", F, 0}}, 0},
+    [ZN_CLAMP]  = {"clamp", "Clamp", "Math", 3, 1, {{"Value", F, 0}, {"Min", F, 0}, {"Max", F, 1}}, {{"Result", F, 0}}, 0},
+    [ZN_LERP]   = {"lerp", "Lerp", "Math", 3, 1, {{"A", F, 0}, {"B", F, 1}, {"T", F, 0.5f}}, {{"Result", F, 0}}, 0},
+    [ZN_RANDOM] = {"random", "Random Range", "Math", 2, 1, {{"Min", F, 0}, {"Max", F, 1}}, {{"Result", F, 0}}, 0},
+
+    [ZN_GREATER] = {"greater", "Greater Than", "Logic", 2, 1, {{"A", F, 0}, {"B", F, 0}}, {{"Result", B, 0}}, 0},
+    [ZN_LESS]    = {"less", "Less Than", "Logic", 2, 1, {{"A", F, 0}, {"B", F, 0}}, {{"Result", B, 0}}, 0},
+    [ZN_EQUAL]   = {"equal", "Equal", "Logic", 2, 1, {{"A", F, 0}, {"B", F, 0}}, {{"Result", B, 0}}, 0},
+    [ZN_AND]     = {"and", "And", "Logic", 2, 1, {{"A", B, 0}, {"B", B, 0}}, {{"Result", B, 0}}, 0},
+    [ZN_OR]      = {"or", "Or", "Logic", 2, 1, {{"A", B, 0}, {"B", B, 0}}, {{"Result", B, 0}}, 0},
+    [ZN_NOT]     = {"not", "Not", "Logic", 1, 1, {{"Value", B, 0}}, {{"Result", B, 0}}, 0},
+
+    [ZN_KEY_DOWN]   = {"key_down", "Key Down", "Input", 0, 1, {{0}}, {{"Down", B, 0}}, ZP_KEY},
+    [ZN_KEY_AXIS]   = {"key_axis", "Key Axis", "Input", 0, 1, {{0}}, {{"Axis", F, 0}}, ZP_KEY | ZP_KEY2},
+    [ZN_DELTA_TIME] = {"delta_time", "Delta Time", "Time", 0, 1, {{0}}, {{"Seconds", F, 0}}, 0},
+    [ZN_TIME]       = {"time", "Time", "Time", 0, 1, {{0}}, {{"Seconds", F, 0}}, 0},
+
+    [ZN_GET_POS_X]    = {"get_pos_x", "Get Position X", "Transform", 0, 1, {{0}}, {{"X", F, 0}}, 0},
+    [ZN_GET_POS_Y]    = {"get_pos_y", "Get Position Y", "Transform", 0, 1, {{0}}, {{"Y", F, 0}}, 0},
+    [ZN_SET_POSITION] = {"set_position", "Set Position", "Transform", 3, 1, {{"", E, 0}, {"X", F, 0}, {"Y", F, 0}}, {{"", E, 0}}, 0},
+    [ZN_TRANSLATE]    = {"translate", "Translate", "Transform", 3, 1, {{"", E, 0}, {"X", F, 0}, {"Y", F, 0}}, {{"", E, 0}}, 0},
+    [ZN_GET_ROTATION] = {"get_rotation", "Get Rotation", "Transform", 0, 1, {{0}}, {{"Degrees", F, 0}}, 0},
+    [ZN_SET_ROTATION] = {"set_rotation", "Set Rotation", "Transform", 2, 1, {{"", E, 0}, {"Degrees", F, 0}}, {{"", E, 0}}, 0},
+    [ZN_ROTATE]       = {"rotate", "Rotate", "Transform", 2, 1, {{"", E, 0}, {"Degrees", F, 0}}, {{"", E, 0}}, 0},
+    [ZN_SET_SCALE]    = {"set_scale", "Set Scale", "Transform", 3, 1, {{"", E, 0}, {"X", F, 1}, {"Y", F, 1}}, {{"", E, 0}}, 0},
+    [ZN_DESTROY_SELF] = {"destroy_self", "Destroy Self", "Transform", 1, 0, {{"", E, 0}}, {{0}}, 0},
+    [ZN_DESTROY_OTHER]= {"destroy_other", "Destroy Other", "Transform", 1, 1, {{"", E, 0}}, {{"", E, 0}}, 0},
+    [ZN_SET_ACTIVE]   = {"set_active", "Set Active", "Transform", 2, 1, {{"", E, 0}, {"Active", B, 1}}, {{"", E, 0}}, 0},
+
+    [ZN_GET_VEL_X]    = {"get_vel_x", "Get Velocity X", "Physics", 0, 1, {{0}}, {{"X", F, 0}}, 0},
+    [ZN_GET_VEL_Y]    = {"get_vel_y", "Get Velocity Y", "Physics", 0, 1, {{0}}, {{"Y", F, 0}}, 0},
+    [ZN_SET_VELOCITY] = {"set_velocity", "Set Velocity", "Physics", 3, 1, {{"", E, 0}, {"X", F, 0}, {"Y", F, 0}}, {{"", E, 0}}, 0},
+    [ZN_SET_VEL_X]    = {"set_vel_x", "Set Velocity X", "Physics", 2, 1, {{"", E, 0}, {"X", F, 0}}, {{"", E, 0}}, 0},
+    [ZN_SET_VEL_Y]    = {"set_vel_y", "Set Velocity Y", "Physics", 2, 1, {{"", E, 0}, {"Y", F, 0}}, {{"", E, 0}}, 0},
+    [ZN_ADD_IMPULSE]  = {"add_impulse", "Add Impulse", "Physics", 3, 1, {{"", E, 0}, {"X", F, 0}, {"Y", F, 0}}, {{"", E, 0}}, 0},
+
+    [ZN_SET_COLOR]     = {"set_color", "Set Sprite Color", "Sprite", 5, 1, {{"", E, 0}, {"R", F, 1}, {"G", F, 1}, {"B", F, 1}, {"A", F, 1}}, {{"", E, 0}}, 0},
+    [ZN_OTHER_NAME_IS] = {"other_name_is", "Other Name Is", "Events", 0, 1, {{0}}, {{"Match", B, 0}}, ZP_TEXT},
+    [ZN_PRINT]         = {"print", "Print", "Debug", 2, 1, {{"", E, 0}, {"Value", F, 0}}, {{"", E, 0}}, ZP_TEXT},
+};
+
+#undef E
+#undef F
+#undef B
+
+const ZNodeDef *z_node_def(ZNodeType t) { return (t >= 0 && t < ZN_COUNT) ? &g_defs[t] : &g_defs[0]; }
+bool z_node_is_event(ZNodeType t) { return t >= ZN_ON_START && t <= ZN_ON_KEY_PRESSED; }
+
+/* ---- keys ---- */
+
+static const struct { int code; const char *name; } g_keys[] = {
+    {Z_KEY_LEFT, "Left"}, {Z_KEY_RIGHT, "Right"}, {Z_KEY_UP, "Up"}, {Z_KEY_DOWN, "Down"}, {Z_KEY_SPACE, "Space"},
+    {Z_KEY_ENTER, "Enter"}, {Z_KEY_ESCAPE, "Escape"}, {Z_KEY_TAB, "Tab"}, {Z_KEY_LSHIFT, "Left Shift"}, {Z_KEY_LCTRL, "Left Ctrl"},
+    {Z_KEY_A, "A"}, {Z_KEY_A + 1, "B"}, {Z_KEY_A + 2, "C"}, {Z_KEY_A + ('D' - 'A'), "D"}, {Z_KEY_A + ('E' - 'A'), "E"}, {Z_KEY_A + 5, "F"}, {Z_KEY_A + ('G' - 'A'), "G"}, {Z_KEY_A + ('H' - 'A'), "H"},
+    {Z_KEY_A + ('I' - 'A'), "I"}, {Z_KEY_A + ('J' - 'A'), "J"}, {Z_KEY_A + ('K' - 'A'), "K"}, {Z_KEY_A + ('L' - 'A'), "L"}, {Z_KEY_A + ('M' - 'A'), "M"}, {Z_KEY_A + ('N' - 'A'), "N"}, {Z_KEY_A + ('O' - 'A'), "O"}, {Z_KEY_A + ('P' - 'A'), "P"},
+    {Z_KEY_A + ('Q' - 'A'), "Q"}, {Z_KEY_A + ('R' - 'A'), "R"}, {Z_KEY_A + ('S' - 'A'), "S"}, {Z_KEY_A + ('T' - 'A'), "T"}, {Z_KEY_A + ('U' - 'A'), "U"}, {Z_KEY_A + ('V' - 'A'), "V"}, {Z_KEY_A + ('W' - 'A'), "W"}, {Z_KEY_A + ('X' - 'A'), "X"},
+    {Z_KEY_A + ('Y' - 'A'), "Y"}, {Z_KEY_A + ('Z' - 'A'), "Z"},
+    {Z_KEY_0, "0"}, {Z_KEY_0 + 1, "1"}, {Z_KEY_0 + 2, "2"}, {Z_KEY_0 + 3, "3"}, {Z_KEY_0 + 4, "4"}, {Z_KEY_0 + 5, "5"},
+    {Z_KEY_0 + 6, "6"}, {Z_KEY_0 + 7, "7"}, {Z_KEY_0 + 8, "8"}, {Z_KEY_0 + 9, "9"},
+};
+int z_graph_key_count(void) { return (int)Z_ARRAY_LEN(g_keys); }
+int z_graph_key_code(int i) { return g_keys[i].code; }
+const char *z_graph_key_name(int i) { return g_keys[i].name; }
+int z_graph_key_index(int code) {
+    for (int i = 0; i < z_graph_key_count(); i++) if (g_keys[i].code == code) return i;
+    return 0;
+}
+
+/* ---- graph editing ---- */
+
+void z_graph_init(ZGraph *g, const char *name) {
+    memset(g, 0, sizeof *g);
+    snprintf(g->name, sizeof g->name, "%s", name ? name : "Graph");
+    g->next_id = 1;
+}
+
+void z_graph_free(ZGraph *g) {
+    z_free(g->nodes);
+    z_free(g->links);
+    memset(g, 0, sizeof *g);
+}
+
+ZGraphNode *z_graph_find_node(const ZGraph *g, int id) {
+    for (int i = 0; i < g->node_count; i++) if (g->nodes[i].id == id) return &g->nodes[i];
+    return NULL;
+}
+
+int z_graph_add_node(ZGraph *g, ZNodeType type, float x, float y) {
+    if (g->node_count >= Z_GRAPH_MAX_NODES) return -1;
+    if (g->node_count == g->node_cap) {
+        g->node_cap = g->node_cap ? g->node_cap * 2 : 32;
+        g->nodes = z_realloc(g->nodes, sizeof(ZGraphNode) * (size_t)g->node_cap);
+    }
+    ZGraphNode *n = &g->nodes[g->node_count++];
+    memset(n, 0, sizeof *n);
+    n->id = g->next_id++;
+    n->type = type;
+    n->x = x; n->y = y;
+    const ZNodeDef *d = z_node_def(type);
+    for (int i = 0; i < d->n_in; i++) n->defaults[i] = d->in[i].def;
+    if (d->params & ZP_KEY) n->ivalue = Z_KEY_SPACE;
+    if (d->params & ZP_KEY2) { n->ivalue = Z_KEY_LEFT; n->ivalue2 = Z_KEY_RIGHT; }
+    return n->id;
+}
+
+void z_graph_remove_link_at(ZGraph *g, int i) {
+    if (i < 0 || i >= g->link_count) return;
+    g->links[i] = g->links[--g->link_count];
+}
+
+void z_graph_remove_node(ZGraph *g, int id) {
+    for (int i = g->link_count - 1; i >= 0; i--)
+        if (g->links[i].from_node == id || g->links[i].to_node == id) z_graph_remove_link_at(g, i);
+    for (int i = 0; i < g->node_count; i++)
+        if (g->nodes[i].id == id) { memmove(&g->nodes[i], &g->nodes[i + 1], sizeof(ZGraphNode) * (size_t)(g->node_count - i - 1)); g->node_count--; return; }
+}
+
+const ZGraphLink *z_graph_link_into(const ZGraph *g, int node, int pin) {
+    for (int i = 0; i < g->link_count; i++)
+        if (g->links[i].to_node == node && g->links[i].to_pin == pin) return &g->links[i];
+    return NULL;
+}
+
+const ZGraphLink *z_graph_link_from(const ZGraph *g, int node, int pin) {
+    for (int i = 0; i < g->link_count; i++)
+        if (g->links[i].from_node == node && g->links[i].from_pin == pin) return &g->links[i];
+    return NULL;
+}
+
+void z_graph_disconnect(ZGraph *g, int node, int pin) {
+    for (int i = 0; i < g->link_count; i++)
+        if (g->links[i].to_node == node && g->links[i].to_pin == pin) { z_graph_remove_link_at(g, i); return; }
+}
+
+bool z_graph_connect(ZGraph *g, int fn, int fp, int tn, int tp) {
+    ZGraphNode *a = z_graph_find_node(g, fn), *b = z_graph_find_node(g, tn);
+    if (!a || !b || fn == tn) return false;
+    const ZNodeDef *da = z_node_def(a->type), *db = z_node_def(b->type);
+    if (fp < 0 || fp >= da->n_out || tp < 0 || tp >= db->n_in) return false;
+    bool ea = da->out[fp].type == Z_PIN_EXEC, eb = db->in[tp].type == Z_PIN_EXEC;
+    if (ea != eb) return false;
+    if (ea) {   /* an exec output has a single successor */
+        const ZGraphLink *old = z_graph_link_from(g, fn, fp);
+        if (old) z_graph_remove_link_at(g, (int)(old - g->links));
+    }
+    if (!eb) z_graph_disconnect(g, tn, tp);   /* data inputs take one link; exec inputs may have many */
+    if (g->link_count == g->link_cap) {
+        g->link_cap = g->link_cap ? g->link_cap * 2 : 32;
+        g->links = z_realloc(g->links, sizeof(ZGraphLink) * (size_t)g->link_cap);
+    }
+    g->links[g->link_count++] = (ZGraphLink){fn, fp, tn, tp};
+    return true;
+}
+
+int z_graph_add_var(ZGraph *g, const char *name, float def) {
+    if (g->var_count >= Z_GRAPH_MAX_VARS) return -1;
+    ZGraphVar *v = &g->vars[g->var_count];
+    snprintf(v->name, sizeof v->name, "%s", name);
+    v->def = def;
+    return g->var_count++;
+}
+
+/* ---- persistence ----
+ *   ZGRAPH 1
+ *   name "<name>"
+ *   var "<name>" <default>
+ *   node <id> <key> <x> <y> <ivalue> <ivalue2> <d0> <d1> <d2> <d3> "<text>"
+ *   link <from_node> <from_pin> <to_node> <to_pin>
+ */
+
+bool z_graph_save(const ZGraph *g, const char *path) {
+    FILE *f = fopen(path, "wb");
+    if (!f) { Z_ERROR("Cannot write graph '%s'", path); return false; }
+    fprintf(f, "ZGRAPH 1\nname \"%s\"\n", g->name);
+    for (int i = 0; i < g->var_count; i++) fprintf(f, "var \"%s\" %g\n", g->vars[i].name, g->vars[i].def);
+    for (int i = 0; i < g->node_count; i++) {
+        const ZGraphNode *n = &g->nodes[i];
+        fprintf(f, "node %d %s %g %g %d %d %g %g %g %g %g \"%s\"\n", n->id, z_node_def(n->type)->key, n->x, n->y, n->ivalue,
+                n->ivalue2, n->defaults[0], n->defaults[1], n->defaults[2], n->defaults[3], n->defaults[4], n->text);
+    }
+    for (int i = 0; i < g->link_count; i++)
+        fprintf(f, "link %d %d %d %d\n", g->links[i].from_node, g->links[i].from_pin, g->links[i].to_node, g->links[i].to_pin);
+    fclose(f);
+    return true;
+}
+
+static bool quoted(const char *line, char *out, size_t cap) {
+    const char *a = strchr(line, '"'), *b = strrchr(line, '"');
+    if (!a || b <= a) { if (cap) out[0] = 0; return false; }
+    size_t n = (size_t)(b - a - 1);
+    if (n >= cap) n = cap - 1;
+    memcpy(out, a + 1, n);
+    out[n] = 0;
+    return true;
+}
+
+bool z_graph_load(ZGraph *g, const char *path) {
+    char *text = z_read_file(path, NULL);
+    if (!text) { Z_ERROR("Cannot read graph '%s'", path); return false; }
+    ZGraph fresh;
+    z_graph_init(&fresh, "Graph");
+    snprintf(fresh.path, sizeof fresh.path, "%s", path);
+    bool header = false;
+    char *save = NULL;
+    for (char *line = strtok_r(text, "\r\n", &save); line; line = strtok_r(NULL, "\r\n", &save)) {
+        if (!header) {
+            if (strncmp(line, "ZGRAPH", 6) != 0) { Z_ERROR("'%s' is not a Zephyra graph", path); z_free(text); z_graph_free(&fresh); return false; }
+            header = true;
+        } else if (strncmp(line, "name ", 5) == 0) {
+            quoted(line, fresh.name, sizeof fresh.name);
+        } else if (strncmp(line, "var ", 4) == 0) {
+            char nm[32]; float def = 0;
+            if (quoted(line, nm, sizeof nm)) { sscanf(strrchr(line, '"') + 1, "%f", &def); z_graph_add_var(&fresh, nm, def); }
+        } else if (strncmp(line, "node ", 5) == 0) {
+            int id, iv, iv2; char key[48]; float x, y, d[5] = {0};
+            if (sscanf(line + 5, "%d %47s %f %f %d %d %f %f %f %f %f", &id, key, &x, &y, &iv, &iv2, &d[0], &d[1], &d[2], &d[3], &d[4]) < 6) continue;
+            int type = -1;
+            for (int t = 0; t < ZN_COUNT; t++) if (strcmp(g_defs[t].key, key) == 0) type = t;
+            if (type < 0) { Z_WARN("Graph '%s': unknown node type '%s'", path, key); continue; }
+            int nid = z_graph_add_node(&fresh, (ZNodeType)type, x, y);
+            if (nid < 0) continue;
+            ZGraphNode *n = z_graph_find_node(&fresh, nid);
+            n->id = id;
+            if (id >= fresh.next_id) fresh.next_id = id + 1;
+            n->ivalue = iv; n->ivalue2 = iv2;
+            memcpy(n->defaults, d, sizeof d);
+            quoted(line, n->text, sizeof n->text);
+        } else if (strncmp(line, "link ", 5) == 0) {
+            int a, b, c, d;
+            if (sscanf(line + 5, "%d %d %d %d", &a, &b, &c, &d) == 4) z_graph_connect(&fresh, a, b, c, d);
+        }
+    }
+    z_free(text);
+    z_graph_free(g);
+    *g = fresh;
+    return true;
+}
+
+/* ---- C code generation ---- */
+
+typedef struct SB { char *s; size_t n, cap; } SB;
+
+static void sb_add(SB *sb, const char *fmt, ...) {
+    va_list ap;
+    va_start(ap, fmt);
+    for (;;) {
+        size_t room = sb->cap - sb->n;
+        va_list cp;
+        va_copy(cp, ap);
+        int w = vsnprintf(sb->s ? sb->s + sb->n : NULL, room, fmt, cp);
+        va_end(cp);
+        if (w >= 0 && (size_t)w < room) { sb->n += (size_t)w; break; }
+        sb->cap = sb->cap ? sb->cap * 2 : 1024;
+        while (sb->cap - sb->n <= (size_t)(w > 0 ? w : 0)) sb->cap *= 2;
+        sb->s = z_realloc(sb->s, sb->cap);
+    }
+    va_end(ap);
+}
+
+static char *dupf(const char *fmt, ...) {
+    va_list ap;
+    va_start(ap, fmt);
+    char tmp[1024];
+    vsnprintf(tmp, sizeof tmp, fmt, ap);
+    va_end(ap);
+    char *r = z_alloc(strlen(tmp) + 1);
+    strcpy(r, tmp);
+    return r;
+}
+
+static char *lit(float v) {
+    char b[48];
+    snprintf(b, sizeof b, "%.9g", v);
+    if (!strpbrk(b, ".en")) strcat(b, ".0");
+    strcat(b, "f");
+    return dupf("%s", b);
+}
+
+static char *cstr(const char *s) {
+    char tmp[256]; size_t k = 0;
+    tmp[k++] = '"';
+    for (; *s && k < sizeof tmp - 3; s++) {
+        if (*s == '"' || *s == '\\') tmp[k++] = '\\';
+        if ((unsigned char)*s >= 32) tmp[k++] = *s;
+    }
+    tmp[k++] = '"'; tmp[k] = 0;
+    return dupf("%s", tmp);
+}
+
+static char *expr_out(const ZGraph *g, const ZGraphNode *n, int pin, int depth);
+
+static char *expr_in(const ZGraph *g, const ZGraphNode *n, int pin, int depth) {
+    const ZGraphLink *l = z_graph_link_into(g, n->id, pin);
+    if (l && depth < 48) {
+        const ZGraphNode *src = z_graph_find_node(g, l->from_node);
+        if (src) return expr_out(g, src, l->from_pin, depth + 1);
+    }
+    return lit(n->defaults[pin]);
+}
+
+#define BIN(op) do { char *a = expr_in(g, n, 0, depth), *b = expr_in(g, n, 1, depth); r = dupf("(%s " op " %s)", a, b); z_free(a); z_free(b); } while (0)
+#define FN1(fn) do { char *a = expr_in(g, n, 0, depth); r = dupf(fn "(%s)", a); z_free(a); } while (0)
+#define FN2(fn) do { char *a = expr_in(g, n, 0, depth), *b = expr_in(g, n, 1, depth); r = dupf(fn "(%s, %s)", a, b); z_free(a); z_free(b); } while (0)
+#define FN3(fn) do { char *a = expr_in(g, n, 0, depth), *b = expr_in(g, n, 1, depth), *c = expr_in(g, n, 2, depth); r = dupf(fn "(%s, %s, %s)", a, b, c); z_free(a); z_free(b); z_free(c); } while (0)
+#define CMP(op) do { char *a = expr_in(g, n, 0, depth), *b = expr_in(g, n, 1, depth); r = dupf("((%s) " op " (%s) ? 1.0f : 0.0f)", a, b); z_free(a); z_free(b); } while (0)
+
+static char *expr_out(const ZGraph *g, const ZGraphNode *n, int pin, int depth) {
+    char *r = NULL;
+    switch (n->type) {
+    case ZN_ON_UPDATE: r = dupf("c->dt"); break;
+    case ZN_REPEAT: r = dupf("(float)loop_%d", n->id); break;
+    case ZN_GET_VAR: r = dupf("c->script->vars[%d]", n->ivalue < 0 ? 0 : n->ivalue % Z_GRAPH_MAX_VARS); break;
+    case ZN_ADD: BIN("+"); break;
+    case ZN_SUB: BIN("-"); break;
+    case ZN_MUL: BIN("*"); break;
+    case ZN_DIV: FN2("z_sapi_divide"); break;
+    case ZN_MIN: FN2("fminf"); break;
+    case ZN_MAX: FN2("fmaxf"); break;
+    case ZN_ABS: FN1("fabsf"); break;
+    case ZN_SIN: FN1("sinf"); break;
+    case ZN_COS: FN1("cosf"); break;
+    case ZN_SQRT: FN1("z_sapi_sqrt"); break;
+    case ZN_CLAMP: FN3("z_clamp"); break;
+    case ZN_LERP: FN3("z_lerp"); break;
+    case ZN_RANDOM: { char *a = expr_in(g, n, 0, depth), *b = expr_in(g, n, 1, depth); r = dupf("z_sapi_random(c, %s, %s)", a, b); z_free(a); z_free(b); break; }
+    case ZN_GREATER: CMP(">"); break;
+    case ZN_LESS: CMP("<"); break;
+    case ZN_EQUAL: { char *a = expr_in(g, n, 0, depth), *b = expr_in(g, n, 1, depth); r = dupf("(fabsf((%s) - (%s)) < 0.0001f ? 1.0f : 0.0f)", a, b); z_free(a); z_free(b); break; }
+    case ZN_AND: { char *a = expr_in(g, n, 0, depth), *b = expr_in(g, n, 1, depth); r = dupf("(((%s) != 0.0f && (%s) != 0.0f) ? 1.0f : 0.0f)", a, b); z_free(a); z_free(b); break; }
+    case ZN_OR: { char *a = expr_in(g, n, 0, depth), *b = expr_in(g, n, 1, depth); r = dupf("(((%s) != 0.0f || (%s) != 0.0f) ? 1.0f : 0.0f)", a, b); z_free(a); z_free(b); break; }
+    case ZN_NOT: { char *a = expr_in(g, n, 0, depth); r = dupf("((%s) != 0.0f ? 0.0f : 1.0f)", a); z_free(a); break; }
+    case ZN_KEY_DOWN: r = dupf("z_sapi_key_down(c, %d)", n->ivalue); break;
+    case ZN_KEY_AXIS: r = dupf("z_sapi_key_axis(c, %d, %d)", n->ivalue, n->ivalue2); break;
+    case ZN_DELTA_TIME: r = dupf("c->dt"); break;
+    case ZN_TIME: r = dupf("(float)c->time"); break;
+    case ZN_GET_POS_X: r = dupf("z_sapi_pos_x(c)"); break;
+    case ZN_GET_POS_Y: r = dupf("z_sapi_pos_y(c)"); break;
+    case ZN_GET_ROTATION: r = dupf("z_sapi_rotation(c)"); break;
+    case ZN_GET_VEL_X: r = dupf("z_sapi_vel_x(c)"); break;
+    case ZN_GET_VEL_Y: r = dupf("z_sapi_vel_y(c)"); break;
+    case ZN_OTHER_NAME_IS: { char *s = cstr(n->text); r = dupf("z_sapi_other_name_is(c, %s)", s); z_free(s); break; }
+    default: r = lit(0); break;
+    }
+    (void)pin;
+    return r;
+}
+
+static void emit_chain(const ZGraph *g, SB *sb, int node_id, int indent, int depth);
+
+static void emit_next(const ZGraph *g, SB *sb, const ZGraphNode *n, int out_pin, int indent, int depth) {
+    const ZGraphLink *l = z_graph_link_from(g, n->id, out_pin);
+    if (l) emit_chain(g, sb, l->to_node, indent, depth + 1);
+}
+
+static void emit_call(const ZGraph *g, SB *sb, const ZGraphNode *n, const char *fn, int nargs, int indent, int depth) {
+    char *args[Z_NODE_MAX_IN] = {0};
+    for (int i = 0; i < nargs; i++) args[i] = expr_in(g, n, 1 + i, depth);
+    sb_add(sb, "%*sz_sapi_%s(c", indent, "", fn);
+    for (int i = 0; i < nargs; i++) { sb_add(sb, ", %s", args[i]); z_free(args[i]); }
+    sb_add(sb, ");\n");
+}
+
+static void emit_chain(const ZGraph *g, SB *sb, int node_id, int ind, int depth) {
+    const ZGraphNode *n = z_graph_find_node(g, node_id);
+    if (!n) return;
+    if (depth > 64) { sb_add(sb, "%*s/* exec chain too deep or cyclic */\n", ind, ""); return; }
+    switch (n->type) {
+    case ZN_BRANCH: {
+        char *cond = expr_in(g, n, 1, depth);
+        sb_add(sb, "%*sif ((%s) != 0.0f) {\n", ind, "", cond);
+        z_free(cond);
+        const ZGraphLink *t = z_graph_link_from(g, n->id, 0), *f = z_graph_link_from(g, n->id, 1);
+        if (t) emit_chain(g, sb, t->to_node, ind + 4, depth + 1);
+        sb_add(sb, "%*s} else {\n", ind, "");
+        if (f) emit_chain(g, sb, f->to_node, ind + 4, depth + 1);
+        sb_add(sb, "%*s}\n", ind, "");
+        return;
+    }
+    case ZN_SEQUENCE:
+        for (int i = 0; i < 3; i++) {
+            const ZGraphLink *l = z_graph_link_from(g, n->id, i);
+            if (!l) continue;
+            sb_add(sb, "%*s{\n", ind, "");
+            emit_chain(g, sb, l->to_node, ind + 4, depth + 1);
+            sb_add(sb, "%*s}\n", ind, "");
+        }
+        return;
+    case ZN_REPEAT: {
+        char *count = expr_in(g, n, 1, depth);
+        sb_add(sb, "%*sfor (int loop_%d = 0, loop_%d_n = (int)(%s); loop_%d < loop_%d_n && loop_%d < 100000; loop_%d++) {\n", ind, "", n->id, n->id, count,
+               n->id, n->id, n->id, n->id);
+        z_free(count);
+        const ZGraphLink *body = z_graph_link_from(g, n->id, 0);
+        if (body) emit_chain(g, sb, body->to_node, ind + 4, depth + 1);
+        sb_add(sb, "%*s}\n", ind, "");
+        emit_next(g, sb, n, 1, ind, depth);
+        return;
+    }
+    case ZN_SET_VAR: {
+        char *v = expr_in(g, n, 1, depth);
+        sb_add(sb, "%*sc->script->vars[%d] = %s;\n", ind, "", n->ivalue < 0 ? 0 : n->ivalue % Z_GRAPH_MAX_VARS, v);
+        z_free(v);
+        break;
+    }
+    case ZN_SET_POSITION: emit_call(g, sb, n, "set_position", 2, ind, depth); break;
+    case ZN_TRANSLATE: emit_call(g, sb, n, "translate", 2, ind, depth); break;
+    case ZN_SET_ROTATION: emit_call(g, sb, n, "set_rotation", 1, ind, depth); break;
+    case ZN_ROTATE: emit_call(g, sb, n, "rotate", 1, ind, depth); break;
+    case ZN_SET_SCALE: emit_call(g, sb, n, "set_scale", 2, ind, depth); break;
+    case ZN_DESTROY_SELF: emit_call(g, sb, n, "destroy_self", 0, ind, depth); return;
+    case ZN_DESTROY_OTHER: emit_call(g, sb, n, "destroy_other", 0, ind, depth); break;
+    case ZN_SET_ACTIVE: emit_call(g, sb, n, "set_active", 1, ind, depth); break;
+    case ZN_SET_VELOCITY: emit_call(g, sb, n, "set_velocity", 2, ind, depth); break;
+    case ZN_SET_VEL_X: emit_call(g, sb, n, "set_vel_x", 1, ind, depth); break;
+    case ZN_SET_VEL_Y: emit_call(g, sb, n, "set_vel_y", 1, ind, depth); break;
+    case ZN_ADD_IMPULSE: emit_call(g, sb, n, "add_impulse", 2, ind, depth); break;
+    case ZN_SET_COLOR: emit_call(g, sb, n, "set_color", 4, ind, depth); break;
+    case ZN_PRINT: {
+        char *s = cstr(n->text), *v = expr_in(g, n, 1, depth);
+        sb_add(sb, "%*sz_sapi_print(c, %s, %s);\n", ind, "", s, v);
+        z_free(s); z_free(v);
+        break;
+    }
+    default: break;   /* events and pure nodes are not executable */
+    }
+    emit_next(g, sb, n, 0, ind, depth);
+}
+
+static void emit_event_fn(const ZGraph *g, SB *sb, const char *ident, const char *fn, ZNodeType type, bool has_key) {
+    int count = 0;
+    for (int i = 0; i < g->node_count; i++) if (g->nodes[i].type == type && z_graph_link_from(g, g->nodes[i].id, 0)) count++;
+    if (!count) return;
+    sb_add(sb, "static void zg_%s_%s(ZGraphCtx *c%s) {\n    (void)c;\n", ident, fn, has_key ? ", int key" : "");
+    for (int i = 0; i < g->node_count; i++) {
+        const ZGraphNode *n = &g->nodes[i];
+        if (n->type != type) continue;
+        const ZGraphLink *l = z_graph_link_from(g, n->id, 0);
+        if (!l) continue;
+        if (has_key) sb_add(sb, "    if (key == %d) {\n", n->ivalue);
+        else sb_add(sb, "    {\n");
+        emit_chain(g, sb, l->to_node, 8, 0);
+        sb_add(sb, "    }\n");
+    }
+    sb_add(sb, "}\n\n");
+}
+
+char *z_graph_to_c(const ZGraph *g, const char *ident) {
+    SB sb = {0};
+    sb_add(&sb, "/* Generated by Zephyra Engine from graph \"%s\". Do not edit. */\n", g->name);
+    sb_add(&sb, "#include \"zephyra/script.h\"\n\n");
+    sb_add(&sb, "static void zg_%s_init(ZScript *s) {\n    (void)s;\n", ident);
+    for (int i = 0; i < g->var_count && i < Z_GRAPH_MAX_VARS; i++) {
+        char *v = lit(g->vars[i].def);
+        sb_add(&sb, "    s->vars[%d] = %s;   /* %s */\n", i, v, g->vars[i].name);
+        z_free(v);
+    }
+    sb_add(&sb, "}\n\n");
+    emit_event_fn(g, &sb, ident, "on_start", ZN_ON_START, false);
+    emit_event_fn(g, &sb, ident, "on_update", ZN_ON_UPDATE, false);
+    emit_event_fn(g, &sb, ident, "on_collision_enter", ZN_ON_COLLISION_ENTER, false);
+    emit_event_fn(g, &sb, ident, "on_collision_exit", ZN_ON_COLLISION_EXIT, false);
+    emit_event_fn(g, &sb, ident, "on_trigger_enter", ZN_ON_TRIGGER_ENTER, false);
+    emit_event_fn(g, &sb, ident, "on_key_pressed", ZN_ON_KEY_PRESSED, true);
+
+    static const struct { const char *fn; ZNodeType t; } evs[] = {
+        {"on_start", ZN_ON_START}, {"on_update", ZN_ON_UPDATE}, {"on_collision_enter", ZN_ON_COLLISION_ENTER},
+        {"on_collision_exit", ZN_ON_COLLISION_EXIT}, {"on_trigger_enter", ZN_ON_TRIGGER_ENTER}, {"on_key_pressed", ZN_ON_KEY_PRESSED}};
+    sb_add(&sb, "const ZScriptVTable zg_%s_vtable = {\n    \"%s\",\n    zg_%s_init,\n", ident, g->path, ident);
+    for (size_t i = 0; i < Z_ARRAY_LEN(evs); i++) {
+        bool used = false;
+        for (int k = 0; k < g->node_count; k++) if (g->nodes[k].type == evs[i].t && z_graph_link_from(g, g->nodes[k].id, 0)) used = true;
+        if (used) sb_add(&sb, "    zg_%s_%s,\n", ident, evs[i].fn); else sb_add(&sb, "    0,\n");
+    }
+    sb_add(&sb, "};\n");
+    return sb.s;
+}

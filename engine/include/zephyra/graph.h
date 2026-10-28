@@ -1,0 +1,114 @@
+/* Zephyra Engine - visual scripting graphs (Blueprint-style nodes).
+ *
+ * A graph is data: nodes + links. It can be interpreted directly by the
+ * engine (editor play mode) or compiled to C by z_graph_to_c() for shipping
+ * builds. Both paths share the script API in script.h, so behaviour matches.
+ * All data pins carry floats; bool pins are 0/1. */
+#ifndef ZEPHYRA_GRAPH_H
+#define ZEPHYRA_GRAPH_H
+
+#include "zephyra/core.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef enum ZPinType { Z_PIN_EXEC, Z_PIN_FLOAT, Z_PIN_BOOL } ZPinType;
+
+typedef enum ZNodeType {
+    /* events */
+    ZN_ON_START, ZN_ON_UPDATE, ZN_ON_COLLISION_ENTER, ZN_ON_COLLISION_EXIT, ZN_ON_TRIGGER_ENTER, ZN_ON_KEY_PRESSED,
+    /* flow */
+    ZN_BRANCH, ZN_SEQUENCE, ZN_REPEAT,
+    /* variables */
+    ZN_GET_VAR, ZN_SET_VAR,
+    /* math */
+    ZN_ADD, ZN_SUB, ZN_MUL, ZN_DIV, ZN_MIN, ZN_MAX, ZN_ABS, ZN_SIN, ZN_COS, ZN_SQRT, ZN_CLAMP, ZN_LERP, ZN_RANDOM,
+    /* logic */
+    ZN_GREATER, ZN_LESS, ZN_EQUAL, ZN_AND, ZN_OR, ZN_NOT,
+    /* input & time */
+    ZN_KEY_DOWN, ZN_KEY_AXIS, ZN_DELTA_TIME, ZN_TIME,
+    /* transform */
+    ZN_GET_POS_X, ZN_GET_POS_Y, ZN_SET_POSITION, ZN_TRANSLATE, ZN_GET_ROTATION, ZN_SET_ROTATION, ZN_ROTATE,
+    ZN_SET_SCALE, ZN_DESTROY_SELF, ZN_DESTROY_OTHER, ZN_SET_ACTIVE,
+    /* physics */
+    ZN_GET_VEL_X, ZN_GET_VEL_Y, ZN_SET_VELOCITY, ZN_SET_VEL_X, ZN_SET_VEL_Y, ZN_ADD_IMPULSE,
+    /* misc */
+    ZN_SET_COLOR, ZN_OTHER_NAME_IS, ZN_PRINT,
+    ZN_COUNT
+} ZNodeType;
+
+enum { ZP_VAR = 1, ZP_KEY = 2, ZP_KEY2 = 4, ZP_TEXT = 8 };   /* which extra parameters a node uses */
+
+#define Z_NODE_MAX_IN 5
+#define Z_NODE_MAX_OUT 3
+#define Z_GRAPH_MAX_NODES 512
+#define Z_GRAPH_MAX_VARS 16
+
+typedef struct ZPinDef { const char *name; ZPinType type; float def; } ZPinDef;
+
+typedef struct ZNodeDef {
+    const char *key;        /* stable identifier used in files and generated code */
+    const char *title;
+    const char *category;
+    int n_in, n_out;
+    ZPinDef in[Z_NODE_MAX_IN], out[Z_NODE_MAX_OUT];
+    unsigned params;
+} ZNodeDef;
+
+typedef struct ZGraphNode {
+    int id;
+    ZNodeType type;
+    float x, y;                 /* position in the editor canvas */
+    int ivalue, ivalue2;        /* variable index / key codes */
+    char text[64];
+    float defaults[Z_NODE_MAX_IN];   /* values of unconnected data inputs */
+} ZGraphNode;
+
+typedef struct ZGraphLink { int from_node, from_pin, to_node, to_pin; } ZGraphLink;
+
+typedef struct ZGraphVar { char name[32]; float def; } ZGraphVar;
+
+typedef struct ZGraph {
+    char name[64];
+    char path[256];
+    ZGraphNode *nodes; int node_count, node_cap;
+    ZGraphLink *links; int link_count, link_cap;
+    ZGraphVar vars[Z_GRAPH_MAX_VARS]; int var_count;
+    int next_id;
+} ZGraph;
+
+const ZNodeDef *z_node_def(ZNodeType t);
+bool z_node_is_event(ZNodeType t);
+
+void z_graph_init(ZGraph *g, const char *name);
+void z_graph_free(ZGraph *g);
+int  z_graph_add_node(ZGraph *g, ZNodeType type, float x, float y);   /* returns node id, -1 if full */
+void z_graph_remove_node(ZGraph *g, int id);
+ZGraphNode *z_graph_find_node(const ZGraph *g, int id);
+/* Connects output pin -> input pin if the pin kinds are compatible. An input
+ * accepts one link; an exec output feeds one node. Returns false if refused. */
+bool z_graph_connect(ZGraph *g, int from_node, int from_pin, int to_node, int to_pin);
+void z_graph_disconnect(ZGraph *g, int to_node, int to_pin);         /* removes the link into an input */
+void z_graph_remove_link_at(ZGraph *g, int index);
+const ZGraphLink *z_graph_link_into(const ZGraph *g, int node, int in_pin);
+const ZGraphLink *z_graph_link_from(const ZGraph *g, int node, int out_pin);
+int  z_graph_add_var(ZGraph *g, const char *name, float def);        /* index or -1 */
+
+bool z_graph_save(const ZGraph *g, const char *path);
+bool z_graph_load(ZGraph *g, const char *path);
+
+/* Keys offered by key nodes. */
+int z_graph_key_count(void);
+int z_graph_key_code(int index);
+const char *z_graph_key_name(int index);
+int z_graph_key_index(int code);
+
+/* Generates C source for the graph. `ident` must be a valid C identifier
+ * fragment; the vtable is named zg_<ident>_vtable. Free with z_free. */
+char *z_graph_to_c(const ZGraph *g, const char *ident);
+
+#ifdef __cplusplus
+}
+#endif
+#endif

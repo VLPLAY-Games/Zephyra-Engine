@@ -1,0 +1,43 @@
+# Zephyra Editor: C++17 UI layer (Dear ImGui, docking) on top of the C engine core.
+set(IMGUI_DIR ${CMAKE_SOURCE_DIR}/third_party/imgui)
+
+add_library(imgui STATIC
+  ${IMGUI_DIR}/imgui.cpp
+  ${IMGUI_DIR}/imgui_demo.cpp
+  ${IMGUI_DIR}/imgui_draw.cpp
+  ${IMGUI_DIR}/imgui_tables.cpp
+  ${IMGUI_DIR}/imgui_widgets.cpp
+  ${IMGUI_DIR}/backends/imgui_impl_opengl3.cpp)
+target_include_directories(imgui PUBLIC ${IMGUI_DIR} ${IMGUI_DIR}/backends)
+target_compile_definitions(imgui PUBLIC IMGUI_DISABLE_OBSOLETE_FUNCTIONS)
+if(UNIX)
+  target_link_libraries(imgui PUBLIC ${CMAKE_DL_LIBS})
+endif()
+
+add_executable(zephyra_editor
+  src/main.cpp
+  src/editor.cpp
+  src/build.cpp
+  src/panel_graph.cpp
+  src/platform_imgui.cpp
+  src/theme.cpp
+  src/icons.cpp
+  src/panel_hierarchy.cpp
+  src/panel_inspector.cpp
+  src/panel_viewport.cpp
+  src/panel_content.cpp
+  src/panel_console.cpp)
+find_package(Threads REQUIRED)
+target_link_libraries(zephyra_editor PRIVATE zephyra imgui Threads::Threads)
+target_compile_definitions(zephyra_editor PRIVATE ZEPHYRA_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+target_include_directories(zephyra_editor PRIVATE src ${CMAKE_SOURCE_DIR}/third_party/stb)
+if(MSVC)
+  target_compile_options(zephyra_editor PRIVATE /W4)
+  set_target_properties(zephyra_editor PROPERTIES WIN32_EXECUTABLE ON)
+else()
+  target_compile_options(zephyra_editor PRIVATE -Wall -Wextra -Wno-unused-parameter)
+endif()
+
+# Ship editor assets (fonts, ...) next to the executable.
+add_custom_command(TARGET zephyra_editor POST_BUILD
+  COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_CURRENT_SOURCE_DIR}/assets $<TARGET_FILE_DIR:zephyra_editor>/assets)

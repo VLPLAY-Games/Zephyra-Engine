@@ -1,0 +1,85 @@
+/* Zephyra Engine - script runtime: graph interpreter, compiled script
+ * registry and the API both of them call into. */
+#ifndef ZEPHYRA_SCRIPT_H
+#define ZEPHYRA_SCRIPT_H
+
+#include "zephyra/graph.h"
+#include "zephyra/physics.h"
+#include "zephyra/platform.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef struct ZRuntime {
+    ZScene *scene;
+    ZPhysicsWorld physics;
+    const ZInput *input;
+    double time;
+    float dt;
+    uint32_t rng;
+    ZEntity *destroy_list;
+    int destroy_count, destroy_cap;
+} ZRuntime;
+
+/* What a running script event can see. */
+typedef struct ZGraphCtx {
+    ZRuntime *rt;
+    ZScene *scene;
+    ZEntity self, other;
+    ZScript *script;
+    float dt;
+    double time;
+} ZGraphCtx;
+
+/* Compiled form of a graph, produced by z_graph_to_c(). */
+typedef struct ZScriptVTable {
+    const char *path;                              /* graph asset path this was compiled from */
+    void (*init)(ZScript *);
+    void (*on_start)(ZGraphCtx *);
+    void (*on_update)(ZGraphCtx *);
+    void (*on_collision_enter)(ZGraphCtx *);
+    void (*on_collision_exit)(ZGraphCtx *);
+    void (*on_trigger_enter)(ZGraphCtx *);
+    void (*on_key_pressed)(ZGraphCtx *, int key);
+} ZScriptVTable;
+
+/* Compiled scripts take priority over interpreting the .zgraph file. */
+void z_script_register(const ZScriptVTable *vt);
+void z_script_cache_clear(void);   /* drop cached interpreted graphs (after editing) */
+
+void z_runtime_init(ZRuntime *rt, ZScene *scene, const ZInput *input);
+void z_runtime_free(ZRuntime *rt);
+void z_runtime_update(ZRuntime *rt, float dt);   /* scripts -> physics -> contact events */
+
+/* ---- script API (used by interpreter and generated code) ---- */
+float z_sapi_pos_x(ZGraphCtx *c);
+float z_sapi_pos_y(ZGraphCtx *c);
+void  z_sapi_set_position(ZGraphCtx *c, float x, float y);
+void  z_sapi_translate(ZGraphCtx *c, float dx, float dy);
+float z_sapi_rotation(ZGraphCtx *c);
+void  z_sapi_set_rotation(ZGraphCtx *c, float deg);
+void  z_sapi_rotate(ZGraphCtx *c, float deg);
+void  z_sapi_set_scale(ZGraphCtx *c, float x, float y);
+void  z_sapi_destroy_self(ZGraphCtx *c);
+void  z_sapi_destroy_other(ZGraphCtx *c);
+void  z_sapi_set_active(ZGraphCtx *c, float active);
+float z_sapi_vel_x(ZGraphCtx *c);
+float z_sapi_vel_y(ZGraphCtx *c);
+void  z_sapi_set_velocity(ZGraphCtx *c, float x, float y);
+void  z_sapi_set_vel_x(ZGraphCtx *c, float x);
+void  z_sapi_set_vel_y(ZGraphCtx *c, float y);
+void  z_sapi_add_impulse(ZGraphCtx *c, float x, float y);
+void  z_sapi_set_color(ZGraphCtx *c, float r, float g, float b, float a);
+float z_sapi_key_down(ZGraphCtx *c, int key);
+float z_sapi_key_axis(ZGraphCtx *c, int neg_key, int pos_key);
+float z_sapi_other_name_is(ZGraphCtx *c, const char *name);
+float z_sapi_random(ZGraphCtx *c, float lo, float hi);
+float z_sapi_divide(float a, float b);
+float z_sapi_sqrt(float v);
+void  z_sapi_print(ZGraphCtx *c, const char *label, float value);
+
+#ifdef __cplusplus
+}
+#endif
+#endif

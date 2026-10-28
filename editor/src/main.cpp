@@ -1,0 +1,178 @@
+// Zephyra Editor entry point.
+#include "editor.h"
+
+#include <filesystem>
+
+#include "backends/imgui_impl_opengl3.h"
+#include "imgui_internal.h"
+
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#else
+#include <unistd.h>
+#endif
+
+namespace fs = std::filesystem;
+
+static std::string executable_dir() {
+#ifdef _WIN32
+    wchar_t buf[MAX_PATH];
+    GetModuleFileNameW(nullptr, buf, MAX_PATH);
+    return fs::path(buf).parent_path().string();
+#else
+    std::error_code ec;
+    fs::path p = fs::read_symlink("/proc/self/exe", ec);
+    return ec ? "." : p.parent_path().string();
+#endif
+}
+
+static void build_default_layout(ImGuiID dock) {
+    ImGui::DockBuilderRemoveNode(dock);
+    ImGui::DockBuilderAddNode(dock, ImGuiDockNodeFlags_DockSpace);
+    ImGui::DockBuilderSetNodeSize(dock, ImGui::GetMainViewport()->WorkSize);
+    ImGuiID center = dock, left, right, bottom;
+    left = ImGui::DockBuilderSplitNode(center, ImGuiDir_Left, 0.17f, nullptr, &center);
+    right = ImGui::DockBuilderSplitNode(center, ImGuiDir_Right, 0.22f, nullptr, &center);
+    bottom = ImGui::DockBuilderSplitNode(center, ImGuiDir_Down, 0.29f, nullptr, &center);
+    ImGui::DockBuilderDockWindow("Hierarchy", left);
+    ImGui::DockBuilderDockWindow("Inspector", right);
+    ImGui::DockBuilderDockWindow("Scene", center);
+    ImGui::DockBuilderDockWindow("Game", center);
+    ImGui::DockBuilderDockWindow("Content Browser", bottom);
+    ImGui::DockBuilderDockWindow("Console", bottom);
+    ImGui::DockBuilderDockWindow("Visual Script", center);
+    ImGui::DockBuilderFinish(dock);
+}
+
+int main(int argc, char **argv) {
+    ed.exe_dir = executable_dir();
+
+    // Headless build: zephyra_editor --build <project> [start_scene]
+    if (argc > 2 && strcmp(argv[1], "--build") == 0) {
+        std::error_code bec;
+        fs::current_path(argv[2], bec);
+        if (bec) { fprintf(stderr, "Cannot open project '%s'\n", argv[2]); return 1; }
+        std::string scene = argc > 3 ? argv[3] : "Assets/Scenes/Main.zscene";
+        return build_project(scene, [](const char *line, void *) { printf("%s\n", line); fflush(stdout); }, nullptr) ? 0 : 1;
+    }
+
+    // The working directory is the project root: <project>/Assets, imgui.ini, ...
+    fs::path project = argc > 1 ? fs::path(argv[1]) : fs::path("Sandbox");
+    std::error_code ec;
+    fs::create_directories(project, ec);
+    fs::current_path(project, ec);
+    if (ec) { fprintf(stderr, "Cannot open project '%s': %s\n", project.string().c_str(), ec.message().c_str()); return 1; }
+
+    ed.window = z_window_create("Zephyra Editor", 1680, 960);
+    if (!ed.window) return 1;
+    z_window_set_vsync(ed.window, true);
+    if (!z_renderer_init()) return 1;
+
+    IMGUI_CHECKVERSION();
+    ImGui::CreateContext();
+    ImGuiIO &io = ImGui::GetIO();
+    io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_DockingEnable;
+    io.ConfigWindowsMoveFromTitleBarOnly = true;
+    io.ConfigDockingTransparentPayload = true;
+    io.IniFilename = "imgui.ini";
+    load_fonts(ed.exe_dir);
+    apply_theme();
+    imgui_platform_init(ed.window);
+    ImGui_ImplOpenGL3_Init("#version 330 core");
+
+    ed_init();
+
+    double last = z_time_now();
+    bool first_frame = true;
+    while (!ed.want_quit) {
+        double now = z_time_now();
+        float dt = (float)(now - last);
+        last = now;
+        ed.dt = dt;
+        ed.fps = ed.fps * 0.95f + (dt > 0 ? 1.0f / dt : 0) * 0.05f;
+
+        z_window_new_frame(ed.window);
+        ZEvent ev;
+        while (z_window_poll(ed.window, &ev)) {
+            if (ev.type == Z_EVENT_CLOSE) ed.want_quit = true;
+            imgui_platform_event(ev);
+        }
+
+        // Dev aid: ZEPHYRA_AUTOTEST=play|graph runs a canned scenario for screenshots / smoke tests.
+        static const char *autotest = getenv("ZEPHYRA_AUTOTEST");
+        static int frame_no = 0;
+        frame_no++;
+        if (autotest && frame_no == 30) {
+            if (!strcmp(autotest, "graph")) ed_open_graph("Assets/Scripts/PlayerController.zgraph");
+            else if (!strcmp(autotest, "play")) ed_play();
+        }
+        if (autotest && !strcmp(autotest, "play") && frame_no > 60 && frame_no < 140) ed.game_input.key_down[Z_KEY_RIGHT] = true;
+
+        imgui_platform_new_frame(ed.window, dt);
+        ImGui_ImplOpenGL3_NewFrame();
+        ImGui::NewFrame();
+        imgui_platform_apply_cursor();
+
+        ed_update_game_input();
+        if (autotest && !strcmp(autotest, "play") && frame_no > 60 && frame_no < 140) ed.game_input.key_down[Z_KEY_RIGHT] = true;
+        ed_tick(dt);
+        ed_handle_shortcuts();
+        ed_draw_menu_bar();
+
+        const float toolbar_h = 40, status_h = 26;
+        ed_draw_toolbar(toolbar_h);
+
+        ImGuiViewport *vp = ImGui::GetMainViewport();
+        ImGui::SetNextWindowPos(ImVec2(vp->WorkPos.x, vp->WorkPos.y + toolbar_h));
+        ImGui::SetNextWindowSize(ImVec2(vp->WorkSize.x, vp->WorkSize.y - toolbar_h - status_h));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0);
+        ImGui::Begin("##DockHost", nullptr,
+                     ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoSavedSettings |
+                         ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoNavFocus | ImGuiWindowFlags_NoBackground);
+        ImGui::PopStyleVar(2);
+        ImGuiID dock = ImGui::GetID("ZephyraDockSpace");
+        if (first_frame || ed.reset_layout || !ImGui::DockBuilderGetNode(dock)) {
+            if (first_frame ? !ImGui::DockBuilderGetNode(dock) || ed.reset_layout : true) build_default_layout(dock);
+            ed.reset_layout = false;
+        }
+        ImGui::DockSpace(dock, ImVec2(0, 0), ImGuiDockNodeFlags_None);
+        ImGui::End();
+        first_frame = false;
+
+        panel_hierarchy();
+        panel_inspector();
+        panel_scene_view();
+        panel_game_view();
+        panel_content();
+        panel_console();
+        panel_graph();
+        if (ed.show_demo) ImGui::ShowDemoWindow(&ed.show_demo);
+
+        ed_draw_status_bar(status_h);
+        ed_commit_if_idle();
+
+        char title[256];
+        snprintf(title, sizeof title, "Zephyra Editor - %s%s", ed.scene.name, ed.dirty ? "*" : "");
+        static char last_title[256];
+        if (strcmp(title, last_title) != 0) { z_window_set_title(ed.window, title); strcpy(last_title, title); }
+
+        ImGui::Render();
+        int w, h;
+        z_window_size(ed.window, &w, &h);
+        z_rt_bind(nullptr, w, h);
+        z_renderer_clear({0.07f, 0.07f, 0.08f, 1});
+        ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+        z_window_swap(ed.window);
+    }
+
+    ed_shutdown();
+    ImGui_ImplOpenGL3_Shutdown();
+    ImGui::DestroyContext();
+    z_rt_destroy(&ed.scene_rt);
+    z_rt_destroy(&ed.game_rt);
+    z_renderer_shutdown();
+    z_window_destroy(ed.window);
+    return 0;
+}

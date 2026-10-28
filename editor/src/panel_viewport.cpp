@@ -1,0 +1,439 @@
+// Scene view (editor camera, grid, picking, gizmos) and Game view.
+#include "editor.h"
+
+#include <algorithm>
+#include <cfloat>
+#include <filesystem>
+
+namespace {
+
+enum class Handle { None, MoveX, MoveY, MoveXY, Rotate, ScaleX, ScaleY, ScaleXY };
+
+struct Drag {
+    Handle handle = Handle::None;
+    ZVec2 start_mouse{};      // world
+    ZVec2 start_pos{};        // world position of the entity
+    float start_rot = 0;
+    ZVec2 start_scale{};
+    float start_angle = 0;
+    ZVec2 axis_x{1, 0}, axis_y{0, 1};   // world-space axes of the entity (scale tool)
+    ImVec2 press_screen{};
+    bool moved = false;
+    bool pick_pending = false;
+} g_drag;
+
+struct View {
+    ImVec2 origin, size;   // screen rect of the viewport image
+    ImVec2 world_to_screen(ZVec2 w) const {
+        return ImVec2(origin.x + size.x * 0.5f + (w.x - ed.cam_pos.x) * ed.cam_zoom,
+                      origin.y + size.y * 0.5f - (w.y - ed.cam_pos.y) * ed.cam_zoom);
+    }
+    ZVec2 screen_to_world(ImVec2 s) const {
+        return {ed.cam_pos.x + (s.x - origin.x - size.x * 0.5f) / ed.cam_zoom,
+                ed.cam_pos.y - (s.y - origin.y - size.y * 0.5f) / ed.cam_zoom};
+    }
+};
+
+const float kAxisLen = 78.0f, kRingR = 64.0f;
+const ImU32 kRed = IM_COL32(235, 80, 80, 255), kGreen = IM_COL32(110, 215, 90, 255), kBlue = IM_COL32(80, 160, 255, 255),
+            kYellow = IM_COL32(255, 220, 70, 255);
+
+float dist_to_segment(ImVec2 p, ImVec2 a, ImVec2 b) {
+    float dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy;
+    float t = l2 > 0 ? ((p.x - a.x) * dx + (p.y - a.y) * dy) / l2 : 0;
+    t = z_clamp(t, 0, 1);
+    return hypotf(p.x - (a.x + dx * t), p.y - (a.y + dy * t));
+}
+
+bool in_box(ImVec2 p, ImVec2 c, float half) { return fabsf(p.x - c.x) <= half && fabsf(p.y - c.y) <= half; }
+
+struct GizmoFrame {
+    ImVec2 o;         // origin on screen
+    ZVec2 world_pos;
+    float rot_deg;    // world rotation of the entity
+    ZVec2 ax, ay;     // entity axes in world space (unit)
+};
+
+GizmoFrame gizmo_frame(const View &v, ZEntity e) {
+    ZMat4 m = z_entity_world_matrix(&ed.scene, e);
+    GizmoFrame g;
+    g.world_pos = {m.m[12], m.m[13]};
+    g.o = v.world_to_screen(g.world_pos);
+    float lx = hypotf(m.m[0], m.m[1]), ly = hypotf(m.m[4], m.m[5]);
+    g.ax = lx > 1e-6f ? z_v2(m.m[0] / lx, m.m[1] / lx) : z_v2(1, 0);
+    g.ay = ly > 1e-6f ? z_v2(m.m[4] / ly, m.m[5] / ly) : z_v2(0, 1);
+    g.rot_deg = atan2f(m.m[1], m.m[0]) * Z_RAD2DEG;
+    return g;
+}
+
+ImVec2 sdir(ZVec2 w) { return ImVec2(w.x, -w.y); }  // world direction -> screen direction
+
+Handle hit_test(const View &v, const GizmoFrame &g, ImVec2 m) {
+    ImVec2 o = g.o;
+    switch (ed.tool) {
+    case Tool::Move: {
+        if (in_box(m, ImVec2(o.x + 22, o.y - 22), 9)) return Handle::MoveXY;
+        if (dist_to_segment(m, o, ImVec2(o.x + kAxisLen, o.y)) < 7 && m.x - o.x > 8) return Handle::MoveX;
+        if (dist_to_segment(m, o, ImVec2(o.x, o.y - kAxisLen)) < 7 && o.y - m.y > 8) return Handle::MoveY;
+        return Handle::None;
+    }
+    case Tool::Rotate: {
+        float d = hypotf(m.x - o.x, m.y - o.y);
+        return fabsf(d - kRingR) < 8 ? Handle::Rotate : Handle::None;
+    }
+    case Tool::Scale: {
+        ImVec2 dx = sdir(g.ax), dy = sdir(g.ay);
+        ImVec2 ex(o.x + dx.x * kAxisLen, o.y + dx.y * kAxisLen), ey(o.x + dy.x * kAxisLen, o.y + dy.y * kAxisLen);
+        if (in_box(m, o, 8)) return Handle::ScaleXY;
+        if (in_box(m, ex, 7)) return Handle::ScaleX;
+        if (in_box(m, ey, 7)) return Handle::ScaleY;
+        if (dist_to_segment(m, o, ex) < 5 && hypotf(m.x - o.x, m.y - o.y) > 12) return Handle::ScaleX;
+        if (dist_to_segment(m, o, ey) < 5 && hypotf(m.x - o.x, m.y - o.y) > 12) return Handle::ScaleY;
+        return Handle::None;
+    }
+    default: return Handle::None;
+    }
+}
+
+ImU32 hl(Handle h, Handle hover, Handle active, ImU32 base) {
+    if (active != Handle::None) return active == h ? kYellow : base;
+    return hover == h ? kYellow : base;
+}
+
+void draw_arrow(ImDrawList *dl, ImVec2 a, ImVec2 b, ImU32 col) {
+    float dx = b.x - a.x, dy = b.y - a.y, l = hypotf(dx, dy);
+    if (l < 1) return;
+    dx /= l; dy /= l;
+    dl->AddLine(a, ImVec2(b.x - dx * 10, b.y - dy * 10), col, 2.5f);
+    ImVec2 n(-dy, dx);
+    dl->AddTriangleFilled(b, ImVec2(b.x - dx * 14 + n.x * 5, b.y - dy * 14 + n.y * 5), ImVec2(b.x - dx * 14 - n.x * 5, b.y - dy * 14 - n.y * 5), col);
+}
+
+void draw_gizmo(ImDrawList *dl, const GizmoFrame &g, Handle hover) {
+    ImVec2 o = g.o;
+    Handle act = g_drag.handle;
+    switch (ed.tool) {
+    case Tool::Move: {
+        draw_arrow(dl, o, ImVec2(o.x + kAxisLen, o.y), hl(Handle::MoveX, hover, act, kRed));
+        draw_arrow(dl, o, ImVec2(o.x, o.y - kAxisLen), hl(Handle::MoveY, hover, act, kGreen));
+        ImU32 c = hl(Handle::MoveXY, hover, act, kBlue);
+        dl->AddRectFilled(ImVec2(o.x + 14, o.y - 30), ImVec2(o.x + 30, o.y - 14), (c & 0x00FFFFFF) | 0x66000000);
+        dl->AddRect(ImVec2(o.x + 14, o.y - 30), ImVec2(o.x + 30, o.y - 14), c, 0.0f, 1.5f);
+        dl->AddCircleFilled(o, 3.5f, IM_COL32(255, 255, 255, 255));
+        break;
+    }
+    case Tool::Rotate: {
+        dl->AddCircle(o, kRingR, hl(Handle::Rotate, hover, act, kBlue), 64, 2.5f);
+        if (act == Handle::Rotate) {
+            float a = g.rot_deg * Z_DEG2RAD;
+            dl->AddLine(o, ImVec2(o.x + cosf(a) * kRingR, o.y - sinf(a) * kRingR), kYellow, 1.5f);
+        }
+        dl->AddCircleFilled(o, 3.5f, IM_COL32(255, 255, 255, 255));
+        break;
+    }
+    case Tool::Scale: {
+        ImVec2 dx = sdir(g.ax), dy = sdir(g.ay);
+        ImVec2 ex(o.x + dx.x * kAxisLen, o.y + dx.y * kAxisLen), ey(o.x + dy.x * kAxisLen, o.y + dy.y * kAxisLen);
+        ImU32 cx = hl(Handle::ScaleX, hover, act, kRed), cy = hl(Handle::ScaleY, hover, act, kGreen), cc = hl(Handle::ScaleXY, hover, act, IM_COL32(230, 230, 235, 255));
+        dl->AddLine(o, ex, cx, 2.5f);
+        dl->AddLine(o, ey, cy, 2.5f);
+        dl->AddRectFilled(ImVec2(ex.x - 6, ex.y - 6), ImVec2(ex.x + 6, ex.y + 6), cx);
+        dl->AddRectFilled(ImVec2(ey.x - 6, ey.y - 6), ImVec2(ey.x + 6, ey.y + 6), cy);
+        dl->AddRectFilled(ImVec2(o.x - 7, o.y - 7), ImVec2(o.x + 7, o.y + 7), cc);
+        break;
+    }
+    default: break;
+    }
+}
+
+float snap_to(float v, float step) { return step > 0 ? roundf(v / step) * step : v; }
+
+void begin_drag(const View &v, const GizmoFrame &g, Handle h, ImVec2 mouse) {
+    g_drag = Drag();
+    g_drag.handle = h;
+    g_drag.start_mouse = v.screen_to_world(mouse);
+    g_drag.start_pos = g.world_pos;
+    ZEntityData *d = z_entity_get(&ed.scene, ed.selected);
+    g_drag.start_rot = d->transform.rotation;
+    g_drag.start_scale = d->transform.scale;
+    g_drag.start_angle = atan2f(g_drag.start_mouse.y - g.world_pos.y, g_drag.start_mouse.x - g.world_pos.x) * Z_RAD2DEG;
+    g_drag.axis_x = g.ax;
+    g_drag.axis_y = g.ay;
+    g_drag.press_screen = mouse;
+}
+
+void update_drag(const View &v, ImVec2 mouse, bool ctrl) {
+    ZEntityData *d = z_entity_get(&ed.scene, ed.selected);
+    if (!d) { g_drag.handle = Handle::None; return; }
+    ZVec2 m = v.screen_to_world(mouse), delta = z_v2_sub(m, g_drag.start_mouse);
+    bool snap = ed.snap != ctrl;
+    switch (g_drag.handle) {
+    case Handle::MoveX: case Handle::MoveY: case Handle::MoveXY: {
+        if (g_drag.handle == Handle::MoveX) delta.y = 0;
+        if (g_drag.handle == Handle::MoveY) delta.x = 0;
+        ZVec2 p = z_v2_add(g_drag.start_pos, delta);
+        if (snap) {
+            if (g_drag.handle != Handle::MoveY) p.x = snap_to(p.x, ed.snap_move);
+            if (g_drag.handle != Handle::MoveX) p.y = snap_to(p.y, ed.snap_move);
+        }
+        z_entity_set_world_position(&ed.scene, ed.selected, p);
+        break;
+    }
+    case Handle::Rotate: {
+        float a = atan2f(m.y - g_drag.start_pos.y, m.x - g_drag.start_pos.x) * Z_RAD2DEG;
+        float r = g_drag.start_rot + (a - g_drag.start_angle);
+        d->transform.rotation = snap ? snap_to(r, ed.snap_rot) : r;
+        break;
+    }
+    case Handle::ScaleX: case Handle::ScaleY: case Handle::ScaleXY: {
+        float len = kAxisLen / ed.cam_zoom;
+        ZVec2 s = g_drag.start_scale;
+        if (g_drag.handle == Handle::ScaleX) s.x *= 1.0f + z_v2_dot(delta, g_drag.axis_x) / len;
+        else if (g_drag.handle == Handle::ScaleY) s.y *= 1.0f + z_v2_dot(delta, g_drag.axis_y) / len;
+        else {
+            float f = 1.0f + (z_v2_dot(delta, g_drag.axis_x) + z_v2_dot(delta, g_drag.axis_y)) * 0.5f / len;
+            s.x *= f; s.y *= f;
+        }
+        if (snap) { s.x = snap_to(s.x, ed.snap_scale); s.y = snap_to(s.y, ed.snap_scale); }
+        d->transform.scale = s;
+        break;
+    }
+    default: break;
+    }
+    ed_mark_edited();
+}
+
+void draw_grid(int w, int h) {
+    float zoom = ed.cam_zoom;
+    float step = 1.0f;
+    while (step * zoom < 18.0f) step *= 5.0f;
+    while (step * zoom > 160.0f) step /= 5.0f;
+    float hw = w / (2 * zoom), hh = h / (2 * zoom);
+    float x0 = ed.cam_pos.x - hw, x1 = ed.cam_pos.x + hw, y0 = ed.cam_pos.y - hh, y1 = ed.cam_pos.y + hh;
+    float major = step * 5.0f;
+    for (float x = floorf(x0 / step) * step; x <= x1; x += step) {
+        bool is_major = fabsf(fmodf(x + major * 0.5f, major) - major * 0.5f) < step * 0.01f;
+        z_draw_line(z_v2(x, y0), z_v2(x, y1), is_major ? (ZColor){1, 1, 1, 0.10f} : (ZColor){1, 1, 1, 0.045f});
+    }
+    for (float y = floorf(y0 / step) * step; y <= y1; y += step) {
+        bool is_major = fabsf(fmodf(y + major * 0.5f, major) - major * 0.5f) < step * 0.01f;
+        z_draw_line(z_v2(x0, y), z_v2(x1, y), is_major ? (ZColor){1, 1, 1, 0.10f} : (ZColor){1, 1, 1, 0.045f});
+    }
+    z_draw_line(z_v2(x0, 0), z_v2(x1, 0), (ZColor){0.9f, 0.3f, 0.3f, 0.55f});
+    z_draw_line(z_v2(0, y0), z_v2(0, y1), (ZColor){0.4f, 0.85f, 0.35f, 0.55f});
+}
+
+void draw_world_overlays() {
+    float aspect = ed.game_rt.color.height > 0 ? (float)ed.game_rt.color.width / (float)ed.game_rt.color.height : 16.0f / 9.0f;
+    Z_SCENE_FOREACH(&ed.scene, e) {
+        const ZEntityData *d = z_entity_get_const(&ed.scene, e);
+        if (!z_entity_active_in_hierarchy(&ed.scene, e)) continue;
+        bool sel = e == ed.selected;
+        if (d->mask & Z_COMP_CAMERA) {
+            ZVec2 size = z_v2(d->camera.ortho_size * 2 * aspect, d->camera.ortho_size * 2);
+            z_draw_rect_outline(z_entity_world_matrix(&ed.scene, e), size, sel ? (ZColor){1, 0.85f, 0.3f, 1} : (ZColor){0.8f, 0.8f, 0.85f, 0.45f});
+        } else if (sel && !(d->mask & Z_COMP_SPRITE)) {
+            ZMat4 w = z_entity_world_matrix(&ed.scene, e);
+            float r = 8.0f / ed.cam_zoom;
+            z_draw_line(z_mat4_point(w, z_v2(-r, 0)), z_mat4_point(w, z_v2(r, 0)), (ZColor){1, 0.85f, 0.3f, 1});
+            z_draw_line(z_mat4_point(w, z_v2(0, -r)), z_mat4_point(w, z_v2(0, r)), (ZColor){1, 0.85f, 0.3f, 1});
+        }
+        if (d->mask & Z_COMP_COLLIDER) {
+            ZMat4 w = z_entity_world_matrix(&ed.scene, e);
+            ZColor col = d->collider.is_trigger ? (ZColor){0.3f, 0.9f, 1.0f, sel ? 1.0f : 0.55f} : (ZColor){0.35f, 1.0f, 0.4f, sel ? 1.0f : 0.5f};
+            if (d->collider.shape == Z_SHAPE_BOX) {
+                ZMat4 cw = z_mat4_mul(w, z_mat4_trs(d->collider.offset, 0, z_v2(1, 1)));
+                z_draw_rect_outline(cw, d->collider.size, col);
+            } else {
+                ZVec2 c = z_mat4_point(w, d->collider.offset);
+                float sc = fmaxf(hypotf(w.m[0], w.m[1]), hypotf(w.m[4], w.m[5]));
+                z_draw_circle_outline(c, d->collider.radius * sc, col, 32);
+            }
+        }
+        if (sel && (d->mask & Z_COMP_SPRITE))
+            z_draw_rect_outline(z_entity_world_matrix(&ed.scene, e), z_sprite_size(&d->sprite), (ZColor){1, 0.78f, 0.2f, 1});
+    }
+}
+
+void render_scene_target(int w, int h) {
+    z_rt_resize(&ed.scene_rt, w, h);
+    z_rt_bind(&ed.scene_rt, w, h);
+    z_renderer_clear({0.125f, 0.13f, 0.145f, 1});
+    float hw = w / (2 * ed.cam_zoom), hh = h / (2 * ed.cam_zoom);
+    z_renderer_begin(z_mat4_ortho(ed.cam_pos.x - hw, ed.cam_pos.x + hw, ed.cam_pos.y - hh, ed.cam_pos.y + hh, -1, 1));
+    if (ed.show_grid) draw_grid(w, h);
+    z_scene_render(&ed.scene);
+    if (ed.show_gizmos) draw_world_overlays();
+    z_renderer_end();
+    ed.scene_stats = z_renderer_stats();
+}
+
+}  // namespace
+
+void panel_scene_view() {
+    if (!ed.show_scene) return;
+    if (ed.focus_scene_tab) { ImGui::SetNextWindowFocus(); ed.focus_scene_tab = false; }
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+    bool open = ImGui::Begin("Scene", &ed.show_scene, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+    ImGui::PopStyleVar();
+    if (!open) { ImGui::End(); return; }
+
+    ImVec2 avail = ImGui::GetContentRegionAvail();
+    int w = (int)avail.x, h = (int)avail.y;
+    if (w < 8 || h < 8) { ImGui::End(); return; }
+
+    render_scene_target(w, h);
+    int ww, wh;
+    z_window_size(ed.window, &ww, &wh);
+    z_rt_bind(nullptr, ww, wh);
+
+    View v;
+    v.origin = ImGui::GetCursorScreenPos();
+    v.size = avail;
+    ImGui::Image(tex_id(ed.scene_rt.color), avail, ImVec2(0, 1), ImVec2(1, 0));
+    ImGui::SetCursorScreenPos(v.origin);
+    ImGui::InvisibleButton("##viewport", avail, ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight | ImGuiButtonFlags_MouseButtonMiddle);
+    bool hovered = ImGui::IsItemHovered(), active = ImGui::IsItemActive();
+    bool focused = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
+
+    ImGuiIO &io = ImGui::GetIO();
+    ImVec2 mouse = io.MousePos;
+    ImDrawList *dl = ImGui::GetWindowDrawList();
+    dl->PushClipRect(v.origin, ImVec2(v.origin.x + avail.x, v.origin.y + avail.y), true);
+
+    // Asset drop: create a sprite entity at the drop position.
+    if (ImGui::BeginDragDropTarget()) {
+        if (const ImGuiPayload *pl = ImGui::AcceptDragDropPayload("ASSET_PATH")) {
+            std::string path = (const char *)pl->Data;
+            if (icon_for_path(path, false) == Icon::Image) {
+                ZEntity e = ed_create_sprite(std::filesystem::path(path).stem().string().c_str(), path.c_str());
+                z_entity_set_world_position(&ed.scene, e, v.screen_to_world(mouse));
+                ed_select(e);
+                ed_mark_edited();
+            }
+        }
+        ImGui::EndDragDropTarget();
+    }
+
+    // Zoom towards the cursor.
+    if (hovered && io.MouseWheel != 0) {
+        ZVec2 before = v.screen_to_world(mouse);
+        ed.cam_zoom = z_clamp(ed.cam_zoom * powf(1.12f, io.MouseWheel), 2.0f, 4000.0f);
+        ZVec2 after = v.screen_to_world(mouse);
+        ed.cam_pos = z_v2_add(ed.cam_pos, z_v2_sub(before, after));
+    }
+
+    // Pan with middle / right / alt+left / hand tool.
+    bool pan = active && (io.MouseDown[2] || io.MouseDown[1] || (io.MouseDown[0] && (io.KeyAlt || ed.tool == Tool::Hand)));
+    if (pan) {
+        ed.cam_pos.x -= io.MouseDelta.x / ed.cam_zoom;
+        ed.cam_pos.y += io.MouseDelta.y / ed.cam_zoom;
+        ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeAll);
+    }
+
+    // Gizmo interaction.
+    bool has_sel = z_entity_valid(&ed.scene, ed.selected);
+    GizmoFrame gf{};
+    Handle hover = Handle::None;
+    if (has_sel && ed.show_gizmos && ed.tool != Tool::Hand) {
+        gf = gizmo_frame(v, ed.selected);
+        if (hovered && g_drag.handle == Handle::None && !io.KeyAlt) hover = hit_test(v, gf, mouse);
+    }
+    if (ImGui::IsItemActivated() && io.MouseDown[0] && !io.KeyAlt && ed.tool != Tool::Hand) {
+        if (hover != Handle::None) begin_drag(v, gf, hover, mouse);
+        else { g_drag = Drag(); g_drag.pick_pending = true; g_drag.press_screen = mouse; }
+    }
+    if (g_drag.handle != Handle::None) {
+        if (io.MouseDown[0]) {
+            if (hypotf(mouse.x - g_drag.press_screen.x, mouse.y - g_drag.press_screen.y) > 1.0f || g_drag.moved) {
+                g_drag.moved = true;
+                update_drag(v, mouse, io.KeyCtrl);
+            }
+        } else {
+            g_drag.handle = Handle::None;
+        }
+    }
+    if (g_drag.pick_pending && !io.MouseDown[0]) {
+        g_drag.pick_pending = false;
+        if (hypotf(mouse.x - g_drag.press_screen.x, mouse.y - g_drag.press_screen.y) < 4.0f)
+            ed_select(z_scene_pick(&ed.scene, v.screen_to_world(g_drag.press_screen)));
+    }
+
+    // Keyboard: focus selected.
+    if ((hovered || focused) && !io.WantTextInput && ImGui::IsKeyPressed(ImGuiKey_F, false) && has_sel) {
+        ZMat4 m = z_entity_world_matrix(&ed.scene, ed.selected);
+        ed.cam_pos = {m.m[12], m.m[13]};
+    }
+
+    if (has_sel && ed.show_gizmos && ed.tool != Tool::Hand) {
+        gf = gizmo_frame(v, ed.selected);
+        draw_gizmo(dl, gf, hover);
+    }
+    if (hover != Handle::None || g_drag.handle != Handle::None) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+
+    // Overlay: tool name + cursor coordinates.
+    {
+        static const char *names[] = {"Hand", "Move", "Rotate", "Scale"};
+        char info[96];
+        ZVec2 mw = v.screen_to_world(mouse);
+        snprintf(info, sizeof info, "%s   |   %.0f%%   |   %.2f, %.2f", names[(int)ed.tool], ed.cam_zoom / 64.0f * 100.0f, hovered ? mw.x : ed.cam_pos.x, hovered ? mw.y : ed.cam_pos.y);
+        ImVec2 ts = ImGui::CalcTextSize(info);
+        ImVec2 p(v.origin.x + 10, v.origin.y + avail.y - ts.y - 12);
+        dl->AddRectFilled(ImVec2(p.x - 6, p.y - 3), ImVec2(p.x + ts.x + 6, p.y + ts.y + 3), IM_COL32(0, 0, 0, 120), 4);
+        dl->AddText(p, IM_COL32(220, 222, 228, 255), info);
+        if (ed.play != PlayState::Edit) {
+            dl->AddRect(v.origin, ImVec2(v.origin.x + avail.x, v.origin.y + avail.y), IM_COL32(60, 190, 110, 160), 0.0f, 3.0f);
+        }
+    }
+    dl->PopClipRect();
+    ImGui::End();
+}
+
+void panel_game_view() {
+    if (!ed.show_game) return;
+    if (ed.focus_game_tab) { ImGui::SetNextWindowFocus(); ed.focus_game_tab = false; }
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+    bool open = ImGui::Begin("Game", &ed.show_game, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoNav);
+    ed.game_input_enabled = open && ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
+    ImGui::PopStyleVar();
+    if (!open) { ImGui::End(); return; }
+
+    ImVec2 avail = ImGui::GetContentRegionAvail();
+    int w = (int)avail.x, h = (int)avail.y;
+    if (w < 8 || h < 8) { ImGui::End(); return; }
+
+    z_rt_resize(&ed.game_rt, w, h);
+    z_rt_bind(&ed.game_rt, w, h);
+    ZEntity cam = z_scene_primary_camera(&ed.scene);
+    if (cam) {
+        z_renderer_clear(z_entity_get(&ed.scene, cam)->camera.clear_color);
+        z_renderer_begin(z_camera_view_proj(&ed.scene, cam, (float)w / (float)h));
+        z_scene_render(&ed.scene);
+        z_renderer_end();
+    } else {
+        z_renderer_clear({0, 0, 0, 1});
+    }
+    ZRenderStats gs = z_renderer_stats();
+    int ww, wh;
+    z_window_size(ed.window, &ww, &wh);
+    z_rt_bind(nullptr, ww, wh);
+
+    ImVec2 origin = ImGui::GetCursorScreenPos();
+    ImGui::Image(tex_id(ed.game_rt.color), avail, ImVec2(0, 1), ImVec2(1, 0));
+    ImDrawList *dl = ImGui::GetWindowDrawList();
+    if (!cam) {
+        const char *msg = "No camera rendering";
+        ImVec2 ts = ImGui::CalcTextSize(msg);
+        dl->AddText(ImVec2(origin.x + (avail.x - ts.x) * 0.5f, origin.y + (avail.y - ts.y) * 0.5f), IM_COL32(200, 200, 205, 255), msg);
+    }
+    if (ed.show_stats) {
+        char s[128];
+        snprintf(s, sizeof s, "%.0f FPS\nDraw calls: %d\nQuads: %d\nLines: %d\nPlay time: %.1fs", ed.fps, gs.draw_calls, gs.quads, gs.lines, ed.play_time);
+        ImVec2 ts = ImGui::CalcTextSize(s);
+        dl->AddRectFilled(ImVec2(origin.x + 8, origin.y + 8), ImVec2(origin.x + ts.x + 24, origin.y + ts.y + 20), IM_COL32(0, 0, 0, 150), 4);
+        dl->AddText(ImVec2(origin.x + 16, origin.y + 14), IM_COL32(230, 230, 235, 255), s);
+    }
+    if (ed.play != PlayState::Edit)
+        dl->AddRect(origin, ImVec2(origin.x + avail.x, origin.y + avail.y), IM_COL32(60, 190, 110, 200), 0.0f, 3.0f);
+    ImGui::End();
+}

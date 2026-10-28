@@ -1,0 +1,30 @@
+# Zephyra engine core: pure C11.
+add_library(zephyra STATIC
+  src/core.c
+  src/gl.c
+  src/platform_common.c
+  src/platform_x11.c
+  src/physics.c
+  src/graph.c
+  src/script.c
+  src/platform_win32.c
+  src/renderer.c
+  src/scene.c)
+
+target_include_directories(zephyra PUBLIC include)
+target_include_directories(zephyra PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../third_party/stb)
+
+if(MSVC)
+  target_compile_options(zephyra PRIVATE /W4)
+else()
+  target_compile_options(zephyra PRIVATE -Wall -Wextra -Wno-unused-parameter)
+endif()
+
+if(WIN32)
+  target_link_libraries(zephyra PUBLIC opengl32 gdi32 user32)
+else()
+  target_compile_definitions(zephyra PRIVATE _GNU_SOURCE)
+  find_package(X11 REQUIRED)
+  find_package(OpenGL REQUIRED)
+  target_link_libraries(zephyra PUBLIC X11::X11 OpenGL::GL m)
+endif()
