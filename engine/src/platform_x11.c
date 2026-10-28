@@ -117,6 +117,7 @@ static int x_error_handler(Display *d, XErrorEvent *e) { (void)d; (void)e; retur
 
 ZWindow *z_window_create(const char *title, int width, int height) {
     setlocale(LC_ALL, "");
+    setlocale(LC_NUMERIC, "C");   /* keep file formats and parsing locale independent */
     ZWindow *w = z_alloc(sizeof *w);
     w->dpy = XOpenDisplay(NULL);
     if (!w->dpy) { Z_ERROR("X11: cannot open display"); z_free(w); return NULL; }

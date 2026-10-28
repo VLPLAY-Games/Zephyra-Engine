@@ -241,10 +241,11 @@ void ed_redo() {
 void ed_select(ZEntity e) { ed.selected = z_entity_valid(&ed.scene, e) ? e : Z_NULL_ENTITY; }
 
 ZEntity ed_create_camera(ZEntity parent) {
+    bool first = !z_scene_primary_camera(&ed.scene);
     ZEntity e = z_entity_create(&ed.scene, "Camera", parent);
     auto *d = z_entity_get(&ed.scene, e);
     d->mask |= Z_COMP_CAMERA;
-    d->camera = {5.0f, {0.1f, 0.1f, 0.12f, 1}, !z_scene_primary_camera(&ed.scene)};
+    d->camera = {5.0f, {0.1f, 0.1f, 0.12f, 1}, first};
     if (d->camera.primary) snprintf(d->name, sizeof d->name, "Main Camera");
     return e;
 }

@@ -365,8 +365,9 @@ void panel_inspector() {
             ed_mark_edited();
         }
         if (ImGui::MenuItem("Camera", nullptr, false, !(d->mask & Z_COMP_CAMERA))) {
+            bool first = !z_scene_primary_camera(&ed.scene);
             d->mask |= Z_COMP_CAMERA;
-            d->camera = {5.0f, {0.1f, 0.1f, 0.12f, 1}, !z_scene_primary_camera(&ed.scene)};
+            d->camera = {5.0f, {0.1f, 0.1f, 0.12f, 1}, first};
             ed_mark_edited();
         }
         ImGui::Separator();
