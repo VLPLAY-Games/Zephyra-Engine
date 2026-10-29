@@ -22,6 +22,23 @@ Linux needs X11 + OpenGL development headers. Windows (Win32/WGL) code is writte
 - `editor/` - editor: hierarchy, inspector, scene/game views with gizmos, content browser, console, undo/redo, play mode
 - `third_party/` - Dear ImGui (docking), stb
 
+## 3D (phase 1)
+
+Scenes become 3D when the primary camera is **Perspective**. Same entities, hierarchy, prefabs, scripts and UI as in 2D:
+the transform gained Z, X/Y rotation and Z scale (right-handed, Y up, cameras and lights look down -Z).
+
+- **Meshes:** `Mesh Renderer` component with primitives (cube, sphere, plane, cylinder, capsule, cone, quad) or Wavefront `.obj`
+  models (drag an `.obj` into the scene view). Tangents are generated for normal mapping.
+- **Materials:** PBR metallic / roughness, albedo texture, normal map, emission, UV tiling, transparency (sorted), double-sided, unlit.
+- **Lighting:** directional, point and spot lights plus ambient (Global light); one shadow map (directional or spot, 3x3 PCF);
+  procedural gradient sky with sky reflections on metals; ACES tone mapping. Post-processing (bloom, vignette...) works on 3D cameras.
+- **Editor:** the **2D / 3D** toolbar button switches the scene view. RMB + WASD/QE fly, MMB pan, Alt+LMB orbit, wheel dolly, F focus;
+  click / Shift-click picking (mesh triangles, lights, cameras); move / rotate / scale gizmos; light and camera helpers;
+  *Entity > 3D Object* menu; new-project templates *3D Scene* and *3D Empty*.
+- **Scripts:** *Get Position Z*, *Set Position 3D*, *Translate 3D*, *Rotate 3D*, *Set Rotation 3D*, *Set Scale 3D*, *Set Mesh Color*.
+- **Not yet in 3D:** physics (the 2D physics ignores Z), skeletal animation / glTF, terrain, 3D particles, 3D audio, navmesh,
+  point-light shadows, 2D sprites inside 3D scenes (use meshes), 3D picking of non-mesh objects, camera 3D follow rig.
+
 ## Physics 2D
 
 `Rigidbody 2D` (static / dynamic / kinematic) + `Collider 2D` (box / circle, trigger, friction, bounciness). Fixed 60 Hz
@@ -229,8 +246,10 @@ ctest --test-dir build --output-on-failure   # physics (+ layers, one-way, rayca
 
 ## Roadmap
 
-Not done yet: Windows build verification (the Win32 window, audio and gamepad code is untested), mesh-deforming skeletal animation
-(cutout-style rigs work through entity hierarchies animated by timelines), vector and array script variables, a script debugger
-for compiled builds, pathfinding on isometric / hex grids, particle collisions with scene colliders, installers and icon embedding,
-web / mobile export, networking, ready-made dialogue / inventory / quest systems. An entity is ~5 KB (copying 10 000 takes ~22 ms),
-so a sparse component store is not a priority.
+3D phases still to do: 3D physics (rigid bodies, box / sphere / capsule / mesh colliders, raycasts, character controller), glTF import
+with skeletal animation, 3D particles, terrain, point-light and cascaded shadows, image-based lighting, 3D audio, navigation mesh,
+LODs and occlusion culling, a 3D camera rig (follow / orbit) and 3D prefabs / templates.
+
+Other open items: Windows build verification (the Win32 window, audio and gamepad code is untested), vector and array script
+variables, a script debugger for compiled builds, pathfinding on isometric / hex grids, particle collisions with scene colliders,
+installers and icon embedding, web / mobile export, networking, ready-made dialogue / inventory / quest systems.

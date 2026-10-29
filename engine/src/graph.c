@@ -112,6 +112,13 @@ static const ZNodeDef g_defs[ZN_COUNT] = {
     [ZN_TEXT_FROM_SAVE] = {"text_from_save", "Text Variable From Save", "Text", 1, 1, {{"", E, 0}}, {{"", E, 0}}, ZP_TEXT | ZP_TEXT2},
     [ZN_TEXT_EQUALS]    = {"text_equals", "Text Equals", "Text", 0, 1, {{0}}, {{"Equal", B, 0}}, ZP_TEXT | ZP_TEXT2},
     [ZN_TEXT_LENGTH]    = {"text_length", "Text Length", "Text", 0, 1, {{0}}, {{"Length", F, 0}}, ZP_TEXT},
+    [ZN_GET_POS_Z]      = {"get_pos_z", "Get Position Z", "3D", 0, 1, {{0}}, {{"Z", F, 0}}, 0},
+    [ZN_SET_POSITION3]  = {"set_position3", "Set Position 3D", "3D", 4, 1, {{"", E, 0}, {"X", F, 0}, {"Y", F, 0}, {"Z", F, 0}}, {{"", E, 0}}, 0},
+    [ZN_TRANSLATE3]     = {"translate3", "Translate 3D", "3D", 4, 1, {{"", E, 0}, {"X", F, 0}, {"Y", F, 0}, {"Z", F, 0}}, {{"", E, 0}}, 0},
+    [ZN_ROTATE3]        = {"rotate3", "Rotate 3D (deg)", "3D", 4, 1, {{"", E, 0}, {"X", F, 0}, {"Y", F, 0}, {"Z", F, 0}}, {{"", E, 0}}, 0},
+    [ZN_SET_ROTATION3]  = {"set_rotation3", "Set Rotation 3D", "3D", 4, 1, {{"", E, 0}, {"X", F, 0}, {"Y", F, 0}, {"Z", F, 0}}, {{"", E, 0}}, 0},
+    [ZN_SET_SCALE3]     = {"set_scale3", "Set Scale 3D", "3D", 4, 1, {{"", E, 0}, {"X", F, 1}, {"Y", F, 1}, {"Z", F, 1}}, {{"", E, 0}}, 0},
+    [ZN_SET_MESH_COLOR] = {"set_mesh_color", "Set Mesh Color", "3D", 4, 1, {{"", E, 0}, {"R", F, 1}, {"G", F, 1}, {"B", F, 1}}, {{"", E, 0}}, 0},
     [ZN_FUNCTION]       = {"function", "Function", "Flow", 0, 1, {{0}}, {{"", E, 0}}, ZP_TEXT},
     [ZN_CALL_FUNCTION]  = {"call_function", "Call Function", "Flow", 1, 1, {{"", E, 0}}, {{"", E, 0}}, ZP_TEXT},
     [ZN_DELAY]          = {"delay", "Delay", "Flow", 2, 1, {{"", E, 0}, {"Seconds", F, 1}}, {{"Then", E, 0}}, 0},
@@ -466,6 +473,7 @@ static char *expr_out(const ZGraph *g, const ZGraphNode *n, int pin, int depth) 
     case ZN_KEY_AXIS: r = dupf("z_sapi_key_axis(c, %d, %d)", n->ivalue, n->ivalue2); break;
     case ZN_DELTA_TIME: r = dupf("c->dt"); break;
     case ZN_TIME: r = dupf("(float)c->time"); break;
+    case ZN_GET_POS_Z: r = dupf("z_sapi_pos_z(c)"); break;
     case ZN_GET_POS_X: r = dupf("z_sapi_pos_x(c)"); break;
     case ZN_GET_POS_Y: r = dupf("z_sapi_pos_y(c)"); break;
     case ZN_GET_ROTATION: r = dupf("z_sapi_rotation(c)"); break;
@@ -545,6 +553,12 @@ static void emit_chain(const ZGraph *g, SB *sb, int node_id, int ind, int depth)
         z_free(v);
         break;
     }
+    case ZN_SET_POSITION3: emit_call(g, sb, n, "set_position3", 3, ind, depth); break;
+    case ZN_TRANSLATE3: emit_call(g, sb, n, "translate3", 3, ind, depth); break;
+    case ZN_ROTATE3: emit_call(g, sb, n, "rotate3", 3, ind, depth); break;
+    case ZN_SET_ROTATION3: emit_call(g, sb, n, "set_rotation3", 3, ind, depth); break;
+    case ZN_SET_SCALE3: emit_call(g, sb, n, "set_scale3", 3, ind, depth); break;
+    case ZN_SET_MESH_COLOR: emit_call(g, sb, n, "set_mesh_color", 3, ind, depth); break;
     case ZN_SET_POSITION: emit_call(g, sb, n, "set_position", 2, ind, depth); break;
     case ZN_TRANSLATE: emit_call(g, sb, n, "translate", 2, ind, depth); break;
     case ZN_SET_ROTATION: emit_call(g, sb, n, "set_rotation", 1, ind, depth); break;

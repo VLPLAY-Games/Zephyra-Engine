@@ -21,6 +21,16 @@ static ZEntityData *self_data(ZGraphCtx *c) { return z_entity_get(c->scene, c->s
 
 float z_sapi_pos_x(ZGraphCtx *c) { ZMat4 m = z_entity_world_matrix(c->scene, c->self); return m.m[12]; }
 float z_sapi_pos_y(ZGraphCtx *c) { ZMat4 m = z_entity_world_matrix(c->scene, c->self); return m.m[13]; }
+float z_sapi_pos_z(ZGraphCtx *c) { ZMat4 m = z_entity_world_matrix(c->scene, c->self); return m.m[14]; }
+void z_sapi_set_position3(ZGraphCtx *c, float x, float y, float z) { z_entity_set_world_position3(c->scene, c->self, z_v3(x, y, z)); }
+void z_sapi_translate3(ZGraphCtx *c, float dx, float dy, float dz) {
+    ZVec3 p = z_entity_world_position3(c->scene, c->self);
+    z_entity_set_world_position3(c->scene, c->self, z_v3(p.x + dx, p.y + dy, p.z + dz));
+}
+void z_sapi_rotate3(ZGraphCtx *c, float x, float y, float z) { ZEntityData *d = self_data(c); if (d) { d->transform.rot_x += x; d->transform.rot_y += y; d->transform.rotation += z; } }
+void z_sapi_set_rotation3(ZGraphCtx *c, float x, float y, float z) { ZEntityData *d = self_data(c); if (d) { d->transform.rot_x = x; d->transform.rot_y = y; d->transform.rotation = z; } }
+void z_sapi_set_scale3(ZGraphCtx *c, float x, float y, float z) { ZEntityData *d = self_data(c); if (d) { d->transform.scale = z_v2(x, y); d->transform.scale_z = z; } }
+void z_sapi_set_mesh_color(ZGraphCtx *c, float r, float g, float b) { ZEntityData *d = self_data(c); if (d && (d->mask & Z_COMP_MESH)) { d->mesh.color.r = r; d->mesh.color.g = g; d->mesh.color.b = b; } }
 void z_sapi_set_position(ZGraphCtx *c, float x, float y) { z_entity_set_world_position(c->scene, c->self, z_v2(x, y)); }
 void z_sapi_translate(ZGraphCtx *c, float dx, float dy) {
     ZMat4 m = z_entity_world_matrix(c->scene, c->self);
@@ -324,6 +334,7 @@ static float eval_out(Interp *I, const ZGraphNode *n, int pin, int depth) {
     case ZN_KEY_AXIS: return z_sapi_key_axis(c, n->ivalue, n->ivalue2);
     case ZN_DELTA_TIME: return c->dt;
     case ZN_TIME: return (float)c->time;
+    case ZN_GET_POS_Z: return z_sapi_pos_z(c);
     case ZN_GET_POS_X: return z_sapi_pos_x(c);
     case ZN_GET_POS_Y: return z_sapi_pos_y(c);
     case ZN_GET_ROTATION: return z_sapi_rotation(c);
@@ -377,6 +388,12 @@ static void exec_node(Interp *I, int id, int depth) {
         break;
     }
     case ZN_SET_VAR: c->script->vars[(unsigned)n->ivalue % Z_SCRIPT_MAX_VARS] = IN(1); break;
+    case ZN_SET_POSITION3: z_sapi_set_position3(c, IN(1), IN(2), IN(3)); break;
+    case ZN_TRANSLATE3: z_sapi_translate3(c, IN(1), IN(2), IN(3)); break;
+    case ZN_ROTATE3: z_sapi_rotate3(c, IN(1), IN(2), IN(3)); break;
+    case ZN_SET_ROTATION3: z_sapi_set_rotation3(c, IN(1), IN(2), IN(3)); break;
+    case ZN_SET_SCALE3: z_sapi_set_scale3(c, IN(1), IN(2), IN(3)); break;
+    case ZN_SET_MESH_COLOR: z_sapi_set_mesh_color(c, IN(1), IN(2), IN(3)); break;
     case ZN_SET_POSITION: z_sapi_set_position(c, IN(1), IN(2)); break;
     case ZN_TRANSLATE: z_sapi_translate(c, IN(1), IN(2)); break;
     case ZN_SET_ROTATION: z_sapi_set_rotation(c, IN(1)); break;

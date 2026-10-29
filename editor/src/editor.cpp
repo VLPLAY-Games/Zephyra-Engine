@@ -829,6 +829,18 @@ ZEntity ed_create_camera3d(ZEntity parent) {
     return e;
 }
 
+static void generate_spin_graph(const char *path) {
+    ZGraph g;
+    z_graph_init(&g, "Spin");
+    int upd = z_graph_add_node(&g, ZN_ON_UPDATE, 40, 40), mul = z_graph_add_node(&g, ZN_MUL, 260, 120), rot = z_graph_add_node(&g, ZN_ROTATE3, 480, 40);
+    z_graph_find_node(&g, mul)->defaults[1] = 60;
+    z_graph_connect(&g, upd, 1, mul, 0);
+    z_graph_connect(&g, upd, 0, rot, 0);
+    z_graph_connect(&g, mul, 0, rot, 2);
+    z_graph_save(&g, path);
+    z_graph_free(&g);
+}
+
 void ed_create_demo_3d(bool full) {
     ZEntity cam = ed_create_camera3d();
     ZEntityData *cd = z_entity_get(&ed.scene, cam);
@@ -858,6 +870,11 @@ void ed_create_demo_3d(bool full) {
             ZEntityData *d = z_entity_get(&ed.scene, e);
             d->mesh.color = o.col; d->mesh.metallic = o.metal; d->mesh.roughness = o.rough;
             place(e, o.x, o.y, o.z);
+            if (!strcmp(o.prim, "cube") && o.x < 0) {   // the red cube spins from a visual script
+                generate_spin_graph("Assets/Scripts/Spin.zgraph");
+                d->mask |= Z_COMP_SCRIPT;
+                snprintf(d->script.graph, sizeof d->script.graph, "Assets/Scripts/Spin.zgraph");
+            }
         }
         ZEntity wall = ed_create_mesh("cube");
         z_entity_get(&ed.scene, wall)->transform.scale = {8, 3}; z_entity_get(&ed.scene, wall)->transform.scale_z = 0.4f;
