@@ -49,3 +49,6 @@ add_test(NAME physics_queries COMMAND physics_query_test WORKING_DIRECTORY ${CMA
 add_executable(input_test tests/input_test.c)
 target_link_libraries(input_test PRIVATE zephyra)
 add_test(NAME input_actions COMMAND input_test WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+add_executable(ui_widgets_test tests/ui_widgets_test.c)
+target_link_libraries(ui_widgets_test PRIVATE zephyra)
+add_test(NAME ui_widgets COMMAND ui_widgets_test WORKING_DIRECTORY ${CMAKE_BINARY_DIR})

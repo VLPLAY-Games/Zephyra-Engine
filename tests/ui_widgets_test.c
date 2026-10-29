@@ -1,0 +1,85 @@
+/* Slider drag, toggle click, progress value, scene round trip and the UI value graph nodes. */
+#include <stdio.h>
+#include "zephyra/script.h"
+#include "zephyra/ui.h"
+
+static int failures;
+#define CHECK(cond, ...) do { if (!(cond)) { printf("FAIL: " __VA_ARGS__); printf("\n"); failures++; } } while (0)
+
+int main(void) {
+    ZScene s; z_scene_init(&s, "t");
+    ZEntity sl = z_entity_create(&s, "Volume", 0), tg = z_entity_create(&s, "Mute", 0), pb = z_entity_create(&s, "Health", 0);
+    z_entity_add_ui(z_entity_get(&s, sl), Z_UI_SLIDER);
+    z_entity_add_ui(z_entity_get(&s, tg), Z_UI_TOGGLE);
+    z_entity_add_ui(z_entity_get(&s, pb), Z_UI_PROGRESS);
+    ZUI *su = &z_entity_get(&s, sl)->ui, *tu = &z_entity_get(&s, tg)->ui;
+    su->anchor = Z_ANCHOR_TOP_LEFT; su->offset = (ZVec2){100, 100}; su->pivot = (ZVec2){0, 0}; su->size = (ZVec2){214, 28};
+    su->min_value = 0; su->max_value = 10; su->value = 0;
+    tu->anchor = Z_ANCHOR_TOP_LEFT; tu->offset = (ZVec2){100, 200}; tu->pivot = (ZVec2){0, 0}; tu->checked = false;
+    ZEntity clicked[4];
+
+    /* press on the handle area at the left end, drag to the middle then past the right end */
+    int n = z_ui_update(&s, 800, 600, (ZVec2){107, 110}, true, clicked, 4);
+    CHECK(n == 0 && su->pressed, "press arms the slider");
+    z_ui_update(&s, 800, 600, (ZVec2){207, 110}, true, clicked, 4);   /* middle: 100 + 7 + (200)/2 */
+    CHECK(fabsf(su->value - 5.0f) < 0.05f, "dragged to the middle, value=%f", su->value);
+    z_ui_update(&s, 800, 600, (ZVec2){900, 400}, true, clicked, 4);
+    CHECK(su->value == 10.0f, "value clamps at max even with the mouse outside, value=%f", su->value);
+    n = z_ui_update(&s, 800, 600, (ZVec2){900, 400}, false, clicked, 4);
+    CHECK(n == 1 && clicked[0] == sl && !su->pressed, "release reports the slider");
+
+    z_ui_update(&s, 800, 600, (ZVec2){150, 215}, true, clicked, 4);
+    n = z_ui_update(&s, 800, 600, (ZVec2){150, 215}, false, clicked, 4);
+    CHECK(n == 1 && tu->checked, "click toggles on");
+    z_ui_update(&s, 800, 600, (ZVec2){150, 215}, true, clicked, 4);
+    z_ui_update(&s, 800, 600, (ZVec2){150, 215}, false, clicked, 4);
+    CHECK(!tu->checked, "second click toggles off");
+    tu->interactable = false;
+    z_ui_update(&s, 800, 600, (ZVec2){150, 215}, true, clicked, 4);
+    n = z_ui_update(&s, 800, 600, (ZVec2){150, 215}, false, clicked, 4);
+    CHECK(n == 0 && !tu->checked, "disabled toggle ignores clicks");
+    tu->interactable = true;
+
+    ZUI *pu = &z_entity_get(&s, pb)->ui;
+    pu->wrap = true; pu->border = 6; snprintf(pu->image, sizeof pu->image, "x.png"); pu->value = 0.25f;
+    CHECK(z_scene_save(&s, "ui_widgets.zscene"), "save");
+    ZScene l; z_scene_init(&l, "x");
+    CHECK(z_scene_load(&l, "ui_widgets.zscene"), "load");
+    const ZUI *lu = &z_entity_get_const(&l, z_scene_find_name(&l, "Health"))->ui;
+    CHECK(lu->type == Z_UI_PROGRESS && lu->wrap && lu->border == 6 && fabsf(lu->value - 0.25f) < 1e-5f && lu->max_value == 1.0f, "progress round trip");
+    const ZUI *ls = &z_entity_get_const(&l, z_scene_find_name(&l, "Volume"))->ui;
+    CHECK(ls->type == Z_UI_SLIDER && ls->max_value == 10.0f && ls->value == 10.0f && ls->fill_color.b > 0.9f, "slider round trip");
+    remove("ui_widgets.zscene");
+
+    { /* graph nodes */
+        ZGraph g; z_graph_init(&g, "uv");
+        int st = z_graph_add_node(&g, ZN_ON_START, 0, 0);
+        int set = z_graph_add_node(&g, ZN_SET_UI_VALUE, 0, 0);
+        snprintf(z_graph_find_node(&g, set)->text, 128, "Health");
+        z_graph_find_node(&g, set)->defaults[1] = 0.75f;
+        int get = z_graph_add_node(&g, ZN_GET_UI_VALUE, 0, 0);
+        snprintf(z_graph_find_node(&g, get)->text, 128, "Volume");
+        int set2 = z_graph_add_node(&g, ZN_SET_UI_VALUE, 0, 0);
+        snprintf(z_graph_find_node(&g, set2)->text, 128, "Mute");
+        z_graph_find_node(&g, set2)->defaults[1] = 1;
+        z_graph_connect(&g, st, 0, set, 0);
+        z_graph_connect(&g, set, 0, set2, 0);
+        (void)get;
+        z_graph_save(&g, "uv.zgraph"); z_graph_free(&g);
+        ZEntity host = z_entity_create(&s, "host", 0);
+        ZEntityData *hd = z_entity_get(&s, host);
+        hd->mask |= Z_COMP_SCRIPT;
+        snprintf(hd->script.graph, sizeof hd->script.graph, "uv.zgraph");
+        ZRuntime rt;
+        z_runtime_init(&rt, &s, NULL);
+        z_runtime_update(&rt, 1.0f / 60.0f);
+        CHECK(fabsf(z_entity_get(&s, pb)->ui.value - 0.75f) < 1e-5f, "Set UI Value moved the progress bar");
+        CHECK(z_entity_get(&s, tg)->ui.checked, "Set UI Value checked the toggle");
+        z_runtime_free(&rt);
+        remove("uv.zgraph");
+    }
+    z_scene_free(&s); z_scene_free(&l);
+    if (failures) { printf("%d failure(s)\n", failures); return 1; }
+    printf("ui widget tests passed\n");
+    return 0;
+}

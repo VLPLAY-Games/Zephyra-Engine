@@ -87,6 +87,8 @@ static const ZNodeDef g_defs[ZN_COUNT] = {
     [ZN_STOP_ANIMATION] = {"stop_animation", "Stop Animation", "Animation", 1, 1, {{"", E, 0}}, {{"", E, 0}}, 0},
     [ZN_SET_ANIM_SPEED] = {"set_anim_speed", "Set Animation Speed", "Animation", 2, 1, {{"", E, 0}, {"Speed", F, 1}}, {{"", E, 0}}, 0},
     [ZN_SET_UI_TEXT]       = {"set_ui_text", "Set UI Text", "UI", 2, 1, {{"", E, 0}, {"Value", F, 0}}, {{"", E, 0}}, ZP_TEXT | ZP_TEXT2},
+    [ZN_SET_UI_VALUE]      = {"set_ui_value", "Set UI Value", "UI", 2, 1, {{"", E, 0}, {"Value", F, 0}}, {{"", E, 0}}, ZP_TEXT},
+    [ZN_GET_UI_VALUE]      = {"get_ui_value", "Get UI Value", "UI", 0, 1, {{0}}, {{"Value", F, 0}}, ZP_TEXT},
     [ZN_SET_ACTIVE_BY_NAME]= {"set_active_by_name", "Set Active By Name", "UI", 2, 1, {{"", E, 0}, {"Active", B, 1}}, {{"", E, 0}}, ZP_TEXT},
     [ZN_SPAWN_PREFAB]      = {"spawn_prefab", "Spawn Prefab", "Prefab", 3, 1, {{"", E, 0}, {"X", F, 0}, {"Y", F, 0}}, {{"", E, 0}}, ZP_PREFAB},
     [ZN_LOAD_SCENE]        = {"load_scene", "Load Scene", "Game", 1, 0, {{"", E, 0}}, {{0}}, ZP_SCENE},
@@ -433,6 +435,7 @@ static char *expr_out(const ZGraph *g, const ZGraphNode *n, int pin, int depth) 
     case ZN_OR: { char *a = expr_in(g, n, 0, depth), *b = expr_in(g, n, 1, depth); r = dupf("(((%s) != 0.0f || (%s) != 0.0f) ? 1.0f : 0.0f)", a, b); z_free(a); z_free(b); break; }
     case ZN_NOT: { char *a = expr_in(g, n, 0, depth); r = dupf("((%s) != 0.0f ? 0.0f : 1.0f)", a); z_free(a); break; }
     case ZN_KEY_DOWN: r = dupf("z_sapi_key_down(c, %d)", n->ivalue); break;
+    case ZN_GET_UI_VALUE: { char *t = cstr(n->text); r = dupf("z_sapi_get_ui_value(c, %s)", t); z_free(t); break; }
     case ZN_ACTION_VALUE: { char *t = cstr(n->text); r = dupf("z_sapi_action_value(c, %s)", t); z_free(t); break; }
     case ZN_ACTION_DOWN: { char *t = cstr(n->text); r = dupf("z_sapi_action_down(c, %s)", t); z_free(t); break; }
     case ZN_ACTION_PRESSED: { char *t = cstr(n->text); r = dupf("z_sapi_action_pressed(c, %s)", t); z_free(t); break; }
@@ -602,6 +605,12 @@ static void emit_chain(const ZGraph *g, SB *sb, int node_id, int ind, int depth)
         char *t = cstr(n->text), *p = cstr(n->text2), *v = expr_in(g, n, 1, depth);
         sb_add(sb, "%*sz_sapi_set_ui_text(c, %s, %s, %s);\n", ind, "", t, p, v);
         z_free(t); z_free(p); z_free(v);
+        break;
+    }
+    case ZN_SET_UI_VALUE: {
+        char *t = cstr(n->text), *v = expr_in(g, n, 1, depth);
+        sb_add(sb, "%*sz_sapi_set_ui_value(c, %s, %s);\n", ind, "", t, v);
+        z_free(t); z_free(v);
         break;
     }
     case ZN_SET_ACTIVE_BY_NAME: {

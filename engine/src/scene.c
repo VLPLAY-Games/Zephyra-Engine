@@ -279,6 +279,26 @@ void z_entity_add_ui(ZEntityData *d, ZUIType type) {
         snprintf(u.text, sizeof u.text, "Button");
     }
     if (type == Z_UI_TEXT) snprintf(u.text, sizeof u.text, "Text");
+    u.max_value = 1.0f;
+    u.fill_color = (ZColor){0.25f, 0.6f, 1.0f, 1};
+    if (type == Z_UI_SLIDER || type == Z_UI_PROGRESS) {
+        u.size = type == Z_UI_SLIDER ? (ZVec2){240, 28} : (ZVec2){240, 22};
+        u.color = (ZColor){0.12f, 0.14f, 0.19f, 1};
+        u.value = 0.5f;
+        u.interactable = type == Z_UI_SLIDER;
+        u.hover_color = (ZColor){0.85f, 0.9f, 1.0f, 1};
+        u.pressed_color = Z_COLOR_WHITE;
+    }
+    if (type == Z_UI_TOGGLE) {
+        u.size = (ZVec2){200, 32};
+        u.color = (ZColor){0.12f, 0.14f, 0.19f, 1};
+        u.interactable = true;
+        u.hover_color = (ZColor){0.2f, 0.24f, 0.32f, 1};
+        u.pressed_color = (ZColor){0.08f, 0.1f, 0.14f, 1};
+        snprintf(u.text, sizeof u.text, "Toggle");
+        u.align = 0;
+        u.checked = true;
+    }
     u.spacing = 6; u.padding = (ZVec2){8, 8}; u.cell = (ZVec2){80, 80}; u.fit_children = true;
     if (type == Z_UI_SCROLL) {
         u.layout = Z_LAYOUT_VERTICAL;
@@ -554,6 +574,9 @@ static void write_comps(Out *o, const ZEntityData *d, uint32_t only) {
                 u->offset.x, u->offset.y, u->size.x, u->size.y, u->pivot.x, u->pivot.y, u->color.r, u->color.g, u->color.b, u->color.a,
                 u->hover_color.r, u->hover_color.g, u->hover_color.b, u->hover_color.a, u->pressed_color.r, u->pressed_color.g,
                 u->pressed_color.b, u->pressed_color.a, u->font_size, u->align, u->interactable, text, font, image);
+        if (u->type >= Z_UI_SLIDER || u->wrap || u->border > 0)
+            out_printf(o, "uiw %g %g %g %d %d %g %g %g %g %g\n", u->value, u->min_value, u->max_value, u->checked, u->wrap, u->border,
+                       u->fill_color.r, u->fill_color.g, u->fill_color.b, u->fill_color.a);
         out_printf(o, "uilayout %d %g %g %g %g %g %d %d\n", u->layout, u->spacing, u->padding.x, u->padding.y, u->cell.x, u->cell.y, u->columns, u->fit_children);
     }
     if ((d->mask & Z_COMP_AUDIO) && (!only || only == Z_COMP_AUDIO))
@@ -764,6 +787,12 @@ bool z_scene_load(ZScene *s, const char *path) {
                 read_quoted_n(line, 0, u->text, sizeof u->text);
                 read_quoted_n(line, 1, u->font, sizeof u->font);
                 read_quoted_n(line, 2, u->image, sizeof u->image);
+            } else if (strncmp(line, "uiw ", 4) == 0) {
+                ZUI *u = &d->ui;
+                int ck = 0, wr = 0;
+                sscanf(line + 4, "%f %f %f %d %d %f %f %f %f %f", &u->value, &u->min_value, &u->max_value, &ck, &wr, &u->border,
+                       &u->fill_color.r, &u->fill_color.g, &u->fill_color.b, &u->fill_color.a);
+                u->checked = ck != 0; u->wrap = wr != 0;
             } else if (strncmp(line, "uilayout ", 9) == 0) {
                 ZUI *u = &d->ui;
                 int fit = 1;

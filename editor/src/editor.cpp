@@ -1197,6 +1197,9 @@ static void create_menu_items(ZEntity parent) {
         if (ImGui::MenuItem("Text")) { ed.selected = ed_create_ui(Z_UI_TEXT, parent); ed_mark_edited(); }
         if (ImGui::MenuItem("Button")) { ed.selected = ed_create_ui(Z_UI_BUTTON, parent); ed_mark_edited(); }
         if (ImGui::MenuItem("Image")) { ed.selected = ed_create_ui(Z_UI_IMAGE, parent); ed_mark_edited(); }
+        if (ImGui::MenuItem("Slider")) { ed.selected = ed_create_ui(Z_UI_SLIDER, parent); ed_mark_edited(); }
+        if (ImGui::MenuItem("Toggle")) { ed.selected = ed_create_ui(Z_UI_TOGGLE, parent); ed_mark_edited(); }
+        if (ImGui::MenuItem("Progress Bar")) { ed.selected = ed_create_ui(Z_UI_PROGRESS, parent); ed_mark_edited(); }
         if (ImGui::MenuItem("Scroll View")) { ed.selected = ed_create_ui(Z_UI_SCROLL, parent); ed_mark_edited(); }
         ImGui::EndMenu();
     }

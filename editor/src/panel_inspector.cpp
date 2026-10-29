@@ -323,9 +323,9 @@ void panel_inspector() {
         if (component_header("UI Element", &remove_ui, Icon::UIElement, Z_COMP_UI) && begin_props("##ui")) {
             ZUI &u = d->ui;
             begin_row("Type");
-            const char *types[] = {"Panel", "Text", "Image", "Button", "Scroll View"};
+            const char *types[] = {"Panel", "Text", "Image", "Button", "Scroll View", "Slider", "Toggle", "Progress Bar"};
             int t = (int)u.type;
-            if (ImGui::Combo("##uitype", &t, types, 5)) { u.type = (ZUIType)t; ed_mark_edited(); }
+            if (ImGui::Combo("##uitype", &t, types, 8)) { u.type = (ZUIType)t; ed_mark_edited(); }
             bool laid_out = false;
             for (ZEntity pe = d->parent; pe && !laid_out; pe = z_entity_get(&ed.scene, pe)->parent) {
                 const ZEntityData *pd = z_entity_get_const(&ed.scene, pe);
@@ -385,7 +385,21 @@ void panel_inspector() {
             }
             begin_row(u.type == Z_UI_TEXT ? "Text Color" : "Color");
             if (ImGui::ColorEdit4("##uicol", &u.color.r, ImGuiColorEditFlags_AlphaBar)) ed_mark_edited();
-            if (u.type == Z_UI_TEXT || u.type == Z_UI_BUTTON) {
+            if (u.type >= Z_UI_SLIDER) {
+                begin_row("Value");
+                if (u.type == Z_UI_TOGGLE) { if (ImGui::Checkbox("##uick", &u.checked)) ed_mark_edited(); }
+                else if (ImGui::SliderFloat("##uival", &u.value, u.min_value, u.max_value)) ed_mark_edited();
+                if (u.type != Z_UI_TOGGLE) {
+                    begin_row("Min / Max");
+                    float mm[2] = {u.min_value, u.max_value};
+                    if (ImGui::DragFloat2("##uimm", mm, 0.05f)) { u.min_value = mm[0]; u.max_value = mm[1]; ed_mark_edited(); }
+                }
+                begin_row(u.type == Z_UI_TOGGLE ? "Check Color" : "Fill Color");
+                if (ImGui::ColorEdit4("##uifill", &u.fill_color.r, ImGuiColorEditFlags_AlphaBar)) ed_mark_edited();
+            }
+            if (u.type == Z_UI_TEXT || u.type == Z_UI_BUTTON || u.type == Z_UI_TOGGLE || u.type == Z_UI_PROGRESS) {
+                begin_row("Wrap Text");
+                if (ImGui::Checkbox("##uiwrap", &u.wrap)) ed_mark_edited();
                 begin_row("Text");
                 if (ImGui::InputTextMultiline("##uitext", u.text, sizeof u.text, ImVec2(-FLT_MIN, 54))) ed_mark_edited();
                 begin_row("Font Size");
@@ -394,7 +408,7 @@ void panel_inspector() {
                 const char *aligns[] = {"Left", "Center", "Right"};
                 if (ImGui::Combo("##uialign", &u.align, aligns, 3)) ed_mark_edited();
             }
-            if (u.type == Z_UI_IMAGE) {
+            if (u.type == Z_UI_IMAGE || u.type == Z_UI_PANEL || u.type == Z_UI_BUTTON) {
                 begin_row("Image");
                 std::string nm = u.image[0] ? std::filesystem::path(u.image).filename().string() : "None";
                 if (ImGui::Button(nm.c_str(), ImVec2(-FLT_MIN, 0))) ImGui::OpenPopup("##uiimg");
@@ -412,7 +426,11 @@ void panel_inspector() {
                     ImGui::EndPopup();
                 }
             }
-            if (u.type == Z_UI_BUTTON) {
+            if (u.type == Z_UI_IMAGE || u.type == Z_UI_PANEL || u.type == Z_UI_BUTTON) {
+                begin_row("9-Slice Border");
+                if (ImGui::DragFloat("##uib", &u.border, 0.2f, 0, 256, "%.0f px")) ed_mark_edited();
+            }
+            if (u.type == Z_UI_BUTTON || u.type == Z_UI_SLIDER || u.type == Z_UI_TOGGLE) {
                 begin_row("Hover");
                 if (ImGui::ColorEdit4("##uih", &u.hover_color.r, ImGuiColorEditFlags_AlphaBar)) ed_mark_edited();
                 begin_row("Pressed");

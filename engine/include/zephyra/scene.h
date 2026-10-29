@@ -111,7 +111,8 @@ typedef struct ZAnimator {
     bool playing;
 } ZAnimator;
 
-typedef enum ZUIType { Z_UI_PANEL, Z_UI_TEXT, Z_UI_IMAGE, Z_UI_BUTTON, Z_UI_SCROLL } ZUIType;
+typedef enum ZUIType { Z_UI_PANEL, Z_UI_TEXT, Z_UI_IMAGE, Z_UI_BUTTON, Z_UI_SCROLL,
+                Z_UI_SLIDER, Z_UI_TOGGLE, Z_UI_PROGRESS } ZUIType;
 
 /* Automatic arrangement of an element's UI children (their own anchor/offset/pivot are then ignored). */
 typedef enum ZUILayout { Z_LAYOUT_NONE, Z_LAYOUT_VERTICAL, Z_LAYOUT_HORIZONTAL, Z_LAYOUT_GRID } ZUILayout;
@@ -146,6 +147,12 @@ typedef struct ZUI {
     int columns;            /* grid columns, 0 = as many as fit */
     bool fit_children;      /* vertical/horizontal: children fill the cross axis */
     float scroll_x, scroll_y;   /* scroll views: content offset in pixels */
+    /* widgets: slider / progress bar (value between min and max), toggle (checked) */
+    float value, min_value, max_value;
+    bool checked;
+    ZColor fill_color;      /* slider / progress fill, toggle check mark */
+    bool wrap;              /* text: break lines at spaces to fit the width */
+    float border;           /* images and buttons: 9-slice border in image pixels, 0 = stretch */
     bool hovered, pressed;  /* runtime */
 } ZUI;
 

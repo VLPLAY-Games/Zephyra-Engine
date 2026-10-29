@@ -238,30 +238,88 @@ static ZRect intersect(ZRect a, ZRect b) {
 
 /* ---------------------------------------------------------------- rendering */
 
+#define LABEL_MAX_LINES 48
+
+/* Splits the text into display lines (explicit newlines, plus greedy word wrap when the element asks for it). */
+static int layout_lines(ZFont *f, const ZUI *u, float width, char lines[][128]) {
+    int count = 0;
+    const char *p = u->text;
+    for (;;) {
+        const char *end = p;
+        while (*end && *end != '\n') end++;
+        size_t len = (size_t)(end - p);
+        char para[128];
+        if (len >= sizeof para) len = sizeof para - 1;
+        memcpy(para, p, len);
+        para[len] = 0;
+        if (!u->wrap || z_font_text_width(f, para) <= width) {
+            if (count < LABEL_MAX_LINES) memcpy(lines[count++], para, len + 1);
+        } else {
+            char cur[128] = "";
+            char *save = NULL;
+            for (char *w = strtok_r(para, " ", &save); w; w = strtok_r(NULL, " ", &save)) {
+                char trial[256];
+                snprintf(trial, sizeof trial, "%s%s%s", cur, cur[0] ? " " : "", w);
+                if (cur[0] && z_font_text_width(f, trial) > width) {
+                    if (count < LABEL_MAX_LINES) snprintf(lines[count++], 128, "%s", cur);
+                    snprintf(cur, sizeof cur, "%s", w);
+                } else {
+                    snprintf(cur, sizeof cur, "%.127s", trial);
+                }
+            }
+            if (count < LABEL_MAX_LINES) snprintf(lines[count++], 128, "%s", cur);
+        }
+        if (*end != '\n') break;
+        p = end + 1;
+    }
+    return count;
+}
+
 static void draw_label(const ZScene *s, const ZEntityData *d, ZRect r) {
     const ZUI *u = &d->ui;
     (void)s;
     if (!u->text[0]) return;
     ZFont *f = z_font_get(u->font[0] ? u->font : Z_DEFAULT_FONT, u->font_size > 0 ? u->font_size : 24);
     if (!f) return;
-    float lines = 1;
-    for (const char *c = u->text; *c; c++) if (*c == '\n') lines++;
-    float th = lines * f->line_height;
-    float y = r.y + (r.h - th) * 0.5f;
-    char line[128];
-    const char *p = u->text;
-    while (*p || p == u->text) {
-        size_t n = 0;
-        while (p[n] && p[n] != '\n' && n < sizeof line - 1) n++;
-        memcpy(line, p, n);
-        line[n] = 0;
-        float tw = z_font_text_width(f, line);
+    char (*lines)[128] = z_alloc(sizeof(char[128]) * LABEL_MAX_LINES);
+    int n = layout_lines(f, u, r.w, lines);
+    float y = r.y + (r.h - (float)n * f->line_height) * 0.5f;
+    ZColor col = u->color.a > 0 && (u->type == Z_UI_BUTTON) ? (ZColor){1, 1, 1, 1} : u->color;
+    if (u->type == Z_UI_TOGGLE || u->type == Z_UI_SLIDER || u->type == Z_UI_PROGRESS) col = (ZColor){1, 1, 1, 1};
+    for (int i = 0; i < n; i++) {
+        float tw = z_font_text_width(f, lines[i]);
         float x = u->align == 1 ? r.x + (r.w - tw) * 0.5f : u->align == 2 ? r.x + r.w - tw : r.x;
-        z_font_draw(f, floorf(x), floorf(y), line, u->color.a > 0 && u->type == Z_UI_BUTTON ? (ZColor){1, 1, 1, 1} : u->color);
+        z_font_draw(f, floorf(x), floorf(y), lines[i], col);
         y += f->line_height;
-        p += n;
-        if (*p == '\n') p++; else break;
     }
+    z_free(lines);
+}
+
+/* Filled box: flat colour, textured, or 9-sliced when the element has an image and a border. */
+static void draw_box(const ZUI *u, ZRect r, ZColor c) {
+    const ZTexture *t = u->image[0] ? z_texture_cache_get(u->image) : NULL;
+    ZMat4 m = z_mat4_trs(z_v2(r.x + r.w * 0.5f, r.y + r.h * 0.5f), 0, z_v2(1, 1));
+    if (!t || u->border <= 0) { z_draw_sprite(t, m, z_v2(r.w, r.h), c, (ZRect){0, 0, 1, 1}, false, true); return; }
+    float b = fminf(u->border, fminf((float)t->width, (float)t->height) * 0.5f);
+    float bx = fminf(b, r.w * 0.5f), by = fminf(b, r.h * 0.5f);
+    float xs[4] = {r.x, r.x + bx, r.x + r.w - bx, r.x + r.w}, ys[4] = {r.y, r.y + by, r.y + r.h - by, r.y + r.h};
+    float us[4] = {0, b / (float)t->width, 1 - b / (float)t->width, 1}, vs[4] = {0, b / (float)t->height, 1 - b / (float)t->height, 1};
+    for (int j = 0; j < 3; j++)
+        for (int i = 0; i < 3; i++) {
+            float w = xs[i + 1] - xs[i], h = ys[j + 1] - ys[j];
+            if (w <= 0 || h <= 0) continue;
+            z_draw_sprite(t, z_mat4_trs(z_v2(xs[i] + w * 0.5f, ys[j] + h * 0.5f), 0, z_v2(1, 1)), z_v2(w, h), c,
+                          (ZRect){us[i], vs[j], us[i + 1] - us[i], vs[j + 1] - vs[j]}, false, true);
+        }
+}
+
+static float widget_fraction(const ZUI *u) {
+    float span = u->max_value - u->min_value;
+    return span > 0 ? z_clamp((u->value - u->min_value) / span, 0, 1) : 0;
+}
+
+static void draw_rect(ZRect r, ZColor c) {
+    z_draw_sprite(NULL, z_mat4_trs(z_v2(r.x + r.w * 0.5f, r.y + r.h * 0.5f), 0, z_v2(1, 1)), z_v2(r.w, r.h), c, (ZRect){0, 0, 1, 1}, false, true);
 }
 
 static void apply_clip(bool on, ZRect c, int h) {
@@ -276,24 +334,47 @@ static void render_rec(const ZScene *s, ZEntity e, int w, int h, bool has_clip, 
     if (d->mask & Z_COMP_UI) {
         const ZUI *u = &d->ui;
         ZRect r = z_ui_rect(s, e, w, h);
-        ZMat4 m = z_mat4_trs(z_v2(r.x + r.w * 0.5f, r.y + r.h * 0.5f), 0, z_v2(1, 1));
         switch (u->type) {
-        case Z_UI_PANEL: z_draw_sprite(NULL, m, z_v2(r.w, r.h), u->color, (ZRect){0, 0, 1, 1}, false, true); break;
+        case Z_UI_PANEL: draw_box(u, r, u->color); break;
         case Z_UI_SCROLL:
-            z_draw_sprite(NULL, m, z_v2(r.w, r.h), u->color, (ZRect){0, 0, 1, 1}, false, true);
+            draw_box(u, r, u->color);
             child_clip = true;
             cclip = has_clip ? intersect(clip, r) : r;
             break;
         case Z_UI_IMAGE: {
-            const ZTexture *t = z_texture_cache_get(u->image);
-            z_draw_sprite(t, m, z_v2(r.w, r.h), u->color, (ZRect){0, 0, 1, 1}, false, true);
+            draw_box(u, r, u->color);
             break;
         }
         case Z_UI_BUTTON: {
             ZColor c = (u->pressed && u->hovered) ? u->pressed_color : u->hovered ? u->hover_color : u->color;
             if (!u->interactable) c = (ZColor){c.r * 0.5f, c.g * 0.5f, c.b * 0.5f, c.a};
-            z_draw_sprite(NULL, m, z_v2(r.w, r.h), c, (ZRect){0, 0, 1, 1}, false, true);
+            draw_box(u, r, c);
             draw_label(s, d, r);
+            break;
+        }
+        case Z_UI_PROGRESS: {
+            draw_rect(r, u->color);
+            draw_rect((ZRect){r.x, r.y, r.w * widget_fraction(u), r.h}, u->fill_color);
+            draw_label(s, d, r);
+            break;
+        }
+        case Z_UI_SLIDER: {
+            float th = fminf(6.0f, r.h), hw = 14.0f, cx = r.x + hw * 0.5f + (r.w - hw) * widget_fraction(u);
+            ZColor hc = u->pressed ? u->pressed_color : u->hovered ? u->hover_color : (ZColor){0.9f, 0.92f, 0.96f, 1};
+            if (!u->interactable) hc = (ZColor){hc.r * 0.5f, hc.g * 0.5f, hc.b * 0.5f, hc.a};
+            draw_rect((ZRect){r.x, r.y + (r.h - th) * 0.5f, r.w, th}, u->color);
+            draw_rect((ZRect){r.x, r.y + (r.h - th) * 0.5f, cx - r.x, th}, u->fill_color);
+            draw_rect((ZRect){cx - hw * 0.5f, r.y, hw, r.h}, hc);
+            break;
+        }
+        case Z_UI_TOGGLE: {
+            float bs = fminf(r.h - 6, 24.0f);
+            ZRect box = {r.x + 4, r.y + (r.h - bs) * 0.5f, bs, bs};
+            ZColor bg = (u->pressed && u->hovered) ? u->pressed_color : u->hovered ? u->hover_color : u->color;
+            if (!u->interactable) bg = (ZColor){bg.r * 0.5f, bg.g * 0.5f, bg.b * 0.5f, bg.a};
+            draw_rect(box, bg);
+            if (u->checked) draw_rect((ZRect){box.x + 4, box.y + 4, bs - 8, bs - 8}, u->fill_color);
+            draw_label(s, d, (ZRect){box.x + bs + 8, r.y, r.w - bs - 12, r.h});
             break;
         }
         case Z_UI_TEXT: draw_label(s, d, r); break;
@@ -394,11 +475,18 @@ int z_ui_update(ZScene *s, int w, int h, ZVec2 mouse, bool down, ZEntity *clicke
         if (!d->alive || !(d->mask & Z_COMP_UI)) continue;
         ZEntity e = z_entity_handle(d, i);
         if (d->ui.type == Z_UI_SCROLL) { clamp_scroll(s, e, w, h); continue; }
-        if (d->ui.type != Z_UI_BUTTON) continue;
+        if (d->ui.type != Z_UI_BUTTON && d->ui.type != Z_UI_SLIDER && d->ui.type != Z_UI_TOGGLE) continue;
         bool hover = d->ui.interactable && over == e && z_entity_active_in_hierarchy(s, e);
         if (edge && hover) d->ui.pressed = true;          /* armed on press ... */
+        if (d->ui.type == Z_UI_SLIDER && d->ui.pressed && down) {   /* dragging follows the mouse even outside the track */
+            ZRect r = z_ui_rect(s, e, w, h);
+            float t = z_clamp((mouse.x - r.x - 7.0f) / fmaxf(1.0f, r.w - 14.0f), 0, 1);
+            d->ui.value = d->ui.min_value + t * (d->ui.max_value - d->ui.min_value);
+        }
         if (!down) {                                      /* ... fires on release over the same button */
-            if (d->ui.pressed && hover && n < max) clicked[n++] = e;
+            bool fire = d->ui.pressed && (hover || d->ui.type == Z_UI_SLIDER);
+            if (fire && d->ui.type == Z_UI_TOGGLE) d->ui.checked = !d->ui.checked;
+            if (fire && n < max) clicked[n++] = e;
             d->ui.pressed = false;
         }
         d->ui.hovered = hover;

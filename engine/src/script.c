@@ -83,6 +83,17 @@ void z_sapi_set_ui_text(ZGraphCtx *c, const char *target, const char *prefix, fl
     ZEntityData *d = z_entity_get(c->scene, e);
     if (d && (d->mask & Z_COMP_UI)) snprintf(d->ui.text, sizeof d->ui.text, "%s%g", prefix, value);
 }
+void z_sapi_set_ui_value(ZGraphCtx *c, const char *target, float value) {
+    ZEntityData *d = z_entity_get(c->scene, target[0] ? find_by_name(c->scene, target) : c->self);
+    if (!d || !(d->mask & Z_COMP_UI)) return;
+    if (d->ui.type == Z_UI_TOGGLE) d->ui.checked = value != 0.0f;
+    else d->ui.value = z_clamp(value, d->ui.min_value, d->ui.max_value);
+}
+float z_sapi_get_ui_value(ZGraphCtx *c, const char *target) {
+    const ZEntityData *d = z_entity_get_const(c->scene, target[0] ? find_by_name(c->scene, target) : c->self);
+    if (!d || !(d->mask & Z_COMP_UI)) return 0.0f;
+    return d->ui.type == Z_UI_TOGGLE ? (d->ui.checked ? 1.0f : 0.0f) : d->ui.value;
+}
 void z_sapi_set_active_by_name(ZGraphCtx *c, const char *target, float active) {
     ZEntityData *d = z_entity_get(c->scene, find_by_name(c->scene, target));
     if (d) d->active = active != 0.0f;
@@ -244,6 +255,7 @@ static float eval_out(Interp *I, const ZGraphNode *n, int pin, int depth) {
     case ZN_OR: return (IN(0) != 0.0f || IN(1) != 0.0f) ? 1.0f : 0.0f;
     case ZN_NOT: return IN(0) != 0.0f ? 0.0f : 1.0f;
     case ZN_KEY_DOWN: return z_sapi_key_down(c, n->ivalue);
+    case ZN_GET_UI_VALUE: return z_sapi_get_ui_value(c, n->text);
     case ZN_ACTION_VALUE: return z_sapi_action_value(c, n->text);
     case ZN_ACTION_DOWN: return z_sapi_action_down(c, n->text);
     case ZN_ACTION_PRESSED: return z_sapi_action_pressed(c, n->text);
@@ -309,6 +321,7 @@ static void exec_node(Interp *I, int id, int depth) {
     case ZN_SET_ANIM_SPEED: z_sapi_set_anim_speed(c, IN(1)); break;
     case ZN_SET_FLIP_X: z_sapi_set_flip_x(c, IN(1)); break;
     case ZN_SET_UI_TEXT: z_sapi_set_ui_text(c, n->text, n->text2, IN(1)); break;
+    case ZN_SET_UI_VALUE: z_sapi_set_ui_value(c, n->text, IN(1)); break;
     case ZN_SET_ACTIVE_BY_NAME: z_sapi_set_active_by_name(c, n->text, IN(1)); break;
     case ZN_SPAWN_PREFAB: z_sapi_spawn_prefab(c, n->text, IN(1), IN(2)); break;
     case ZN_LOAD_SCENE: z_sapi_load_scene(c, n->text); return;
