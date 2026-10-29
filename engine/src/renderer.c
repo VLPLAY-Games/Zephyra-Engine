@@ -60,7 +60,12 @@ static GLuint compile(GLenum type, const char *src) {
 
 unsigned char *z_image_load_rgba(const char *path, int *w, int *h) {
     int n;
-    return stbi_load(path, w, h, &n, 4);
+    size_t size;
+    char *data = z_read_file(path, &size);
+    if (!data) return NULL;
+    unsigned char *px = stbi_load_from_memory((const unsigned char *)data, (int)size, w, h, &n, 4);
+    z_free(data);
+    return px;
 }
 
 void z_image_free(unsigned char *pixels) { stbi_image_free(pixels); }
@@ -120,9 +125,9 @@ bool z_texture_import_save(const char *path, const ZTextureImport *st) {
 }
 
 ZTexture z_texture_load(const char *path, bool filter) {
-    int w, h, n;
-    unsigned char *px = stbi_load(path, &w, &h, &n, 4);
-    if (!px) { Z_ERROR("Texture '%s': %s", path, stbi_failure_reason()); return (ZTexture){0}; }
+    int w, h;
+    unsigned char *px = z_image_load_rgba(path, &w, &h);
+    if (!px) { Z_ERROR("Texture '%s' cannot be loaded", path); return (ZTexture){0}; }
     ZTexture t = z_texture_create(px, w, h, filter);
     stbi_image_free(px);
     return t;
@@ -134,9 +139,9 @@ void z_texture_destroy(ZTexture *t) {
 }
 
 static ZTexture load_with_import(const char *path) {
-    int w, h, n;
-    unsigned char *px = stbi_load(path, &w, &h, &n, 4);
-    if (!px) { Z_ERROR("Texture '%s': %s", path, stbi_failure_reason()); return (ZTexture){0}; }
+    int w, h;
+    unsigned char *px = z_image_load_rgba(path, &w, &h);
+    if (!px) { Z_ERROR("Texture '%s' cannot be loaded", path); return (ZTexture){0}; }
     ZTexture t = z_texture_create_ex(px, w, h, z_texture_import_get(path));
     stbi_image_free(px);
     return t;

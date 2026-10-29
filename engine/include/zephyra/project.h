@@ -27,6 +27,7 @@ typedef struct ZProjectSettings {
     ZVec2 gravity;
     int physics_iterations;
     float physics_step;
+    bool pack_assets;           /* builds: put Assets into data.zpak instead of a folder */
     /* localization */
     char localization[256];     /* .zloc string table, empty = none */
     char language[16];          /* initial language, empty = first in the table */

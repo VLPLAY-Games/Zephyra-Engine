@@ -42,7 +42,146 @@ void *z_realloc(void *p, size_t size) {
 
 void z_free(void *p) { free(p); }
 
+/* ------------------------------------------------------------- asset archives */
+
+typedef struct PakEntry { char *name; uint64_t offset, size; } PakEntry;
+typedef struct Pak { FILE *f; PakEntry *entries; uint32_t count; } Pak;
+static Pak g_paks[4];
+static int g_pak_count;
+
+static void put_u32(unsigned char *b, uint32_t v) { for (int i = 0; i < 4; i++) b[i] = (unsigned char)(v >> (8 * i)); }
+static void put_u64(unsigned char *b, uint64_t v) { for (int i = 0; i < 8; i++) b[i] = (unsigned char)(v >> (8 * i)); }
+static uint32_t get_u32(const unsigned char *b) { uint32_t v = 0; for (int i = 3; i >= 0; i--) v = (v << 8) | b[i]; return v; }
+static uint64_t get_u64(const unsigned char *b) { uint64_t v = 0; for (int i = 7; i >= 0; i--) v = (v << 8) | b[i]; return v; }
+
+#define PAK_HEADER 20   /* "ZPAK", version u32, index offset u64, entry count u32 */
+
+static const char *pak_name(const char *path, char *buf, size_t cap) {
+    while (path[0] == '.' && (path[1] == '/' || path[1] == '\\')) path += 2;
+    size_t n = strlen(path);
+    if (n >= cap) return NULL;
+    for (size_t i = 0; i <= n; i++) buf[i] = path[i] == '\\' ? '/' : path[i];
+    return buf;
+}
+
+bool z_pak_mount(const char *pak_path) {
+    if (g_pak_count >= (int)Z_ARRAY_LEN(g_paks)) return false;
+    FILE *f = fopen(pak_path, "rb");
+    if (!f) return false;
+    unsigned char h[PAK_HEADER];
+    if (fread(h, 1, PAK_HEADER, f) != PAK_HEADER || memcmp(h, "ZPAK", 4) != 0 || get_u32(h + 4) != 1) { fclose(f); return false; }
+    uint64_t index_at = get_u64(h + 8);
+    uint32_t count = get_u32(h + 16);
+    Pak *p = &g_paks[g_pak_count];
+    p->entries = z_alloc(sizeof(PakEntry) * (size_t)(count + 1));
+    fseek(f, (long)index_at, SEEK_SET);
+    for (uint32_t i = 0; i < count; i++) {
+        unsigned char e[2];
+        if (fread(e, 1, 2, f) != 2) goto bad;
+        size_t len = (size_t)e[0] | ((size_t)e[1] << 8);
+        p->entries[i].name = z_alloc(len + 1);
+        unsigned char t[16];
+        if (fread(p->entries[i].name, 1, len, f) != len || fread(t, 1, 16, f) != 16) { z_free(p->entries[i].name); goto bad; }
+        p->entries[i].offset = get_u64(t);
+        p->entries[i].size = get_u64(t + 8);
+        p->count = i + 1;
+    }
+    p->f = f;
+    g_pak_count++;
+    return true;
+bad:
+    for (uint32_t i = 0; i < p->count; i++) z_free(p->entries[i].name);
+    z_free(p->entries);
+    memset(p, 0, sizeof *p);
+    fclose(f);
+    return false;
+}
+
+void z_pak_unmount_all(void) {
+    for (int i = 0; i < g_pak_count; i++) {
+        for (uint32_t k = 0; k < g_paks[i].count; k++) z_free(g_paks[i].entries[k].name);
+        z_free(g_paks[i].entries);
+        if (g_paks[i].f) fclose(g_paks[i].f);
+    }
+    memset(g_paks, 0, sizeof g_paks);
+    g_pak_count = 0;
+}
+
+int z_pak_mounted_count(void) { return g_pak_count; }
+
+static const PakEntry *pak_find(const char *path, Pak **owner) {
+    if (!g_pak_count) return NULL;
+    char norm[512];
+    const char *n = pak_name(path, norm, sizeof norm);
+    if (!n) return NULL;
+    for (int i = 0; i < g_pak_count; i++)
+        for (uint32_t k = 0; k < g_paks[i].count; k++)
+            if (!strcmp(g_paks[i].entries[k].name, n)) { *owner = &g_paks[i]; return &g_paks[i].entries[k]; }
+    return NULL;
+}
+
+struct ZPakWriter { FILE *f; PakEntry *entries; uint32_t count, cap; uint64_t pos; };
+
+ZPakWriter *z_pak_begin(const char *out_path) {
+    FILE *f = fopen(out_path, "wb");
+    if (!f) return NULL;
+    unsigned char h[PAK_HEADER] = {0};
+    fwrite(h, 1, PAK_HEADER, f);
+    ZPakWriter *w = z_alloc(sizeof *w);
+    w->f = f;
+    w->pos = PAK_HEADER;
+    return w;
+}
+
+bool z_pak_add(ZPakWriter *w, const char *name, const void *data, size_t size) {
+    char norm[512];
+    const char *n = pak_name(name, norm, sizeof norm);
+    if (!n || strlen(n) > 65535) return false;
+    if (w->count == w->cap) { w->cap = w->cap ? w->cap * 2 : 64; w->entries = z_realloc(w->entries, sizeof(PakEntry) * w->cap); }
+    PakEntry *e = &w->entries[w->count++];
+    e->name = z_alloc(strlen(n) + 1);
+    memcpy(e->name, n, strlen(n));
+    e->offset = w->pos;
+    e->size = size;
+    if (size && fwrite(data, 1, size, w->f) != size) return false;
+    w->pos += size;
+    return true;
+}
+
+bool z_pak_end(ZPakWriter *w) {
+    bool ok = true;
+    uint64_t index_at = w->pos;
+    for (uint32_t i = 0; i < w->count; i++) {
+        size_t len = strlen(w->entries[i].name);
+        unsigned char e[2] = {(unsigned char)len, (unsigned char)(len >> 8)}, t[16];
+        put_u64(t, w->entries[i].offset);
+        put_u64(t + 8, w->entries[i].size);
+        ok &= fwrite(e, 1, 2, w->f) == 2 && fwrite(w->entries[i].name, 1, len, w->f) == len && fwrite(t, 1, 16, w->f) == 16;
+        z_free(w->entries[i].name);
+    }
+    unsigned char h[PAK_HEADER] = {'Z', 'P', 'A', 'K'};
+    put_u32(h + 4, 1);
+    put_u64(h + 8, index_at);
+    put_u32(h + 16, w->count);
+    fseek(w->f, 0, SEEK_SET);
+    ok &= fwrite(h, 1, PAK_HEADER, w->f) == PAK_HEADER;
+    ok &= fclose(w->f) == 0;
+    z_free(w->entries);
+    z_free(w);
+    return ok;
+}
+
 char *z_read_file(const char *path, size_t *out_size) {
+    Pak *owner = NULL;
+    const PakEntry *pe = pak_find(path, &owner);
+    if (pe) {
+        char *buf = z_alloc((size_t)pe->size + 1);
+        fseek(owner->f, (long)pe->offset, SEEK_SET);
+        size_t got = fread(buf, 1, (size_t)pe->size, owner->f);
+        buf[got] = 0;
+        if (out_size) *out_size = got;
+        return buf;
+    }
     FILE *f = fopen(path, "rb");
     if (!f) return NULL;
     fseek(f, 0, SEEK_END);
@@ -65,6 +204,8 @@ bool z_write_file(const char *path, const void *data, size_t size) {
 }
 
 bool z_file_exists(const char *path) {
+    Pak *owner = NULL;
+    if (pak_find(path, &owner)) return true;
     FILE *f = fopen(path, "rb");
     if (!f) return false;
     fclose(f);

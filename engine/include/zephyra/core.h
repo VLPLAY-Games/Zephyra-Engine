@@ -46,6 +46,17 @@ char *z_read_file(const char *path, size_t *out_size);
 bool  z_write_file(const char *path, const void *data, size_t size);
 bool  z_file_exists(const char *path);
 
+/* Asset archives (.zpak). Once mounted, z_read_file / z_file_exists look into the archives before the disk, so a
+ * shipped game can keep every asset in one file. Names are paths such as "Assets/Sprites/hero.png". */
+bool z_pak_mount(const char *pak_path);
+void z_pak_unmount_all(void);
+int  z_pak_mounted_count(void);
+
+typedef struct ZPakWriter ZPakWriter;
+ZPakWriter *z_pak_begin(const char *out_path);                                   /* NULL if the file cannot be created */
+bool z_pak_add(ZPakWriter *w, const char *name, const void *data, size_t size);
+bool z_pak_end(ZPakWriter *w);                                                   /* writes the index and closes */
+
 /* ------------------------------------------------------------------- timing */
 
 double z_time_now(void); /* seconds, monotonic */

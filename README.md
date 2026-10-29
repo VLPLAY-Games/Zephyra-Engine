@@ -25,7 +25,14 @@ Linux needs X11 + OpenGL development headers. Windows (Win32/WGL) code is writte
 ## Physics 2D
 
 `Rigidbody 2D` (static / dynamic / kinematic) + `Collider 2D` (box / circle, trigger, friction, bounciness). Fixed 60 Hz
-step, sequential-impulse solver, enter/exit contact events. Runs in Play mode and in built games.
+step, sequential-impulse solver, enter/exit contact events, sweep-and-prune broad phase (600 bodies in well under a
+second of CPU for 2 s of simulation). Runs in Play mode and in built games.
+
+- **Layers and masks**: every collider has a layer (0-31) and a mask of layers it collides with.
+- **One-way platforms**: a box collider flag; bodies pass from below and land from above.
+- **Queries** (`physics.h`): `z_physics_raycast` (with layer mask and an ignored entity), `z_physics_overlap_circle`,
+  `z_physics_overlap_box`. Nodes: *Raycast Hit*, *Raycast Distance* (from the entity, ignoring itself).
+- **Tags**: `ZEntityData.tag`, searched with `z_scene_find_tag` / `z_scene_find_name`.
 
 ## Visual scripting
 
@@ -121,12 +128,58 @@ save-on-quit. Play mode applies the physics settings; **Build** names the execut
 `Build/game.zproject`, and the built game applies window, physics and save settings from it (Alt+Enter toggles fullscreen,
 Shift+Esc quits). **Build and Run** builds and starts the game. Nodes: *Set Fullscreen*, *Set Master Volume*.
 
+## Input actions
+
+`Assets/input.zinput` maps named actions (Jump, Left, Fire...) to keyboard keys, mouse buttons and **gamepad** buttons / stick
+directions (Linux joystick API, Xbox-style layout, dead zone). Edit them in **Project Settings > Input Actions** (click
+*+ Bind* and press the key or pad input). Nodes: *Action Value*, *Action Down*, *Action Pressed*, *Action Axis*. C API:
+`z_input_map_*` / `z_input_down(map, "Jump")`.
+
+## UI widgets
+
+Besides panels, text, images, buttons and scroll views: **Slider** (drag), **Toggle**, **Progress Bar**, text **word wrap** and
+**9-slice** images / buttons (set an image and a border). Nodes: *Set UI Value*, *Get UI Value*. `On UI Click` also fires for
+toggles and sliders. UI text that starts with `#` is a localization key.
+
+## Animator controllers
+
+A `.zctrl` asset (**+ Add > Animator Controller**, edited in the *Animator Controller* panel with a state diagram) holds
+parameters, states (clip + speed) and transitions with conditions, exit time and "any state" sources. Assign it in the Animator
+component; scripts set parameters with *Set Animator Parameter*.
+
+## Post-processing
+
+Enable it on the `Camera` component: **bloom**, vignette, saturation / contrast / brightness / tint, CRT scanlines, chromatic
+aberration and pixelation. Applied in the Game view and in built games; the UI is drawn on top, unaffected.
+
+## Path finding and localization
+
+`pathfinding.h`: A* over grids built from a tilemap (solid tiles) or collider shapes, 8-way with no corner cutting and optional
+smoothing. Node: *Move Along Path* (sets the body velocity towards the next waypoint). `localization.h`: `.zloc` string tables
+(`ZLOC 1` / `languages en ru` / `"key" "text" "текст"`), `#key` in UI text, project settings *Localization* + start language,
+node *Set Language*.
+
+## Packaging
+
+**Project Settings > Build > Pack Assets** writes the assets into one `Build/data.zpak` instead of copying the Assets folder; the
+game mounts it automatically (`z_pak_mount`, all `z_read_file` users and textures read through it).
+
+## Editor extras
+
+Multi-selection (Ctrl/Shift-click in the hierarchy, Shift-click in the scene), Select All, Cut / Copy / Paste / Duplicate of
+whole selections, group move with the gizmo. Per-texture **import settings** (right-click an image in the Content Browser:
+smooth filter, repeat, mipmaps; stored in `<image>.zimport`). Off-screen sprites are culled.
+
 ## Tests
 
 ```bash
-ctest --test-dir build --output-on-failure   # physics, interpreter-vs-generated-C (all node types), audio, animation, UI layout/scroll/clicks, prefabs (nesting, overrides), tilemaps (auto-tiling), particles, timelines, delays, camera rig, shadow geometry, save slots, project settings
+ctest --test-dir build --output-on-failure   # physics (+ layers, one-way, raycasts, broad phase), interpreter-vs-generated-C (all node types), input actions, audio, animation, animator controllers, UI layout/scroll/clicks/widgets, prefabs (nesting, overrides), tilemaps (auto-tiling), particles, timelines, delays, camera rig, shadow geometry, path finding, localization, post-processing data, asset archives, save slots, project settings
 ```
 
 ## Roadmap
 
-Normal-mapped lights, soft shadows, camera cinematics on timelines, sprite culling, per-property (finer than per-component) prefab overrides, particle sub-emitters and collisions, timeline curves and camera tracks, UI animation and text wrapping, MP3 import, positional audio, asset import settings, Windows build verification.
+Not done yet: Windows build verification (the Win32 code is untested), sleeping bodies and joints, continuous collision, text input
+widgets, typed script variables (vectors, strings, arrays) and script debugging, normal-mapped lights and soft shadows, multiple
+cameras / split-screen, particle sub-emitters and collisions, 2D skeletal animation, isometric / hex tilemaps, an audio mixer and
+positional audio, MP3, sparse component storage (an entity is ~4 KB today), per-property prefab overrides, profiler and hot reload,
+installers and icon embedding, web / mobile export, networking, ready-made dialogue / inventory / quest systems.

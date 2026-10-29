@@ -80,11 +80,31 @@ bool build_project(const std::string &start_override, LogFn log, void *user) {
     reg += "}\n";
     z_write_file((gen / "registry.c").string().c_str(), reg.c_str(), reg.size());
 
-    log("== Build: copying assets ==", user);
     fs::path assets_out = build / "Assets";
     fs::remove_all(assets_out, ec);
-    fs::copy("Assets", assets_out, fs::copy_options::recursive, ec);
-    if (ec) { log(("Asset copy failed: " + ec.message()).c_str(), user); return false; }
+    fs::remove(build / "data.zpak", ec);
+    if (st.pack_assets) {
+        log("== Build: packing assets into data.zpak ==", user);
+        ZPakWriter *pw = z_pak_begin((build / "data.zpak").string().c_str());
+        if (!pw) { log("Cannot create data.zpak", user); return false; }
+        int packed = 0;
+        for (fs::recursive_directory_iterator it("Assets", ec), end; !ec && it != end; it.increment(ec)) {
+            if (!it->is_regular_file()) continue;
+            std::string p = it->path().generic_string();
+            size_t sz = 0;
+            char *data = z_read_file(p.c_str(), &sz);
+            if (!data) continue;
+            z_pak_add(pw, p.c_str(), data, sz);
+            z_free(data);
+            packed++;
+        }
+        if (!z_pak_end(pw)) { log("Writing data.zpak failed", user); return false; }
+        log(("  packed " + std::to_string(packed) + " files").c_str(), user);
+    } else {
+        log("== Build: copying assets ==", user);
+        fs::copy("Assets", assets_out, fs::copy_options::recursive, ec);
+        if (ec) { log(("Asset copy failed: " + ec.message()).c_str(), user); return false; }
+    }
 
     std::string src = ZEPHYRA_SOURCE_DIR;
     std::string cm = "cmake_minimum_required(VERSION 3.16)\nproject(Game C)\nset(CMAKE_C_STANDARD 11)\n";

@@ -159,6 +159,12 @@ void panel_settings() {
         ImGui::SameLine();
         if (ImGui::Button("Write To Disk")) z_save_flush();
     }
+    if (section("Build") && begin_table("##build")) {
+        row("Pack Assets");
+        if (ImGui::Checkbox("##pack", &st.pack_assets)) changed();
+        ImGui::SetItemTooltip("Writes Assets into a single data.zpak next to the game instead of copying the folder");
+        ImGui::EndTable();
+    }
     if (section("Localization") && begin_table("##loc")) {
         row("String Table (.zloc)");
         if (ImGui::InputText("##loc", st.localization, sizeof st.localization)) changed();

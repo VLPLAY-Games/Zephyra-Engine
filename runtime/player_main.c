@@ -1,6 +1,8 @@
 /* Zephyra standalone player: runs the start scene with compiled scripts.
  * Built by the editor's "Build Game" command together with generated/registry.c.
  * Window, physics and save settings come from game.zproject next to the executable. */
+#include <stdio.h>
+
 #include "zephyra/zephyra.h"
 
 #ifndef ZG_START_SCENE
@@ -10,6 +12,7 @@
 extern void zg_register_all(void);
 
 int main(void) {
+    z_pak_mount("data.zpak");   /* packed builds keep their assets here; a plain Assets folder works without it */
     ZProjectSettings st;
     z_project_settings_default(&st);
     if (!z_project_settings_load(&st, "game.zproject")) snprintf(st.start_scene, sizeof st.start_scene, "%s", ZG_START_SCENE);
