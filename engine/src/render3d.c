@@ -23,7 +23,7 @@ static const char *FS_MESH =
     "in vec3 vPos; in vec3 vN; in vec2 vUV; in vec3 vT; in float vS; out vec4 oCol;\n"
     "uniform vec4 uColor; uniform vec3 uEmissive; uniform float uMetal; uniform float uRough; uniform vec2 uUVScale;\n"
     "uniform sampler2D uTex; uniform int uHasTex; uniform sampler2D uNormalTex; uniform int uHasNormal; uniform int uUnlit;\n"
-    "uniform vec3 uEye; uniform vec3 uAmbient;\n"
+    "uniform vec3 uEye; uniform vec3 uAmbient; uniform vec3 uSky;\n"
     "uniform int uLightCount; uniform vec4 uLPos[8]; uniform vec4 uLDir[8]; uniform vec4 uLCol[8]; uniform vec4 uLSpot[8];\n"
     "uniform sampler2D uShadowMap; uniform mat4 uShadowVP; uniform int uShadowLight; uniform int uReceive; uniform float uShadowTexel;\n"
     "const float PI = 3.14159265;\n"
@@ -57,7 +57,10 @@ static const char *FS_MESH =
     "    vec3 spec = D * G * F / max(4.0 * NV * NL, 1e-4); vec3 kd = (1.0 - F) * (1.0 - uMetal);\n"
     "    Lo += (kd * albedo / PI + spec) * uLCol[i].rgb * att * NL * sh; }\n"
     "  float hemi = 0.65 + 0.35 * (N.y * 0.5 + 0.5);\n"
-    "  vec3 ambient = uAmbient * hemi * (albedo * (1.0 - uMetal) + F0 * (1.0 - rough) * 0.6);\n"
+    "  vec3 R = reflect(-V, N); float ry = clamp(R.y, -1.0, 1.0);\n"
+    "  vec3 env = ry >= 0.0 ? mix(uSky, uSky * vec3(0.45, 0.62, 1.0), pow(ry, 0.6)) : mix(uSky, uSky * 0.35, pow(-ry, 0.5));\n"
+    "  vec3 Fa = F0 + (max(vec3(1.0 - rough), F0) - F0) * pow(1.0 - NV, 5.0);\n"
+    "  vec3 ambient = uAmbient * hemi * albedo * (1.0 - uMetal) + env * Fa * (1.0 - rough * 0.75) * 0.9;\n"
     "  vec3 c = Lo + ambient + uEmissive;\n"
     "  c = (c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14); c = pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2));\n"
     "  oCol = vec4(c, alpha); }\n";
@@ -303,6 +306,13 @@ void z_render3d_scene(const ZScene *s, const ZRenderView3D *v, int w, int h) {
     ZMat4 unused;
     ZEntity shadow_e;
     gather_lights(s, &L, &unused, &shadow_e);
+    if (v->default_light && L.count == 0) {   /* an unlit scene would be black: use a soft sun */
+        ZVec3 to = z_v3_norm(z_v3(0.45f, 0.8f, 0.5f));
+        L.pos[0][0] = to.x; L.pos[0][1] = to.y; L.pos[0][2] = to.z; L.pos[0][3] = 2;
+        L.col[0][0] = L.col[0][1] = L.col[0][2] = 2.6f;
+        L.count = 1;
+        L.ambient = z_v3_add(L.ambient, z_v3(0.3f, 0.33f, 0.4f));
+    }
     if (L.shadow_light >= 0 && shadow_e) render_shadow(s, &L, shadow_e, items, n);
     else L.shadow_light = -1;
 
@@ -333,6 +343,7 @@ void z_render3d_scene(const ZScene *s, const ZRenderView3D *v, int w, int h) {
     set_mat(P, "uVP", z_mat4_mul(v->proj, v->view));
     glUniform3f(U(P, "uEye"), v->eye.x, v->eye.y, v->eye.z);
     glUniform3f(U(P, "uAmbient"), L.ambient.x, L.ambient.y, L.ambient.z);
+    glUniform3f(U(P, "uSky"), v->clear.r, v->clear.g, v->clear.b);
     glUniform1i(U(P, "uLightCount"), L.count);
     glUniform4fv(U(P, "uLPos[0]"), MAX_LIGHTS, &L.pos[0][0]);
     glUniform4fv(U(P, "uLDir[0]"), MAX_LIGHTS, &L.dir[0][0]);

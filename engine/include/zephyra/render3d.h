@@ -15,6 +15,7 @@ typedef struct ZRenderView3D {
     ZColor clear;           /* horizon colour of the sky */
     bool sky;               /* draw the gradient sky instead of a flat clear colour */
     bool wireframe;
+    bool default_light;     /* editor view: a headlight-like sun and some ambient when the scene has no lights */
 } ZRenderView3D;
 
 /* Renders every Mesh component into the bound framebuffer (w x h pixels, must have a depth buffer): clears colour and

@@ -57,6 +57,8 @@ struct Editor {
 
     // Scene view
     Tool tool = Tool::Move;
+    bool view3d = false;            // scene view shows the scene in 3D (fly / orbit camera)
+    struct { ZVec3 pos{6, 5, 9}; float yaw = 0.55f, pitch = -0.38f, focus = 11.0f; } cam3;
     ZVec2 cam_pos{0, 0};
     float cam_zoom = 64.0f;       // pixels per world unit
     int tile_selected = 0, terrain_selected = 0;
@@ -120,6 +122,7 @@ struct Editor {
     std::vector<std::string> graph_assets;   // every .zgraph under Assets/
     std::vector<std::string> audio_assets;   // .wav / .ogg
     std::vector<std::string> anim_assets;    // .zanim
+    std::vector<std::string> model_assets;   // .obj
     std::vector<std::string> ctrl_assets;    // .zctrl
     std::vector<std::string> prefab_assets;  // .zprefab
     std::vector<std::string> scene_assets;   // .zscene
@@ -149,6 +152,12 @@ void ed_stop();
 void ed_pause_toggle();
 ZEntity ed_create_empty(ZEntity parent = Z_NULL_ENTITY);
 ZEntity ed_create_sprite(const char *name, const char *texture, ZEntity parent = Z_NULL_ENTITY);
+ZEntity ed_create_mesh(const char *primitive, ZEntity parent = Z_NULL_ENTITY);   // "cube", "sphere", ... or a model path
+ZEntity ed_create_light3d(ZLightType type, ZEntity parent = Z_NULL_ENTITY);
+ZEntity ed_create_camera3d(ZEntity parent = Z_NULL_ENTITY);
+ZVec3   ed_cam3_forward();
+void    ed_create_demo_3d(bool full);   // camera, sun and (full) a small showcase scene
+void    panel_scene_view_3d();
 ZEntity ed_create_camera(ZEntity parent = Z_NULL_ENTITY);
 ZEntity ed_create_audio_source(ZEntity parent = Z_NULL_ENTITY);
 ZEntity ed_create_light(ZLightType type, ZEntity parent = Z_NULL_ENTITY);

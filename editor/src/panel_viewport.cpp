@@ -359,6 +359,7 @@ void render_scene_target(int w, int h) {
 
 void panel_scene_view() {
     if (!ed.show_scene) return;
+    if (ed.view3d) { panel_scene_view_3d(); return; }
     if (ed.focus_scene_tab) { ImGui::SetNextWindowFocus(); ed.focus_scene_tab = false; }
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
     bool open = ImGui::Begin("Scene", &ed.show_scene, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);

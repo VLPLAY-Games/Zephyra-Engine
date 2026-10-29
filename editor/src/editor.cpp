@@ -281,6 +281,12 @@ void ed_init() {
         ed_new_scene();
         ed.scene_path = "Assets/Scenes/Main.zscene";
         snprintf(ed.scene.name, sizeof ed.scene.name, "Main");
+        if (ed.project_template == "3d" || ed.project_template == "3d_empty") {
+            ZEntity c2d = z_scene_primary_camera(&ed.scene);
+            if (c2d) z_entity_destroy(&ed.scene, c2d);
+            ed_create_demo_3d(ed.project_template == "3d");
+            ed.view3d = true;
+        } else
         // Demo content so the first launch is not an empty void.
         {
             ZCamera &cam = z_entity_get(&ed.scene, z_scene_primary_camera(&ed.scene))->camera;
@@ -773,6 +779,107 @@ ZEntity ed_create_particles(ZParticlePreset preset, ZEntity parent) {
     return e;
 }
 
+ZVec3 ed_cam3_forward() {
+    float cp = cosf(ed.cam3.pitch);
+    return z_v3(sinf(ed.cam3.yaw) * cp, sinf(ed.cam3.pitch), -cosf(ed.cam3.yaw) * cp);
+}
+
+static ZVec3 spawn_point3() {
+    ZVec3 p = z_v3_add(ed.cam3.pos, z_v3_mul(ed_cam3_forward(), ed.cam3.focus * 0.6f));
+    if (p.y < 0.5f) p.y = 0.5f;
+    return p;
+}
+
+ZEntity ed_create_mesh(const char *prim, ZEntity parent) {
+    bool model = strchr(prim, '.') != nullptr;
+    std::string key = model ? prim : std::string("primitive:") + prim;
+    std::string name = model ? std::filesystem::path(prim).stem().string() : prim;
+    if (!name.empty() && !model) name[0] = (char)toupper(name[0]);
+    ZEntity e = z_entity_create(&ed.scene, name.c_str(), parent);
+    z_entity_add_mesh(z_entity_get(&ed.scene, e), key.c_str());
+    if (ed.view3d) z_entity_set_world_position3(&ed.scene, e, spawn_point3());
+    if (!strcmp(prim, "plane")) { z_entity_get(&ed.scene, e)->transform.scale = {10, 10}; z_entity_get(&ed.scene, e)->transform.scale_z = 10; z_entity_set_world_position3(&ed.scene, e, z_v3(0, 0, 0)); }
+    return e;
+}
+
+ZEntity ed_create_light3d(ZLightType type, ZEntity parent) {
+    static const char *names[] = {"Point Light", "Spot Light", "Ambient Light", "Directional Light"};
+    ZEntity e = z_entity_create(&ed.scene, names[type], parent);
+    ZEntityData *d = z_entity_get(&ed.scene, e);
+    z_entity_add_light(d, type);
+    d->light.radius = 12; d->light.intensity = type == Z_LIGHT_DIRECTIONAL ? 3.0f : type == Z_LIGHT_GLOBAL ? 0.35f : 40.0f;
+    d->light.cone = 50; d->light.cone_soft = 12;
+    if (type == Z_LIGHT_GLOBAL) d->light.color = {0.55f, 0.65f, 0.9f, 1};
+    if (type == Z_LIGHT_DIRECTIONAL) { d->transform.rot_x = -50; d->transform.rot_y = -30; d->transform.z = 5; d->transform.position = {0, 8}; d->light.shadows = true; }
+    else if (type != Z_LIGHT_GLOBAL) { d->transform.position = {0, 4}; d->transform.z = 0; }
+    if (type == Z_LIGHT_SPOT) d->transform.rot_x = -90;
+    return e;
+}
+
+ZEntity ed_create_camera3d(ZEntity parent) {
+    bool first = !z_scene_primary_camera(&ed.scene);
+    ZEntity e = z_entity_create(&ed.scene, "Camera", parent);
+    ZEntityData *d = z_entity_get(&ed.scene, e);
+    d->mask |= Z_COMP_CAMERA;
+    d->camera = {};
+    d->camera.ortho_size = 5; d->camera.clear_color = {0.55f, 0.68f, 0.85f, 1}; d->camera.primary = first;
+    z_camera_defaults(&d->camera);
+    d->camera.perspective = true;
+    d->transform.position = {0, 3}; d->transform.z = 9; d->transform.rot_x = -15;
+    return e;
+}
+
+void ed_create_demo_3d(bool full) {
+    ZEntity cam = ed_create_camera3d();
+    ZEntityData *cd = z_entity_get(&ed.scene, cam);
+    cd->transform.position = {0, 4.2f}; cd->transform.z = 11; cd->transform.rot_x = -17;
+    ZEntity sun = ed_create_light3d(Z_LIGHT_DIRECTIONAL);
+    (void)sun;
+    ed_create_light3d(Z_LIGHT_GLOBAL);
+    bool was3d = ed.view3d;
+    ed.view3d = false;   // place things exactly where we say, not in front of the editor camera
+    auto place = [&](ZEntity e, float x, float y, float z) { z_entity_set_world_position3(&ed.scene, e, z_v3(x, y, z)); };
+    if (full) {
+        ZEntity ground = ed_create_mesh("plane");
+        z_entity_get(&ed.scene, ground)->mesh.color = {0.55f, 0.58f, 0.6f, 1};
+        z_entity_get(&ed.scene, ground)->transform.scale = {30, 30}; z_entity_get(&ed.scene, ground)->mesh.roughness = 0.9f;
+        z_entity_get(&ed.scene, ground)->transform.scale_z = 30;
+        snprintf(z_entity_get(&ed.scene, ground)->mesh.texture, 256, "Assets/Sprites/checker.png");
+        z_entity_get(&ed.scene, ground)->mesh.uv_scale = {30, 30};
+        struct { const char *prim; float x, y, z; ZColor col; float metal, rough; } objs[] = {
+            {"cube", -3.2f, 0.5f, 0, {0.9f, 0.35f, 0.25f, 1}, 0.0f, 0.55f},
+            {"sphere", 0, 0.5f, 0, {0.95f, 0.78f, 0.25f, 1}, 1.0f, 0.18f},
+            {"sphere", 1.6f, 0.5f, 1.4f, {0.25f, 0.55f, 0.95f, 1}, 0.0f, 0.12f},
+            {"capsule", 3.2f, 1.0f, 0, {0.35f, 0.85f, 0.45f, 1}, 0.0f, 0.4f},
+            {"cylinder", -1.6f, 0.5f, 2.2f, {0.8f, 0.8f, 0.85f, 1}, 1.0f, 0.4f},
+            {"cone", 5.4f, 0.5f, -1.2f, {0.8f, 0.4f, 0.9f, 1}, 0.0f, 0.6f}};
+        for (auto &o : objs) {
+            ZEntity e = ed_create_mesh(o.prim);
+            ZEntityData *d = z_entity_get(&ed.scene, e);
+            d->mesh.color = o.col; d->mesh.metallic = o.metal; d->mesh.roughness = o.rough;
+            place(e, o.x, o.y, o.z);
+        }
+        ZEntity wall = ed_create_mesh("cube");
+        z_entity_get(&ed.scene, wall)->transform.scale = {8, 3}; z_entity_get(&ed.scene, wall)->transform.scale_z = 0.4f;
+        place(wall, 0, 1.5f, -4);
+        z_entity_get(&ed.scene, wall)->mesh.color = {0.8f, 0.8f, 0.75f, 1};
+        ZEntity spot = ed_create_light3d(Z_LIGHT_SPOT);
+        ZEntityData *sd = z_entity_get(&ed.scene, spot);
+        sd->light.color = {1.0f, 0.75f, 0.45f, 1}; sd->light.intensity = 90; sd->light.radius = 14; sd->light.cone = 48; sd->light.shadows = false;
+        place(spot, -5, 5, 4);
+        sd->transform.rot_x = -38; sd->transform.rot_y = -45; sd->transform.rotation = 0;
+        ZEntity glow = ed_create_mesh("sphere");
+        ZEntityData *gd = z_entity_get(&ed.scene, glow);
+        gd->transform.scale = {0.4f, 0.4f}; gd->transform.scale_z = 0.4f;
+        gd->mesh.color = {1, 0.5f, 0.2f, 1}; gd->mesh.emissive = {1, 0.5f, 0.2f, 4}; gd->mesh.cast_shadow = false;
+        place(glow, 4.4f, 0.4f, 2.6f);
+        ZEntity pl = ed_create_light3d(Z_LIGHT_POINT);
+        z_entity_get(&ed.scene, pl)->light.color = {1, 0.55f, 0.25f, 1}; z_entity_get(&ed.scene, pl)->light.intensity = 25; z_entity_get(&ed.scene, pl)->light.radius = 7;
+        place(pl, 4.4f, 1.0f, 2.6f);
+    }
+    ed.view3d = was3d;
+}
+
 ZEntity ed_create_light(ZLightType type, ZEntity parent) {
     static const char *names[] = {"Point Light", "Spot Light", "Global Light"};
     ZEntity e = z_entity_create(&ed.scene, names[type], parent);
@@ -1168,6 +1275,7 @@ void ed_rescan_assets(bool force) {
     ed.audio_assets.clear();
     ed.anim_assets.clear();
     ed.ctrl_assets.clear();
+    ed.model_assets.clear();
     ed.prefab_assets.clear();
     ed.timeline_assets.clear();
     ed.scene_assets.clear();
@@ -1176,6 +1284,7 @@ void ed_rescan_assets(bool force) {
         if (!it->is_regular_file()) continue;
         std::string p = it->path().generic_string();
         Icon ic = icon_for_path(p, false);
+        if (p.size() > 4 && p.compare(p.size() - 4, 4, ".obj") == 0) { ed.model_assets.push_back(p); continue; }
         if (ic == Icon::Image) ed.image_assets.push_back(p);
         else if (ic == Icon::Graph) ed.graph_assets.push_back(p);
         else if (ic == Icon::Audio) ed.audio_assets.push_back(p);
@@ -1356,6 +1465,21 @@ void ed_generate_default_assets() {
 
 static void create_menu_items(ZEntity parent) {
     if (ImGui::MenuItem("Empty Entity")) { ed.selected = ed_create_empty(parent); ed_mark_edited(); }
+    if (ImGui::BeginMenu("3D Object")) {
+        for (int i = 0; i < z_mesh_primitive_count(); i++) {
+            std::string nm = z_mesh_primitive_name(i);
+            if (nm == "quad") continue;
+            nm[0] = (char)toupper(nm[0]);
+            if (ImGui::MenuItem(nm.c_str())) { ed.selected = ed_create_mesh(z_mesh_primitive_name(i), parent); ed_mark_edited(); }
+        }
+        ImGui::Separator();
+        if (ImGui::MenuItem("Directional Light")) { ed.selected = ed_create_light3d(Z_LIGHT_DIRECTIONAL, parent); ed_mark_edited(); }
+        if (ImGui::MenuItem("Point Light (3D)")) { ed.selected = ed_create_light3d(Z_LIGHT_POINT, parent); ed_mark_edited(); }
+        if (ImGui::MenuItem("Spot Light (3D)")) { ed.selected = ed_create_light3d(Z_LIGHT_SPOT, parent); ed_mark_edited(); }
+        if (ImGui::MenuItem("Ambient Light (3D)")) { ed.selected = ed_create_light3d(Z_LIGHT_GLOBAL, parent); ed_mark_edited(); }
+        if (ImGui::MenuItem("Camera (3D)")) { ed.selected = ed_create_camera3d(parent); ed_mark_edited(); }
+        ImGui::EndMenu();
+    }
     if (ImGui::MenuItem("Sprite")) { ed.selected = ed_create_sprite("Sprite", "Assets/Sprites/square.png", parent); ed_mark_edited(); }
     if (ImGui::MenuItem("Circle")) { ed.selected = ed_create_sprite("Circle", "Assets/Sprites/circle.png", parent); ed_mark_edited(); }
     if (ImGui::MenuItem("Camera")) { ed.selected = ed_create_camera(parent); ed_mark_edited(); }
@@ -1573,6 +1697,10 @@ void ed_draw_toolbar(float height) {
             ImGui::PopID();
             ImGui::SameLine(0, 3);
         }
+
+        ImGui::SameLine(0, 10);
+        if (ImGui::Button(ed.view3d ? "3D" : "2D", ImVec2(34, 28))) { ed.view3d = !ed.view3d; if (ed.view3d) ed.tool = ed.tool == Tool::Hand || ed.tool == Tool::Paint ? Tool::Move : ed.tool; }
+        ImGui::SetItemTooltip("Scene view mode (2D / 3D)");
 
         // Play controls, centred.
         float group_w = 3 * 34 + 2 * 4;

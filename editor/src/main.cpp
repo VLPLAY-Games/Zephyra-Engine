@@ -182,6 +182,16 @@ int main(int argc, char **argv) {
                 }
                 ed.focus_game_tab = true;
             }
+            else if (!strcmp(autotest, "scene3d")) {
+                ed_new_scene();
+                ZEntity c2d = z_scene_primary_camera(&ed.scene);
+                if (c2d) z_entity_destroy(&ed.scene, c2d);
+                ed_create_demo_3d(true);
+                ed.view3d = true;
+                ed.cam3.pos = {7.5f, 5.0f, 10.0f}; ed.cam3.yaw = -0.64f; ed.cam3.pitch = -0.38f;
+                Z_SCENE_FOREACH(&ed.scene, e) if (!strcmp(z_entity_get(&ed.scene, e)->name, "Sphere")) { ed.selected = e; break; }
+                ed.focus_scene_tab = true;
+            }
             else if (!strcmp(autotest, "multi")) {
                 Z_SCENE_FOREACH(&ed.scene, e)
                     if (!strncmp(z_entity_get(&ed.scene, e)->name, "Crate ", 6) || !strcmp(z_entity_get(&ed.scene, e)->name, "Player")) { if (!ed.selected) ed_select(e); else ed_toggle_select(e); }

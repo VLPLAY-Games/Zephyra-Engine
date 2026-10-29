@@ -23,6 +23,7 @@ add_executable(zephyra_editor
   src/panel_animation.cpp
   src/panel_controller.cpp
   src/panel_profiler.cpp
+  src/panel_viewport3d.cpp
   src/panel_timeline.cpp
   src/panel_settings.cpp
   src/platform_imgui.cpp

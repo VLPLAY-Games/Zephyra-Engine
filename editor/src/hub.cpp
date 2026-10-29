@@ -276,8 +276,10 @@ void draw_hub(Hub &h) {
         ImGui::Spacing();
         ImGui::TextDisabled("TEMPLATE");
         struct T { const char *id, *title, *desc; } tmpls[] = {{"empty", "2D Empty", "A scene with just a camera."},
-                                                                {"sandbox", "2D Physics Sandbox", "Player, crates, ground, walls and a\nvisual script - ready to press Play."}};
-        for (int i = 0; i < 2; i++) {
+                                                                {"sandbox", "2D Physics Sandbox", "Player, crates, ground, walls and a\nvisual script - ready to press Play."},
+                                                                {"3d", "3D Scene", "Ground, PBR objects, sun with shadows,\na spot light and a perspective camera."},
+                                                                {"3d_empty", "3D Empty", "A perspective camera and a sun."}};
+        for (int i = 0; i < 4; i++) {
             ImGui::PushID(i);
             ImVec2 p = ImGui::GetCursorScreenPos(), sz((w - 12) / 2, 86);
             if (ImGui::Selectable("##t", h.tmpl == i, 0, sz)) h.tmpl = i;
@@ -286,7 +288,7 @@ void draw_hub(Hub &h) {
             dl->AddText(ImVec2(p.x + 14, p.y + 12), IM_COL32(235, 236, 240, 255), tmpls[i].title);
             dl->AddText(ImVec2(p.x + 14, p.y + 36), IM_COL32(130, 134, 142, 255), tmpls[i].desc);
             ImGui::PopID();
-            if (i == 0) ImGui::SameLine(0, 12);
+            if (i % 2 == 0) ImGui::SameLine(0, 12);
         }
         ImGui::Spacing();
         ImGui::TextDisabled("PROJECT NAME");

@@ -182,14 +182,86 @@ void panel_inspector() {
     // Transform
     if (component_header("Transform", nullptr, Icon::Move, Z_OVR_TRANSFORM) && begin_props("##transform")) {
         ZTransform &t = d->transform;
-        if (vec2_row("Position", &t.position.x, 0.02f, 0)) ed_mark_edited();
-        begin_row("Rotation");
-        if (ImGui::DragFloat("##rot", &t.rotation, 0.5f, 0, 0, "%.2f deg")) ed_mark_edited();
-        if (vec2_row("Scale", &t.scale.x, 0.01f, 1)) ed_mark_edited();
+        bool three = ed.view3d || t.z != 0 || t.rot_x != 0 || t.rot_y != 0 || (t.scale_z != 1 && t.scale_z != 0) || (d->mask & (Z_COMP_MESH | Z_COMP_LIGHT)) || ((d->mask & Z_COMP_CAMERA) && d->camera.perspective);
+        if (three) {
+            float pos[3] = {t.position.x, t.position.y, t.z}, rot[3] = {t.rot_x, t.rot_y, t.rotation}, sc[3] = {t.scale.x, t.scale.y, t.scale_z};
+            begin_row("Position");
+            if (ImGui::DragFloat3("##pos3", pos, 0.02f)) { t.position = {pos[0], pos[1]}; t.z = pos[2]; ed_mark_edited(); }
+            begin_row("Rotation");
+            if (ImGui::DragFloat3("##rot3", rot, 0.5f, 0, 0, "%.1f")) { t.rot_x = rot[0]; t.rot_y = rot[1]; t.rotation = rot[2]; ed_mark_edited(); }
+            begin_row("Scale");
+            if (ImGui::DragFloat3("##sc3", sc, 0.01f)) { t.scale = {sc[0], sc[1]}; t.scale_z = sc[2]; ed_mark_edited(); }
+        } else {
+            if (vec2_row("Position", &t.position.x, 0.02f, 0)) ed_mark_edited();
+            begin_row("Rotation");
+            if (ImGui::DragFloat("##rot", &t.rotation, 0.5f, 0, 0, "%.2f deg")) ed_mark_edited();
+            if (vec2_row("Scale", &t.scale.x, 0.01f, 1)) ed_mark_edited();
+        }
         ImGui::EndTable();
     }
 
-    bool remove_sprite = false, remove_camera = false;
+    bool remove_sprite = false, remove_camera = false, remove_mesh = false;
+    if (d->mask & Z_COMP_MESH) {
+        if (component_header("Mesh Renderer", &remove_mesh, Icon::Sprite, Z_COMP_MESH) && begin_props("##mesh")) {
+            ZMeshRenderer &m = d->mesh;
+            begin_row("Mesh");
+            if (ImGui::BeginCombo("##meshsel", m.mesh)) {
+                for (int i = 0; i < z_mesh_primitive_count(); i++) {
+                    std::string key = std::string("primitive:") + z_mesh_primitive_name(i);
+                    if (ImGui::Selectable(key.c_str(), key == m.mesh)) { snprintf(m.mesh, sizeof m.mesh, "%s", key.c_str()); ed_mark_edited(); }
+                }
+                ed_rescan_assets(false);
+                for (auto &a : ed.model_assets) if (ImGui::Selectable(a.c_str(), a == m.mesh)) { snprintf(m.mesh, sizeof m.mesh, "%s", a.c_str()); ed_mark_edited(); }
+                ImGui::EndCombo();
+            }
+            if (ImGui::BeginDragDropTarget()) {
+                if (const ImGuiPayload *pl = ImGui::AcceptDragDropPayload("ASSET_PATH")) {
+                    std::string path = (const char *)pl->Data;
+                    if (path.size() > 4 && path.compare(path.size() - 4, 4, ".obj") == 0) { snprintf(m.mesh, sizeof m.mesh, "%s", path.c_str()); ed_mark_edited(); }
+                }
+                ImGui::EndDragDropTarget();
+            }
+            auto tex_row = [&](const char *label, char *buf, const char *id) {
+                begin_row(label);
+                std::string nm = buf[0] ? std::filesystem::path(buf).filename().string() : "None";
+                if (ImGui::Button((nm + std::string("##") + id).c_str(), ImVec2(-FLT_MIN, 0))) ImGui::OpenPopup(id);
+                if (ImGui::BeginDragDropTarget()) {
+                    if (const ImGuiPayload *pl = ImGui::AcceptDragDropPayload("ASSET_PATH")) {
+                        if (icon_for_path((const char *)pl->Data, false) == Icon::Image) { snprintf(buf, 256, "%s", (const char *)pl->Data); ed_mark_edited(); }
+                    }
+                    ImGui::EndDragDropTarget();
+                }
+                if (ImGui::BeginPopup(id)) {
+                    if (ImGui::Selectable("None")) { buf[0] = 0; ed_mark_edited(); }
+                    for (auto &a : ed.image_assets) if (ImGui::Selectable(a.c_str(), a == buf)) { snprintf(buf, 256, "%s", a.c_str()); ed_mark_edited(); }
+                    ImGui::EndPopup();
+                }
+            };
+            tex_row("Albedo Texture", m.texture, "##alb");
+            tex_row("Normal Map", m.normal_map, "##nrm");
+            begin_row("Color");
+            if (ImGui::ColorEdit4("##mcol", &m.color.r, ImGuiColorEditFlags_AlphaBar)) ed_mark_edited();
+            begin_row("Metallic");
+            if (ImGui::SliderFloat("##mmet", &m.metallic, 0, 1)) ed_mark_edited();
+            begin_row("Roughness");
+            if (ImGui::SliderFloat("##mrou", &m.roughness, 0, 1)) ed_mark_edited();
+            begin_row("Emission");
+            if (ImGui::ColorEdit3("##memi", &m.emissive.r)) ed_mark_edited();
+            begin_row("Emission Strength");
+            if (ImGui::DragFloat("##memk", &m.emissive.a, 0.02f, 0, 50)) ed_mark_edited();
+            begin_row("UV Tiling");
+            if (ImGui::DragFloat2("##muv", &m.uv_scale.x, 0.02f, 0.01f, 1000)) ed_mark_edited();
+            begin_row("Cast Shadows");
+            if (ImGui::Checkbox("##mcs", &m.cast_shadow)) ed_mark_edited();
+            begin_row("Receive Shadows");
+            if (ImGui::Checkbox("##mrs", &m.receive_shadow)) ed_mark_edited();
+            begin_row("Double Sided");
+            if (ImGui::Checkbox("##mds", &m.double_sided)) ed_mark_edited();
+            begin_row("Unlit");
+            if (ImGui::Checkbox("##mun", &m.unlit)) ed_mark_edited();
+            ImGui::EndTable();
+        }
+    }
     if (d->mask & Z_COMP_SPRITE) {
         if (component_header("Sprite Renderer", &remove_sprite, Icon::Sprite, Z_COMP_SPRITE) && begin_props("##sprite")) {
             ZSprite &sp = d->sprite;
@@ -236,8 +308,18 @@ void panel_inspector() {
     if (d->mask & Z_COMP_CAMERA) {
         if (component_header("Camera", &remove_camera, Icon::Camera, Z_COMP_CAMERA) && begin_props("##camera")) {
             ZCamera &c = d->camera;
-            begin_row("Orthographic Size");
-            if (ImGui::DragFloat("##os", &c.ortho_size, 0.05f, 0.05f, 1000.0f, "%.2f")) ed_mark_edited();
+            begin_row("Projection");
+            { const char *pr[] = {"Orthographic (2D)", "Perspective (3D)"}; int pi = c.perspective; if (ImGui::Combo("##proj", &pi, pr, 2)) { c.perspective = pi == 1; ed_mark_edited(); } }
+            if (c.perspective) {
+                begin_row("Field Of View");
+                if (ImGui::SliderFloat("##fov", &c.fov, 10, 140, "%.0f deg")) ed_mark_edited();
+                begin_row("Near / Far");
+                float nf[2] = {c.near_clip, c.far_clip};
+                if (ImGui::DragFloat2("##nf", nf, 0.05f, 0.01f, 10000)) { c.near_clip = nf[0]; c.far_clip = nf[1]; ed_mark_edited(); }
+            } else {
+                begin_row("Orthographic Size");
+                if (ImGui::DragFloat("##os", &c.ortho_size, 0.05f, 0.05f, 1000.0f, "%.2f")) ed_mark_edited();
+            }
             begin_row("Background");
             if (ImGui::ColorEdit4("##bg", &c.clear_color.r, ImGuiColorEditFlags_NoAlpha)) ed_mark_edited();
             begin_row("Primary");
@@ -812,13 +894,18 @@ void panel_inspector() {
         if (component_header("Light 2D", &remove_light, Icon::Light, Z_COMP_LIGHT) && begin_props("##light")) {
             ZLight &l = d->light;
             begin_row("Type");
-            const char *types[] = {"Point", "Spot", "Global (ambient)"};
-            if (ImGui::Combo("##ltype", &l.type, types, 3)) ed_mark_edited();
+            const char *types[] = {"Point", "Spot", "Global (ambient)", "Directional (3D)"};
+            if (ImGui::Combo("##ltype", &l.type, types, 4)) ed_mark_edited();
             begin_row("Color");
             if (ImGui::ColorEdit3("##lcol", &l.color.r)) ed_mark_edited();
             begin_row("Intensity");
             if (ImGui::DragFloat("##lint", &l.intensity, 0.02f, 0, 20, "%.2f")) ed_mark_edited();
-            if (l.type != Z_LIGHT_GLOBAL) {
+            if (l.type == Z_LIGHT_DIRECTIONAL) {
+                begin_row("Casts Shadows");
+                if (ImGui::Checkbox("##ldsh", &l.shadows)) ed_mark_edited();
+                ImGui::TableNextRow(); ImGui::TableSetColumnIndex(1);
+                ImGui::TextDisabled("Shines along its -Z axis (rotate the entity).");
+            } else if (l.type != Z_LIGHT_GLOBAL) {
                 begin_row("Radius");
                 if (ImGui::DragFloat("##lrad", &l.radius, 0.05f, 0.1f, 200, "%.2f")) ed_mark_edited();
                 begin_row("Falloff");
@@ -993,6 +1080,7 @@ void panel_inspector() {
             ImGui::EndTable();
         }
     }
+    if (remove_mesh) { d->mask &= ~Z_COMP_MESH; ed_mark_edited(); }
     if (remove_joint) { d->mask &= ~Z_COMP_JOINT; ed_mark_edited(); }
     if (remove_light) { d->mask &= ~Z_COMP_LIGHT; ed_mark_edited(); }
     if (remove_timeline) { d->mask &= ~Z_COMP_TIMELINE; ed_mark_edited(); }
@@ -1036,6 +1124,11 @@ void panel_inspector() {
             ed_mark_edited();
         }
         if (ImGui::MenuItem("Script (Visual)", nullptr, false, !(d->mask & Z_COMP_SCRIPT))) { d->mask |= Z_COMP_SCRIPT; d->script.graph[0] = 0; ed_mark_edited(); }
+        if (ImGui::BeginMenu("Mesh Renderer (3D)", !(d->mask & Z_COMP_MESH))) {
+            for (int i = 0; i < z_mesh_primitive_count(); i++)
+                if (ImGui::MenuItem(z_mesh_primitive_name(i))) { z_entity_add_mesh(d, (std::string("primitive:") + z_mesh_primitive_name(i)).c_str()); ed_mark_edited(); }
+            ImGui::EndMenu();
+        }
         if (ImGui::BeginMenu("Joint 2D", !(d->mask & Z_COMP_JOINT))) {
             if (ImGui::MenuItem("Distance / Spring")) { z_entity_add_joint(d, Z_JOINT_DISTANCE); ed_mark_edited(); }
             if (ImGui::MenuItem("Rope")) { z_entity_add_joint(d, Z_JOINT_ROPE); ed_mark_edited(); }
