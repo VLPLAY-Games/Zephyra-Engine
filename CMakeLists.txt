@@ -43,3 +43,6 @@ add_test(NAME camera_light COMMAND camera_light_test WORKING_DIRECTORY ${CMAKE_B
 add_executable(save_settings_test tests/save_settings_test.c)
 target_link_libraries(save_settings_test PRIVATE zephyra)
 add_test(NAME saves_settings COMMAND save_settings_test WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+add_executable(physics_query_test tests/physics_query_test.c)
+target_link_libraries(physics_query_test PRIVATE zephyra)
+add_test(NAME physics_queries COMMAND physics_query_test WORKING_DIRECTORY ${CMAKE_BINARY_DIR})

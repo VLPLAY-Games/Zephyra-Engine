@@ -36,6 +36,13 @@ void z_physics_reset(ZPhysicsWorld *w);                  /* forget contacts and 
  * results back to the entities' transforms and rigidbody velocities. */
 void z_physics_update(ZPhysicsWorld *w, ZScene *scene, float dt);
 
+typedef struct ZRayHit { ZEntity entity; ZVec2 point, normal; float distance; } ZRayHit;
+/* First solid (non-trigger) collider hit by the ray; layer_mask selects collision layers (bit per layer). */
+bool z_physics_raycast(ZScene *scene, ZVec2 origin, ZVec2 dir, float max_dist, uint32_t layer_mask, ZRayHit *hit);
+/* Entities whose colliders overlap the shape. Returns the total count (may exceed max). */
+int z_physics_overlap_circle(ZScene *scene, ZVec2 center, float radius, uint32_t layer_mask, ZEntity *out, int max);
+int z_physics_overlap_box(ZScene *scene, ZVec2 center, ZVec2 half_extents, float angle_deg, uint32_t layer_mask, ZEntity *out, int max);
+
 /* True when world point p is inside the collider of entity e. */
 bool z_collider_contains(const ZScene *scene, ZEntity e, ZVec2 p);
 

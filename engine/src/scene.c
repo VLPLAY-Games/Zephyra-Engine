@@ -149,6 +149,7 @@ ZEntity z_entity_copy_tree(ZScene *dst, const ZScene *src, ZEntity src_root, ZEn
     d->audio = copy.audio; d->audio.started = false; d->audio.voice = 0;
     d->animator = copy.animator; d->ui = copy.ui; d->ui.hovered = d->ui.pressed = false;
     memcpy(d->prefab, copy.prefab, sizeof d->prefab);
+    memcpy(d->tag, copy.tag, sizeof d->tag);
     d->override_mask = copy.override_mask;
     d->particles = copy.particles; d->particles.pending_burst = 0;
     d->light = copy.light;
@@ -164,6 +165,22 @@ ZEntity z_entity_copy_tree(ZScene *dst, const ZScene *src, ZEntity src_root, ZEn
     for (ZEntity c = copy.first_child; c; c = z_entity_get_const(src, c)->next_sibling)
         z_entity_copy_tree(dst, src, c, e);
     return e;
+}
+
+ZEntity z_scene_find_name(const ZScene *s, const char *name) {
+    for (int i = 0; i < s->count; i++)
+        if (s->slots[i].alive && strcmp(s->slots[i].name, name) == 0) return z_entity_handle(&s->slots[i], i);
+    return Z_NULL_ENTITY;
+}
+
+int z_scene_find_tag(const ZScene *s, const char *tag, ZEntity *out, int max) {
+    int n = 0;
+    for (int i = 0; i < s->count; i++)
+        if (s->slots[i].alive && strcmp(s->slots[i].tag, tag) == 0) {
+            if (n < max) out[n] = z_entity_handle(&s->slots[i], i);
+            n++;
+        }
+    return n;
 }
 
 ZEntity z_entity_duplicate(ZScene *s, ZEntity e) {
@@ -235,7 +252,7 @@ void z_entity_add_rigidbody(ZEntityData *d) {
 
 void z_entity_add_collider(ZEntityData *d) {
     d->mask |= Z_COMP_COLLIDER;
-    d->collider = (ZCollider){Z_SHAPE_BOX, {1, 1}, 0.5f, {0, 0}, false, 0.4f, 0.0f, false};
+    d->collider = (ZCollider){Z_SHAPE_BOX, {1, 1}, 0.5f, {0, 0}, false, 0.4f, 0.0f, false, 0, 0xFFFFFFFFu, false};
 }
 
 void z_entity_add_audio(ZEntityData *d) {
@@ -486,6 +503,9 @@ static void write_comps(Out *o, const ZEntityData *d, uint32_t only) {
         out_printf(o, "collider %d %g %g %g %g %g %d %g %g %d\n", d->collider.shape, d->collider.size.x, d->collider.size.y,
                 d->collider.radius, d->collider.offset.x, d->collider.offset.y, d->collider.is_trigger,
                 d->collider.friction, d->collider.restitution, d->collider.casts_shadow);
+    if ((d->mask & Z_COMP_COLLIDER) && (!only || only == Z_COMP_COLLIDER) &&
+        (d->collider.layer != 0 || d->collider.mask != 0xFFFFFFFFu || d->collider.one_way))
+        out_printf(o, "collayer %d %u %d\n", d->collider.layer, d->collider.mask, d->collider.one_way);
     if ((d->mask & Z_COMP_PARTICLES) && (!only || only == Z_COMP_PARTICLES)) {
         const ZParticles *q = &d->particles;
         out_printf(o, "particles %d %d %d %d %d %d %g %d %g %g %g %g %g %g %g %g %g %g %g %g %g %g %g %g %g %g %g %g %g %g %g %g %d \"%s\"\n",
@@ -540,6 +560,7 @@ static void write_entity(Out *o, const ZScene *s, ZEntity e, int parent_id, int 
     const ZEntityData *d = z_entity_get_const(s, e);
     int id = (*next_id)++;
     out_printf(o, "entity %d %d %d \"%s\"\n", id, parent_id, d->active, d->name);
+    if (d->tag[0]) out_printf(o, "tag \"%s\"\n", d->tag);
     out_printf(o, "transform %g %g %g %g %g\n", d->transform.position.x, d->transform.position.y,
                d->transform.rotation, d->transform.scale.x, d->transform.scale.y);
     write_comps(o, d, 0);
@@ -648,6 +669,12 @@ bool z_scene_load(ZScene *s, const char *path) {
                 sscanf(line + 9, "%d %f %f %f %f %f %d %f %f %d", &shape, &d->collider.size.x, &d->collider.size.y, &d->collider.radius,
                        &d->collider.offset.x, &d->collider.offset.y, &trig, &d->collider.friction, &d->collider.restitution, &sh);
                 d->collider.shape = (ZShapeType)shape; d->collider.is_trigger = trig != 0; d->collider.casts_shadow = sh != 0;
+            } else if (strncmp(line, "collayer ", 9) == 0) {
+                int ow = 0;
+                sscanf(line + 9, "%d %u %d", &d->collider.layer, &d->collider.mask, &ow);
+                d->collider.one_way = ow != 0;
+            } else if (strncmp(line, "tag ", 4) == 0) {
+                read_quoted(line, d->tag, sizeof d->tag);
             } else if (strncmp(line, "particles ", 10) == 0) {
                 ZParticles *q = &d->particles;
                 int pl, lp, ws, ad, ac, mp, bu, lay;

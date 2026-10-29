@@ -21,6 +21,9 @@ typedef struct Body {
     bool simulated;          /* gets integrated (dynamic or kinematic) */
     bool dynamic;
     float friction, restitution;
+    int layer;
+    uint32_t mask;
+    bool one_way;
     ZVec2 center;            /* shape center in world space */
 } Body;
 
@@ -247,13 +250,14 @@ static void gather(ZScene *scene, Body **out, int *count) {
                 tb->half = v2(rects[k].w * cs * 0.5f * sc.x, rects[k].h * cs * 0.5f * sc.y);
                 tb->has_shape = tb->is_box = true;
                 tb->friction = 0.6f;
+                tb->mask = 0xFFFFFFFFu;
             }
             z_free(rects);
         }
         if (!(d->mask & (Z_COMP_RIGIDBODY | Z_COMP_COLLIDER))) continue;
         Body *b = &bodies[n++];
         memset(b, 0, sizeof *b);
-        b->e = e; b->d = d;
+        b->e = e; b->d = d; b->mask = 0xFFFFFFFFu;
         ZMat4 m = z_entity_world_matrix(scene, e);
         ZVec2 sc = v2(hypotf(m.m[0], m.m[1]), hypotf(m.m[4], m.m[5]));
         b->pos = v2(m.m[12], m.m[13]);
@@ -269,6 +273,7 @@ static void gather(ZScene *scene, Body **out, int *count) {
             b->trigger = c->is_trigger;
             b->friction = c->friction;
             b->restitution = c->restitution;
+            b->layer = c->layer & 31; b->mask = c->mask; b->one_way = c->one_way && c->shape == Z_SHAPE_BOX;
             b->local_offset = v2(c->offset.x * sc.x, c->offset.y * sc.y);
             b->half = v2(fabsf(c->size.x * sc.x) * 0.5f, fabsf(c->size.y * sc.y) * 0.5f);
             b->radius = c->radius * fmaxf(sc.x, sc.y);
@@ -292,6 +297,14 @@ static void update_center(Body *b) {
     b->center = add(b->pos, rot(cosf(b->angle), sinf(b->angle), b->local_offset));
 }
 
+typedef struct SweepItem { float min_x, max_x; int index; } SweepItem;
+
+static int cmp_sweep(const void *x, const void *y) {
+    const SweepItem *a = x, *b = y;
+    if (a->min_x != b->min_x) return a->min_x < b->min_x ? -1 : 1;
+    return a->index - b->index;
+}
+
 static void step(ZPhysicsWorld *w, const ZScene *scene, Body *bodies, int n, float dt) {
     /* 1. integrate forces */
     for (int i = 0; i < n; i++) {
@@ -304,21 +317,36 @@ static void step(ZPhysicsWorld *w, const ZScene *scene, Body *bodies, int n, flo
         update_center(b);
     }
 
-    /* 2. contacts (O(n^2) broad phase with bounding circles) */
+    /* 2. contacts: sweep and prune along x on bounding circles */
     Contact *contacts = NULL;
     int ccount = 0, ccap = 0;
+    SweepItem *sweep = z_alloc(sizeof(SweepItem) * (size_t)(n + 1));
+    int sn = 0;
     for (int i = 0; i < n; i++) {
         if (!bodies[i].has_shape) continue;
-        for (int j = i + 1; j < n; j++) {
+        float r = aabb_radius(&bodies[i]);
+        sweep[sn++] = (SweepItem){bodies[i].center.x - r, bodies[i].center.x + r, i};
+    }
+    qsort(sweep, (size_t)sn, sizeof(SweepItem), cmp_sweep);
+    for (int si = 0; si < sn; si++) {
+        for (int sj = si + 1; sj < sn && sweep[sj].min_x <= sweep[si].max_x; sj++) {
+            int i = sweep[si].index < sweep[sj].index ? sweep[si].index : sweep[sj].index;
+            int j = sweep[si].index < sweep[sj].index ? sweep[sj].index : sweep[si].index;
             Body *A = &bodies[i], *B = &bodies[j];
-            if (!B->has_shape) continue;
             if (!A->simulated && !B->simulated) continue;
+            if (!((A->mask >> B->layer) & 1u) || !((B->mask >> A->layer) & 1u)) continue;
             ZVec2 d = sub(B->center, A->center);
             float r = aabb_radius(A) + aabb_radius(B);
             if (dot(d, d) > r * r) continue;
             if (z_entity_is_descendant(scene, A->e, B->e) || z_entity_is_descendant(scene, B->e, A->e)) continue;
             Manifold m = collide(A, B);
             if (!m.count) continue;
+            if ((A->one_way || B->one_way) && !A->trigger && !B->trigger) {
+                const Body *plat = A->one_way ? A : B, *top = A->one_way ? B : A;
+                ZVec2 up = rot(cosf(plat->angle), sinf(plat->angle), v2(0, 1));
+                float side = (A->one_way ? 1.0f : -1.0f) * dot(m.n, up);   /* > 0: the other body lies above the platform */
+                if (side < 0.5f || dot(top->v, up) > 0.0f) continue;
+            }
             bool trig = A->trigger || B->trigger;
             push_pair(w, A->e, B->e, trig);
             if (trig) continue;
@@ -378,6 +406,7 @@ static void step(ZPhysicsWorld *w, const ZScene *scene, Body *bodies, int n, flo
         }
     }
     z_free(contacts);
+    z_free(sweep);
 
     /* 4. integrate positions */
     for (int i = 0; i < n; i++) {
@@ -450,4 +479,99 @@ bool z_collider_contains(const ZScene *scene, ZEntity e, ZVec2 p) {
     if (d->collider.shape == Z_SHAPE_BOX)
         return fabsf(local.x) <= d->collider.size.x * 0.5f && fabsf(local.y) <= d->collider.size.y * 0.5f;
     return z_v2_len(local) <= d->collider.radius;
+}
+
+/* ---------------------------------------------------------------- queries */
+
+static bool body_raycast(const Body *b, ZVec2 o, ZVec2 dir, float max_dist, float *t_out, ZVec2 *n_out) {
+    if (!b->is_box) {
+        ZVec2 oc = sub(o, b->center);
+        float bb = dot(oc, dir), cc = dot(oc, oc) - b->radius * b->radius;
+        if (cc > 0 && bb > 0) return false;
+        float disc = bb * bb - cc;
+        if (disc < 0) return false;
+        float t = -bb - sqrtf(disc);
+        if (t < 0) t = 0;
+        if (t > max_dist) return false;
+        ZVec2 p = add(o, mul(dir, t));
+        ZVec2 d = sub(p, b->center);
+        float l = sqrtf(dot(d, d));
+        *t_out = t; *n_out = l > 1e-6f ? mul(d, 1.0f / l) : mul(dir, -1.0f);
+        return true;
+    }
+    float c = cosf(b->angle), s = sinf(b->angle);
+    ZVec2 lo = rot(c, -s, sub(o, b->center)), ld = rot(c, -s, dir);
+    float t0 = 0, t1 = max_dist;
+    ZVec2 nl = v2(0, 0);
+    for (int axis = 0; axis < 2; axis++) {
+        float po = axis ? lo.y : lo.x, pd = axis ? ld.y : ld.x, h = axis ? b->half.y : b->half.x;
+        if (fabsf(pd) < 1e-8f) { if (po < -h || po > h) return false; continue; }
+        float ta = (-h - po) / pd, tb = (h - po) / pd, sign = -1.0f;
+        if (ta > tb) { float t = ta; ta = tb; tb = t; sign = 1.0f; }
+        if (ta > t0) { t0 = ta; nl = axis ? v2(0, sign) : v2(sign, 0); }
+        if (tb < t1) t1 = tb;
+        if (t0 > t1) return false;
+    }
+    *t_out = t0;
+    *n_out = (nl.x == 0 && nl.y == 0) ? mul(dir, -1.0f) : rot(c, s, nl);
+    return true;
+}
+
+bool z_physics_raycast(ZScene *scene, ZVec2 origin, ZVec2 dir, float max_dist, uint32_t layer_mask, ZRayHit *hit) {
+    float l = sqrtf(dot(dir, dir));
+    if (l < 1e-8f) return false;
+    dir = mul(dir, 1.0f / l);
+    Body *bodies;
+    int n;
+    gather(scene, &bodies, &n);
+    float best = max_dist;
+    int found = -1;
+    ZVec2 bn = v2(0, 0);
+    for (int i = 0; i < n; i++) {
+        Body *b = &bodies[i];
+        if (!b->has_shape || b->trigger || !((layer_mask >> b->layer) & 1u)) continue;
+        update_center(b);
+        float t;
+        ZVec2 nrm;
+        if (body_raycast(b, origin, dir, best, &t, &nrm) && t <= best) { best = t; found = i; bn = nrm; }
+    }
+    if (found >= 0 && hit) *hit = (ZRayHit){bodies[found].e, add(origin, mul(dir, best)), bn, best};
+    z_free(bodies);
+    return found >= 0;
+}
+
+static int overlap(ZScene *scene, Body *probe, uint32_t layer_mask, ZEntity *out, int max) {
+    Body *bodies;
+    int n;
+    gather(scene, &bodies, &n);
+    int cnt = 0;
+    update_center(probe);
+    for (int i = 0; i < n; i++) {
+        Body *b = &bodies[i];
+        if (!b->has_shape || !((layer_mask >> b->layer) & 1u)) continue;
+        update_center(b);
+        ZVec2 d = sub(b->center, probe->center);
+        float r = aabb_radius(b) + aabb_radius(probe);
+        if (dot(d, d) > r * r) continue;
+        if (!collide(probe, b).count) continue;
+        bool dup = false;
+        for (int k = 0; k < cnt && k < max; k++) dup |= out[k] == b->e;
+        if (dup) continue;
+        if (cnt < max) out[cnt] = b->e;
+        cnt++;
+    }
+    z_free(bodies);
+    return cnt;
+}
+
+int z_physics_overlap_circle(ZScene *scene, ZVec2 center, float radius, uint32_t layer_mask, ZEntity *out, int max) {
+    Body probe = {0};
+    probe.has_shape = true; probe.pos = center; probe.radius = radius;
+    return overlap(scene, &probe, layer_mask, out, max);
+}
+
+int z_physics_overlap_box(ZScene *scene, ZVec2 center, ZVec2 half_extents, float angle_deg, uint32_t layer_mask, ZEntity *out, int max) {
+    Body probe = {0};
+    probe.has_shape = probe.is_box = true; probe.pos = center; probe.half = half_extents; probe.angle = angle_deg * Z_DEG2RAD;
+    return overlap(scene, &probe, layer_mask, out, max);
 }

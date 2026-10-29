@@ -83,6 +83,9 @@ typedef struct ZCollider {
     bool is_trigger;
     float friction, restitution;
     bool casts_shadow;  /* blocks shadow-casting lights */
+    int layer;          /* collision layer 0..31 */
+    uint32_t mask;      /* layers this collider collides with (bit per layer) */
+    bool one_way;       /* box only: solid only when approached from above (local +Y) */
 } ZCollider;
 
 #define Z_SCRIPT_MAX_VARS 16
@@ -226,6 +229,7 @@ typedef struct ZEntityData {
     bool alive;
     bool active;
     char name[64];
+    char tag[32];       /* free-form tag for lookups (z_scene_find_tag) */
     uint32_t mask;      /* ZComponentBit flags */
     ZEntity parent, first_child, next_sibling, prev_sibling;
     ZTransform transform;
@@ -261,6 +265,8 @@ void z_scene_clear(ZScene *s);
 void z_scene_copy(ZScene *dst, const ZScene *src);   /* deep copy; dst is (re)initialised */
 
 ZEntity z_entity_create(ZScene *s, const char *name, ZEntity parent);
+ZEntity z_scene_find_name(const ZScene *s, const char *name);   /* first live entity with this name */
+int     z_scene_find_tag(const ZScene *s, const char *tag, ZEntity *out, int max);   /* entities with this tag */
 ZEntity z_entity_duplicate(ZScene *s, ZEntity e);    /* deep (children included) */
 void    z_entity_destroy(ZScene *s, ZEntity e);      /* destroys children too */
 bool    z_entity_valid(const ZScene *s, ZEntity e);
