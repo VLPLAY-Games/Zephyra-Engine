@@ -180,7 +180,7 @@ Icon icon_for_path(const std::string &path, bool is_dir) {
     if (ends(".zgraph")) return Icon::Graph;
     if (ends(".zprefab")) return Icon::Prefab;
     if (ends(".ztimeline")) return Icon::Timeline;
-    if (ends(".wav") || ends(".ogg")) return Icon::Audio;
+    if (ends(".wav") || ends(".ogg") || ends(".mp3")) return Icon::Audio;
     if (ends(".zanim") || ends(".zctrl")) return Icon::Animation;
     return Icon::File;
 }

@@ -97,6 +97,18 @@ int main(void) {
         z_scene_free(&s); z_scene_free(&l);
         remove("audio.zscene");
     }
+    { /* MP3: twelve silent MPEG-1 Layer III frames (128 kbps, 44.1 kHz) decode to 12 * 1152 stereo frames */
+        unsigned char mp3[417 * 12];
+        memset(mp3, 0, sizeof mp3);
+        for (int f = 0; f < 12; f++) { mp3[f * 417] = 0xFF; mp3[f * 417 + 1] = 0xFB; mp3[f * 417 + 2] = 0x90; mp3[f * 417 + 3] = 0x00; }
+        z_write_file("silence.mp3", mp3, sizeof mp3);
+        float *pcm2 = NULL;
+        int fr = 0, rate = 0;
+        CHECK(z_audio_decode_file("silence.mp3", &pcm2, &fr, &rate), "MP3 decodes");
+        CHECK(rate == 44100 && fr >= 11 * 1152 && fr <= 12 * 1152, "MP3 length %d frames at %d Hz", fr, rate);
+        z_free(pcm2);
+        remove("silence.mp3");
+    }
     z_audio_shutdown();
     remove("dc.wav");
     if (failures) { printf("%d failure(s)\n", failures); return 1; }

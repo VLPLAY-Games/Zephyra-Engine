@@ -3,6 +3,11 @@
 #include <errno.h>
 #include <stdio.h>
 
+#ifdef _WIN32
+#include <windows.h>
+#include <mmsystem.h>
+#endif
+
 #ifdef __linux__
 #include <fcntl.h>
 #include <unistd.h>
@@ -96,6 +101,27 @@ void z_gamepad_poll(ZGamepad *g) {
         }
         break;
     }
+#elif defined(_WIN32)
+    /* winmm joystick API (first device). Not verified on a real Windows machine yet. */
+    JOYINFOEX ji;
+    memset(&ji, 0, sizeof ji);
+    ji.dwSize = sizeof ji;
+    ji.dwFlags = JOY_RETURNALL;
+    if (joyGetPosEx(JOYSTICKID1, &ji) != JOYERR_NOERROR) { g->connected = false; memset(g->button, 0, sizeof g->button); memset(g->axis, 0, sizeof g->axis); return; }
+    g->connected = true;
+    #define WIN_AXIS(v) (((float)(v) - 32767.5f) / 32767.5f)
+    g->axis[Z_PAD_LX] = WIN_AXIS(ji.dwXpos);
+    g->axis[Z_PAD_LY] = -WIN_AXIS(ji.dwYpos);
+    g->axis[Z_PAD_RX] = WIN_AXIS(ji.dwUpos);
+    g->axis[Z_PAD_RY] = -WIN_AXIS(ji.dwRpos);
+    g->axis[Z_PAD_LT] = g->axis[Z_PAD_RT] = 0;
+    for (int i = 0; i < 11; i++) g->button[i] = (ji.dwButtons >> i) & 1u;
+    bool hat = ji.dwPOV != JOY_POVCENTERED && ji.dwPOV != 0xFFFF;
+    g->button[Z_PAD_DPAD_UP] = hat && (ji.dwPOV <= 4500 || ji.dwPOV >= 31500);
+    g->button[Z_PAD_DPAD_RIGHT] = hat && ji.dwPOV >= 4500 && ji.dwPOV <= 13500;
+    g->button[Z_PAD_DPAD_DOWN] = hat && ji.dwPOV >= 13500 && ji.dwPOV <= 22500;
+    g->button[Z_PAD_DPAD_LEFT] = hat && ji.dwPOV >= 22500 && ji.dwPOV <= 31500;
+    #undef WIN_AXIS
 #else
     (void)g;
 #endif

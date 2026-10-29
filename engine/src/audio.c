@@ -114,11 +114,13 @@ static bool decode_ogg(const unsigned char *d, size_t n, float **out, int *frame
     return true;
 }
 
+bool z_decode_mp3(const unsigned char *d, size_t n, float **out, int *frames, int *rate);   /* audio_mp3.c */
+
 bool z_audio_decode_file(const char *path, float **out, int *frames, int *rate) {
     size_t n;
     unsigned char *d = (unsigned char *)z_read_file(path, &n);
     if (!d) return false;
-    bool ok = decode_wav(d, n, out, frames, rate) || decode_ogg(d, n, out, frames, rate);
+    bool ok = decode_wav(d, n, out, frames, rate) || decode_ogg(d, n, out, frames, rate) || z_decode_mp3(d, n, out, frames, rate);
     z_free(d);
     return ok;
 }

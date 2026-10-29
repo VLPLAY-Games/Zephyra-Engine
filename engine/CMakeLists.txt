@@ -9,6 +9,7 @@ add_library(zephyra STATIC
   src/graph.c
   src/script.c
   src/audio.c
+  src/audio_mp3.c
   src/audio_alsa.c
   src/audio_win32.c
   src/animation.c
