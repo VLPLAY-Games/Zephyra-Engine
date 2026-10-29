@@ -43,6 +43,20 @@ typedef struct ZSprite {
     bool unlit;         /* drawn after the lighting pass: not darkened (emissive) */
 } ZSprite;
 
+/* Full-screen effects applied to what a camera sees (before the UI is drawn). Neutral values: saturation/contrast 1,
+ * brightness 0, tint white. */
+typedef struct ZPostFX {
+    bool enabled;
+    bool bloom;
+    float bloom_threshold, bloom_intensity;
+    float vignette;             /* 0 = off, 1 = strong */
+    float saturation, contrast, brightness;
+    ZColor tint;
+    float scanlines;            /* 0..1 CRT lines */
+    float aberration;           /* chromatic aberration, fraction of the screen width (e.g. 0.004) */
+    float pixelate;             /* 0 = off, otherwise the block size in screen pixels */
+} ZPostFX;
+
 typedef struct ZCamera {
     float ortho_size;   /* half of the vertical view height, world units */
     ZColor clear_color;
@@ -59,6 +73,7 @@ typedef struct ZCamera {
     float shake_max;            /* world units of shake at full trauma */
     float shake_decay;          /* trauma lost per second */
     float trauma, shake_clock, shake_x, shake_y;   /* runtime */
+    ZPostFX fx;                 /* post-processing, see z_scene_render_final */
 } ZCamera;
 
 typedef enum ZBodyType { Z_BODY_STATIC, Z_BODY_DYNAMIC, Z_BODY_KINEMATIC } ZBodyType;
@@ -325,6 +340,7 @@ ZMat4   z_camera_view_proj(const ZScene *s, ZEntity cam, float aspect);   /* inc
 void    z_cameras_update(ZScene *s, float dt, float aspect);
 void    z_camera_shake(ZScene *s, ZEntity cam, float amount);        /* adds trauma, 0..1 */
 void    z_camera_defaults(ZCamera *c);
+void    z_postfx_defaults(ZPostFX *f);
 
 /* Default-initialises a component and sets its mask bit. */
 void z_entity_add_rigidbody(ZEntityData *d);

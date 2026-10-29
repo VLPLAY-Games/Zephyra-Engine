@@ -462,7 +462,15 @@ ZEntity z_scene_primary_camera(const ZScene *s) {
     return first;
 }
 
+void z_postfx_defaults(ZPostFX *f) {
+    memset(f, 0, sizeof *f);
+    f->bloom_threshold = 0.7f; f->bloom_intensity = 0.6f;
+    f->saturation = 1.0f; f->contrast = 1.0f;
+    f->tint = Z_COLOR_WHITE;
+}
+
 void z_camera_defaults(ZCamera *c) {
+    z_postfx_defaults(&c->fx);
     c->follow_speed = 6.0f;
     c->shake_max = 0.35f;
     c->shake_decay = 1.6f;
@@ -521,6 +529,10 @@ static void write_comps(Out *o, const ZEntityData *d, uint32_t only) {
     if ((d->mask & Z_COMP_CAMERA) && (!only || only == Z_COMP_CAMERA)) {
         const ZCamera *c = &d->camera;
         out_printf(o, "camera %g %g %g %g %g %d\n", c->ortho_size, c->clear_color.r, c->clear_color.g, c->clear_color.b, c->clear_color.a, c->primary);
+        if (c->fx.enabled || c->fx.bloom)
+            out_printf(o, "postfx %d %d %g %g %g %g %g %g %g %g %g %g %g %g %g\n", c->fx.enabled, c->fx.bloom, c->fx.bloom_threshold, c->fx.bloom_intensity,
+                       c->fx.vignette, c->fx.saturation, c->fx.contrast, c->fx.brightness, c->fx.tint.r, c->fx.tint.g, c->fx.tint.b, c->fx.tint.a,
+                       c->fx.scanlines, c->fx.aberration, c->fx.pixelate);
         out_printf(o, "camrig %g %g %g %g %g %d %g %g %g %g %g %g %g \"%s\"\n", c->follow_offset.x, c->follow_offset.y, c->follow_speed, c->dead_zone.x,
                    c->dead_zone.y, c->use_bounds, c->bounds.x, c->bounds.y, c->bounds.w, c->bounds.h, c->zoom_speed, c->shake_max, c->shake_decay, c->follow);
     }
@@ -757,6 +769,12 @@ bool z_scene_load(ZScene *s, const char *path) {
                 sscanf(line + 6, "%d %f %f %f %f %f %f %f %f %f %f %d", &type, &l->color.r, &l->color.g, &l->color.b, &l->color.a, &l->intensity,
                        &l->radius, &l->falloff, &l->angle, &l->cone, &l->cone_soft, &sh);
                 l->type = type; l->shadows = sh != 0;
+            } else if (strncmp(line, "postfx ", 7) == 0) {
+                ZPostFX *f = &d->camera.fx;
+                int en = 0, bl = 0;
+                sscanf(line + 7, "%d %d %f %f %f %f %f %f %f %f %f %f %f %f %f", &en, &bl, &f->bloom_threshold, &f->bloom_intensity, &f->vignette,
+                       &f->saturation, &f->contrast, &f->brightness, &f->tint.r, &f->tint.g, &f->tint.b, &f->tint.a, &f->scanlines, &f->aberration, &f->pixelate);
+                f->enabled = en != 0; f->bloom = bl != 0;
             } else if (strncmp(line, "camrig ", 7) == 0) {
                 ZCamera *c = &d->camera;
                 int ub = 0;

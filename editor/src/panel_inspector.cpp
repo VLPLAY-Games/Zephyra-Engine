@@ -263,6 +263,38 @@ void panel_inspector() {
             if (ImGui::DragFloat("##sd", &c.shake_decay, 0.02f, 0.05f, 20, "%.2f /s")) ed_mark_edited();
             begin_row("Test Shake");
             if (ImGui::Button("Shake", ImVec2(-FLT_MIN, 0))) z_camera_shake(&ed.scene, ed.selected, 0.8f);
+            begin_row("Post-Processing");
+            if (ImGui::Checkbox("##fxon", &c.fx.enabled)) {
+                if (c.fx.enabled && c.fx.saturation == 0 && c.fx.contrast == 0) z_postfx_defaults(&c.fx), c.fx.enabled = true;
+                ed_mark_edited();
+            }
+            if (c.fx.enabled) {
+                ZPostFX &f = c.fx;
+                begin_row("  Bloom");
+                if (ImGui::Checkbox("##fxb", &f.bloom)) ed_mark_edited();
+                if (f.bloom) {
+                    begin_row("  Threshold");
+                    if (ImGui::SliderFloat("##fxt", &f.bloom_threshold, 0, 1.5f)) ed_mark_edited();
+                    begin_row("  Intensity");
+                    if (ImGui::SliderFloat("##fxi", &f.bloom_intensity, 0, 3)) ed_mark_edited();
+                }
+                begin_row("  Vignette");
+                if (ImGui::SliderFloat("##fxv", &f.vignette, 0, 1)) ed_mark_edited();
+                begin_row("  Saturation");
+                if (ImGui::SliderFloat("##fxs", &f.saturation, 0, 2)) ed_mark_edited();
+                begin_row("  Contrast");
+                if (ImGui::SliderFloat("##fxc", &f.contrast, 0.3f, 2)) ed_mark_edited();
+                begin_row("  Brightness");
+                if (ImGui::SliderFloat("##fxbr", &f.brightness, -0.5f, 0.5f)) ed_mark_edited();
+                begin_row("  Tint");
+                if (ImGui::ColorEdit3("##fxtint", &f.tint.r)) ed_mark_edited();
+                begin_row("  Scanlines");
+                if (ImGui::SliderFloat("##fxsc", &f.scanlines, 0, 1)) ed_mark_edited();
+                begin_row("  Chromatic Aberr.");
+                if (ImGui::SliderFloat("##fxab", &f.aberration, 0, 0.02f, "%.4f")) ed_mark_edited();
+                begin_row("  Pixelate (px)");
+                if (ImGui::SliderFloat("##fxpx", &f.pixelate, 0, 16, "%.0f")) ed_mark_edited();
+            }
             ImGui::EndTable();
         }
     }
@@ -859,6 +891,7 @@ void panel_inspector() {
             bool first = !z_scene_primary_camera(&ed.scene);
             d->mask |= Z_COMP_CAMERA;
             d->camera = {5.0f, {0.1f, 0.1f, 0.12f, 1}, first};
+            z_camera_defaults(&d->camera);
             ed_mark_edited();
         }
         ImGui::Separator();

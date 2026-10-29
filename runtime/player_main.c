@@ -93,8 +93,7 @@ int main(void) {
         z_rt_bind(NULL, w, h);
         ZEntity cam = z_scene_primary_camera(&scene);
         if (cam) {
-            z_renderer_clear(z_entity_get(&scene, cam)->camera.clear_color);
-            z_scene_render_lit(&scene, z_camera_view_proj(&scene, cam, h > 0 ? (float)w / (float)h : 1.0f), w, h);
+            z_scene_render_final(&scene, cam, w, h);
         } else {
             z_renderer_clear((ZColor){0, 0, 0, 1});
         }
@@ -113,6 +112,7 @@ int main(void) {
     z_input_map_free(&actions);
     z_scene_free(&scene);
     z_lighting_shutdown();
+    z_postfx_shutdown();
     z_font_cache_clear();
     z_audio_shutdown();
     z_renderer_shutdown();

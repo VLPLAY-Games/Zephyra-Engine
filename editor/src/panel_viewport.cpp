@@ -531,8 +531,7 @@ void panel_game_view() {
     z_rt_bind(&ed.game_rt, w, h);
     ZEntity cam = z_scene_primary_camera(&ed.scene);
     if (cam) {
-        z_renderer_clear(z_entity_get(&ed.scene, cam)->camera.clear_color);
-        z_scene_render_lit(&ed.scene, z_camera_view_proj(&ed.scene, cam, (float)w / (float)h), w, h);
+        z_scene_render_final(&ed.scene, cam, w, h);
     } else {
         z_renderer_clear({0, 0, 0, 1});
     }

@@ -162,6 +162,15 @@ int main(int argc, char **argv) {
                 ed_paste();
                 ed.focus_scene_tab = true;
             }
+            else if (!strcmp(autotest, "postfx")) {
+                ZEntityData *cd = z_entity_get(&ed.scene, z_scene_primary_camera(&ed.scene));
+                ZPostFX &f = cd->camera.fx;
+                z_postfx_defaults(&f);
+                f.enabled = true; f.bloom = true; f.bloom_threshold = 0.55f; f.bloom_intensity = 1.0f; f.vignette = 0.7f; f.saturation = 1.25f;
+                f.tint = {1.0f, 0.95f, 0.85f, 1}; f.scanlines = 0.12f;
+                ed.selected = z_scene_primary_camera(&ed.scene);
+                ed.focus_game_tab = true;
+            }
             else if (!strcmp(autotest, "widgets")) {
                 ZEntity panel = ed_create_ui(Z_UI_PANEL);
                 auto *pd = z_entity_get(&ed.scene, panel);
@@ -247,6 +256,7 @@ int main(int argc, char **argv) {
     z_rt_destroy(&ed.scene_rt);
     z_rt_destroy(&ed.game_rt);
     z_lighting_shutdown();
+    z_postfx_shutdown();
     z_renderer_shutdown();
     z_window_destroy(ed.window);
 #ifndef _WIN32
