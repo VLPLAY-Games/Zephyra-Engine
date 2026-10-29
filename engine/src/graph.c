@@ -105,6 +105,13 @@ static const ZNodeDef g_defs[ZN_COUNT] = {
     [ZN_EMIT_BURST]     = {"emit_burst", "Emit Burst", "Particles", 2, 1, {{"", E, 0}, {"Count", F, 20}}, {{"", E, 0}}, ZP_TEXT},
     [ZN_SET_TILE]       = {"set_tile", "Set Tile", "Tilemap", 4, 1, {{"", E, 0}, {"X", F, 0}, {"Y", F, 0}, {"Tile", F, 0}}, {{"", E, 0}}, ZP_TEXT},
     [ZN_GET_TILE]       = {"get_tile", "Get Tile", "Tilemap", 2, 1, {{"X", F, 0}, {"Y", F, 0}}, {{"Tile", F, 0}}, ZP_TEXT},
+    [ZN_TEXT_SET]       = {"text_set", "Set Text Variable", "Text", 1, 1, {{"", E, 0}}, {{"", E, 0}}, ZP_TEXT | ZP_TEXT2},
+    [ZN_TEXT_FROM_UI]   = {"text_from_ui", "Text Variable From UI", "Text", 1, 1, {{"", E, 0}}, {{"", E, 0}}, ZP_TEXT | ZP_TEXT2},
+    [ZN_TEXT_TO_UI]     = {"text_to_ui", "Text Variable To UI", "Text", 1, 1, {{"", E, 0}}, {{"", E, 0}}, ZP_TEXT | ZP_TEXT2},
+    [ZN_TEXT_TO_SAVE]   = {"text_to_save", "Text Variable To Save", "Text", 1, 1, {{"", E, 0}}, {{"", E, 0}}, ZP_TEXT | ZP_TEXT2},
+    [ZN_TEXT_FROM_SAVE] = {"text_from_save", "Text Variable From Save", "Text", 1, 1, {{"", E, 0}}, {{"", E, 0}}, ZP_TEXT | ZP_TEXT2},
+    [ZN_TEXT_EQUALS]    = {"text_equals", "Text Equals", "Text", 0, 1, {{0}}, {{"Equal", B, 0}}, ZP_TEXT | ZP_TEXT2},
+    [ZN_TEXT_LENGTH]    = {"text_length", "Text Length", "Text", 0, 1, {{0}}, {{"Length", F, 0}}, ZP_TEXT},
     [ZN_FUNCTION]       = {"function", "Function", "Flow", 0, 1, {{0}}, {{"", E, 0}}, ZP_TEXT},
     [ZN_CALL_FUNCTION]  = {"call_function", "Call Function", "Flow", 1, 1, {{"", E, 0}}, {{"", E, 0}}, ZP_TEXT},
     [ZN_DELAY]          = {"delay", "Delay", "Flow", 2, 1, {{"", E, 0}, {"Seconds", F, 1}}, {{"Then", E, 0}}, 0},
@@ -445,6 +452,8 @@ static char *expr_out(const ZGraph *g, const ZGraphNode *n, int pin, int depth) 
     case ZN_NOT: { char *a = expr_in(g, n, 0, depth); r = dupf("((%s) != 0.0f ? 0.0f : 1.0f)", a); z_free(a); break; }
     case ZN_KEY_DOWN: r = dupf("z_sapi_key_down(c, %d)", n->ivalue); break;
     case ZN_GET_UI_VALUE: { char *t = cstr(n->text); r = dupf("z_sapi_get_ui_value(c, %s)", t); z_free(t); break; }
+    case ZN_TEXT_EQUALS: { char *t = cstr(n->text), *t2 = cstr(n->text2); r = dupf("z_sapi_text_equals(c, %s, %s)", t, t2); z_free(t); z_free(t2); break; }
+    case ZN_TEXT_LENGTH: { char *t = cstr(n->text); r = dupf("z_sapi_text_length(c, %s)", t); z_free(t); break; }
     case ZN_ACTION_VALUE: { char *t = cstr(n->text); r = dupf("z_sapi_action_value(c, %s)", t); z_free(t); break; }
     case ZN_ACTION_DOWN: { char *t = cstr(n->text); r = dupf("z_sapi_action_down(c, %s)", t); z_free(t); break; }
     case ZN_ACTION_PRESSED: { char *t = cstr(n->text); r = dupf("z_sapi_action_pressed(c, %s)", t); z_free(t); break; }
@@ -579,6 +588,13 @@ static void emit_chain(const ZGraph *g, SB *sb, int node_id, int ind, int depth)
         char *t = cstr(n->text), *v = expr_in(g, n, 1, depth);
         sb_add(sb, "%*sz_sapi_set_light_intensity(c, %s, %s);\n", ind, "", t, v);
         z_free(t); z_free(v);
+        break;
+    }
+    case ZN_TEXT_SET: case ZN_TEXT_FROM_UI: case ZN_TEXT_TO_UI: case ZN_TEXT_TO_SAVE: case ZN_TEXT_FROM_SAVE: {
+        static const char *fn[] = {"set", "from_ui", "to_ui", "to_save", "from_save"};
+        char *t = cstr(n->text), *t2 = cstr(n->text2);
+        sb_add(sb, "%*sz_sapi_text_%s(c, %s, %s);\n", ind, "", fn[n->type - ZN_TEXT_SET], t, t2);
+        z_free(t); z_free(t2);
         break;
     }
     case ZN_CALL_FUNCTION: {

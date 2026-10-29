@@ -110,6 +110,32 @@ void z_sapi_set_anim_param(ZGraphCtx *c, const char *target, const char *param, 
     ZEntityData *d = target[0] ? z_entity_get(c->scene, find_by_name(c->scene, target)) : self_data(c);
     if (d && (d->mask & Z_COMP_ANIMATOR)) z_animator_set_param(&d->animator, param, value);
 }
+static char *text_var(ZGraphCtx *c, const char *name, bool create) {
+    ZScript *sc = c->script;
+    for (int i = 0; i < Z_SCRIPT_MAX_TEXTS; i++) if (sc->texts[i].name[0] && !strcmp(sc->texts[i].name, name)) return sc->texts[i].value;
+    if (!create) return NULL;
+    for (int i = 0; i < Z_SCRIPT_MAX_TEXTS; i++)
+        if (!sc->texts[i].name[0]) { snprintf(sc->texts[i].name, sizeof sc->texts[i].name, "%s", name); sc->texts[i].value[0] = 0; return sc->texts[i].value; }
+    return NULL;
+}
+void z_sapi_text_set(ZGraphCtx *c, const char *var, const char *value) { char *v = text_var(c, var, true); if (v) snprintf(v, 64, "%.63s", value); }
+void z_sapi_text_from_ui(ZGraphCtx *c, const char *var, const char *target) {
+    const ZEntityData *d = z_entity_get_const(c->scene, target[0] ? find_by_name(c->scene, target) : c->self);
+    char *v = text_var(c, var, true);
+    if (v && d && (d->mask & Z_COMP_UI)) snprintf(v, 64, "%.63s", d->ui.text);
+}
+void z_sapi_text_to_ui(ZGraphCtx *c, const char *var, const char *target) {
+    ZEntityData *d = z_entity_get(c->scene, target[0] ? find_by_name(c->scene, target) : c->self);
+    char *v = text_var(c, var, false);
+    if (d && (d->mask & Z_COMP_UI)) snprintf(d->ui.text, sizeof d->ui.text, "%s", v ? v : "");
+}
+void z_sapi_text_to_save(ZGraphCtx *c, const char *var, const char *key) { char *v = text_var(c, var, false); z_save_set_string(key, v ? v : ""); }
+void z_sapi_text_from_save(ZGraphCtx *c, const char *var, const char *key) {
+    char *v = text_var(c, var, true);
+    if (v) snprintf(v, 64, "%.63s", z_save_get_string(key, ""));
+}
+float z_sapi_text_equals(ZGraphCtx *c, const char *var, const char *value) { char *v = text_var(c, var, false); return strcmp(v ? v : "", value) == 0 ? 1.0f : 0.0f; }
+float z_sapi_text_length(ZGraphCtx *c, const char *var) { char *v = text_var(c, var, false); return v ? (float)strlen(v) : 0.0f; }
 void z_sapi_save_ui_text(ZGraphCtx *c, const char *target, const char *key) {
     const ZEntityData *d = z_entity_get_const(c->scene, target[0] ? find_by_name(c->scene, target) : c->self);
     if (d && (d->mask & Z_COMP_UI)) z_save_set_string(key, d->ui.text);
@@ -287,6 +313,8 @@ static float eval_out(Interp *I, const ZGraphNode *n, int pin, int depth) {
     case ZN_NOT: return IN(0) != 0.0f ? 0.0f : 1.0f;
     case ZN_KEY_DOWN: return z_sapi_key_down(c, n->ivalue);
     case ZN_GET_UI_VALUE: return z_sapi_get_ui_value(c, n->text);
+    case ZN_TEXT_EQUALS: return z_sapi_text_equals(c, n->text, n->text2);
+    case ZN_TEXT_LENGTH: return z_sapi_text_length(c, n->text);
     case ZN_ACTION_VALUE: return z_sapi_action_value(c, n->text);
     case ZN_ACTION_DOWN: return z_sapi_action_down(c, n->text);
     case ZN_ACTION_PRESSED: return z_sapi_action_pressed(c, n->text);
@@ -336,6 +364,11 @@ static void exec_node(Interp *I, int id, int depth) {
         run_from(I, n, 1, depth);
         return;
     }
+    case ZN_TEXT_SET: z_sapi_text_set(c, n->text, n->text2); break;
+    case ZN_TEXT_FROM_UI: z_sapi_text_from_ui(c, n->text, n->text2); break;
+    case ZN_TEXT_TO_UI: z_sapi_text_to_ui(c, n->text, n->text2); break;
+    case ZN_TEXT_TO_SAVE: z_sapi_text_to_save(c, n->text, n->text2); break;
+    case ZN_TEXT_FROM_SAVE: z_sapi_text_from_save(c, n->text, n->text2); break;
     case ZN_CALL_FUNCTION: {
         for (int i = 0; i < I->g->node_count; i++) {
             const ZGraphNode *fn = &I->g->nodes[i];

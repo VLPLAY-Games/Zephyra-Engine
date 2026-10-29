@@ -2,6 +2,7 @@
 #include <stdio.h>
 #include "zephyra/script.h"
 #include "zephyra/ui.h"
+#include "zephyra/save.h"
 
 static int failures;
 #define CHECK(cond, ...) do { if (!(cond)) { printf("FAIL: " __VA_ARGS__); printf("\n"); failures++; } } while (0)
@@ -110,6 +111,38 @@ int main(void) {
         CHECK(lu2->type == Z_UI_INPUT && lu2->max_chars == 5 && !strcmp(lu2->hint, "Type here...") && !strcmp(lu2->text, "Ab"), "input round trip");
         remove("uiinput.zscene");
         z_scene_free(&il);
+    }
+    { /* text variables */
+        ZGraph g; z_graph_init(&g, "tv");
+        z_graph_add_var(&g, "ok", 0);
+        int st = z_graph_add_node(&g, ZN_ON_START, 0, 0);
+        int set = z_graph_add_node(&g, ZN_TEXT_SET, 0, 0), toui = z_graph_add_node(&g, ZN_TEXT_TO_UI, 0, 0), tosave = z_graph_add_node(&g, ZN_TEXT_TO_SAVE, 0, 0);
+        int fromui = z_graph_add_node(&g, ZN_TEXT_FROM_UI, 0, 0), eq = z_graph_add_node(&g, ZN_TEXT_EQUALS, 0, 0), br = z_graph_add_node(&g, ZN_BRANCH, 0, 0);
+        int setok = z_graph_add_node(&g, ZN_SET_VAR, 0, 0), len = z_graph_add_node(&g, ZN_TEXT_LENGTH, 0, 0), setlen = z_graph_add_node(&g, ZN_SET_VAR, 0, 0);
+        snprintf(z_graph_find_node(&g, set)->text, 128, "who"); snprintf(z_graph_find_node(&g, set)->text2, 128, "Zed");
+        snprintf(z_graph_find_node(&g, toui)->text, 128, "who"); snprintf(z_graph_find_node(&g, toui)->text2, 128, "Name");
+        snprintf(z_graph_find_node(&g, tosave)->text, 128, "who"); snprintf(z_graph_find_node(&g, tosave)->text2, 128, "player.name");
+        snprintf(z_graph_find_node(&g, fromui)->text, 128, "copy"); snprintf(z_graph_find_node(&g, fromui)->text2, 128, "Name");
+        snprintf(z_graph_find_node(&g, eq)->text, 128, "copy"); snprintf(z_graph_find_node(&g, eq)->text2, 128, "Zed");
+        snprintf(z_graph_find_node(&g, len)->text, 128, "copy");
+        z_graph_find_node(&g, setok)->ivalue = 0; z_graph_find_node(&g, setok)->defaults[1] = 1;
+        z_graph_add_var(&g, "len", 0);
+        z_graph_find_node(&g, setlen)->ivalue = 1;
+        z_graph_connect(&g, st, 0, set, 0); z_graph_connect(&g, set, 0, toui, 0); z_graph_connect(&g, toui, 0, tosave, 0);
+        z_graph_connect(&g, tosave, 0, fromui, 0); z_graph_connect(&g, fromui, 0, br, 0); z_graph_connect(&g, eq, 0, br, 1);
+        z_graph_connect(&g, br, 0, setok, 0); z_graph_connect(&g, setok, 0, setlen, 0); z_graph_connect(&g, len, 0, setlen, 1);
+        z_graph_save(&g, "tv.zgraph"); z_graph_free(&g);
+        ZEntity host = z_entity_create(&s, "texthost", 0);
+        ZEntityData *hd = z_entity_get(&s, host);
+        hd->mask |= Z_COMP_SCRIPT;
+        snprintf(hd->script.graph, sizeof hd->script.graph, "tv.zgraph");
+        ZRuntime rt; z_runtime_init(&rt, &s, NULL);
+        z_runtime_update(&rt, 0.016f);
+        CHECK(!strcmp(z_entity_get(&s, z_scene_find_name(&s, "Name"))->ui.text, "Zed"), "Text Variable To UI");
+        CHECK(!strcmp(z_save_get_string("player.name", ""), "Zed"), "Text Variable To Save");
+        CHECK(z_entity_get(&s, host)->script.vars[0] == 1.0f && z_entity_get(&s, host)->script.vars[1] == 3.0f, "From UI, Text Equals and Text Length: ok=%f len=%f", z_entity_get(&s, host)->script.vars[0], z_entity_get(&s, host)->script.vars[1]);
+        z_runtime_free(&rt);
+        remove("tv.zgraph");
     }
     z_scene_free(&s); z_scene_free(&l);
     if (failures) { printf("%d failure(s)\n", failures); return 1; }

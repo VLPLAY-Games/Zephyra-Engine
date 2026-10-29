@@ -124,6 +124,14 @@ void  z_sapi_set_bus_volume(ZGraphCtx *c, const char *bus, float volume);   /* "
 void  z_sapi_set_language(ZGraphCtx *c, const char *language);
 void  z_sapi_move_along_path(ZGraphCtx *c, const char *tilemap_name, float target_x, float target_y, float speed);   /* sets velocity towards the next waypoint */
 void  z_sapi_set_anim_param(ZGraphCtx *c, const char *target, const char *param, float value);   /* target name, empty = self */
+/* Text variables: named strings (up to 64 bytes) that live in the script instance. */
+void  z_sapi_text_set(ZGraphCtx *c, const char *var, const char *value);
+void  z_sapi_text_from_ui(ZGraphCtx *c, const char *var, const char *ui_element);
+void  z_sapi_text_to_ui(ZGraphCtx *c, const char *var, const char *ui_element);
+void  z_sapi_text_to_save(ZGraphCtx *c, const char *var, const char *save_key);
+void  z_sapi_text_from_save(ZGraphCtx *c, const char *var, const char *save_key);
+float z_sapi_text_equals(ZGraphCtx *c, const char *var, const char *value);
+float z_sapi_text_length(ZGraphCtx *c, const char *var);
 void  z_sapi_save_ui_text(ZGraphCtx *c, const char *target, const char *save_key);   /* text of a UI element -> save store (string) */
 void  z_sapi_set_ui_value(ZGraphCtx *c, const char *target, float value);   /* slider / progress value, toggle on/off */
 float z_sapi_get_ui_value(ZGraphCtx *c, const char *target);

@@ -115,11 +115,13 @@ typedef struct ZCollider {
 } ZCollider;
 
 #define Z_SCRIPT_MAX_VARS 16
+#define Z_SCRIPT_MAX_TEXTS 6
 
 /* Visual script attached to an entity; the graph lives in a .zgraph asset. */
 typedef struct ZScript {
     char graph[256];
     float vars[Z_SCRIPT_MAX_VARS];  /* runtime instance variables */
+    struct { char name[24]; char value[64]; } texts[Z_SCRIPT_MAX_TEXTS];   /* runtime text variables, created by name on first use */
     bool started;
 } ZScript;
 
