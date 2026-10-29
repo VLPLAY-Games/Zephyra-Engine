@@ -49,6 +49,23 @@ int main(void) {
     const ZParticles *lp = &z_entity_get_const(&l, z_scene_find_name(&l, "Rocket"))->particles;
     const ZParticles *lf = &z_entity_get_const(&l, z_scene_find_name(&l, "Ball"))->particles;
     CHECK(!strcmp(lp->sub_emitter, "Spark") && lp->sub_count == 7 && lf->floor_enabled && lf->bounce == 0.6f, "round trip");
+    {   /* normal map and light softness persist */
+        ZEntity sp = z_entity_create(&s, "Normal", 0);
+        ZEntityData *spd = z_entity_get(&s, sp);
+        spd->mask |= Z_COMP_SPRITE; spd->sprite.pixels_per_unit = 100;
+        snprintf(spd->sprite.texture, sizeof spd->sprite.texture, "a b.png");
+        snprintf(spd->sprite.normal_map, sizeof spd->sprite.normal_map, "n m.png");
+        ZEntity li = z_entity_create(&s, "Lamp", 0);
+        z_entity_add_light(z_entity_get(&s, li), Z_LIGHT_POINT);
+        z_entity_get(&s, li)->light.softness = 0.35f; z_entity_get(&s, li)->light.shadows = true;
+        z_scene_save(&s, "psub.zscene");
+        ZScene l2; z_scene_init(&l2, "y");
+        z_scene_load(&l2, "psub.zscene");
+        const ZEntityData *a = z_entity_get_const(&l2, z_scene_find_name(&l2, "Normal")), *b = z_entity_get_const(&l2, z_scene_find_name(&l2, "Lamp"));
+        CHECK(!strcmp(a->sprite.texture, "a b.png") && !strcmp(a->sprite.normal_map, "n m.png"), "texture and normal map round trip");
+        CHECK(b->light.softness == 0.35f && b->light.shadows, "light softness round trip");
+        z_scene_free(&l2);
+    }
     remove("psub.zscene");
     z_scene_free(&s); z_scene_free(&l);
     if (failures) { printf("%d failure(s)\n", failures); return 1; }

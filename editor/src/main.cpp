@@ -1,5 +1,6 @@
 // Zephyra Editor entry point.
 #include "editor.h"
+#include "stb_image_write.h"
 #include "project.h"
 
 #include <filesystem>
@@ -160,6 +161,24 @@ int main(int argc, char **argv) {
                     ZEntityData *ld = z_entity_get(&ed.scene, e);
                     if (ld->mask & Z_COMP_LIGHT) { if (ld->light.type != Z_LIGHT_GLOBAL) { ld->light.shadows = true; ld->light.softness = 0.5f; ld->light.radius = 7; ld->light.intensity = 1.6f; } }
                     if ((ld->mask & Z_COMP_COLLIDER) && !strncmp(ld->name, "Crate", 5)) ld->collider.casts_shadow = true;
+                }
+                ed.focus_game_tab = true;
+            }
+            else if (!strcmp(autotest, "normals")) {
+                const int n = 64;   // a dome normal map
+                std::vector<unsigned char> px((size_t)n * n * 4);
+                for (int y = 0; y < n; y++) for (int x = 0; x < n; x++) {
+                    float fx = ((float)x + 0.5f) / n * 2 - 1, fy = 1 - ((float)y + 0.5f) / n * 2, r2 = fx * fx + fy * fy;
+                    float nz = r2 < 1 ? sqrtf(1 - r2) : 0, nx = fx, ny = fy;
+                    if (r2 >= 1) { nx = 0; ny = 0; nz = 1; }
+                    unsigned char *q = &px[((size_t)y * n + x) * 4];
+                    q[0] = (unsigned char)((nx * 0.5f + 0.5f) * 255); q[1] = (unsigned char)((ny * 0.5f + 0.5f) * 255); q[2] = (unsigned char)((nz * 0.5f + 0.5f) * 255); q[3] = 255;
+                }
+                stbi_write_png("Assets/Sprites/dome_n.png", n, n, 4, px.data(), n * 4);
+                Z_SCENE_FOREACH(&ed.scene, e) {
+                    ZEntityData *ld = z_entity_get(&ed.scene, e);
+                    if ((ld->mask & Z_COMP_SPRITE) && (!strncmp(ld->name, "Crate", 5) || !strcmp(ld->name, "Player") || !strcmp(ld->name, "Coin"))) snprintf(ld->sprite.normal_map, sizeof ld->sprite.normal_map, "Assets/Sprites/dome_n.png");
+                    if ((ld->mask & Z_COMP_LIGHT) && ld->light.type != Z_LIGHT_GLOBAL) { ld->light.intensity = 2.0f; ld->light.radius = 9; }
                 }
                 ed.focus_game_tab = true;
             }

@@ -108,8 +108,10 @@ static Poly *collect_occluders(const ZScene *s, int *count) {
 
 static struct {
     GLuint prog, vao;
-    GLint u_vp, u_center, u_radius, u_color, u_falloff, u_dir, u_cos_half, u_cos_inner, u_spot;
-    ZRenderTarget lightmap, scratch;
+    GLint u_vp, u_center, u_radius, u_color, u_falloff, u_dir, u_cos_half, u_cos_inner, u_spot, u_normals, u_use_normals, u_screen;
+    ZRenderTarget lightmap, scratch, normals;
+    bool use_normals;
+    int screen_w, screen_h;
     bool ready;
 } L;
 
@@ -121,10 +123,13 @@ static const char *VS =
 static const char *FS =
     "#version 330 core\n"
     "in vec2 vLocal; uniform vec4 uColor; uniform float uFalloff; uniform vec2 uDir; uniform float uCosHalf; uniform float uCosInner; uniform int uSpot;\n"
+    "uniform sampler2D uNormals; uniform int uUseNormals; uniform vec2 uScreen;\n"
     "out vec4 oCol;\n"
     "void main(){ float d = length(vLocal); if (d >= 1.0) discard;\n"
     "  float a = pow(1.0 - d, uFalloff);\n"
     "  if (uSpot == 1) { float c = d > 1e-4 ? dot(vLocal / d, uDir) : 1.0; a *= smoothstep(uCosHalf, uCosInner, c); }\n"
+    "  if (uUseNormals == 1) { vec3 n = texture(uNormals, gl_FragCoord.xy / uScreen).rgb * 2.0 - 1.0;\n"
+    "    vec3 l = normalize(vec3(-vLocal, 0.45)); a *= clamp(dot(normalize(n), l) / l.z, 0.0, 2.0); }\n"
     "  oCol = vec4(uColor.rgb * a, 1.0); }\n";
 
 static GLuint compile(GLenum type, const char *src) {
@@ -155,6 +160,9 @@ static void ensure_gl(void) {
     L.u_cos_half = glGetUniformLocation(L.prog, "uCosHalf");
     L.u_cos_inner = glGetUniformLocation(L.prog, "uCosInner");
     L.u_spot = glGetUniformLocation(L.prog, "uSpot");
+    L.u_normals = glGetUniformLocation(L.prog, "uNormals");
+    L.u_use_normals = glGetUniformLocation(L.prog, "uUseNormals");
+    L.u_screen = glGetUniformLocation(L.prog, "uScreen");
     glGenVertexArrays(1, &L.vao);
     L.ready = true;
 }
@@ -163,6 +171,7 @@ void z_lighting_shutdown(void) {
     if (!L.ready) return;
     z_rt_destroy(&L.lightmap);
     z_rt_destroy(&L.scratch);
+    z_rt_destroy(&L.normals);
     glDeleteProgram(L.prog);
     glDeleteVertexArrays(1, &L.vao);
     memset(&L, 0, sizeof L);
@@ -186,6 +195,14 @@ static void draw_light(ZMat4 vp, const LightInfo *li) {
     glUniform1f(L.u_cos_half, cosf(half));
     glUniform1f(L.u_cos_inner, cosf(inner) > cosf(half) + 1e-4f ? cosf(inner) : cosf(half) + 1e-4f);
     glUniform1i(L.u_spot, l->type == Z_LIGHT_SPOT);
+    glUniform1i(L.u_use_normals, L.use_normals);
+    if (L.use_normals) {
+        glActiveTexture(GL_TEXTURE0 + 1);
+        glBindTexture(GL_TEXTURE_2D, L.normals.color.id);
+        glUniform1i(L.u_normals, 1);
+        glUniform2f(L.u_screen, (float)L.screen_w, (float)L.screen_h);
+        glActiveTexture(GL_TEXTURE0);
+    }
     glBindVertexArray(L.vao);
     glBlendFunc(GL_ONE, GL_ONE);
     glEnable(GL_BLEND);
@@ -217,6 +234,16 @@ void z_scene_render_lit(const ZScene *s, ZMat4 vp, int w, int h) {
     z_scene_render_pass(s, Z_PASS_LIT);
     z_renderer_end();
 
+    L.use_normals = z_scene_has_normal_maps(s);   /* normal-mapped sprites: a normals target the lights sample */
+    L.screen_w = w; L.screen_h = h;
+    if (L.use_normals) {
+        z_rt_resize(&L.normals, w, h);
+        z_rt_bind(&L.normals, w, h);
+        z_renderer_clear((ZColor){0.5f, 0.5f, 1.0f, 1.0f});
+        z_renderer_begin(vp);
+        z_scene_render_pass(s, Z_PASS_NORMALS);
+        z_renderer_end();
+    }
     z_rt_resize(&L.lightmap, w, h);             /* 2. light map */
     z_rt_resize(&L.scratch, w, h);
     ZColor ambient = {0, 0, 0, 1};

@@ -335,7 +335,7 @@ void z_entity_add_timeline(ZEntityData *d) {
 
 void z_entity_add_light(ZEntityData *d, ZLightType type) {
     d->mask |= Z_COMP_LIGHT;
-    d->light = (ZLight){type, {1, 0.95f, 0.8f, 1}, 1.0f, 5.0f, 1.4f, 0, 70, 12, false};
+    d->light = (ZLight){type, {1, 0.95f, 0.8f, 1}, 1.0f, 5.0f, 1.4f, 0, 70, 12, false, 0};
     if (type == Z_LIGHT_GLOBAL) { d->light.color = (ZColor){0.32f, 0.36f, 0.5f, 1}; d->light.radius = 0; }
 }
 
@@ -426,6 +426,12 @@ static DrawItem *gather(const ZScene *s, int *out_n, bool sprites_only) {
 
 void z_scene_render(const ZScene *s) { z_scene_render_pass(s, Z_PASS_ALL); }
 
+bool z_scene_has_normal_maps(const ZScene *s) {
+    for (int i = 0; i < s->count; i++)
+        if (s->slots[i].alive && (s->slots[i].mask & Z_COMP_SPRITE) && s->slots[i].sprite.normal_map[0] && !s->slots[i].sprite.unlit) return true;
+    return false;
+}
+
 void z_scene_render_pass(const ZScene *s, int pass) {
     int n;
     DrawItem *items = gather(s, &n, false);
@@ -435,6 +441,7 @@ void z_scene_render_pass(const ZScene *s, int pass) {
         const ZEntityData *d = z_entity_get_const(s, items[i].e);
         bool unlit = items[i].kind == DRAW_SPRITE ? d->sprite.unlit : items[i].kind == DRAW_PARTICLES ? d->particles.unlit : false;
         if ((pass == Z_PASS_LIT && unlit) || (pass == Z_PASS_UNLIT && !unlit)) continue;
+        if (pass == Z_PASS_NORMALS && (items[i].kind != DRAW_SPRITE || unlit || !d->sprite.normal_map[0])) continue;
         if (items[i].kind == DRAW_TILEMAP) { z_tilemap_render(s, items[i].e); continue; }
         if (items[i].kind == DRAW_PARTICLES) { z_particles_render(s, items[i].e); continue; }
         SpriteView v = sprite_view(d);
@@ -443,7 +450,8 @@ void z_scene_render_pass(const ZScene *s, int pass) {
             float r = 0.5f * hypotf(v.size.x * hypotf(model.m[0], model.m[1]), v.size.y * hypotf(model.m[4], model.m[5]));
             if (model.m[12] + r < view.x || model.m[12] - r > view.x + view.w || model.m[13] + r < view.y || model.m[13] - r > view.y + view.h) continue;
         }
-        z_draw_sprite(v.tex, model, v.size, d->sprite.color, v.uv, d->sprite.flip_x, d->sprite.flip_y);
+        if (pass == Z_PASS_NORMALS) v.tex = z_texture_cache_get(d->sprite.normal_map);
+        z_draw_sprite(v.tex, model, v.size, pass == Z_PASS_NORMALS ? Z_COLOR_WHITE : d->sprite.color, v.uv, d->sprite.flip_x, d->sprite.flip_y);
     }
     z_free(items);
 }
@@ -542,8 +550,9 @@ static void out_printf(Out *o, const char *fmt, ...) {
 static void write_comps(Out *o, const ZEntityData *d, uint32_t only) {
     if ((d->mask & Z_COMP_SPRITE) && (!only || only == Z_COMP_SPRITE)) {
         const ZSprite *sp = &d->sprite;
-        out_printf(o, "sprite %g %g %g %g %g %g %g %d %d %d %d \"%s\"\n", sp->color.r, sp->color.g, sp->color.b, sp->color.a,
-                sp->size.x, sp->size.y, sp->pixels_per_unit, sp->layer, sp->flip_x, sp->flip_y, sp->unlit, sp->texture);
+        out_printf(o, "sprite %g %g %g %g %g %g %g %d %d %d %d \"%s\"%s%s%s\n", sp->color.r, sp->color.g, sp->color.b, sp->color.a,
+                sp->size.x, sp->size.y, sp->pixels_per_unit, sp->layer, sp->flip_x, sp->flip_y, sp->unlit, sp->texture,
+                sp->normal_map[0] ? " \"" : "", sp->normal_map, sp->normal_map[0] ? "\"" : "");
     }
     if ((d->mask & Z_COMP_CAMERA) && (!only || only == Z_COMP_CAMERA)) {
         const ZCamera *c = &d->camera;
@@ -733,7 +742,9 @@ bool z_scene_load(ZScene *s, const char *path) {
                        &sp->size.x, &sp->size.y, &sp->pixels_per_unit, &sp->layer, &fx, &fy, &ul);
                 sp->flip_x = fx; sp->flip_y = fy; sp->unlit = ul != 0;
                 sp->texture[0] = 0;
-                read_quoted(line, sp->texture, sizeof sp->texture);
+                read_quoted_n(line, 0, sp->texture, sizeof sp->texture);
+                sp->normal_map[0] = 0;
+                read_quoted_n(line, 1, sp->normal_map, sizeof sp->normal_map);
                 d->mask |= Z_COMP_SPRITE;
             } else if (strncmp(line, "rigidbody ", 10) == 0) {
                 int type = 1, fixed = 0, cs = 1, cont = 0;

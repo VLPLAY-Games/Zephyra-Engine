@@ -202,6 +202,24 @@ void panel_inspector() {
             begin_row("Color");
             if (ImGui::ColorEdit4("##col", &sp.color.r, ImGuiColorEditFlags_AlphaPreviewHalf | ImGuiColorEditFlags_AlphaBar)) ed_mark_edited();
             if (vec2_row("Size", &sp.size.x, 0.02f, 0)) ed_mark_edited();
+            begin_row("Normal Map");
+            {
+                std::string nn = sp.normal_map[0] ? std::filesystem::path(sp.normal_map).filename().string() : "None";
+                if (ImGui::Button(nn.c_str(), ImVec2(-FLT_MIN, 0))) ImGui::OpenPopup("##nmap");
+                if (ImGui::BeginDragDropTarget()) {
+                    if (const ImGuiPayload *pl = ImGui::AcceptDragDropPayload("ASSET_PATH")) {
+                        const char *path = (const char *)pl->Data;
+                        if (icon_for_path(path, false) == Icon::Image) { snprintf(sp.normal_map, sizeof sp.normal_map, "%s", path); ed_mark_edited(); }
+                    }
+                    ImGui::EndDragDropTarget();
+                }
+                ed_rescan_assets(false);
+                if (ImGui::BeginPopup("##nmap")) {
+                    if (ImGui::Selectable("None")) { sp.normal_map[0] = 0; ed_mark_edited(); }
+                    for (auto &a : ed.image_assets) if (ImGui::Selectable(a.c_str(), a == sp.normal_map)) { snprintf(sp.normal_map, sizeof sp.normal_map, "%s", a.c_str()); ed_mark_edited(); }
+                    ImGui::EndPopup();
+                }
+            }
             begin_row("Pixels / Unit");
             if (ImGui::DragFloat("##ppu", &sp.pixels_per_unit, 0.5f, 1, 4096, "%.1f")) ed_mark_edited();
             begin_row("Sorting Layer");

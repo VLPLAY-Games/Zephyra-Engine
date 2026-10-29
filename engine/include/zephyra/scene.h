@@ -42,6 +42,7 @@ typedef struct ZSprite {
     int layer;          /* sorting layer / z-order, higher draws on top */
     bool flip_x, flip_y;
     bool unlit;         /* drawn after the lighting pass: not darkened (emissive) */
+    char normal_map[256];   /* optional tangent-space normal map (same layout as the texture): lights shade the surface; rotation is ignored */
 } ZSprite;
 
 /* Full-screen effects applied to what a camera sees (before the UI is drawn). Neutral values: saturation/contrast 1,
@@ -375,7 +376,8 @@ static inline ZEntity z_entity_handle(const ZEntityData *d, int index) {
  * Caller binds the target and calls z_renderer_begin/end around it. */
 void z_scene_render(const ZScene *s);
 /* Same, restricted to lit or unlit (emissive) items; used by the lighting pass. */
-enum { Z_PASS_ALL = 0, Z_PASS_LIT = 1, Z_PASS_UNLIT = 2 };
+enum { Z_PASS_ALL = 0, Z_PASS_LIT = 1, Z_PASS_UNLIT = 2, Z_PASS_NORMALS = 3 };   /* NORMALS draws the normal maps of lit sprites */
+bool z_scene_has_normal_maps(const ZScene *s);
 void z_scene_render_pass(const ZScene *s, int pass);
 ZEntity z_scene_primary_camera(const ZScene *s);
 /* World-space size of a sprite (explicit size, else texture size / pixels_per_unit). */
