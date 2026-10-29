@@ -112,6 +112,13 @@ static const ZNodeDef g_defs[ZN_COUNT] = {
     [ZN_TEXT_FROM_SAVE] = {"text_from_save", "Text Variable From Save", "Text", 1, 1, {{"", E, 0}}, {{"", E, 0}}, ZP_TEXT | ZP_TEXT2},
     [ZN_TEXT_EQUALS]    = {"text_equals", "Text Equals", "Text", 0, 1, {{0}}, {{"Equal", B, 0}}, ZP_TEXT | ZP_TEXT2},
     [ZN_TEXT_LENGTH]    = {"text_length", "Text Length", "Text", 0, 1, {{0}}, {{"Length", F, 0}}, ZP_TEXT},
+    [ZN_SET_VELOCITY3]  = {"set_velocity3", "Set Velocity 3D", "3D Physics", 4, 1, {{"", E, 0}, {"X", F, 0}, {"Y", F, 0}, {"Z", F, 0}}, {{"", E, 0}}, 0},
+    [ZN_MOVE3]          = {"move3", "Move 3D (keep Y)", "3D Physics", 3, 1, {{"", E, 0}, {"X", F, 0}, {"Z", F, 0}}, {{"", E, 0}}, 0},
+    [ZN_ADD_IMPULSE3]   = {"add_impulse3", "Add Impulse 3D", "3D Physics", 4, 1, {{"", E, 0}, {"X", F, 0}, {"Y", F, 0}, {"Z", F, 0}}, {{"", E, 0}}, 0},
+    [ZN_GET_VEL_Y3]     = {"get_vel_y3", "Get Velocity Y 3D", "3D Physics", 0, 1, {{0}}, {{"Y", F, 0}}, 0},
+    [ZN_RAYCAST3_HIT]   = {"raycast3_hit", "Raycast 3D Hit", "3D Physics", 4, 1, {{"Dir X", F, 0}, {"Dir Y", F, -1}, {"Dir Z", F, 0}, {"Max Distance", F, 1}}, {{"Hit", B, 0}}, 0},
+    [ZN_RAYCAST3_DISTANCE] = {"raycast3_distance", "Raycast 3D Distance", "3D Physics", 4, 1, {{"Dir X", F, 0}, {"Dir Y", F, -1}, {"Dir Z", F, 0}, {"Max Distance", F, 1}}, {{"Distance", F, 0}}, 0},
+    [ZN_IS_GROUNDED3]   = {"is_grounded3", "Is Grounded 3D", "3D Physics", 0, 1, {{0}}, {{"Grounded", B, 0}}, 0},
     [ZN_GET_POS_Z]      = {"get_pos_z", "Get Position Z", "3D", 0, 1, {{0}}, {{"Z", F, 0}}, 0},
     [ZN_SET_POSITION3]  = {"set_position3", "Set Position 3D", "3D", 4, 1, {{"", E, 0}, {"X", F, 0}, {"Y", F, 0}, {"Z", F, 0}}, {{"", E, 0}}, 0},
     [ZN_TRANSLATE3]     = {"translate3", "Translate 3D", "3D", 4, 1, {{"", E, 0}, {"X", F, 0}, {"Y", F, 0}, {"Z", F, 0}}, {{"", E, 0}}, 0},
@@ -473,6 +480,13 @@ static char *expr_out(const ZGraph *g, const ZGraphNode *n, int pin, int depth) 
     case ZN_KEY_AXIS: r = dupf("z_sapi_key_axis(c, %d, %d)", n->ivalue, n->ivalue2); break;
     case ZN_DELTA_TIME: r = dupf("c->dt"); break;
     case ZN_TIME: r = dupf("(float)c->time"); break;
+    case ZN_GET_VEL_Y3: r = dupf("z_sapi_vel_y3(c)"); break;
+    case ZN_IS_GROUNDED3: r = dupf("z_sapi_is_grounded3(c)"); break;
+    case ZN_RAYCAST3_HIT: case ZN_RAYCAST3_DISTANCE: {
+        char *x = expr_in(g, n, 0, depth), *y = expr_in(g, n, 1, depth), *z = expr_in(g, n, 2, depth), *m = expr_in(g, n, 3, depth);
+        r = dupf(n->type == ZN_RAYCAST3_HIT ? "z_sapi_raycast3_hit(c, %s, %s, %s, %s)" : "z_sapi_raycast3_distance(c, %s, %s, %s, %s)", x, y, z, m);
+        z_free(x); z_free(y); z_free(z); z_free(m); break;
+    }
     case ZN_GET_POS_Z: r = dupf("z_sapi_pos_z(c)"); break;
     case ZN_GET_POS_X: r = dupf("z_sapi_pos_x(c)"); break;
     case ZN_GET_POS_Y: r = dupf("z_sapi_pos_y(c)"); break;
@@ -553,6 +567,9 @@ static void emit_chain(const ZGraph *g, SB *sb, int node_id, int ind, int depth)
         z_free(v);
         break;
     }
+    case ZN_SET_VELOCITY3: emit_call(g, sb, n, "set_velocity3", 3, ind, depth); break;
+    case ZN_MOVE3: emit_call(g, sb, n, "move3", 2, ind, depth); break;
+    case ZN_ADD_IMPULSE3: emit_call(g, sb, n, "add_impulse3", 3, ind, depth); break;
     case ZN_SET_POSITION3: emit_call(g, sb, n, "set_position3", 3, ind, depth); break;
     case ZN_TRANSLATE3: emit_call(g, sb, n, "translate3", 3, ind, depth); break;
     case ZN_ROTATE3: emit_call(g, sb, n, "rotate3", 3, ind, depth); break;

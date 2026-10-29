@@ -31,6 +31,31 @@ void z_sapi_rotate3(ZGraphCtx *c, float x, float y, float z) { ZEntityData *d = 
 void z_sapi_set_rotation3(ZGraphCtx *c, float x, float y, float z) { ZEntityData *d = self_data(c); if (d) { d->transform.rot_x = x; d->transform.rot_y = y; d->transform.rotation = z; } }
 void z_sapi_set_scale3(ZGraphCtx *c, float x, float y, float z) { ZEntityData *d = self_data(c); if (d) { d->transform.scale = z_v2(x, y); d->transform.scale_z = z; } }
 void z_sapi_set_mesh_color(ZGraphCtx *c, float r, float g, float b) { ZEntityData *d = self_data(c); if (d && (d->mask & Z_COMP_MESH)) { d->mesh.color.r = r; d->mesh.color.g = g; d->mesh.color.b = b; } }
+static ZBody3D *body3_of(ZGraphCtx *c) { ZEntityData *d = self_data(c); return d && (d->mask & Z_COMP_BODY3D) ? &d->body3d : NULL; }
+void z_sapi_set_velocity3(ZGraphCtx *c, float x, float y, float z) { ZBody3D *b = body3_of(c); if (b) b->velocity = z_v3(x, y, z); }
+void z_sapi_move3(ZGraphCtx *c, float x, float z) { ZBody3D *b = body3_of(c); if (b) { b->velocity.x = x; b->velocity.z = z; } }
+void z_sapi_add_impulse3(ZGraphCtx *c, float x, float y, float z) {
+    ZBody3D *b = body3_of(c);
+    if (b && b->type == Z_BODY_DYNAMIC && b->mass > 0) b->velocity = z_v3_add(b->velocity, z_v3(x / b->mass, y / b->mass, z / b->mass));
+}
+float z_sapi_vel_y3(ZGraphCtx *c) { ZBody3D *b = body3_of(c); return b ? b->velocity.y : 0; }
+static bool ray3(ZGraphCtx *c, float dx, float dy, float dz, float dist, ZRayHit3D *hit) {
+    return z_physics3d_raycast(c->scene, z_entity_world_position3(c->scene, c->self), z_v3(dx, dy, dz), dist, ~0u, c->self, hit);
+}
+float z_sapi_raycast3_hit(ZGraphCtx *c, float dx, float dy, float dz, float dist) { ZRayHit3D h; return ray3(c, dx, dy, dz, dist, &h) ? 1.0f : 0.0f; }
+float z_sapi_raycast3_distance(ZGraphCtx *c, float dx, float dy, float dz, float dist) { ZRayHit3D h; return ray3(c, dx, dy, dz, dist, &h) ? h.distance : -1.0f; }
+float z_sapi_is_grounded3(ZGraphCtx *c) {
+    ZEntityData *d = self_data(c);
+    if (!d || !(d->mask & Z_COMP_COLLIDER3D)) return 0.0f;
+    const ZCollider3D *col = &d->collider3d;
+    float sy = fabsf(z_entity_get_const(c->scene, c->self) ? hypotf(0, 1) : 1);
+    ZMat4 w = z_entity_world_matrix(c->scene, c->self);
+    float scale_y = z_v3_len(z_v3(w.m[4], w.m[5], w.m[6]));
+    float half = (col->shape == Z_SHAPE3_BOX ? col->size.y * 0.5f : col->shape == Z_SHAPE3_SPHERE ? col->radius : col->height * 0.5f) * scale_y;
+    (void)sy;
+    ZRayHit3D h;
+    return ray3(c, 0, -1, 0, half + 0.08f, &h) && h.normal.y > 0.5f ? 1.0f : 0.0f;
+}
 void z_sapi_set_position(ZGraphCtx *c, float x, float y) { z_entity_set_world_position(c->scene, c->self, z_v2(x, y)); }
 void z_sapi_translate(ZGraphCtx *c, float dx, float dy) {
     ZMat4 m = z_entity_world_matrix(c->scene, c->self);
@@ -334,6 +359,10 @@ static float eval_out(Interp *I, const ZGraphNode *n, int pin, int depth) {
     case ZN_KEY_AXIS: return z_sapi_key_axis(c, n->ivalue, n->ivalue2);
     case ZN_DELTA_TIME: return c->dt;
     case ZN_TIME: return (float)c->time;
+    case ZN_GET_VEL_Y3: return z_sapi_vel_y3(c);
+    case ZN_IS_GROUNDED3: return z_sapi_is_grounded3(c);
+    case ZN_RAYCAST3_HIT: return z_sapi_raycast3_hit(c, IN(0), IN(1), IN(2), IN(3));
+    case ZN_RAYCAST3_DISTANCE: return z_sapi_raycast3_distance(c, IN(0), IN(1), IN(2), IN(3));
     case ZN_GET_POS_Z: return z_sapi_pos_z(c);
     case ZN_GET_POS_X: return z_sapi_pos_x(c);
     case ZN_GET_POS_Y: return z_sapi_pos_y(c);
@@ -388,6 +417,9 @@ static void exec_node(Interp *I, int id, int depth) {
         break;
     }
     case ZN_SET_VAR: c->script->vars[(unsigned)n->ivalue % Z_SCRIPT_MAX_VARS] = IN(1); break;
+    case ZN_SET_VELOCITY3: z_sapi_set_velocity3(c, IN(1), IN(2), IN(3)); break;
+    case ZN_MOVE3: z_sapi_move3(c, IN(1), IN(2)); break;
+    case ZN_ADD_IMPULSE3: z_sapi_add_impulse3(c, IN(1), IN(2), IN(3)); break;
     case ZN_SET_POSITION3: z_sapi_set_position3(c, IN(1), IN(2), IN(3)); break;
     case ZN_TRANSLATE3: z_sapi_translate3(c, IN(1), IN(2), IN(3)); break;
     case ZN_ROTATE3: z_sapi_rotate3(c, IN(1), IN(2), IN(3)); break;
@@ -550,6 +582,7 @@ void z_runtime_init(ZRuntime *rt, ZScene *scene, const ZInput *input) {
     rt->rng = 0x2545F491u;
     rt->fullscreen_request = -1;
     z_physics_init(&rt->physics);
+    z_physics3d_init(&rt->physics3d);
 }
 
 void z_runtime_apply_settings(ZRuntime *rt, const ZProjectSettings *st) {
@@ -562,6 +595,7 @@ void z_runtime_free(ZRuntime *rt) {
     z_audio_stop_all();
     z_particles_reset();
     z_physics_free(&rt->physics);
+    z_physics3d_free(&rt->physics3d);
     z_free(rt->destroy_list);
     z_free(rt->spawn_list);
     z_free(rt->timers);
@@ -584,6 +618,7 @@ void z_runtime_scene_changed(ZRuntime *rt) {
     rt->destroy_count = 0;
     rt->spawn_count = 0;
     z_physics_reset(&rt->physics);
+    z_physics3d_reset(&rt->physics3d);
     z_particles_reset();
 }
 
@@ -667,18 +702,25 @@ void z_runtime_update(ZRuntime *rt, float dt) {
     Z_PROF("particles") z_particles_update(s, dt, true);
 
     Z_PROF("physics") z_physics_update(&rt->physics, s, dt);
-    for (int i = 0; i < rt->physics.event_count; i++) {
-        const ZContactEvent *ev = &rt->physics.events[i];
-        if (ev->type != Z_CONTACT_ENTER) continue;
-        Event kind = ev->trigger ? EV_TRIGGER_ENTER : EV_COLLISION_ENTER;
-        dispatch(rt, ev->a, kind, ev->b, 0);
-        dispatch(rt, ev->b, kind, ev->a, 0);
-    }
-    for (int i = 0; i < rt->physics.event_count; i++) {
-        const ZContactEvent *ev = &rt->physics.events[i];
-        if (ev->type != Z_CONTACT_EXIT || ev->trigger) continue;
-        dispatch(rt, ev->a, EV_COLLISION_EXIT, ev->b, 0);
-        dispatch(rt, ev->b, EV_COLLISION_EXIT, ev->a, 0);
+    Z_PROF("physics 3d") z_physics3d_update(&rt->physics3d, s, dt);
+    for (int pass = 0; pass < 2; pass++) {   /* enter events first, then exits; 2D and 3D worlds alike */
+        for (int world = 0; world < 2; world++) {
+            const ZContactEvent *evs = world ? rt->physics3d.events : rt->physics.events;
+            int count = world ? rt->physics3d.event_count : rt->physics.event_count;
+            for (int i = 0; i < count; i++) {
+                const ZContactEvent *ev = &evs[i];
+                if (pass == 0) {
+                    if (ev->type != Z_CONTACT_ENTER) continue;
+                    Event kind = ev->trigger ? EV_TRIGGER_ENTER : EV_COLLISION_ENTER;
+                    dispatch(rt, ev->a, kind, ev->b, 0);
+                    dispatch(rt, ev->b, kind, ev->a, 0);
+                } else {
+                    if (ev->type != Z_CONTACT_EXIT || ev->trigger) continue;
+                    dispatch(rt, ev->a, EV_COLLISION_EXIT, ev->b, 0);
+                    dispatch(rt, ev->b, EV_COLLISION_EXIT, ev->a, 0);
+                }
+            }
+        }
     }
     flush_destroys(rt);
 }

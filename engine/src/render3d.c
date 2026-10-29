@@ -4,6 +4,7 @@
 
 #include "zephyra/gl.h"
 #include "zephyra/mesh.h"
+#include "zephyra/terrain.h"
 
 #define MAX_LIGHTS 8
 #define SHADOW_SIZE 2048
@@ -140,12 +141,13 @@ void z_render3d_shutdown(void) {
     glDeleteProgram(R3.mesh); glDeleteProgram(R3.depth); glDeleteProgram(R3.sky);
     glDeleteVertexArrays(1, &R3.vao);
     z_mesh_cache_clear();
+    z_terrain_cache_clear();
     memset(&R3, 0, sizeof R3);
 }
 
 /* --------------------------------------------------------------------- scene */
 
-typedef struct Item { ZEntity e; const ZEntityData *d; const ZMesh *mesh; ZMat4 model; float dist; } Item;
+typedef struct Item { ZEntity e; const ZEntityData *d; const ZMesh *mesh; ZMat4 model; float dist; ZMeshRenderer mr; const ZTexture *tex; } Item;
 
 static int cmp_far_first(const void *a, const void *b) { float x = ((const Item *)a)->dist, y = ((const Item *)b)->dist; return x < y ? 1 : x > y ? -1 : 0; }
 
@@ -154,15 +156,23 @@ static int collect(const ZScene *s, ZVec3 eye, Item **out) {
     Item *it = z_alloc(sizeof(Item) * (size_t)cap);
     for (int i = 0; i < s->count; i++) {
         const ZEntityData *d = &s->slots[i];
-        if (!d->alive || !(d->mask & Z_COMP_MESH)) continue;
+        if (!d->alive || !(d->mask & (Z_COMP_MESH | Z_COMP_TERRAIN))) continue;
         ZEntity e = z_entity_handle(d, i);
         if (!z_entity_active_in_hierarchy(s, e)) continue;
-        const ZMesh *m = z_mesh_get(d->mesh.mesh);
+        const ZMesh *m;
+        ZMeshRenderer mr;
+        const ZTexture *tex = NULL;
+        if (d->mask & Z_COMP_TERRAIN) {
+            m = z_terrain_mesh(&d->terrain);
+            tex = z_terrain_color_texture(&d->terrain);
+            memset(&mr, 0, sizeof mr);
+            mr.color = Z_COLOR_WHITE; mr.roughness = d->terrain.roughness; mr.uv_scale = (ZVec2){1, 1}; mr.cast_shadow = mr.receive_shadow = true;
+        } else { m = z_mesh_get(d->mesh.mesh); mr = d->mesh; }
         if (!m) continue;
         if (n == cap) { cap *= 2; it = z_realloc(it, sizeof(Item) * (size_t)cap); }
         ZMat4 model = z_entity_world_matrix(s, e);
         ZVec3 c = z_mat4_point3(model, z_v3((m->bounds_min.x + m->bounds_max.x) * 0.5f, (m->bounds_min.y + m->bounds_max.y) * 0.5f, (m->bounds_min.z + m->bounds_max.z) * 0.5f));
-        it[n++] = (Item){e, d, m, model, z_v3_len(z_v3_sub(c, eye))};
+        it[n++] = (Item){e, d, m, model, z_v3_len(z_v3_sub(c, eye)), mr, tex};
     }
     *out = it;
     return n;
@@ -211,7 +221,7 @@ static void render_shadow(const ZScene *s, LightU *L, ZEntity light, Item *items
     ZVec3 bmin = z_v3(1e30f, 1e30f, 1e30f), bmax = z_v3(-1e30f, -1e30f, -1e30f);
     int casters = 0;
     for (int i = 0; i < n; i++) {
-        if (!items[i].d->mesh.cast_shadow || items[i].d->mesh.color.a < 0.99f) continue;
+        if (!items[i].mr.cast_shadow || items[i].mr.color.a < 0.99f) continue;
         casters++;
         for (int c = 0; c < 8; c++) {
             ZVec3 p = z_mat4_point3(items[i].model, z_v3((c & 1) ? items[i].mesh->bounds_max.x : items[i].mesh->bounds_min.x, (c & 2) ? items[i].mesh->bounds_max.y : items[i].mesh->bounds_min.y,
@@ -265,7 +275,7 @@ static void render_shadow(const ZScene *s, LightU *L, ZEntity light, Item *items
     glUseProgram(R3.depth);
     set_mat(R3.depth, "uVP", L->shadow_vp);
     for (int i = 0; i < n; i++) {
-        if (!items[i].d->mesh.cast_shadow || items[i].d->mesh.color.a < 0.99f) continue;
+        if (!items[i].mr.cast_shadow || items[i].mr.color.a < 0.99f) continue;
         set_mat(R3.depth, "uModel", items[i].model);
         z_mesh_draw(items[i].mesh);
     }
@@ -273,7 +283,7 @@ static void render_shadow(const ZScene *s, LightU *L, ZEntity light, Item *items
 }
 
 static void draw_item(const Item *it, GLuint prog) {
-    const ZMeshRenderer *m = &it->d->mesh;
+    const ZMeshRenderer *m = &it->mr;
     set_mat(prog, "uModel", it->model);
     glUniform4f(U(prog, "uColor"), m->color.r, m->color.g, m->color.b, m->color.a);
     glUniform3f(U(prog, "uEmissive"), m->emissive.r * m->emissive.a, m->emissive.g * m->emissive.a, m->emissive.b * m->emissive.a);
@@ -282,7 +292,7 @@ static void draw_item(const Item *it, GLuint prog) {
     glUniform2f(U(prog, "uUVScale"), m->uv_scale.x != 0 ? m->uv_scale.x : 1, m->uv_scale.y != 0 ? m->uv_scale.y : 1);
     glUniform1i(U(prog, "uUnlit"), m->unlit);
     glUniform1i(U(prog, "uReceive"), m->receive_shadow);
-    const ZTexture *t = get_tex(m->texture), *nt = get_tex(m->normal_map);
+    const ZTexture *t = it->tex ? it->tex : get_tex(m->texture), *nt = get_tex(m->normal_map);
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, t ? t->id : 0);
     glUniform1i(U(prog, "uHasTex"), t != NULL);
@@ -363,7 +373,7 @@ void z_render3d_scene(const ZScene *s, const ZRenderView3D *v, int w, int h) {
         if (pass == 1) {
             Item *tr = z_alloc(sizeof(Item) * (size_t)(n + 1));
             int tn = 0;
-            for (int i = 0; i < n; i++) if (items[i].d->mesh.color.a < 0.99f) tr[tn++] = items[i];
+            for (int i = 0; i < n; i++) if (items[i].mr.color.a < 0.99f) tr[tn++] = items[i];
             qsort(tr, (size_t)tn, sizeof(Item), cmp_far_first);
             glEnable(GL_BLEND);
             glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
@@ -371,7 +381,7 @@ void z_render3d_scene(const ZScene *s, const ZRenderView3D *v, int w, int h) {
             for (int i = 0; i < tn; i++) draw_item(&tr[i], P);
             z_free(tr);
         } else {
-            for (int i = 0; i < n; i++) if (items[i].d->mesh.color.a >= 0.99f) draw_item(&items[i], P);
+            for (int i = 0; i < n; i++) if (items[i].mr.color.a >= 0.99f) draw_item(&items[i], P);
         }
     }
     z_free(items);
@@ -431,9 +441,15 @@ ZEntity z_scene_pick_mesh(const ZScene *s, ZVec3 origin, ZVec3 dir, float *out) 
     float bd = 1e30f;
     for (int i = 0; i < s->count; i++) {
         const ZEntityData *d = &s->slots[i];
-        if (!d->alive || !(d->mask & Z_COMP_MESH)) continue;
+        if (!d->alive || !(d->mask & (Z_COMP_MESH | Z_COMP_TERRAIN))) continue;
         ZEntity e = z_entity_handle(d, i);
         if (!z_entity_active_in_hierarchy(s, e)) continue;
+        if (d->mask & Z_COMP_TERRAIN) {
+            ZMat4 w = z_entity_world_matrix(s, e);
+            float t;
+            if (z_terrain_raycast(&d->terrain, w, z_mat4_inverse(w), origin, dir, 2000.0f, &t, NULL) && t < bd) { bd = t; best = e; }
+            continue;
+        }
         const ZMesh *m = z_mesh_get(d->mesh.mesh);
         if (!m) continue;
         ZMat4 inv = z_mat4_inverse(z_entity_world_matrix(s, e));

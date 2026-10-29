@@ -19,6 +19,8 @@
 #include "zephyra/postfx.h"
 #include "zephyra/mesh.h"
 #include "zephyra/render3d.h"
+#include "zephyra/physics3d.h"
+#include "zephyra/terrain.h"
 #include "zephyra/profiler.h"
 #include "zephyra/pathfinding.h"
 #include "zephyra/localization.h"

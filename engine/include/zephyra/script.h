@@ -6,6 +6,7 @@
 #include "zephyra/graph.h"
 #include "zephyra/input.h"
 #include "zephyra/physics.h"
+#include "zephyra/physics3d.h"
 #include "zephyra/platform.h"
 
 #ifdef __cplusplus
@@ -15,6 +16,7 @@ extern "C" {
 typedef struct ZRuntime {
     ZScene *scene;
     ZPhysicsWorld physics;
+    ZPhysics3DWorld physics3d;
     const ZInput *input;
     double time;
     float dt;
@@ -108,6 +110,13 @@ void  z_sapi_rotate3(ZGraphCtx *c, float x_deg, float y_deg, float z_deg);
 void  z_sapi_set_rotation3(ZGraphCtx *c, float x_deg, float y_deg, float z_deg);
 void  z_sapi_set_scale3(ZGraphCtx *c, float x, float y, float z);
 void  z_sapi_set_mesh_color(ZGraphCtx *c, float r, float g, float b);
+void  z_sapi_set_velocity3(ZGraphCtx *c, float x, float y, float z);
+void  z_sapi_move3(ZGraphCtx *c, float x, float z);                         /* sets x / z velocity, keeps y (characters) */
+void  z_sapi_add_impulse3(ZGraphCtx *c, float x, float y, float z);
+float z_sapi_vel_y3(ZGraphCtx *c);
+float z_sapi_raycast3_hit(ZGraphCtx *c, float dx, float dy, float dz, float max_dist);
+float z_sapi_raycast3_distance(ZGraphCtx *c, float dx, float dy, float dz, float max_dist);
+float z_sapi_is_grounded3(ZGraphCtx *c);                                    /* something solid just below the collider */
 float z_sapi_key_axis(ZGraphCtx *c, int neg_key, int pos_key);
 float z_sapi_action_value(ZGraphCtx *c, const char *action);
 float z_sapi_action_down(ZGraphCtx *c, const char *action);

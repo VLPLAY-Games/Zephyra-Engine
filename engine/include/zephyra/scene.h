@@ -26,7 +26,11 @@ typedef enum ZComponentBit {
     Z_COMP_TIMELINE = 1u << 10,
     Z_COMP_LIGHT = 1u << 11,
     Z_COMP_JOINT = 1u << 12,
-    Z_COMP_MESH = 1u << 13
+    Z_COMP_MESH = 1u << 13,
+    Z_COMP_COLLIDER3D = 1u << 14,
+    Z_COMP_BODY3D = 1u << 15,
+    Z_COMP_TERRAIN = 1u << 16,
+    Z_COMP_NAVMESH = 1u << 17
 } ZComponentBit;
 
 /* Position / rotation / scale. 2D scenes only use the first three fields. In 3D, `rotation` is the rotation around Z and
@@ -327,6 +331,46 @@ typedef struct ZMeshRenderer {
     bool cast_shadow, receive_shadow, double_sided, unlit;
 } ZMeshRenderer;
 
+/* Heightfield terrain, centred on the entity (x / z in -size/2..size/2), heights 0..height upwards. Heights come from a .zheight file
+ * (float grid) or are generated from fractal noise; colours are blended by height and slope. */
+typedef struct ZTerrain3D {
+    int res;                    /* vertices per side (17..513) */
+    ZVec2 size;                 /* world extent in x and z */
+    float height;               /* world height of a normalised height of 1 */
+    char heightmap[256];        /* .zheight asset; empty = procedural noise */
+    int seed, octaves;
+    float noise_scale, persistence;
+    ZColor color_sand, color_grass, color_rock, color_snow;
+    float sand_level, snow_level;       /* normalised heights */
+    float rock_slope;                   /* 0..1: slope (1 - normal.y) where rock takes over */
+    char texture[256];                  /* optional detail texture multiplied over the colours, tiled `tiling` times */
+    float tiling;
+    float roughness;
+} ZTerrain3D;
+
+typedef enum ZShape3D { Z_SHAPE3_BOX, Z_SHAPE3_SPHERE, Z_SHAPE3_CAPSULE } ZShape3D;
+
+/* 3D collider: box (size = full extents), sphere (radius) or capsule (radius, total height along local Y). Sizes are scaled by the transform. */
+typedef struct ZCollider3D {
+    int shape;                  /* ZShape3D */
+    ZVec3 size;
+    float radius, height;
+    ZVec3 offset;
+    bool is_trigger;
+    float friction, restitution;
+    int layer;
+    uint32_t mask;
+} ZCollider3D;
+
+typedef struct ZBody3D {
+    ZBodyType type;
+    float mass;
+    float gravity_scale;
+    float linear_drag, angular_drag;
+    bool freeze_rot[3];         /* lock rotation around X / Y / Z (characters: all three) */
+    ZVec3 velocity, angular_velocity;   /* runtime state, kept in the component */
+} ZBody3D;
+
 typedef struct ZEntityData {
     uint32_t gen;       /* current generation of this slot */
     bool alive;
@@ -352,6 +396,9 @@ typedef struct ZEntityData {
     ZLight light;
     ZJoint joint;
     ZMeshRenderer mesh;
+    ZCollider3D collider3d;
+    ZBody3D body3d;
+    ZTerrain3D terrain;
 } ZEntityData;
 
 typedef struct ZScene {
@@ -430,6 +477,9 @@ void z_entity_add_audio(ZEntityData *d);
 void z_entity_add_animator(ZEntityData *d);
 void z_entity_add_ui(ZEntityData *d, ZUIType type);
 void z_entity_add_particles(ZEntityData *d);
+void z_entity_add_collider3d(ZEntityData *d, ZShape3D shape);
+void z_entity_add_terrain(ZEntityData *d);
+void z_entity_add_body3d(ZEntityData *d);
 void z_entity_add_mesh(ZEntityData *d, const char *mesh);   /* default white material */
 void z_entity_add_joint(ZEntityData *d, ZJointType type);
 void z_entity_add_light(ZEntityData *d, ZLightType type);

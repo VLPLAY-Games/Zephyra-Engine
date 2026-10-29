@@ -155,6 +155,9 @@ ZEntity z_entity_copy_tree(ZScene *dst, const ZScene *src, ZEntity src_root, ZEn
     d->light = copy.light;
     d->joint = copy.joint;
     d->mesh = copy.mesh;
+    d->collider3d = copy.collider3d;
+    d->body3d = copy.body3d;
+    d->terrain = copy.terrain;
     d->timeline = copy.timeline; d->timeline.started = d->timeline.playing = false; d->timeline.time = 0;
     d->tilemap = copy.tilemap;
     d->tilemap.tiles = NULL;
@@ -273,6 +276,34 @@ bool z_scene_is_3d(const ZScene *s) {
     ZEntity cam = z_scene_primary_camera(s);
     const ZEntityData *d = z_entity_get_const(s, cam);
     return d && d->camera.perspective;
+}
+
+void z_entity_add_collider3d(ZEntityData *d, ZShape3D shape) {
+    d->mask |= Z_COMP_COLLIDER3D;
+    memset(&d->collider3d, 0, sizeof d->collider3d);
+    d->collider3d.shape = shape;
+    d->collider3d.size = (ZVec3){1, 1, 1};
+    d->collider3d.radius = 0.5f; d->collider3d.height = shape == Z_SHAPE3_CAPSULE ? 2.0f : 1.0f;
+    d->collider3d.friction = 0.5f; d->collider3d.restitution = 0.0f;
+    d->collider3d.mask = 0xFFFFFFFFu;
+}
+
+void z_entity_add_terrain(ZEntityData *d) {
+    d->mask |= Z_COMP_TERRAIN;
+    ZTerrain3D *t = &d->terrain;
+    memset(t, 0, sizeof *t);
+    t->res = 129; t->size = (ZVec2){60, 60}; t->height = 12;
+    t->seed = 7; t->octaves = 5; t->noise_scale = 3.0f; t->persistence = 0.5f;
+    t->color_sand = (ZColor){0.76f, 0.7f, 0.5f, 1}; t->color_grass = (ZColor){0.28f, 0.48f, 0.2f, 1};
+    t->color_rock = (ZColor){0.42f, 0.4f, 0.38f, 1}; t->color_snow = (ZColor){0.95f, 0.96f, 1.0f, 1};
+    t->sand_level = 0.18f; t->snow_level = 0.82f; t->rock_slope = 0.28f; t->tiling = 24; t->roughness = 0.9f;
+}
+
+void z_entity_add_body3d(ZEntityData *d) {
+    d->mask |= Z_COMP_BODY3D;
+    memset(&d->body3d, 0, sizeof d->body3d);
+    d->body3d.type = Z_BODY_DYNAMIC;
+    d->body3d.mass = 1.0f; d->body3d.gravity_scale = 1.0f; d->body3d.linear_drag = 0.02f; d->body3d.angular_drag = 0.1f;
 }
 
 void z_entity_add_mesh(ZEntityData *d, const char *mesh) {
@@ -654,6 +685,22 @@ static void write_comps(Out *o, const ZEntityData *d, uint32_t only) {
     if ((d->mask & Z_COMP_LIGHT) && (!only || only == Z_COMP_LIGHT))
         out_printf(o, "light %d %g %g %g %g %g %g %g %g %g %g %d %g\n", d->light.type, d->light.color.r, d->light.color.g, d->light.color.b, d->light.color.a,
                    d->light.intensity, d->light.radius, d->light.falloff, d->light.angle, d->light.cone, d->light.cone_soft, d->light.shadows, d->light.softness);
+    if ((d->mask & Z_COMP_COLLIDER3D) && (!only || only == Z_COMP_COLLIDER3D)) {
+        const ZCollider3D *c = &d->collider3d;
+        out_printf(o, "collider3d %d %g %g %g %g %g %g %g %g %d %g %g %d %u\n", c->shape, c->size.x, c->size.y, c->size.z, c->radius, c->height, c->offset.x, c->offset.y,
+                   c->offset.z, c->is_trigger, c->friction, c->restitution, c->layer, c->mask);
+    }
+    if ((d->mask & Z_COMP_TERRAIN) && (!only || only == Z_COMP_TERRAIN)) {
+        const ZTerrain3D *t = &d->terrain;
+        out_printf(o, "terrain3d %d %g %g %g %d %d %g %g %g %g %g %g %g %g %g %g %g %g %g %g %g %g %g %g %g %g %g %g \"%s\" \"%s\"\n", t->res, t->size.x, t->size.y, t->height, t->seed, t->octaves,
+                   t->noise_scale, t->persistence, t->sand_level, t->snow_level, t->rock_slope, t->tiling, t->roughness, t->color_sand.r, t->color_sand.g, t->color_sand.b,
+                   t->color_grass.r, t->color_grass.g, t->color_grass.b, t->color_rock.r, t->color_rock.g, t->color_rock.b, t->color_snow.r, t->color_snow.g, t->color_snow.b, 1.0f, 1.0f, 1.0f,
+                   t->heightmap, t->texture);
+    }
+    if ((d->mask & Z_COMP_BODY3D) && (!only || only == Z_COMP_BODY3D)) {
+        const ZBody3D *b = &d->body3d;
+        out_printf(o, "body3d %d %g %g %g %g %d %d %d\n", b->type, b->mass, b->gravity_scale, b->linear_drag, b->angular_drag, b->freeze_rot[0], b->freeze_rot[1], b->freeze_rot[2]);
+    }
     if ((d->mask & Z_COMP_MESH) && (!only || only == Z_COMP_MESH)) {
         const ZMeshRenderer *m = &d->mesh;
         out_printf(o, "mesh %g %g %g %g %g %g %g %g %g %g %g %g %d %d %d %d \"%s\" \"%s\" \"%s\"\n", m->color.r, m->color.g, m->color.b, m->color.a,
@@ -815,6 +862,29 @@ bool z_scene_load(ZScene *s, const char *path) {
                 sscanf(line + 9, "%d %f %f %f %f %f %d %f %f %d", &shape, &d->collider.size.x, &d->collider.size.y, &d->collider.radius,
                        &d->collider.offset.x, &d->collider.offset.y, &trig, &d->collider.friction, &d->collider.restitution, &sh);
                 d->collider.shape = (ZShapeType)shape; d->collider.is_trigger = trig != 0; d->collider.casts_shadow = sh != 0;
+            } else if (strncmp(line, "collider3d ", 11) == 0) {
+                ZCollider3D *c = &d->collider3d;
+                int tr = 0;
+                z_entity_add_collider3d(d, Z_SHAPE3_BOX);
+                sscanf(line + 11, "%d %f %f %f %f %f %f %f %f %d %f %f %d %u", &c->shape, &c->size.x, &c->size.y, &c->size.z, &c->radius, &c->height, &c->offset.x,
+                       &c->offset.y, &c->offset.z, &tr, &c->friction, &c->restitution, &c->layer, &c->mask);
+                c->is_trigger = tr != 0;
+            } else if (strncmp(line, "terrain3d ", 10) == 0) {
+                ZTerrain3D *t = &d->terrain;
+                float dummy[3];
+                z_entity_add_terrain(d);
+                sscanf(line + 10, "%d %f %f %f %d %d %f %f %f %f %f %f %f %f %f %f %f %f %f %f %f %f %f %f %f %f %f %f", &t->res, &t->size.x, &t->size.y, &t->height, &t->seed, &t->octaves,
+                       &t->noise_scale, &t->persistence, &t->sand_level, &t->snow_level, &t->rock_slope, &t->tiling, &t->roughness, &t->color_sand.r, &t->color_sand.g, &t->color_sand.b,
+                       &t->color_grass.r, &t->color_grass.g, &t->color_grass.b, &t->color_rock.r, &t->color_rock.g, &t->color_rock.b, &t->color_snow.r, &t->color_snow.g, &t->color_snow.b,
+                       &dummy[0], &dummy[1], &dummy[2]);
+                read_quoted_n(line, 0, t->heightmap, sizeof t->heightmap);
+                read_quoted_n(line, 1, t->texture, sizeof t->texture);
+            } else if (strncmp(line, "body3d ", 7) == 0) {
+                ZBody3D *b = &d->body3d;
+                int t = 1, f0 = 0, f1 = 0, f2 = 0;
+                z_entity_add_body3d(d);
+                sscanf(line + 7, "%d %f %f %f %f %d %d %d", &t, &b->mass, &b->gravity_scale, &b->linear_drag, &b->angular_drag, &f0, &f1, &f2);
+                b->type = (ZBodyType)t; b->freeze_rot[0] = f0; b->freeze_rot[1] = f1; b->freeze_rot[2] = f2;
             } else if (strncmp(line, "mesh ", 5) == 0) {
                 ZMeshRenderer *m = &d->mesh;
                 int cs = 1, rs = 1, ds = 0, ul = 0;

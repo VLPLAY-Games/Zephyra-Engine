@@ -19,6 +19,8 @@ add_library(zephyra STATIC
   src/timeline.c
   src/lighting.c
   src/mesh.c
+  src/terrain.c
+  src/physics3d.c
   src/render3d.c
   src/profiler.c
   src/pathfinding.c
