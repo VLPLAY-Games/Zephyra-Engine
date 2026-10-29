@@ -264,12 +264,12 @@ void draw_world_overlays() {
             ZMat4 w = z_entity_world_matrix(&ed.scene, e);
             float cs = tm.cell_size > 0 ? tm.cell_size : 1.0f;
             ZColor grid = {1, 1, 1, 0.13f};
-            if (cs * ed.cam_zoom >= 10.0f) {
+            if (tm.projection == Z_TILEMAP_ORTHO && cs * ed.cam_zoom >= 10.0f) {
                 for (int x = 0; x <= tm.width; x++) z_draw_line(z_mat4_point(w, z_v2(x * cs, 0)), z_mat4_point(w, z_v2(x * cs, tm.height * cs)), grid);
                 for (int y = 0; y <= tm.height; y++) z_draw_line(z_mat4_point(w, z_v2(0, y * cs)), z_mat4_point(w, z_v2(tm.width * cs, y * cs)), grid);
             }
             ZMat4 bounds = z_mat4_mul(w, z_mat4_trs(z_v2(tm.width * cs * 0.5f, tm.height * cs * 0.5f), 0, z_v2(1, 1)));
-            z_draw_rect_outline(bounds, z_v2(tm.width * cs, tm.height * cs), (ZColor){1, 0.85f, 0.3f, 0.9f});
+            if (tm.projection == Z_TILEMAP_ORTHO) z_draw_rect_outline(bounds, z_v2(tm.width * cs, tm.height * cs), (ZColor){1, 0.85f, 0.3f, 0.9f});
             if (tm.collide) {
                 int cnt = z_tilemap_collision_rects(&tm, nullptr, 0);
                 std::vector<ZRect> rects((size_t)cnt + 1);
@@ -280,8 +280,8 @@ void draw_world_overlays() {
                 }
             }
             if (ed.tool == Tool::Paint && g_hover_cell_x >= 0) {
-                ZMat4 hm = z_mat4_mul(w, z_mat4_trs(z_v2((g_hover_cell_x + 0.5f) * cs, (g_hover_cell_y + 0.5f) * cs), 0, z_v2(1, 1)));
-                z_draw_rect_outline(hm, z_v2(cs, cs), (ZColor){1, 1, 1, 1});
+                ZMat4 hm = z_mat4_mul(w, z_mat4_trs(z_tilemap_cell_center(&tm, g_hover_cell_x, g_hover_cell_y), 0, z_v2(1, 1)));
+                z_draw_rect_outline(hm, z_v2(cs, tm.projection == Z_TILEMAP_ORTHO ? cs : tm.projection == Z_TILEMAP_ISO ? cs * 0.5f : cs * 0.75f), (ZColor){1, 1, 1, 1});
             }
         }
         if ((d->mask & Z_COMP_PARTICLES) && sel) {

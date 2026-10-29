@@ -73,3 +73,6 @@ add_test(NAME physics_advanced COMMAND physics_advanced_test WORKING_DIRECTORY $
 add_executable(profiler_test tests/profiler_test.c)
 target_link_libraries(profiler_test PRIVATE zephyra)
 add_test(NAME profiler COMMAND profiler_test)
+add_executable(tilemap_proj_test tests/tilemap_proj_test.c)
+target_link_libraries(tilemap_proj_test PRIVATE zephyra)
+add_test(NAME tilemap_projections COMMAND tilemap_proj_test WORKING_DIRECTORY ${CMAKE_BINARY_DIR})

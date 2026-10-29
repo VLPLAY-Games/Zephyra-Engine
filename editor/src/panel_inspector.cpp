@@ -505,6 +505,8 @@ void panel_inspector() {
     if (d->mask & Z_COMP_TILEMAP) {
         if (component_header("Tilemap", &remove_tilemap, Icon::Tilemap, Z_COMP_TILEMAP) && begin_props("##tilemap")) {
             ZTilemap &tm = d->tilemap;
+            begin_row("Projection");
+            { const char *pr[] = {"Orthogonal", "Isometric (2:1)", "Hexagonal"}; if (ImGui::Combo("##tmproj", &tm.projection, pr, 3)) ed_mark_edited(); }
             begin_row("Tileset");
             std::string nm = tm.tileset[0] ? std::filesystem::path(tm.tileset).filename().string() : "None";
             if (ImGui::Button(nm.c_str(), ImVec2(-FLT_MIN, 0))) ImGui::OpenPopup("##tileset");

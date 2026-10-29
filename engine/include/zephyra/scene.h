@@ -236,6 +236,7 @@ typedef struct ZTilemap {
     bool collide;               /* solid tiles become static colliders */
     bool casts_shadow;          /* solid tiles block shadow-casting lights */
     int layer;
+    int projection;             /* ZTilemapProjection: orthogonal, isometric (2:1 diamonds) or hexagonal (pointy-top, odd rows shifted) */
     unsigned char solid[Z_TILE_SOLID_BYTES];
     ZTerrain terrains[Z_TERRAIN_COUNT];
     int16_t *tiles;             /* width*height, owned by the scene; Z_TILE_EMPTY for none */

@@ -578,6 +578,7 @@ static void write_comps(Out *o, const ZEntityData *d, uint32_t only) {
     if ((d->mask & Z_COMP_TILEMAP) && (!only || only == Z_COMP_TILEMAP) && d->tilemap.tiles) {
         const ZTilemap *t = &d->tilemap;
         out_printf(o, "tilemap %d %d %g %d %d %d %d %d \"%s\"\n", t->width, t->height, t->cell_size, t->tile_w, t->tile_h, t->collide, t->layer, t->casts_shadow, t->tileset);
+        if (t->projection) out_printf(o, "tilemapproj %d\n", t->projection);
         for (int k = 0; k < Z_TERRAIN_COUNT; k++) {
             if (!t->terrains[k].enabled) continue;
             out_printf(o, "terrain %d \"%s\"", k, t->terrains[k].name);
@@ -785,6 +786,8 @@ bool z_scene_load(ZScene *s, const char *path) {
                 t->cell_size = cs; t->collide = collide != 0; t->casts_shadow = shadow != 0;
                 read_quoted(line, t->tileset, sizeof t->tileset);
                 tile_row = h - 1;
+            } else if (strncmp(line, "tilemapproj ", 12) == 0) {
+                sscanf(line + 12, "%d", &d->tilemap.projection);
             } else if (strncmp(line, "terrain ", 8) == 0) {
                 int k, used;
                 if (sscanf(line + 8, "%d", &k) == 1 && k >= 0 && k < Z_TERRAIN_COUNT) {

@@ -34,6 +34,14 @@ bool z_tilemap_cell_at(const ZScene *s, ZEntity e, ZVec2 world, int *x, int *y);
  * only the count is returned. */
 int  z_tilemap_collision_rects(const ZTilemap *t, ZRect *out, int max);
 
+enum { Z_TILEMAP_ORTHO, Z_TILEMAP_ISO, Z_TILEMAP_HEX };
+
+/* Centre of a cell in the tilemap's local space, and the inverse (false when the point is outside the map).
+ * Orthogonal: cell (0,0) is the bottom-left square. Isometric: cell (x,y) sits at ((x-y)/2, (x+y+1)/4) * cell_size,
+ * x runs to the right/up, y to the left/up. Hex: rows are 0.75 cells apart, odd rows are shifted by half a cell. */
+ZVec2 z_tilemap_cell_center(const ZTilemap *t, int x, int y);
+bool  z_tilemap_local_to_cell(const ZTilemap *t, ZVec2 local, int *x, int *y);
+
 void z_tilemap_render(const ZScene *s, ZEntity e);
 
 #ifdef __cplusplus

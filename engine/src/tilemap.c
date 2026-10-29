@@ -84,15 +84,47 @@ int z_tilemap_tileset_rows(const ZTilemap *t) {
     return tex && t->tile_h > 0 ? tex->height / t->tile_h : 1;
 }
 
+ZVec2 z_tilemap_cell_center(const ZTilemap *t, int x, int y) {
+    float cs = t->cell_size > 0 ? t->cell_size : 1.0f;
+    switch (t->projection) {
+    case Z_TILEMAP_ISO: return z_v2(((float)x - (float)y) * 0.5f * cs, ((float)x + (float)y + 1.0f) * 0.25f * cs);
+    case Z_TILEMAP_HEX: return z_v2(((float)x + 0.5f * (float)(y & 1) + 0.5f) * cs, ((float)y * 0.75f + 0.5f) * cs);
+    default: return z_v2(((float)x + 0.5f) * cs, ((float)y + 0.5f) * cs);
+    }
+}
+
+bool z_tilemap_local_to_cell(const ZTilemap *t, ZVec2 l, int *x, int *y) {
+    float cs = t->cell_size > 0 ? t->cell_size : 1.0f;
+    int cx, cy;
+    if (t->projection == Z_TILEMAP_ISO) {
+        float a = l.x / (0.5f * cs), bb = l.y / (0.25f * cs) - 1.0f;   /* a = x - y, bb = x + y */
+        cx = (int)floorf((a + bb) * 0.5f + 0.5f);
+        cy = (int)floorf((bb - a) * 0.5f + 0.5f);
+    } else if (t->projection == Z_TILEMAP_HEX) {
+        int row = (int)floorf(l.y / (0.75f * cs));
+        float bestd = 1e30f;
+        cx = cy = -1000;
+        for (int ry = row - 1; ry <= row + 1; ry++)
+            for (int rx = (int)floorf(l.x / cs) - 1; rx <= (int)floorf(l.x / cs) + 1; rx++) {
+                ZVec2 c = z_tilemap_cell_center(t, rx, ry);
+                float d = (c.x - l.x) * (c.x - l.x) + (c.y - l.y) * (c.y - l.y);
+                if (d < bestd) { bestd = d; cx = rx; cy = ry; }
+            }
+    } else {
+        cx = (int)floorf(l.x / cs);
+        cy = (int)floorf(l.y / cs);
+    }
+    if (cx < 0 || cy < 0 || cx >= t->width || cy >= t->height) return false;
+    if (x) *x = cx;
+    if (y) *y = cy;
+    return true;
+}
+
 bool z_tilemap_cell_at(const ZScene *s, ZEntity e, ZVec2 world, int *x, int *y) {
     const ZEntityData *d = z_entity_get_const(s, e);
     if (!d || !(d->mask & Z_COMP_TILEMAP) || !d->tilemap.tiles || d->tilemap.cell_size <= 0) return false;
     ZVec2 l = z_mat4_point(z_mat4_inverse_affine(z_entity_world_matrix(s, e)), world);
-    int cx = (int)floorf(l.x / d->tilemap.cell_size), cy = (int)floorf(l.y / d->tilemap.cell_size);
-    if (cx < 0 || cy < 0 || cx >= d->tilemap.width || cy >= d->tilemap.height) return false;
-    if (x) *x = cx;
-    if (y) *y = cy;
-    return true;
+    return z_tilemap_local_to_cell(&d->tilemap, l, x, y);
 }
 
 /* -------------------------------------------------------------- auto-tiling */
@@ -141,6 +173,18 @@ void z_tilemap_refresh_terrains(ZTilemap *t) {
 /* Horizontal runs of solid cells, then runs with identical extent in consecutive rows are stacked. */
 int z_tilemap_collision_rects(const ZTilemap *t, ZRect *out, int max) {
     if (!t->tiles) return 0;
+    if (t->projection != Z_TILEMAP_ORTHO) {   /* one bounding box per solid cell */
+        float cs = t->cell_size > 0 ? t->cell_size : 1.0f, hh = t->projection == Z_TILEMAP_ISO ? 0.5f : 0.75f;
+        int n = 0;
+        for (int y = 0; y < t->height; y++)
+            for (int x = 0; x < t->width; x++) {
+                if (!z_tilemap_is_solid(t, z_tilemap_get(t, x, y))) continue;
+                ZVec2 c = z_tilemap_cell_center(t, x, y);
+                if (out && n < max) out[n] = (ZRect){c.x / cs - 0.5f, c.y / cs - hh * 0.5f, 1.0f, hh};
+                n++;
+            }
+        return n;
+    }
     int w = t->width, h = t->height, n = 0;
     ZRect *runs = z_alloc(sizeof(ZRect) * (size_t)(w * h / 2 + 2));
     int nr = 0;
@@ -176,6 +220,29 @@ void z_tilemap_render(const ZScene *s, ZEntity e) {
     float iw = 0.25f / (float)tex->width, ih = 0.25f / (float)tex->height;   /* tiny inset avoids bleeding */
     float uw = (float)t->tile_w / (float)tex->width, uh = (float)t->tile_h / (float)tex->height;
     ZMat4 world = z_entity_world_matrix(s, e);
+
+    if (t->projection != Z_TILEMAP_ORTHO) {   /* isometric / hex: far cells first, cells outside the view skipped */
+        ZRect view;
+        bool cull = z_renderer_view_bounds(&view);
+        float sh = cs * (float)t->tile_h / (float)t->tile_w;
+        ZMat4 inv = z_mat4_inverse_affine(world);
+        (void)inv;
+        int order = t->projection == Z_TILEMAP_ISO ? t->width + t->height - 1 : t->height;
+        for (int k = order - 1; k >= 0; k--)
+            for (int i = 0; i < (t->projection == Z_TILEMAP_ISO ? t->width : t->width); i++) {
+                int x, y;
+                if (t->projection == Z_TILEMAP_ISO) { x = i; y = k - i; if (y < 0 || y >= t->height) continue; }
+                else { x = i; y = t->height - 1 - k; }
+                int tile = t->tiles[y * t->width + x];
+                if (tile < 0) continue;
+                ZVec2 c = z_tilemap_cell_center(t, x, y);
+                ZMat4 m = z_mat4_mul(world, z_mat4_trs(c, 0, z_v2(1, 1)));
+                if (cull && (m.m[12] + cs < view.x || m.m[12] - cs > view.x + view.w || m.m[13] + cs < view.y || m.m[13] - cs > view.y + view.h)) continue;
+                int cc = tile % cols, r = (tile / cols) % rows;
+                z_draw_sprite(tex, m, z_v2(cs, sh), Z_COLOR_WHITE, (ZRect){(float)cc * uw + iw, (float)r * uh + ih, uw - 2 * iw, uh - 2 * ih}, false, false);
+            }
+        return;
+    }
 
     /* Only the cells inside the camera view are submitted. */
     int x0 = 0, y0 = 0, x1 = t->width - 1, y1 = t->height - 1;
