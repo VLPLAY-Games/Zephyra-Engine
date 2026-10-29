@@ -1,4 +1,5 @@
 #include "zephyra/ui.h"
+#include "zephyra/localization.h"
 
 #include <stdio.h>
 
@@ -243,7 +244,7 @@ static ZRect intersect(ZRect a, ZRect b) {
 /* Splits the text into display lines (explicit newlines, plus greedy word wrap when the element asks for it). */
 static int layout_lines(ZFont *f, const ZUI *u, float width, char lines[][128]) {
     int count = 0;
-    const char *p = u->text;
+    const char *p = z_loc_text(u->text);
     for (;;) {
         const char *end = p;
         while (*end && *end != '\n') end++;

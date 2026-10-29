@@ -55,3 +55,6 @@ add_test(NAME ui_widgets COMMAND ui_widgets_test WORKING_DIRECTORY ${CMAKE_BINAR
 add_executable(anim_controller_test tests/anim_controller_test.c)
 target_link_libraries(anim_controller_test PRIVATE zephyra)
 add_test(NAME anim_controller COMMAND anim_controller_test WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+add_executable(path_loc_test tests/path_loc_test.c)
+target_link_libraries(path_loc_test PRIVATE zephyra)
+add_test(NAME pathfinding_localization COMMAND path_loc_test WORKING_DIRECTORY ${CMAKE_BINARY_DIR})

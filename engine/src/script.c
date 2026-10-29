@@ -1,6 +1,8 @@
 #include "zephyra/script.h"
 #include "zephyra/audio.h"
 #include "zephyra/animation.h"
+#include "zephyra/localization.h"
+#include "zephyra/pathfinding.h"
 #include "zephyra/ui.h"
 #include "zephyra/particles.h"
 #include "zephyra/timeline.h"
@@ -82,6 +84,23 @@ void z_sapi_set_ui_text(ZGraphCtx *c, const char *target, const char *prefix, fl
     ZEntity e = target[0] ? find_by_name(c->scene, target) : c->self;
     ZEntityData *d = z_entity_get(c->scene, e);
     if (d && (d->mask & Z_COMP_UI)) snprintf(d->ui.text, sizeof d->ui.text, "%s%g", prefix, value);
+}
+void z_sapi_set_language(ZGraphCtx *c, const char *language) { (void)c; z_loc_set_language(language); }
+void z_sapi_move_along_path(ZGraphCtx *c, const char *tilemap, float tx, float ty, float speed) {
+    ZRigidbody *b = body_of(c);
+    if (!b) return;
+    ZPathGrid g;
+    if (!z_path_grid_from_tilemap(&g, c->scene, find_by_name(c->scene, tilemap))) return;
+    ZMat4 m = z_entity_world_matrix(c->scene, c->self);
+    ZVec2 pos = z_v2(m.m[12], m.m[13]), pts[64];
+    int n = z_path_find(&g, pos, z_v2(tx, ty), true, true, pts, 64);
+    z_path_grid_free(&g);
+    ZVec2 aim = z_v2(tx, ty);
+    if (n >= 2) aim = pts[1];
+    ZVec2 d = z_v2_sub(aim, pos);
+    float len = z_v2_len(d);
+    if (n == 0 || len < 0.05f) { b->velocity = z_v2(0, 0); return; }
+    b->velocity = z_v2_mul(d, speed / len);
 }
 void z_sapi_set_anim_param(ZGraphCtx *c, const char *target, const char *param, float value) {
     ZEntityData *d = target[0] ? z_entity_get(c->scene, find_by_name(c->scene, target)) : self_data(c);
@@ -325,6 +344,8 @@ static void exec_node(Interp *I, int id, int depth) {
     case ZN_SET_ANIM_SPEED: z_sapi_set_anim_speed(c, IN(1)); break;
     case ZN_SET_FLIP_X: z_sapi_set_flip_x(c, IN(1)); break;
     case ZN_SET_UI_TEXT: z_sapi_set_ui_text(c, n->text, n->text2, IN(1)); break;
+    case ZN_SET_LANGUAGE: z_sapi_set_language(c, n->text); break;
+    case ZN_MOVE_ALONG_PATH: z_sapi_move_along_path(c, n->text, IN(1), IN(2), IN(3)); break;
     case ZN_SET_ANIM_PARAM: z_sapi_set_anim_param(c, n->text2, n->text, IN(1)); break;
     case ZN_SET_UI_VALUE: z_sapi_set_ui_value(c, n->text, IN(1)); break;
     case ZN_SET_ACTIVE_BY_NAME: z_sapi_set_active_by_name(c, n->text, IN(1)); break;

@@ -37,6 +37,7 @@ int main(void) {
     z_scene_init(&scene, "Game");
     if (!z_scene_load(&scene, st.start_scene)) { Z_ERROR("Cannot load start scene %s", st.start_scene); return 1; }
 
+    if (st.localization[0] && z_loc_load(st.localization) && st.language[0]) z_loc_set_language(st.language);
     ZRuntime rt;
     z_runtime_init(&rt, &scene, z_window_input(win));
     z_runtime_apply_settings(&rt, &st);

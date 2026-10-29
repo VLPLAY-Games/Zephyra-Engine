@@ -87,6 +87,8 @@ static const ZNodeDef g_defs[ZN_COUNT] = {
     [ZN_STOP_ANIMATION] = {"stop_animation", "Stop Animation", "Animation", 1, 1, {{"", E, 0}}, {{"", E, 0}}, 0},
     [ZN_SET_ANIM_SPEED] = {"set_anim_speed", "Set Animation Speed", "Animation", 2, 1, {{"", E, 0}, {"Speed", F, 1}}, {{"", E, 0}}, 0},
     [ZN_SET_UI_TEXT]       = {"set_ui_text", "Set UI Text", "UI", 2, 1, {{"", E, 0}, {"Value", F, 0}}, {{"", E, 0}}, ZP_TEXT | ZP_TEXT2},
+    [ZN_SET_LANGUAGE]      = {"set_language", "Set Language", "Game", 1, 1, {{"", E, 0}}, {{"", E, 0}}, ZP_TEXT},
+    [ZN_MOVE_ALONG_PATH]   = {"move_along_path", "Move Along Path", "Physics", 4, 1, {{"", E, 0}, {"Target X", F, 0}, {"Target Y", F, 0}, {"Speed", F, 3}}, {{"", E, 0}}, ZP_TEXT},
     [ZN_SET_ANIM_PARAM]    = {"set_anim_param", "Set Animator Parameter", "Animation", 2, 1, {{"", E, 0}, {"Value", F, 0}}, {{"", E, 0}}, ZP_TEXT | ZP_TEXT2},
     [ZN_SET_UI_VALUE]      = {"set_ui_value", "Set UI Value", "UI", 2, 1, {{"", E, 0}, {"Value", F, 0}}, {{"", E, 0}}, ZP_TEXT},
     [ZN_GET_UI_VALUE]      = {"get_ui_value", "Get UI Value", "UI", 0, 1, {{0}}, {{"Value", F, 0}}, ZP_TEXT},
@@ -606,6 +608,18 @@ static void emit_chain(const ZGraph *g, SB *sb, int node_id, int ind, int depth)
         char *t = cstr(n->text), *p = cstr(n->text2), *v = expr_in(g, n, 1, depth);
         sb_add(sb, "%*sz_sapi_set_ui_text(c, %s, %s, %s);\n", ind, "", t, p, v);
         z_free(t); z_free(p); z_free(v);
+        break;
+    }
+    case ZN_SET_LANGUAGE: {
+        char *t = cstr(n->text);
+        sb_add(sb, "%*sz_sapi_set_language(c, %s);\n", ind, "", t);
+        z_free(t);
+        break;
+    }
+    case ZN_MOVE_ALONG_PATH: {
+        char *t = cstr(n->text), *x = expr_in(g, n, 1, depth), *y = expr_in(g, n, 2, depth), *v = expr_in(g, n, 3, depth);
+        sb_add(sb, "%*sz_sapi_move_along_path(c, %s, %s, %s, %s);\n", ind, "", t, x, y, v);
+        z_free(t); z_free(x); z_free(y); z_free(v);
         break;
     }
     case ZN_SET_ANIM_PARAM: {

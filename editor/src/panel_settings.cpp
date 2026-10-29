@@ -159,6 +159,14 @@ void panel_settings() {
         ImGui::SameLine();
         if (ImGui::Button("Write To Disk")) z_save_flush();
     }
+    if (section("Localization") && begin_table("##loc")) {
+        row("String Table (.zloc)");
+        if (ImGui::InputText("##loc", st.localization, sizeof st.localization)) changed();
+        row("Start Language");
+        if (ImGui::InputText("##lang", st.language, sizeof st.language)) changed();
+        ImGui::EndTable();
+        ImGui::TextDisabled("UI text starting with # is a key: #menu.start. Graphs switch language with Set Language.");
+    }
     if (section("Input Actions")) {
         static int listen = -1;
         const ZInput *in = ed.window ? z_window_input(ed.window) : nullptr;

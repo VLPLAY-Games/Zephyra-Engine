@@ -114,6 +114,8 @@ void  z_sapi_play_animation(ZGraphCtx *c, const char *clip);
 void  z_sapi_stop_animation(ZGraphCtx *c);
 void  z_sapi_set_anim_speed(ZGraphCtx *c, float speed);
 void  z_sapi_set_flip_x(ZGraphCtx *c, float flip);
+void  z_sapi_set_language(ZGraphCtx *c, const char *language);
+void  z_sapi_move_along_path(ZGraphCtx *c, const char *tilemap_name, float target_x, float target_y, float speed);   /* sets velocity towards the next waypoint */
 void  z_sapi_set_anim_param(ZGraphCtx *c, const char *target, const char *param, float value);   /* target name, empty = self */
 void  z_sapi_set_ui_value(ZGraphCtx *c, const char *target, float value);   /* slider / progress value, toggle on/off */
 float z_sapi_get_ui_value(ZGraphCtx *c, const char *target);

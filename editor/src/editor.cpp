@@ -1013,6 +1013,7 @@ void ed_play() {
     z_timeline_cache_clear();
     z_scene_copy(&ed.play_backup, &ed.scene);
     z_particles_reset();
+    if (ed.settings.localization[0] && z_loc_load(ed.settings.localization) && ed.settings.language[0]) z_loc_set_language(ed.settings.language);
     z_runtime_init(&ed.rt, &ed.scene, &ed.game_input);
     ed.rt.actions = &ed.actions;
     ed.actions.input = &ed.game_input;

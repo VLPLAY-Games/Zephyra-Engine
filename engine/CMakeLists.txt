@@ -17,6 +17,8 @@ add_library(zephyra STATIC
   src/particles.c
   src/timeline.c
   src/lighting.c
+  src/pathfinding.c
+  src/localization.c
   src/postfx.c
   src/save.c
   src/project.c

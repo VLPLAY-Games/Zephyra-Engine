@@ -44,6 +44,8 @@ bool z_project_settings_load(ZProjectSettings *s, const char *path) {
         else if (!strncmp(line, "company ", 8)) quoted(line, s->company, sizeof s->company);
         else if (!strncmp(line, "version ", 8)) quoted(line, s->version, sizeof s->version);
         else if (!strncmp(line, "icon ", 5)) quoted(line, s->icon, sizeof s->icon);
+        else if (!strncmp(line, "localization ", 13)) quoted(line, s->localization, sizeof s->localization);
+        else if (!strncmp(line, "language ", 9)) quoted(line, s->language, sizeof s->language);
         else if (!strncmp(line, "startscene ", 11)) quoted(line, s->start_scene, sizeof s->start_scene);
         else if (!strncmp(line, "window ", 7) && sscanf(line + 7, "%d %d", &a, &b) == 2) { s->width = a < 160 ? 160 : a; s->height = b < 120 ? 120 : b; }
         else if (!strncmp(line, "fullscreen ", 11) && sscanf(line + 11, "%d", &a) == 1) s->fullscreen = a != 0;
@@ -66,6 +68,7 @@ bool z_project_settings_save(const ZProjectSettings *s, const char *path) {
     fprintf(f, "ZPROJECT 1\nname \"%s\"\ntemplate \"%s\"\nengine \"%s\"\n", s->name, s->template_id, s->engine);
     fprintf(f, "product \"%s\"\ncompany \"%s\"\nversion \"%s\"\nicon \"%s\"\nstartscene \"%s\"\n", s->product, s->company, s->version, s->icon, s->start_scene);
     fprintf(f, "window %d %d\nfullscreen %d\nresizable %d\nvsync %d\nfpscap %d\n", s->width, s->height, s->fullscreen, s->resizable, s->vsync, s->fps_cap);
+    if (s->localization[0]) fprintf(f, "localization \"%s\"\nlanguage \"%s\"\n", s->localization, s->language);
     fprintf(f, "gravity %g %g\nphysics %d %g\nsaveslot %d\nautosave %d\n", s->gravity.x, s->gravity.y, s->physics_iterations, s->physics_step, s->default_slot, s->autosave_on_quit);
     fclose(f);
     return true;
