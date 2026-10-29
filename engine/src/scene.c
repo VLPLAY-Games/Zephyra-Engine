@@ -480,6 +480,7 @@ void z_postfx_defaults(ZPostFX *f) {
 
 void z_camera_defaults(ZCamera *c) {
     z_postfx_defaults(&c->fx);
+    c->viewport = (ZRect){0, 0, 1, 1};
     c->follow_speed = 6.0f;
     c->shake_max = 0.35f;
     c->shake_decay = 1.6f;
@@ -542,6 +543,8 @@ static void write_comps(Out *o, const ZEntityData *d, uint32_t only) {
             out_printf(o, "postfx %d %d %g %g %g %g %g %g %g %g %g %g %g %g %g\n", c->fx.enabled, c->fx.bloom, c->fx.bloom_threshold, c->fx.bloom_intensity,
                        c->fx.vignette, c->fx.saturation, c->fx.contrast, c->fx.brightness, c->fx.tint.r, c->fx.tint.g, c->fx.tint.b, c->fx.tint.a,
                        c->fx.scanlines, c->fx.aberration, c->fx.pixelate);
+        if (c->viewport_enabled)
+            out_printf(o, "camview %g %g %g %g %d %d\n", c->viewport.x, c->viewport.y, c->viewport.w, c->viewport.h, c->depth, c->border);
         out_printf(o, "camrig %g %g %g %g %g %d %g %g %g %g %g %g %g \"%s\"\n", c->follow_offset.x, c->follow_offset.y, c->follow_speed, c->dead_zone.x,
                    c->dead_zone.y, c->use_bounds, c->bounds.x, c->bounds.y, c->bounds.w, c->bounds.h, c->zoom_speed, c->shake_max, c->shake_decay, c->follow);
     }
@@ -796,6 +799,11 @@ bool z_scene_load(ZScene *s, const char *path) {
                 sscanf(line + 7, "%d %d %f %f %f %f %f %f %f %f %f %f %f %f %f", &en, &bl, &f->bloom_threshold, &f->bloom_intensity, &f->vignette,
                        &f->saturation, &f->contrast, &f->brightness, &f->tint.r, &f->tint.g, &f->tint.b, &f->tint.a, &f->scanlines, &f->aberration, &f->pixelate);
                 f->enabled = en != 0; f->bloom = bl != 0;
+            } else if (strncmp(line, "camview ", 8) == 0) {
+                ZCamera *c = &d->camera;
+                int bd = 0;
+                sscanf(line + 8, "%f %f %f %f %d %d", &c->viewport.x, &c->viewport.y, &c->viewport.w, &c->viewport.h, &c->depth, &bd);
+                c->viewport_enabled = true; c->border = bd != 0;
             } else if (strncmp(line, "camrig ", 7) == 0) {
                 ZCamera *c = &d->camera;
                 int ub = 0;

@@ -128,6 +128,23 @@ save-on-quit. Play mode applies the physics settings; **Build** names the execut
 `Build/game.zproject`, and the built game applies window, physics and save settings from it (Alt+Enter toggles fullscreen,
 Shift+Esc quits). **Build and Run** builds and starts the game. Nodes: *Set Fullscreen*, *Set Master Volume*.
 
+## Joints
+
+`Joint 2D` component: **Distance / Spring** (rigid rod, or a spring with frequency and damping), **Rope** (maximum distance, pulls
+only) and **Pin / hinge** (anchor points stay together). Connect to another entity by name or to a fixed world point; connected
+bodies do not collide unless *Collide Connected* is set. Anchors and the link are drawn when the entity is selected.
+
+## Audio mixing
+
+Four buses (SFX, Music, UI, Voice) with volumes, equal-power **panning**, volume **fades**, and a **music** channel with crossfade
+(`z_audio_music_play`). Audio Source components pick a bus and can be **positional**: volume and pan follow the distance to the
+listener (the primary camera). Nodes: *Play Music* (with fade), *Stop Music*, *Set Bus Volume*.
+
+## Extra camera views
+
+Enable *Extra View* on a camera to draw it into a part of the screen: a **minimap**, a rear-view, or **split-screen** (give two
+cameras their own halves). Each view has its own depth order, optional border and its own post-processing.
+
 ## Input actions
 
 `Assets/input.zinput` maps named actions (Jump, Left, Fire...) to keyboard keys, mouse buttons and **gamepad** buttons / stick
@@ -173,13 +190,11 @@ smooth filter, repeat, mipmaps; stored in `<image>.zimport`). Off-screen sprites
 ## Tests
 
 ```bash
-ctest --test-dir build --output-on-failure   # physics (+ layers, one-way, raycasts, broad phase), interpreter-vs-generated-C (all node types), input actions, audio, animation, animator controllers, UI layout/scroll/clicks/widgets, prefabs (nesting, overrides), tilemaps (auto-tiling), particles, timelines, delays, camera rig, shadow geometry, path finding, localization, post-processing data, asset archives, save slots, project settings
+ctest --test-dir build --output-on-failure   # physics (+ layers, one-way, raycasts, broad phase), interpreter-vs-generated-C (all node types), input actions, audio (+ mixer), joints, animation, animator controllers, UI layout/scroll/clicks/widgets, prefabs (nesting, overrides), tilemaps (auto-tiling), particles, timelines, delays, camera rig, shadow geometry, path finding, localization, post-processing data, asset archives, save slots, project settings
 ```
 
 ## Roadmap
 
-Not done yet: Windows build verification (the Win32 code is untested), sleeping bodies and joints, continuous collision, text input
-widgets, typed script variables (vectors, strings, arrays) and script debugging, normal-mapped lights and soft shadows, multiple
-cameras / split-screen, particle sub-emitters and collisions, 2D skeletal animation, isometric / hex tilemaps, an audio mixer and
-positional audio, MP3, sparse component storage (an entity is ~4 KB today), per-property prefab overrides, profiler and hot reload,
+Not done yet: Windows build verification (the Win32 code is untested), sleeping bodies and hinge limits / motors, continuous collision, text input
+widgets, typed script variables (vectors, strings, arrays) and script debugging, normal-mapped lights and soft shadows, particle sub-emitters and collisions, 2D skeletal animation, isometric / hex tilemaps, MP3, sparse component storage (an entity is ~4 KB today), per-property prefab overrides, profiler and hot reload,
 installers and icon embedding, web / mobile export, networking, ready-made dialogue / inventory / quest systems.

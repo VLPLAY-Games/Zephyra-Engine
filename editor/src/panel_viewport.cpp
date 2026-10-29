@@ -542,11 +542,7 @@ void panel_game_view() {
     z_rt_resize(&ed.game_rt, w, h);
     z_rt_bind(&ed.game_rt, w, h);
     ZEntity cam = z_scene_primary_camera(&ed.scene);
-    if (cam) {
-        z_scene_render_final(&ed.scene, cam, w, h);
-    } else {
-        z_renderer_clear({0, 0, 0, 1});
-    }
+    z_scene_render_cameras(&ed.scene, w, h);
     z_ui_render(&ed.scene, w, h);
     ZRenderStats gs = z_renderer_stats();
     ed.game_view_w = w; ed.game_view_h = h;

@@ -75,6 +75,11 @@ typedef struct ZCamera {
     float shake_decay;          /* trauma lost per second */
     float trauma, shake_clock, shake_x, shake_y;   /* runtime */
     ZPostFX fx;                 /* post-processing, see z_scene_render_final */
+    /* extra views (minimap, split-screen): see z_scene_render_cameras */
+    bool viewport_enabled;
+    ZRect viewport;             /* normalised screen rectangle, origin bottom-left */
+    int depth;                  /* draw order of extra views, low first */
+    bool border;                /* outline around an extra view */
 } ZCamera;
 
 typedef enum ZBodyType { Z_BODY_STATIC, Z_BODY_DYNAMIC, Z_BODY_KINEMATIC } ZBodyType;

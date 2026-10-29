@@ -95,12 +95,7 @@ int main(void) {
         int w, h;
         z_window_size(win, &w, &h);
         z_rt_bind(NULL, w, h);
-        ZEntity cam = z_scene_primary_camera(&scene);
-        if (cam) {
-            z_scene_render_final(&scene, cam, w, h);
-        } else {
-            z_renderer_clear((ZColor){0, 0, 0, 1});
-        }
+        z_scene_render_cameras(&scene, w, h);
         z_ui_render(&scene, w, h);
         z_window_swap(win);
 

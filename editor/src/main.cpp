@@ -171,6 +171,19 @@ int main(int argc, char **argv) {
                 ed.selected = z_scene_primary_camera(&ed.scene);
                 ed.focus_game_tab = true;
             }
+            else if (!strcmp(autotest, "minimap")) {
+                ZEntity mm = ed_create_ui(Z_UI_PANEL);   // not used: just make the scene busy
+                (void)mm;
+                ZEntity cam2 = z_entity_create(&ed.scene, "Minimap Camera", Z_NULL_ENTITY);
+                ZEntityData *cd = z_entity_get(&ed.scene, cam2);
+                cd->mask |= Z_COMP_CAMERA;
+                cd->camera = {};
+                cd->camera.ortho_size = 9; cd->camera.clear_color = {0.05f, 0.05f, 0.08f, 1};
+                z_camera_defaults(&cd->camera);
+                cd->camera.viewport_enabled = true; cd->camera.viewport = {0.72f, 0.04f, 0.26f, 0.3f}; cd->camera.border = true;
+                ed.selected = cam2;
+                ed.focus_game_tab = true;
+            }
             else if (!strcmp(autotest, "widgets")) {
                 ZEntity panel = ed_create_ui(Z_UI_PANEL);
                 auto *pd = z_entity_get(&ed.scene, panel);

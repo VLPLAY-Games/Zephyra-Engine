@@ -14,6 +14,9 @@ static struct {
     ZRenderTarget scene, half_a, half_b;
 } P;
 
+#define MAX_VIEWS 8
+static ZRenderTarget g_view_rt[MAX_VIEWS];
+
 static const char *VS =
     "#version 330 core\n"
     "out vec2 vUV;\n"
@@ -99,6 +102,7 @@ static void ensure(void) {
 }
 
 void z_postfx_shutdown(void) {
+    for (int i = 0; i < MAX_VIEWS; i++) z_rt_destroy(&g_view_rt[i]);
     if (!P.ready) return;
     z_rt_destroy(&P.scene); z_rt_destroy(&P.half_a); z_rt_destroy(&P.half_b);
     glDeleteProgram(P.prog_bright); glDeleteProgram(P.prog_blur); glDeleteProgram(P.prog_comp);
@@ -197,4 +201,60 @@ void z_scene_render_final(const ZScene *s, ZEntity cam, int w, int h) {
     glUseProgram(0);
     glBindVertexArray(0);
     glEnable(GL_BLEND);
+}
+
+/* ------------------------------------------------------------ extra views */
+
+ZRect z_camera_viewport_pixels(const ZCamera *c, int w, int h) {
+    ZRect v = c->viewport_enabled ? c->viewport : (ZRect){0, 0, 1, 1};
+    int x = (int)floorf(z_clamp(v.x, 0, 1) * (float)w), y = (int)floorf(z_clamp(v.y, 0, 1) * (float)h);
+    int rw = (int)floorf(z_clamp(v.w, 0, 1 - z_clamp(v.x, 0, 1)) * (float)w), rh = (int)floorf(z_clamp(v.h, 0, 1 - z_clamp(v.y, 0, 1)) * (float)h);
+    return (ZRect){(float)x, (float)y, (float)rw, (float)rh};
+}
+
+static void draw_view(const ZScene *s, ZEntity cam, int slot, int w, int h) {
+    const ZCamera *c = &z_entity_get_const(s, cam)->camera;
+    ZRect r = z_camera_viewport_pixels(c, w, h);
+    int rw = (int)r.w, rh = (int)r.h;
+    if (rw < 2 || rh < 2) return;
+    GLint fbo = 0, vpt[4];
+    glGetIntegerv(GL_FRAMEBUFFER_BINDING, &fbo);
+    glGetIntegerv(GL_VIEWPORT, vpt);
+    z_rt_resize(&g_view_rt[slot], rw, rh);
+    z_rt_bind(&g_view_rt[slot], rw, rh);
+    z_scene_render_final(s, cam, rw, rh);
+    glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)fbo);
+    glViewport(vpt[0], vpt[1], vpt[2], vpt[3]);
+    z_renderer_begin(z_mat4_ortho(0, (float)w, 0, (float)h, -1, 1));
+    z_draw_sprite(&g_view_rt[slot].color, z_mat4_trs(z_v2(r.x + r.w * 0.5f, r.y + r.h * 0.5f), 0, z_v2(1, 1)), z_v2(r.w, r.h), Z_COLOR_WHITE,
+                  (ZRect){0, 0, 1, 1}, false, true);
+    if (c->border) z_draw_rect_outline(z_mat4_trs(z_v2(r.x + r.w * 0.5f, r.y + r.h * 0.5f), 0, z_v2(1, 1)), z_v2(r.w, r.h), (ZColor){1, 1, 1, 0.9f});
+    z_renderer_end();
+}
+
+void z_scene_render_cameras(const ZScene *s, int w, int h) {
+    ZEntity primary = z_scene_primary_camera(s);
+    const ZEntityData *pd = z_entity_get_const(s, primary);
+    bool primary_view = pd && pd->camera.viewport_enabled;
+    if (!primary) { z_renderer_clear((ZColor){0, 0, 0, 1}); return; }
+    if (primary_view) z_renderer_clear((ZColor){0, 0, 0, 1});
+    else z_scene_render_final(s, primary, w, h);
+
+    ZEntity order[MAX_VIEWS];
+    int n = 0;
+    for (int i = 0; i < s->count && n < MAX_VIEWS; i++) {
+        const ZEntityData *d = &s->slots[i];
+        if (!d->alive || !(d->mask & Z_COMP_CAMERA) || !d->camera.viewport_enabled) continue;
+        ZEntity e = z_entity_handle(d, i);
+        if (!z_entity_active_in_hierarchy(s, e)) continue;
+        if (e == primary && !primary_view) continue;
+        order[n++] = e;
+    }
+    for (int i = 1; i < n; i++) {   /* insertion sort by depth, stable */
+        ZEntity key = order[i];
+        int j = i - 1;
+        while (j >= 0 && z_entity_get_const(s, order[j])->camera.depth > z_entity_get_const(s, key)->camera.depth) { order[j + 1] = order[j]; j--; }
+        order[j + 1] = key;
+    }
+    for (int i = 0; i < n; i++) draw_view(s, order[i], i, w, h);
 }

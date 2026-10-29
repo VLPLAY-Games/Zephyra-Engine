@@ -146,6 +146,27 @@ int main(void) {
         const ZPostFX *f = &z_entity_get_const(&l, z_scene_find_name(&l, "cam"))->camera.fx;
         CHECK(f->enabled && f->bloom && f->vignette == 0.6f && f->pixelate == 4 && f->tint.g == 0.9f && f->saturation == 1.0f && f->bloom_threshold == 0.7f, "post-processing round trip");
         remove("fx.zscene");
+        { /* extra views */
+            ZCamera c; memset(&c, 0, sizeof c);
+            z_camera_defaults(&c);
+            ZRect full = z_camera_viewport_pixels(&c, 800, 600);
+            CHECK(full.x == 0 && full.w == 800 && full.h == 600, "no extra view: full screen");
+            c.viewport_enabled = true; c.viewport = (ZRect){0.5f, 0.25f, 0.5f, 0.5f};
+            ZRect r = z_camera_viewport_pixels(&c, 800, 600);
+            CHECK(r.x == 400 && r.y == 150 && r.w == 400 && r.h == 300, "viewport pixels %g %g %g %g", r.x, r.y, r.w, r.h);
+            c.viewport = (ZRect){0.9f, 0.9f, 0.5f, 0.5f};
+            r = z_camera_viewport_pixels(&c, 800, 600);
+            CHECK(r.x + r.w <= 800 && r.y + r.h <= 600, "viewport clamped to the screen");
+            ZEntityData *cdd = z_entity_get(&s, cam);
+            cdd->camera.viewport_enabled = true; cdd->camera.viewport = (ZRect){0.1f, 0.2f, 0.3f, 0.4f}; cdd->camera.depth = 2; cdd->camera.border = true;
+            z_scene_save(&s, "view.zscene");
+            ZScene vl; z_scene_init(&vl, "x");
+            CHECK(z_scene_load(&vl, "view.zscene"), "load views");
+            const ZCamera *vc = &z_entity_get_const(&vl, z_scene_find_name(&vl, "cam"))->camera;
+            CHECK(vc->viewport_enabled && vc->viewport.w == 0.3f && vc->depth == 2 && vc->border, "camera view round trip");
+            remove("view.zscene");
+            z_scene_free(&vl);
+        }
         z_scene_free(&s); z_scene_free(&l);
     }
     if (failures) { printf("%d failure(s)\n", failures); return 1; }
