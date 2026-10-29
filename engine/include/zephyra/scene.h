@@ -267,6 +267,7 @@ typedef struct ZLight {
     float cone;                 /* spot full opening angle, degrees */
     float cone_soft;            /* spot edge softness, degrees */
     bool shadows;               /* occluded by shadow-casting colliders / tilemaps */
+    float softness;             /* radius of the light source in world units: > 0 gives soft shadow edges (penumbra) */
 } ZLight;
 
 typedef enum ZJointType {

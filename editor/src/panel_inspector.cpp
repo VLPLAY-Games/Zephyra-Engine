@@ -795,6 +795,10 @@ void panel_inspector() {
                 }
                 begin_row("Casts Shadows");
                 if (ImGui::Checkbox("##lsh", &l.shadows)) ed_mark_edited();
+                if (l.shadows) {
+                    begin_row("Shadow Softness");
+                    if (ImGui::DragFloat("##lsoft", &l.softness, 0.01f, 0, 3, "%.2f units")) ed_mark_edited();
+                }
             }
             ImGui::EndTable();
             if (l.type == Z_LIGHT_GLOBAL) ImGui::TextDisabled("Global lights add up to the ambient colour of the scene.");

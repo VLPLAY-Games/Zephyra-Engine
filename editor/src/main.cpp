@@ -155,6 +155,14 @@ int main(int argc, char **argv) {
                 ed_rescan_assets(true);
                 ed_open_ctrl("Assets/Animations/Hero.zctrl");
             }
+            else if (!strcmp(autotest, "softlight")) {
+                Z_SCENE_FOREACH(&ed.scene, e) {
+                    ZEntityData *ld = z_entity_get(&ed.scene, e);
+                    if (ld->mask & Z_COMP_LIGHT) { if (ld->light.type != Z_LIGHT_GLOBAL) { ld->light.shadows = true; ld->light.softness = 0.5f; ld->light.radius = 7; ld->light.intensity = 1.6f; } }
+                    if ((ld->mask & Z_COMP_COLLIDER) && !strncmp(ld->name, "Crate", 5)) ld->collider.casts_shadow = true;
+                }
+                ed.focus_game_tab = true;
+            }
             else if (!strcmp(autotest, "multi")) {
                 Z_SCENE_FOREACH(&ed.scene, e)
                     if (!strncmp(z_entity_get(&ed.scene, e)->name, "Crate ", 6) || !strcmp(z_entity_get(&ed.scene, e)->name, "Player")) { if (!ed.selected) ed_select(e); else ed_toggle_select(e); }

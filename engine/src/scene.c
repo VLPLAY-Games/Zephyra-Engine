@@ -595,8 +595,8 @@ static void write_comps(Out *o, const ZEntityData *d, uint32_t only) {
         }
     }
     if ((d->mask & Z_COMP_LIGHT) && (!only || only == Z_COMP_LIGHT))
-        out_printf(o, "light %d %g %g %g %g %g %g %g %g %g %g %d\n", d->light.type, d->light.color.r, d->light.color.g, d->light.color.b, d->light.color.a,
-                   d->light.intensity, d->light.radius, d->light.falloff, d->light.angle, d->light.cone, d->light.cone_soft, d->light.shadows);
+        out_printf(o, "light %d %g %g %g %g %g %g %g %g %g %g %d %g\n", d->light.type, d->light.color.r, d->light.color.g, d->light.color.b, d->light.color.a,
+                   d->light.intensity, d->light.radius, d->light.falloff, d->light.angle, d->light.cone, d->light.cone_soft, d->light.shadows, d->light.softness);
     if ((d->mask & Z_COMP_JOINT) && (!only || only == Z_COMP_JOINT))
         out_printf(o, "joint %d %g %g %g %g %g %g %g %d %d %g %g %d %g %g \"%s\"\n", d->joint.type, d->joint.anchor.x, d->joint.anchor.y, d->joint.target_anchor.x,
                    d->joint.target_anchor.y, d->joint.length, d->joint.frequency, d->joint.damping, d->joint.collide_connected, d->joint.motor,
@@ -810,8 +810,8 @@ bool z_scene_load(ZScene *s, const char *path) {
                 ZLight *l = &d->light;
                 int type = 0, sh = 0;
                 z_entity_add_light(d, Z_LIGHT_POINT);
-                sscanf(line + 6, "%d %f %f %f %f %f %f %f %f %f %f %d", &type, &l->color.r, &l->color.g, &l->color.b, &l->color.a, &l->intensity,
-                       &l->radius, &l->falloff, &l->angle, &l->cone, &l->cone_soft, &sh);
+                sscanf(line + 6, "%d %f %f %f %f %f %f %f %f %f %f %d %f", &type, &l->color.r, &l->color.g, &l->color.b, &l->color.a, &l->intensity,
+                       &l->radius, &l->falloff, &l->angle, &l->cone, &l->cone_soft, &sh, &l->softness);
                 l->type = type; l->shadows = sh != 0;
             } else if (strncmp(line, "postfx ", 7) == 0) {
                 ZPostFX *f = &d->camera.fx;

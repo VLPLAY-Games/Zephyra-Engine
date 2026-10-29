@@ -245,22 +245,33 @@ void z_scene_render_lit(const ZScene *s, ZMat4 vp, int w, int h) {
     for (int i = 0; i < nl; i++) {
         const LightInfo *li = &lights[i];
         if (!li->l->shadows || npoly == 0) { draw_light(vp, li); continue; }
-        z_rt_bind(&L.scratch, w, h);            /* shadowed light: light + shadow volumes in a scratch target */
-        z_renderer_clear((ZColor){0, 0, 0, 1});
-        draw_light(vp, li);
-        z_renderer_begin(vp);
-        z_draw_set_blend(Z_BLEND_SHADOW);
-        for (int k = 0; k < npoly; k++) {
-            const Poly *pl = &polys[k];
-            if (pl->box.x > li->pos.x + li->radius || pl->box.x + pl->box.w < li->pos.x - li->radius ||
-                pl->box.y > li->pos.y + li->radius || pl->box.y + pl->box.h < li->pos.y - li->radius) continue;
-            ZVec2 quads[MAX_POLY_PTS][4];
-            int nq = z_shadow_volume(li->pos, li->radius * 3.0f, pl->p, pl->n, quads);
-            for (int q = 0; q < nq; q++) z_draw_quad_points(NULL, quads[q], (ZColor){0, 0, 0, 1});
+        int samples = li->l->softness > 0.001f ? 7 : 1;   /* soft shadows: average hard shadows from points on the light's disc */
+        ZLight part = *li->l;
+        part.intensity /= (float)samples;
+        for (int sm = 0; sm < samples; sm++) {
+            LightInfo sample = *li;
+            sample.l = &part;
+            if (sm > 0) {
+                float a = (float)(sm - 1) / 6.0f * 2.0f * Z_PI;
+                sample.pos = z_v2_add(li->pos, z_v2(cosf(a) * li->l->softness, sinf(a) * li->l->softness));
+            }
+            z_rt_bind(&L.scratch, w, h);        /* shadowed light: light + shadow volumes in a scratch target */
+            z_renderer_clear((ZColor){0, 0, 0, 1});
+            draw_light(vp, &sample);
+            z_renderer_begin(vp);
+            z_draw_set_blend(Z_BLEND_SHADOW);
+            for (int k = 0; k < npoly; k++) {
+                const Poly *pl = &polys[k];
+                if (pl->box.x > li->pos.x + li->radius || pl->box.x + pl->box.w < li->pos.x - li->radius ||
+                    pl->box.y > li->pos.y + li->radius || pl->box.y + pl->box.h < li->pos.y - li->radius) continue;
+                ZVec2 quads[MAX_POLY_PTS][4];
+                int nq = z_shadow_volume(sample.pos, li->radius * 3.0f, pl->p, pl->n, quads);
+                for (int q = 0; q < nq; q++) z_draw_quad_points(NULL, quads[q], (ZColor){0, 0, 0, 1});
+            }
+            z_renderer_end();
+            z_rt_bind(&L.lightmap, w, h);
+            fullscreen(&L.scratch.color, Z_BLEND_ADD);
         }
-        z_renderer_end();
-        z_rt_bind(&L.lightmap, w, h);
-        fullscreen(&L.scratch.color, Z_BLEND_ADD);
     }
     z_free(polys);
 
