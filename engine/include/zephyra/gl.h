@@ -32,6 +32,11 @@ typedef void GLvoid;
 #define GL_SCISSOR_TEST 0x0C11
 #define GL_DEPTH_TEST 0x0B71
 #define GL_CULL_FACE 0x0B44
+#define GL_TEXTURE_CUBE_MAP 0x8513
+#define GL_TEXTURE_CUBE_MAP_POSITIVE_X 0x8515
+#define GL_TEXTURE_WRAP_R 0x8072
+#define GL_R32F 0x822E
+#define GL_RED 0x1903
 #define GL_LESS 0x0201
 #define GL_LEQUAL 0x0203
 #define GL_BACK 0x0405

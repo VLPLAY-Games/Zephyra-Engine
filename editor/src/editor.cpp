@@ -891,7 +891,7 @@ void ed_create_demo_3d(bool full) {
         gd->mesh.color = {1, 0.5f, 0.2f, 1}; gd->mesh.emissive = {1, 0.5f, 0.2f, 4}; gd->mesh.cast_shadow = false;
         place(glow, 4.4f, 0.4f, 2.6f);
         ZEntity pl = ed_create_light3d(Z_LIGHT_POINT);
-        z_entity_get(&ed.scene, pl)->light.color = {1, 0.55f, 0.25f, 1}; z_entity_get(&ed.scene, pl)->light.intensity = 25; z_entity_get(&ed.scene, pl)->light.radius = 7;
+        z_entity_get(&ed.scene, pl)->light.color = {1, 0.55f, 0.25f, 1}; z_entity_get(&ed.scene, pl)->light.intensity = 25; z_entity_get(&ed.scene, pl)->light.radius = 9; z_entity_get(&ed.scene, pl)->light.shadows = true;
         place(pl, 4.4f, 1.0f, 2.6f);
     }
     ed.view3d = was3d;

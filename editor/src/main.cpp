@@ -192,6 +192,19 @@ int main(int argc, char **argv) {
                 Z_SCENE_FOREACH(&ed.scene, e) if (!strcmp(z_entity_get(&ed.scene, e)->name, "Sphere")) { ed.selected = e; break; }
                 ed.focus_scene_tab = true;
             }
+            else if (!strcmp(autotest, "pointshadow")) {
+                ed_new_scene();
+                ZEntity c2d = z_scene_primary_camera(&ed.scene);
+                if (c2d) z_entity_destroy(&ed.scene, c2d);
+                ed_create_demo_3d(true);
+                std::vector<ZEntity> kill;
+                Z_SCENE_FOREACH(&ed.scene, e) { ZEntityData *ld = z_entity_get(&ed.scene, e); if ((ld->mask & Z_COMP_LIGHT) && ld->light.type != Z_LIGHT_POINT) kill.push_back(e); }
+                for (ZEntity e : kill) z_entity_destroy(&ed.scene, e);
+                Z_SCENE_FOREACH(&ed.scene, e) { ZEntityData *ld = z_entity_get(&ed.scene, e); if (ld->mask & Z_COMP_LIGHT) { ld->light.intensity = 120; ld->light.radius = 14; ld->light.color = {1, 0.9f, 0.8f, 1}; ld->transform.position = {-0.5f, 3.2f}; ld->transform.z = 0.8f; } }
+                ed.view3d = true;
+                ed.cam3.pos = {5.5f, 4.5f, 8.0f}; ed.cam3.yaw = -0.6f; ed.cam3.pitch = -0.4f;
+                ed.focus_scene_tab = true;
+            }
             else if (!strcmp(autotest, "multi")) {
                 Z_SCENE_FOREACH(&ed.scene, e)
                     if (!strncmp(z_entity_get(&ed.scene, e)->name, "Crate ", 6) || !strcmp(z_entity_get(&ed.scene, e)->name, "Player")) { if (!ed.selected) ed_select(e); else ed_toggle_select(e); }

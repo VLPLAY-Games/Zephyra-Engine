@@ -27,6 +27,7 @@ static const char *FS_MESH =
     "uniform vec3 uEye; uniform vec3 uAmbient; uniform vec3 uSky;\n"
     "uniform int uLightCount; uniform vec4 uLPos[8]; uniform vec4 uLDir[8]; uniform vec4 uLCol[8]; uniform vec4 uLSpot[8];\n"
     "uniform sampler2D uShadowMap; uniform mat4 uShadowVP; uniform int uShadowLight; uniform int uReceive; uniform float uShadowTexel;\n"
+    "uniform samplerCube uPointShadow; uniform int uPointLight; uniform vec3 uPointPos; uniform float uPointRange;\n"
     "const float PI = 3.14159265;\n"
     "float shadowAt(vec3 wp, float ndl){\n"
     "  vec4 sp = uShadowVP * vec4(wp, 1.0); vec3 p = sp.xyz / sp.w * 0.5 + 0.5;\n"
@@ -34,6 +35,12 @@ static const char *FS_MESH =
     "  float bias = max(0.0035 * (1.0 - ndl), 0.0007); float s = 0.0;\n"
     "  for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) s += (p.z - bias > texture(uShadowMap, p.xy + vec2(x, y) * uShadowTexel).r) ? 0.0 : 1.0;\n"
     "  return s / 9.0; }\n"
+    "float pointShadowAt(vec3 wp, float ndl){\n"
+    "  vec3 fd = wp - uPointPos; float cur = length(fd) / uPointRange; if (cur >= 1.0) return 1.0;\n"
+    "  float bias = 0.012 + 0.03 * (1.0 - ndl); float s = 0.0; float k = 0.012 * cur * 6.0;\n"
+    "  vec3 o[5] = vec3[5](vec3(0.0), vec3(k, 0.0, 0.0), vec3(-k, 0.0, 0.0), vec3(0.0, k, 0.0), vec3(0.0, 0.0, k));\n"
+    "  for (int i = 0; i < 5; i++) s += (cur - bias > texture(uPointShadow, fd + o[i]).r) ? 0.0 : 1.0;\n"
+    "  return s / 5.0; }\n"
     "void main(){\n"
     "  vec4 tex = uHasTex == 1 ? texture(uTex, vUV * uUVScale) : vec4(1.0);\n"
     "  if (uUnlit == 1) { oCol = vec4(uColor.rgb * tex.rgb + uEmissive, uColor.a * tex.a); return; }\n"
@@ -50,7 +57,7 @@ static const char *FS_MESH =
     "      float f = clamp(1.0 - pow(dist / max(r, 1e-3), 4.0), 0.0, 1.0); att = f * f / (dist * dist + 1.0);\n"
     "      if (type > 0.5) att *= smoothstep(uLDir[i].w, uLSpot[i].x, dot(-L, uLDir[i].xyz)); }\n"
     "    float NL = max(dot(N, L), 0.0); if (NL <= 0.0 || att <= 0.0) continue;\n"
-    "    float sh = (i == uShadowLight && uReceive == 1) ? shadowAt(vPos, NL) : 1.0;\n"
+    "    float sh = 1.0; if (uReceive == 1) { if (i == uShadowLight) sh = shadowAt(vPos, NL); else if (i == uPointLight) sh = pointShadowAt(vPos, NL); }\n"
     "    vec3 H = normalize(V + L); float NH = max(dot(N, H), 0.0), VH = max(dot(V, H), 0.0);\n"
     "    float d = NH * NH * (a2 - 1.0) + 1.0; float D = a2 / (PI * d * d);\n"
     "    float k = (rough + 1.0) * (rough + 1.0) / 8.0; float G = (NL / (NL * (1.0 - k) + k)) * (NV / (NV * (1.0 - k) + k));\n"
@@ -69,6 +76,12 @@ static const char *FS_MESH =
 static const char *FS_DEPTH = "#version 330 core\nvoid main(){}\n";
 static const char *VS_DEPTH =
     "#version 330 core\nlayout(location=0) in vec3 aPos; uniform mat4 uModel; uniform mat4 uVP;\nvoid main(){ gl_Position = uVP * uModel * vec4(aPos, 1.0); }\n";
+
+static const char *VS_PSHADOW =
+    "#version 330 core\nlayout(location=0) in vec3 aPos; uniform mat4 uModel; uniform mat4 uVP; out vec3 vW;\n"
+    "void main(){ vec4 w = uModel * vec4(aPos, 1.0); vW = w.xyz; gl_Position = uVP * w; }\n";
+static const char *FS_PSHADOW =
+    "#version 330 core\nin vec3 vW; uniform vec3 uLight; uniform float uRange; out vec4 oCol;\nvoid main(){ oCol = vec4(length(vW - uLight) / uRange, 0.0, 0.0, 1.0); }\n";
 
 static const char *VS_SKY =
     "#version 330 core\nout vec2 vP;\n"
@@ -100,8 +113,9 @@ static GLuint program(const char *vs, const char *fs) {
 
 static struct {
     bool ready;
-    GLuint mesh, depth, sky, vao;
+    GLuint mesh, depth, sky, vao, pshadow;
     ZRenderTarget shadow;
+    GLuint pcube, pdepth, pfbo;
     struct { char path[256]; ZTexture tex; } *tex;
     int tex_count, tex_cap;
 } R3;
@@ -113,6 +127,7 @@ static void ensure(void) {
     R3.mesh = program(VS_MESH, FS_MESH);
     R3.depth = program(VS_DEPTH, FS_DEPTH);
     R3.sky = program(VS_SKY, FS_SKY);
+    R3.pshadow = program(VS_PSHADOW, FS_PSHADOW);
     glGenVertexArrays(1, &R3.vao);
     R3.ready = true;
 }
@@ -138,7 +153,8 @@ void z_render3d_shutdown(void) {
     for (int i = 0; i < R3.tex_count; i++) z_texture_destroy(&R3.tex[i].tex);
     z_free(R3.tex);
     z_rt_destroy(&R3.shadow);
-    glDeleteProgram(R3.mesh); glDeleteProgram(R3.depth); glDeleteProgram(R3.sky);
+    glDeleteProgram(R3.mesh); glDeleteProgram(R3.depth); glDeleteProgram(R3.sky); glDeleteProgram(R3.pshadow);
+    if (R3.pcube) { glDeleteTextures(1, &R3.pcube); glDeleteTextures(1, &R3.pdepth); glDeleteFramebuffers(1, &R3.pfbo); }
     glDeleteVertexArrays(1, &R3.vao);
     z_mesh_cache_clear();
     z_terrain_cache_clear();
@@ -178,11 +194,12 @@ static int collect(const ZScene *s, ZVec3 eye, Item **out) {
     return n;
 }
 
-typedef struct LightU { float pos[MAX_LIGHTS][4], dir[MAX_LIGHTS][4], col[MAX_LIGHTS][4], spot[MAX_LIGHTS][4]; int count, shadow_light; ZVec3 ambient; ZMat4 shadow_vp; bool has_shadow; } LightU;
+typedef struct LightU { int point_light; ZVec3 point_pos; float point_range; bool has_point_shadow; float pos[MAX_LIGHTS][4], dir[MAX_LIGHTS][4], col[MAX_LIGHTS][4], spot[MAX_LIGHTS][4]; int count, shadow_light; ZVec3 ambient; ZMat4 shadow_vp; bool has_shadow; } LightU;
 
 static void gather_lights(const ZScene *s, LightU *L, ZMat4 *shadow_view_out, ZEntity *shadow_entity) {
     memset(L, 0, sizeof *L);
     L->shadow_light = -1;
+    L->point_light = -1;
     L->shadow_vp = z_mat4_identity();
     *shadow_entity = Z_NULL_ENTITY;
     for (int i = 0; i < s->count; i++) {
@@ -208,6 +225,7 @@ static void gather_lights(const ZScene *s, LightU *L, ZMat4 *shadow_view_out, ZE
         }
         L->col[n][0] = l->color.r * k; L->col[n][1] = l->color.g * k; L->col[n][2] = l->color.b * k; L->col[n][3] = l->radius > 0 ? l->radius : 10.0f;
         if (l->shadows && L->shadow_light < 0 && (l->type == Z_LIGHT_DIRECTIONAL || l->type == Z_LIGHT_SPOT)) { L->shadow_light = n; *shadow_entity = e; }
+        else if (l->shadows && L->point_light < 0 && l->type == Z_LIGHT_POINT) { L->point_light = n; L->point_pos = pos; L->point_range = l->radius > 0 ? l->radius : 10.0f; }
     }
     (void)shadow_view_out;
 }
@@ -282,6 +300,53 @@ static void render_shadow(const ZScene *s, LightU *L, ZEntity light, Item *items
     glCullFace(GL_BACK);
 }
 
+#define PSHADOW_SIZE 1024
+
+static void render_point_shadow(LightU *L, Item *items, int n) {
+    if (!R3.pcube) {
+        glGenTextures(1, &R3.pcube);
+        glBindTexture(GL_TEXTURE_CUBE_MAP, R3.pcube);
+        for (int f = 0; f < 6; f++) glTexImage2D(GL_TEXTURE_CUBE_MAP_POSITIVE_X + (GLenum)f, 0, GL_R32F, PSHADOW_SIZE, PSHADOW_SIZE, 0, GL_RED, GL_FLOAT, NULL);
+        glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_CUBE_MAP, GL_TEXTURE_WRAP_R, GL_CLAMP_TO_EDGE);
+        glGenTextures(1, &R3.pdepth);
+        glBindTexture(GL_TEXTURE_2D, R3.pdepth);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, PSHADOW_SIZE, PSHADOW_SIZE, 0, GL_DEPTH_COMPONENT, GL_FLOAT, NULL);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        glGenFramebuffers(1, &R3.pfbo);
+    }
+    static const float dirs[6][6] = {{1, 0, 0, 0, -1, 0}, {-1, 0, 0, 0, -1, 0}, {0, 1, 0, 0, 0, 1}, {0, -1, 0, 0, 0, -1}, {0, 0, 1, 0, -1, 0}, {0, 0, -1, 0, -1, 0}};
+    ZMat4 proj = z_mat4_perspective(90.0f * Z_DEG2RAD, 1.0f, 0.05f, L->point_range);
+    glBindFramebuffer(GL_FRAMEBUFFER, R3.pfbo);
+    glViewport(0, 0, PSHADOW_SIZE, PSHADOW_SIZE);
+    glEnable(GL_DEPTH_TEST);
+    glDepthMask(GL_TRUE);
+    glDisable(GL_BLEND);
+    glEnable(GL_CULL_FACE);
+    glCullFace(GL_BACK);
+    glUseProgram(R3.pshadow);
+    glUniform3f(U(R3.pshadow, "uLight"), L->point_pos.x, L->point_pos.y, L->point_pos.z);
+    glUniform1f(U(R3.pshadow, "uRange"), L->point_range);
+    for (int f = 0; f < 6; f++) {
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_CUBE_MAP_POSITIVE_X + (GLenum)f, R3.pcube, 0);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, R3.pdepth, 0);
+        glClearColor(1, 1, 1, 1);
+        glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+        ZVec3 d = z_v3(dirs[f][0], dirs[f][1], dirs[f][2]), up = z_v3(dirs[f][3], dirs[f][4], dirs[f][5]);
+        set_mat(R3.pshadow, "uVP", z_mat4_mul(proj, z_mat4_look_at(L->point_pos, z_v3_add(L->point_pos, d), up)));
+        for (int i = 0; i < n; i++) {
+            if (!items[i].mr.cast_shadow || items[i].mr.color.a < 0.99f) continue;
+            set_mat(R3.pshadow, "uModel", items[i].model);
+            z_mesh_draw(items[i].mesh);
+        }
+    }
+    L->has_point_shadow = true;
+}
+
 static void draw_item(const Item *it, GLuint prog) {
     const ZMeshRenderer *m = &it->mr;
     set_mat(prog, "uModel", it->model);
@@ -325,6 +390,7 @@ void z_render3d_scene(const ZScene *s, const ZRenderView3D *v, int w, int h) {
     }
     if (L.shadow_light >= 0 && shadow_e) render_shadow(s, &L, shadow_e, items, n);
     else L.shadow_light = -1;
+    if (L.point_light >= 0) render_point_shadow(&L, items, n);
 
     glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)fbo);
     glViewport(vp4[0], vp4[1], vp4[2], vp4[3]);
@@ -365,6 +431,12 @@ void z_render3d_scene(const ZScene *s, const ZRenderView3D *v, int w, int h) {
     glUniform1i(U(P, "uTex"), 0);
     glUniform1i(U(P, "uNormalTex"), 1);
     glUniform1i(U(P, "uShadowMap"), 2);
+    glUniform1i(U(P, "uPointShadow"), 3);
+    glUniform1i(U(P, "uPointLight"), L.has_point_shadow ? L.point_light : -1);
+    glUniform3f(U(P, "uPointPos"), L.point_pos.x, L.point_pos.y, L.point_pos.z);
+    glUniform1f(U(P, "uPointRange"), L.point_range > 0 ? L.point_range : 1.0f);
+    glActiveTexture(GL_TEXTURE0 + 3);
+    glBindTexture(GL_TEXTURE_CUBE_MAP, L.has_point_shadow ? R3.pcube : 0);
     glActiveTexture(GL_TEXTURE0 + 2);
     glBindTexture(GL_TEXTURE_2D, L.has_shadow ? R3.shadow.depth : 0);
     glActiveTexture(GL_TEXTURE0);
@@ -386,6 +458,7 @@ void z_render3d_scene(const ZScene *s, const ZRenderView3D *v, int w, int h) {
     }
     z_free(items);
 
+    glActiveTexture(GL_TEXTURE0 + 3); glBindTexture(GL_TEXTURE_CUBE_MAP, 0);
     glActiveTexture(GL_TEXTURE0 + 2); glBindTexture(GL_TEXTURE_2D, 0);
     glActiveTexture(GL_TEXTURE0 + 1); glBindTexture(GL_TEXTURE_2D, 0);
     glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, 0);
