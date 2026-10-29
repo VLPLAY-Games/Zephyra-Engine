@@ -4,6 +4,7 @@
 #define ZEPHYRA_SCRIPT_H
 
 #include "zephyra/graph.h"
+#include "zephyra/input.h"
 #include "zephyra/physics.h"
 #include "zephyra/platform.h"
 
@@ -28,6 +29,7 @@ typedef struct ZRuntime {
     bool mouse_down;
     struct ZTimer *timers;   /* pending Delay nodes */
     int timer_count, timer_cap;
+    struct ZInputMap *actions;  /* optional host-owned action map used by action nodes */
     float mouse_wheel;      /* wheel steps this frame (positive = up) */
     /* runtime -> host */
     char pending_scene[256];
@@ -96,6 +98,12 @@ void  z_sapi_add_impulse(ZGraphCtx *c, float x, float y);
 void  z_sapi_set_color(ZGraphCtx *c, float r, float g, float b, float a);
 float z_sapi_key_down(ZGraphCtx *c, int key);
 float z_sapi_key_axis(ZGraphCtx *c, int neg_key, int pos_key);
+float z_sapi_action_value(ZGraphCtx *c, const char *action);
+float z_sapi_action_down(ZGraphCtx *c, const char *action);
+float z_sapi_action_pressed(ZGraphCtx *c, const char *action);
+float z_sapi_action_axis(ZGraphCtx *c, const char *negative, const char *positive);
+float z_sapi_raycast_hit(ZGraphCtx *c, float dir_x, float dir_y, float max_dist);       /* from the entity's position, ignoring itself */
+float z_sapi_raycast_distance(ZGraphCtx *c, float dir_x, float dir_y, float max_dist);  /* -1 when nothing is hit */
 float z_sapi_other_name_is(ZGraphCtx *c, const char *name);
 float z_sapi_random(ZGraphCtx *c, float lo, float hi);
 float z_sapi_divide(float a, float b);

@@ -3,6 +3,7 @@
 #define ZEPHYRA_H
 #include "zephyra/core.h"
 #include "zephyra/platform.h"
+#include "zephyra/input.h"
 #include "zephyra/renderer.h"
 #include "zephyra/scene.h"
 #include "zephyra/physics.h"

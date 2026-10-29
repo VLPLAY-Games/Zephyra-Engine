@@ -517,7 +517,7 @@ static bool body_raycast(const Body *b, ZVec2 o, ZVec2 dir, float max_dist, floa
     return true;
 }
 
-bool z_physics_raycast(ZScene *scene, ZVec2 origin, ZVec2 dir, float max_dist, uint32_t layer_mask, ZRayHit *hit) {
+bool z_physics_raycast(ZScene *scene, ZVec2 origin, ZVec2 dir, float max_dist, uint32_t layer_mask, ZEntity ignore, ZRayHit *hit) {
     float l = sqrtf(dot(dir, dir));
     if (l < 1e-8f) return false;
     dir = mul(dir, 1.0f / l);
@@ -529,7 +529,7 @@ bool z_physics_raycast(ZScene *scene, ZVec2 origin, ZVec2 dir, float max_dist, u
     ZVec2 bn = v2(0, 0);
     for (int i = 0; i < n; i++) {
         Body *b = &bodies[i];
-        if (!b->has_shape || b->trigger || !((layer_mask >> b->layer) & 1u)) continue;
+        if (!b->has_shape || b->trigger || b->e == ignore || !((layer_mask >> b->layer) & 1u)) continue;
         update_center(b);
         float t;
         ZVec2 nrm;

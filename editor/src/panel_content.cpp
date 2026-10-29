@@ -166,6 +166,16 @@ void panel_content() {
             ImGui::Text("%s", name.c_str());
             ImGui::EndDragDropSource();
         }
+        if (!it.dir && icon == Icon::Image && ImGui::BeginPopupContextItem("##ctx")) {
+            ZTextureImport st = z_texture_import_get(gp.c_str());
+            bool changed = false;
+            ImGui::TextDisabled("Import settings");
+            changed |= ImGui::Checkbox("Smooth (linear filter)", &st.linear);
+            changed |= ImGui::Checkbox("Repeat (tiling)", &st.repeat);
+            changed |= ImGui::Checkbox("Mipmaps", &st.mipmaps);
+            if (changed) { z_texture_import_save(gp.c_str(), &st); z_texture_cache_invalidate(gp.c_str()); }
+            ImGui::EndPopup();
+        }
         if (!it.dir && icon == Icon::Prefab && ImGui::BeginPopupContextItem("##ctx")) {
             if (ImGui::MenuItem("Instantiate in Scene")) { ZEntity n = ed_instantiate_prefab(gp, Z_NULL_ENTITY, nullptr); if (n) ed_select(n); }
             ImGui::EndPopup();

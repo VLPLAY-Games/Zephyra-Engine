@@ -170,6 +170,37 @@ static void generate_coin_graph(const char *path) {
 
 /* ---------------------------------------------------------- project settings */
 
+void ed_load_actions() {
+    z_input_map_free(&ed.actions);
+    z_input_map_init(&ed.actions, &ed.game_input);
+    if (!z_input_map_load(&ed.actions, "Assets/input.zinput")) return;
+    ed.actions_dirty = false;
+}
+
+bool ed_save_actions() {
+    bool ok = z_input_map_save(&ed.actions, "Assets/input.zinput");
+    if (ok) ed.actions_dirty = false;
+    return ok;
+}
+
+static void write_default_actions() {
+    if (z_file_exists("Assets/input.zinput")) return;
+    ZInputMap m;
+    z_input_map_init(&m, nullptr);
+    auto add = [&](const char *name, std::initializer_list<ZBinding> binds) {
+        ZInputAction *a = z_input_action_add(&m, name);
+        for (ZBinding b : binds) z_input_action_bind(a, (ZBindType)b.type, b.code);
+    };
+    add("Left", {{Z_BIND_KEY, Z_KEY_LEFT}, {Z_BIND_KEY, Z_KEY_A}, {Z_BIND_PAD_BUTTON, Z_PAD_DPAD_LEFT}, {Z_BIND_PAD_AXIS_NEG, Z_PAD_LX}});
+    add("Right", {{Z_BIND_KEY, Z_KEY_RIGHT}, {Z_BIND_KEY, Z_KEY_D}, {Z_BIND_PAD_BUTTON, Z_PAD_DPAD_RIGHT}, {Z_BIND_PAD_AXIS_POS, Z_PAD_LX}});
+    add("Up", {{Z_BIND_KEY, Z_KEY_UP}, {Z_BIND_KEY, Z_KEY_W}, {Z_BIND_PAD_BUTTON, Z_PAD_DPAD_UP}, {Z_BIND_PAD_AXIS_POS, Z_PAD_LY}});
+    add("Down", {{Z_BIND_KEY, Z_KEY_DOWN}, {Z_BIND_KEY, Z_KEY_S}, {Z_BIND_PAD_BUTTON, Z_PAD_DPAD_DOWN}, {Z_BIND_PAD_AXIS_NEG, Z_PAD_LY}});
+    add("Jump", {{Z_BIND_KEY, Z_KEY_SPACE}, {Z_BIND_PAD_BUTTON, Z_PAD_A}});
+    add("Fire", {{Z_BIND_MOUSE, Z_MOUSE_LEFT}, {Z_BIND_KEY, Z_KEY_LCTRL}, {Z_BIND_PAD_BUTTON, Z_PAD_X}});
+    z_input_map_save(&m, "Assets/input.zinput");
+    z_input_map_free(&m);
+}
+
 void ed_load_settings() {
     std::error_code ec;
     ed.settings_path.clear();
@@ -217,6 +248,8 @@ void ed_init() {
     fs::create_directories("Assets/Animations", ec);
     if (ed.project_template == "sandbox") { generate_player_graph("Assets/Scripts/PlayerController.zgraph"); generate_coin_graph("Assets/Scripts/CoinPickup.zgraph"); generate_reset_graph("Assets/Scripts/ResetButton.zgraph"); }
     ed_generate_default_assets();
+    write_default_actions();
+    ed_load_actions();
     if (!ed.settings.icon[0] && z_file_exists("Assets/Sprites/icon.png")) { snprintf(ed.settings.icon, sizeof ed.settings.icon, "Assets/Sprites/icon.png"); ed_save_settings(); }
     if (z_file_exists(ed.scene_path.c_str())) {
         ed_open_scene(ed.scene_path);
@@ -865,6 +898,8 @@ void ed_play() {
     z_scene_copy(&ed.play_backup, &ed.scene);
     z_particles_reset();
     z_runtime_init(&ed.rt, &ed.scene, &ed.game_input);
+    ed.rt.actions = &ed.actions;
+    ed.actions.input = &ed.game_input;
     z_runtime_apply_settings(&ed.rt, &ed.settings);
     z_save_select_slot(ed.settings.default_slot);      // reload from disk: a fresh session
     ed.rt_active = true;
@@ -908,6 +943,7 @@ void ed_tick(float dt) {
     if (run && ed.rt_active) {
         float step = ed.step_requested ? 1.0f / 60.0f : (dt > 0.1f ? 0.1f : dt);
         ed.rt.view_w = ed.game_view_w; ed.rt.view_h = ed.game_view_h;
+        z_input_map_update(&ed.actions);
         ed.rt.mouse = ed.game_mouse; ed.rt.mouse_down = ed.game_mouse_down; ed.rt.mouse_wheel = ed.game_wheel;
         z_runtime_update(&ed.rt, step);
         if (ed.rt.quit_requested) { Z_INFO("Quit Game requested by a script: leaving play mode"); ed_stop(); return; }

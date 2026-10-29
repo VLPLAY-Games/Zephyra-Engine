@@ -37,8 +37,8 @@ void z_physics_reset(ZPhysicsWorld *w);                  /* forget contacts and 
 void z_physics_update(ZPhysicsWorld *w, ZScene *scene, float dt);
 
 typedef struct ZRayHit { ZEntity entity; ZVec2 point, normal; float distance; } ZRayHit;
-/* First solid (non-trigger) collider hit by the ray; layer_mask selects collision layers (bit per layer). */
-bool z_physics_raycast(ZScene *scene, ZVec2 origin, ZVec2 dir, float max_dist, uint32_t layer_mask, ZRayHit *hit);
+/* First solid (non-trigger) collider hit by the ray; layer_mask selects collision layers (bit per layer); `ignore` is skipped (use the caster). */
+bool z_physics_raycast(ZScene *scene, ZVec2 origin, ZVec2 dir, float max_dist, uint32_t layer_mask, ZEntity ignore, ZRayHit *hit);
 /* Entities whose colliders overlap the shape. Returns the total count (may exceed max). */
 int z_physics_overlap_circle(ZScene *scene, ZVec2 center, float radius, uint32_t layer_mask, ZEntity *out, int max);
 int z_physics_overlap_box(ZScene *scene, ZVec2 center, ZVec2 half_extents, float angle_deg, uint32_t layer_mask, ZEntity *out, int max);

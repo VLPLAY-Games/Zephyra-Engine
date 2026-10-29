@@ -171,6 +171,16 @@ float z_sapi_key_down(ZGraphCtx *c, int key) {
     return c->rt->input && key > 0 && key < Z_KEY_COUNT && c->rt->input->key_down[key] ? 1.0f : 0.0f;
 }
 float z_sapi_key_axis(ZGraphCtx *c, int neg, int pos) { return z_sapi_key_down(c, pos) - z_sapi_key_down(c, neg); }
+float z_sapi_action_value(ZGraphCtx *c, const char *a) { return c->rt->actions ? z_input_value(c->rt->actions, a) : 0.0f; }
+float z_sapi_action_down(ZGraphCtx *c, const char *a) { return c->rt->actions && z_input_down(c->rt->actions, a) ? 1.0f : 0.0f; }
+float z_sapi_action_pressed(ZGraphCtx *c, const char *a) { return c->rt->actions && z_input_pressed(c->rt->actions, a) ? 1.0f : 0.0f; }
+float z_sapi_action_axis(ZGraphCtx *c, const char *neg, const char *pos) { return c->rt->actions ? z_input_axis(c->rt->actions, neg, pos) : 0.0f; }
+static bool sapi_ray(ZGraphCtx *c, float dx, float dy, float dist, ZRayHit *hit) {
+    ZMat4 m = z_entity_world_matrix(c->scene, c->self);
+    return z_physics_raycast(c->scene, z_v2(m.m[12], m.m[13]), z_v2(dx, dy), dist, ~0u, c->self, hit);
+}
+float z_sapi_raycast_hit(ZGraphCtx *c, float dx, float dy, float dist) { ZRayHit h; return sapi_ray(c, dx, dy, dist, &h) ? 1.0f : 0.0f; }
+float z_sapi_raycast_distance(ZGraphCtx *c, float dx, float dy, float dist) { ZRayHit h; return sapi_ray(c, dx, dy, dist, &h) ? h.distance : -1.0f; }
 float z_sapi_other_name_is(ZGraphCtx *c, const char *name) {
     const ZEntityData *o = z_entity_get_const(c->scene, c->other);
     return o && strcmp(o->name, name) == 0 ? 1.0f : 0.0f;
@@ -234,6 +244,12 @@ static float eval_out(Interp *I, const ZGraphNode *n, int pin, int depth) {
     case ZN_OR: return (IN(0) != 0.0f || IN(1) != 0.0f) ? 1.0f : 0.0f;
     case ZN_NOT: return IN(0) != 0.0f ? 0.0f : 1.0f;
     case ZN_KEY_DOWN: return z_sapi_key_down(c, n->ivalue);
+    case ZN_ACTION_VALUE: return z_sapi_action_value(c, n->text);
+    case ZN_ACTION_DOWN: return z_sapi_action_down(c, n->text);
+    case ZN_ACTION_PRESSED: return z_sapi_action_pressed(c, n->text);
+    case ZN_ACTION_AXIS: return z_sapi_action_axis(c, n->text, n->text2);
+    case ZN_RAYCAST_HIT: return z_sapi_raycast_hit(c, IN(0), IN(1), IN(2));
+    case ZN_RAYCAST_DISTANCE: return z_sapi_raycast_distance(c, IN(0), IN(1), IN(2));
     case ZN_KEY_AXIS: return z_sapi_key_axis(c, n->ivalue, n->ivalue2);
     case ZN_DELTA_TIME: return c->dt;
     case ZN_TIME: return (float)c->time;

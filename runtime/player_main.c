@@ -40,6 +40,10 @@ int main(void) {
     ZRuntime rt;
     z_runtime_init(&rt, &scene, z_window_input(win));
     z_runtime_apply_settings(&rt, &st);
+    ZInputMap actions;
+    z_input_map_init(&actions, z_window_input(win));
+    z_input_map_load(&actions, "Assets/input.zinput");
+    rt.actions = &actions;
 
     bool running = true;
     double last = z_time_now();
@@ -67,6 +71,7 @@ int main(void) {
             rt.mouse_down = in->mouse_down[Z_MOUSE_LEFT];
             rt.mouse_wheel = in->scroll_y;
         }
+        z_input_map_update(&actions);
         z_runtime_update(&rt, dt);
         if (rt.quit_requested) running = false;
         if (rt.fullscreen_request >= 0) { z_window_set_fullscreen(win, rt.fullscreen_request != 0); rt.fullscreen_request = -1; }
@@ -105,6 +110,7 @@ int main(void) {
     if (st.autosave_on_quit && z_save_dirty()) z_save_flush();
     z_save_shutdown();
     z_runtime_free(&rt);
+    z_input_map_free(&actions);
     z_scene_free(&scene);
     z_lighting_shutdown();
     z_font_cache_clear();

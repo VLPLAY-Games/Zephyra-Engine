@@ -3,6 +3,7 @@ add_library(zephyra STATIC
   src/core.c
   src/gl.c
   src/platform_common.c
+  src/input.c
   src/platform_x11.c
   src/physics.c
   src/graph.c

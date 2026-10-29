@@ -159,5 +159,82 @@ void panel_settings() {
         ImGui::SameLine();
         if (ImGui::Button("Write To Disk")) z_save_flush();
     }
+    if (section("Input Actions")) {
+        static int listen = -1;
+        const ZInput *in = ed.window ? z_window_input(ed.window) : nullptr;
+        ZInputMap &m = ed.actions;
+        if (listen >= 0 && listen < m.count) {
+            z_gamepad_poll(&m.pad);
+            ZInputAction &a = m.actions[listen];
+            bool got = false;
+            if (in) {
+                for (int k = 1; k < Z_KEY_COUNT && !got; k++)
+                    if (in->key_pressed[k] && k != Z_KEY_ESCAPE) { z_input_action_bind(&a, Z_BIND_KEY, k); got = true; }
+            }
+            for (int b = 0; b < Z_PAD_BUTTON_COUNT && !got; b++) if (m.pad.button[b]) { z_input_action_bind(&a, Z_BIND_PAD_BUTTON, b); got = true; }
+            for (int x = 0; x < Z_PAD_AXIS_COUNT && !got; x++) {
+                if (m.pad.axis[x] > 0.7f) { z_input_action_bind(&a, Z_BIND_PAD_AXIS_POS, x); got = true; }
+                else if (m.pad.axis[x] < -0.7f && x != Z_PAD_LT && x != Z_PAD_RT) { z_input_action_bind(&a, Z_BIND_PAD_AXIS_NEG, x); got = true; }
+            }
+            if (got || (in && in->key_pressed[Z_KEY_ESCAPE])) { listen = -1; if (got) ed.actions_dirty = true; }
+        } else {
+            listen = -1;
+        }
+        static const char *pad_buttons[] = {"A", "B", "X", "Y", "LB", "RB", "Back", "Start", "Guide", "L3", "R3", "D-Pad Up", "D-Pad Down", "D-Pad Left", "D-Pad Right"};
+        static const char *pad_axes[] = {"Left Stick X", "Left Stick Y", "LT", "Right Stick X", "Right Stick Y", "RT"};
+        static const char *mouse_names[] = {"Mouse Left", "Mouse Right", "Mouse Middle"};
+        int remove_action = -1;
+        for (int i = 0; i < m.count; i++) {
+            ZInputAction &a = m.actions[i];
+            ImGui::PushID(i);
+            ImGui::SetNextItemWidth(110);
+            if (ImGui::InputText("##name", a.name, sizeof a.name)) ed.actions_dirty = true;
+            int remove_bind = -1;
+            for (int k = 0; k < a.binding_count; k++) {
+                ZBinding b = a.bindings[k];
+                char label[48];
+                switch (b.type) {
+                case Z_BIND_KEY: snprintf(label, sizeof label, "%s", z_key_name(b.code)); break;
+                case Z_BIND_MOUSE: snprintf(label, sizeof label, "%s", b.code >= 0 && b.code < 3 ? mouse_names[b.code] : "Mouse"); break;
+                case Z_BIND_PAD_BUTTON: snprintf(label, sizeof label, "Pad %s", b.code >= 0 && b.code < Z_PAD_BUTTON_COUNT ? pad_buttons[b.code] : "?"); break;
+                default: snprintf(label, sizeof label, "Pad %s%s", b.type == Z_BIND_PAD_AXIS_POS ? "+" : "-", b.code >= 0 && b.code < Z_PAD_AXIS_COUNT ? pad_axes[b.code] : "?"); break;
+                }
+                ImGui::SameLine();
+                ImGui::PushID(k);
+                if (ImGui::SmallButton(label)) remove_bind = k;
+                ImGui::SetItemTooltip("Click to remove");
+                ImGui::PopID();
+            }
+            if (remove_bind >= 0) {
+                for (int k = remove_bind; k + 1 < a.binding_count; k++) a.bindings[k] = a.bindings[k + 1];
+                a.binding_count--;
+                ed.actions_dirty = true;
+            }
+            ImGui::SameLine();
+            if (listen == i) ImGui::TextColored(ImVec4(1, 0.8f, 0.3f, 1), "press a key or pad input...");
+            else if (ImGui::SmallButton("+ Bind")) listen = i;
+            ImGui::SameLine();
+            if (ImGui::SmallButton("x")) remove_action = i;
+            ImGui::PopID();
+        }
+        if (remove_action >= 0) {
+            for (int i = remove_action; i + 1 < m.count; i++) m.actions[i] = m.actions[i + 1];
+            m.count--; listen = -1; ed.actions_dirty = true;
+        }
+        if (ImGui::Button("Add Action")) {
+            char nm[32];
+            snprintf(nm, sizeof nm, "Action%d", m.count + 1);
+            z_input_action_add(&m, nm);
+            ed.actions_dirty = true;
+        }
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(120);
+        if (ImGui::SliderFloat("Stick dead zone", &m.deadzone, 0.0f, 0.9f, "%.2f")) ed.actions_dirty = true;
+        if (ed.actions_dirty) {
+            ImGui::SameLine();
+            if (ImGui::Button("Save Actions")) ed_save_actions();
+        }
+        ImGui::TextDisabled("Graphs read actions with Action Value / Down / Pressed / Axis nodes. File: Assets/input.zinput");
+    }
     ImGui::End();
 }

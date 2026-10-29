@@ -18,6 +18,12 @@ ZTexture z_texture_create(const void *rgba, int width, int height, bool filter);
 ZTexture z_texture_load(const char *path, bool filter); /* id == 0 on failure */
 void     z_texture_destroy(ZTexture *t);
 
+/* Per-texture import settings stored next to the image as `<image>.zimport` (text). Defaults: point filter, clamp. */
+typedef struct ZTextureImport { bool linear, repeat, mipmaps; } ZTextureImport;
+ZTextureImport z_texture_import_get(const char *image_path);
+bool z_texture_import_save(const char *image_path, const ZTextureImport *s);
+ZTexture z_texture_create_ex(const void *rgba, int width, int height, ZTextureImport settings);
+
 /* Path-keyed texture cache. Returns NULL (and logs once) when loading fails.
  * Pixel-art friendly: set nearest = true to use point filtering. */
 const ZTexture *z_texture_cache_get(const char *path);

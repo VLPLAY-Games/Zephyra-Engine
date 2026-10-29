@@ -49,6 +49,12 @@ static const ZNodeDef g_defs[ZN_COUNT] = {
 
     [ZN_KEY_DOWN]   = {"key_down", "Key Down", "Input", 0, 1, {{0}}, {{"Down", B, 0}}, ZP_KEY},
     [ZN_KEY_AXIS]   = {"key_axis", "Key Axis", "Input", 0, 1, {{0}}, {{"Axis", F, 0}}, ZP_KEY | ZP_KEY2},
+    [ZN_ACTION_VALUE]   = {"action_value", "Action Value", "Input", 0, 1, {{0}}, {{"Value", F, 0}}, ZP_TEXT},
+    [ZN_ACTION_DOWN]    = {"action_down", "Action Down", "Input", 0, 1, {{0}}, {{"Down", B, 0}}, ZP_TEXT},
+    [ZN_ACTION_PRESSED] = {"action_pressed", "Action Pressed", "Input", 0, 1, {{0}}, {{"Pressed", B, 0}}, ZP_TEXT},
+    [ZN_ACTION_AXIS]    = {"action_axis", "Action Axis", "Input", 0, 1, {{0}}, {{"Axis", F, 0}}, ZP_TEXT | ZP_TEXT2},
+    [ZN_RAYCAST_HIT]      = {"raycast_hit", "Raycast Hit", "Physics", 3, 1, {{"Dir X", F, 0}, {"Dir Y", F, -1}, {"Max Distance", F, 1}}, {{"Hit", B, 0}}, 0},
+    [ZN_RAYCAST_DISTANCE] = {"raycast_distance", "Raycast Distance", "Physics", 3, 1, {{"Dir X", F, 0}, {"Dir Y", F, -1}, {"Max Distance", F, 1}}, {{"Distance", F, 0}}, 0},
     [ZN_DELTA_TIME] = {"delta_time", "Delta Time", "Time", 0, 1, {{0}}, {{"Seconds", F, 0}}, 0},
     [ZN_TIME]       = {"time", "Time", "Time", 0, 1, {{0}}, {{"Seconds", F, 0}}, 0},
 
@@ -427,6 +433,15 @@ static char *expr_out(const ZGraph *g, const ZGraphNode *n, int pin, int depth) 
     case ZN_OR: { char *a = expr_in(g, n, 0, depth), *b = expr_in(g, n, 1, depth); r = dupf("(((%s) != 0.0f || (%s) != 0.0f) ? 1.0f : 0.0f)", a, b); z_free(a); z_free(b); break; }
     case ZN_NOT: { char *a = expr_in(g, n, 0, depth); r = dupf("((%s) != 0.0f ? 0.0f : 1.0f)", a); z_free(a); break; }
     case ZN_KEY_DOWN: r = dupf("z_sapi_key_down(c, %d)", n->ivalue); break;
+    case ZN_ACTION_VALUE: { char *t = cstr(n->text); r = dupf("z_sapi_action_value(c, %s)", t); z_free(t); break; }
+    case ZN_ACTION_DOWN: { char *t = cstr(n->text); r = dupf("z_sapi_action_down(c, %s)", t); z_free(t); break; }
+    case ZN_ACTION_PRESSED: { char *t = cstr(n->text); r = dupf("z_sapi_action_pressed(c, %s)", t); z_free(t); break; }
+    case ZN_ACTION_AXIS: { char *t = cstr(n->text), *t2 = cstr(n->text2); r = dupf("z_sapi_action_axis(c, %s, %s)", t, t2); z_free(t); z_free(t2); break; }
+    case ZN_RAYCAST_HIT: case ZN_RAYCAST_DISTANCE: {
+        char *x = expr_in(g, n, 0, depth), *y = expr_in(g, n, 1, depth), *d = expr_in(g, n, 2, depth);
+        r = dupf(n->type == ZN_RAYCAST_HIT ? "z_sapi_raycast_hit(c, %s, %s, %s)" : "z_sapi_raycast_distance(c, %s, %s, %s)", x, y, d);
+        z_free(x); z_free(y); z_free(d); break;
+    }
     case ZN_KEY_AXIS: r = dupf("z_sapi_key_axis(c, %d, %d)", n->ivalue, n->ivalue2); break;
     case ZN_DELTA_TIME: r = dupf("c->dt"); break;
     case ZN_TIME: r = dupf("(float)c->time"); break;

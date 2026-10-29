@@ -26,7 +26,10 @@ typedef enum ZKey {
     Z_KEY_COUNT = 512
 } ZKey;
 
+#define Z_KEY_D (Z_KEY_A + 3)
 #define Z_KEY_E (Z_KEY_A + 4)
+#define Z_KEY_S (Z_KEY_A + 18)
+#define Z_KEY_W (Z_KEY_A + 22)
 
 enum { Z_MOD_SHIFT = 1, Z_MOD_CTRL = 2, Z_MOD_ALT = 4, Z_MOD_SUPER = 8 };
 enum { Z_MOUSE_LEFT = 0, Z_MOUSE_RIGHT = 1, Z_MOUSE_MIDDLE = 2, Z_MOUSE_COUNT = 8 };

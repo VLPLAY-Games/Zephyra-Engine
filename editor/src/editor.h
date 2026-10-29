@@ -31,6 +31,8 @@ struct Editor {
     std::string project_name = "Project", project_template = "sandbox";
     ZProjectSettings settings{};
     std::string settings_path;
+    ZInputMap actions{};            // Assets/input.zinput
+    bool actions_dirty = false;
     bool settings_dirty = false, show_settings = false, focus_settings = false;
     int saves_view_slot = 1;
     bool run_after_build = false;
@@ -163,6 +165,8 @@ bool ed_save_graph();
 bool ed_create_graph(const std::string &path);
 // build (build.cpp)
 void ed_start_build(bool run);
+void ed_load_actions();
+bool ed_save_actions();
 void ed_load_settings();
 bool ed_save_settings();
 std::string ed_game_exe_name();     // file name of the built game, from the product name

@@ -54,12 +54,12 @@ int main(void) {
         b->collider.shape = Z_SHAPE_CIRCLE; b->collider.radius = 0.5f;
         b->collider.layer = 2;
         ZRayHit h;
-        CHECK(z_physics_raycast(&s, (ZVec2){0, 0}, (ZVec2){1, 0}, 100, ~0u, &h), "ray should hit");
+        CHECK(z_physics_raycast(&s, (ZVec2){0, 0}, (ZVec2){1, 0}, 100, ~0u, 0, &h), "ray should hit");
         CHECK(h.entity == ball && fabsf(h.distance - 3.5f) < 1e-3f && h.normal.x < -0.99f, "ray hits the ball first, d=%f", h.distance);
-        CHECK(z_physics_raycast(&s, (ZVec2){0, 0}, (ZVec2){1, 0}, 100, ~(1u << 2), &h) && h.entity == wall && fabsf(h.distance - 9.0f) < 1e-3f,
+        CHECK(z_physics_raycast(&s, (ZVec2){0, 0}, (ZVec2){1, 0}, 100, ~(1u << 2), 0, &h) && h.entity == wall && fabsf(h.distance - 9.0f) < 1e-3f,
               "with the ball's layer masked out the ray reaches the wall at 9, got %f", h.distance);
-        CHECK(!z_physics_raycast(&s, (ZVec2){0, 0}, (ZVec2){1, 0}, 5, ~(1u << 2), &h), "wall is out of range");
-        CHECK(!z_physics_raycast(&s, (ZVec2){0, 20}, (ZVec2){1, 0}, 100, ~0u, &h), "ray above everything misses");
+        CHECK(!z_physics_raycast(&s, (ZVec2){0, 0}, (ZVec2){1, 0}, 5, ~(1u << 2), 0, &h), "wall is out of range");
+        CHECK(!z_physics_raycast(&s, (ZVec2){0, 20}, (ZVec2){1, 0}, 100, ~0u, 0, &h), "ray above everything misses");
         ZEntity out[8];
         CHECK(z_physics_overlap_circle(&s, (ZVec2){4.4f, 0}, 0.3f, ~0u, out, 8) == 1 && out[0] == ball, "circle overlaps the ball");
         CHECK(z_physics_overlap_circle(&s, (ZVec2){7, 0}, 0.3f, ~0u, out, 8) == 0, "nothing at x=7");

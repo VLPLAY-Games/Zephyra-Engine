@@ -78,6 +78,47 @@ ZTexture z_texture_create(const void *rgba, int w, int h, bool filter) {
     return t;
 }
 
+ZTexture z_texture_create_ex(const void *rgba, int w, int h, ZTextureImport st) {
+    ZTexture t = z_texture_create(rgba, w, h, st.linear);
+    glBindTexture(GL_TEXTURE_2D, t.id);
+    if (st.mipmaps) {
+        glGenerateMipmap(GL_TEXTURE_2D);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, st.linear ? GL_LINEAR_MIPMAP_LINEAR : GL_NEAREST_MIPMAP_NEAREST);
+    }
+    if (st.repeat) {
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_REPEAT);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
+    }
+    return t;
+}
+
+ZTextureImport z_texture_import_get(const char *path) {
+    ZTextureImport st = {false, false, false};
+    char side[300];
+    snprintf(side, sizeof side, "%s.zimport", path);
+    char *txt = z_read_file(side, NULL);
+    if (!txt) return st;
+    char *save = NULL;
+    for (char *line = strtok_r(txt, "\r\n", &save); line; line = strtok_r(NULL, "\r\n", &save)) {
+        char key[32], val[32];
+        if (sscanf(line, "%31s %31s", key, val) != 2) continue;
+        bool on = strcmp(val, "1") == 0 || strcmp(val, "linear") == 0 || strcmp(val, "repeat") == 0 || strcmp(val, "on") == 0;
+        if (strcmp(key, "filter") == 0) st.linear = on;
+        else if (strcmp(key, "wrap") == 0) st.repeat = on;
+        else if (strcmp(key, "mipmaps") == 0) st.mipmaps = on;
+    }
+    z_free(txt);
+    return st;
+}
+
+bool z_texture_import_save(const char *path, const ZTextureImport *st) {
+    char side[300], buf[96];
+    snprintf(side, sizeof side, "%s.zimport", path);
+    if (!st->linear && !st->repeat && !st->mipmaps) { remove(side); return true; }   /* defaults need no file */
+    int n = snprintf(buf, sizeof buf, "filter %s\nwrap %s\nmipmaps %d\n", st->linear ? "linear" : "nearest", st->repeat ? "repeat" : "clamp", st->mipmaps);
+    return z_write_file(side, buf, (size_t)n);
+}
+
 ZTexture z_texture_load(const char *path, bool filter) {
     int w, h, n;
     unsigned char *px = stbi_load(path, &w, &h, &n, 4);
@@ -90,6 +131,15 @@ ZTexture z_texture_load(const char *path, bool filter) {
 void z_texture_destroy(ZTexture *t) {
     if (t->id) glDeleteTextures(1, &t->id);
     *t = (ZTexture){0};
+}
+
+static ZTexture load_with_import(const char *path) {
+    int w, h, n;
+    unsigned char *px = stbi_load(path, &w, &h, &n, 4);
+    if (!px) { Z_ERROR("Texture '%s': %s", path, stbi_failure_reason()); return (ZTexture){0}; }
+    ZTexture t = z_texture_create_ex(px, w, h, z_texture_import_get(path));
+    stbi_image_free(px);
+    return t;
 }
 
 typedef struct CacheEntry { char path[256]; ZTexture tex; bool failed; } CacheEntry;
@@ -112,7 +162,7 @@ const ZTexture *z_texture_cache_get(const char *path) {
         }
         e = z_alloc(sizeof *e);
         snprintf(e->path, sizeof e->path, "%s", path);
-        e->tex = z_texture_load(path, false);
+        e->tex = load_with_import(path);
         e->failed = e->tex.id == 0;
         g_cache[g_cache_count++] = e;
     }
@@ -123,7 +173,7 @@ void z_texture_cache_invalidate(const char *path) {
     CacheEntry *e = cache_find(path);
     if (!e) return;
     z_texture_destroy(&e->tex);
-    e->tex = z_texture_load(path, false);
+    e->tex = load_with_import(path);
     e->failed = e->tex.id == 0;
 }
 

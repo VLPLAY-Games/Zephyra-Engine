@@ -390,6 +390,8 @@ void z_scene_render(const ZScene *s) { z_scene_render_pass(s, Z_PASS_ALL); }
 void z_scene_render_pass(const ZScene *s, int pass) {
     int n;
     DrawItem *items = gather(s, &n, false);
+    ZRect view;
+    bool cull = z_renderer_view_bounds(&view);
     for (int i = 0; i < n; i++) {
         const ZEntityData *d = z_entity_get_const(s, items[i].e);
         bool unlit = items[i].kind == DRAW_SPRITE ? d->sprite.unlit : items[i].kind == DRAW_PARTICLES ? d->particles.unlit : false;
@@ -397,7 +399,12 @@ void z_scene_render_pass(const ZScene *s, int pass) {
         if (items[i].kind == DRAW_TILEMAP) { z_tilemap_render(s, items[i].e); continue; }
         if (items[i].kind == DRAW_PARTICLES) { z_particles_render(s, items[i].e); continue; }
         SpriteView v = sprite_view(d);
-        z_draw_sprite(v.tex, z_entity_world_matrix(s, items[i].e), v.size, d->sprite.color, v.uv, d->sprite.flip_x, d->sprite.flip_y);
+        ZMat4 model = z_entity_world_matrix(s, items[i].e);
+        if (cull) {   /* skip sprites whose bounding circle lies outside the view */
+            float r = 0.5f * hypotf(v.size.x * hypotf(model.m[0], model.m[1]), v.size.y * hypotf(model.m[4], model.m[5]));
+            if (model.m[12] + r < view.x || model.m[12] - r > view.x + view.w || model.m[13] + r < view.y || model.m[13] - r > view.y + view.h) continue;
+        }
+        z_draw_sprite(v.tex, model, v.size, d->sprite.color, v.uv, d->sprite.flip_x, d->sprite.flip_y);
     }
     z_free(items);
 }
