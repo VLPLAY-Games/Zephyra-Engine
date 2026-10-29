@@ -22,6 +22,11 @@ void   z_font_cache_clear(void);
 
 /* Pixel rectangle (top-left origin) of a UI entity for a view of w x h pixels. */
 ZRect z_ui_rect(const ZScene *s, ZEntity e, int w, int h);
+/* Size in pixels of the content of a layout parent (used for scroll ranges). */
+ZVec2 z_ui_content_size(const ZScene *s, ZEntity e, int w, int h);
+/* Scrolls the scroll view under `mouse` by wheel steps (positive = scroll up). Returns true if one handled it. */
+bool  z_ui_scroll(ZScene *s, int w, int h, ZVec2 mouse, float wheel_steps);
+
 /* Draws every active UI element in hierarchy order. Calls z_renderer_begin/end itself. */
 void  z_ui_render(const ZScene *s, int w, int h);
 /* Topmost UI element under p, or Z_NULL_ENTITY. */

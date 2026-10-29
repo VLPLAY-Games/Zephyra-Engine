@@ -243,6 +243,13 @@ static void flush(void) {
     R.count = 0;
 }
 
+void z_draw_set_scissor(bool enable, int x, int y, int w, int h) {
+    flush();
+    if (!enable) { glDisable(GL_SCISSOR_TEST); return; }
+    glEnable(GL_SCISSOR_TEST);
+    glScissor(x, y, w < 0 ? 0 : w, h < 0 ? 0 : h);
+}
+
 void z_draw_set_blend(ZBlendMode m) {
     if (m == R.blend) return;
     flush();
@@ -283,6 +290,7 @@ void z_renderer_begin(ZMat4 vp) {
 
 void z_renderer_end(void) {
     flush();
+    glDisable(GL_SCISSOR_TEST);
     R.in_frame = false;
     R.mode = MODE_NONE;
     glBindVertexArray(0);

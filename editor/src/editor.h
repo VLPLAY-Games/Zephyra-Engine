@@ -64,6 +64,7 @@ struct Editor {
     int game_view_w = 0, game_view_h = 0;    // size of the Game view image (UI layout space)
     ZVec2 game_mouse{0, 0};
     bool game_mouse_down = false;
+    float game_wheel = 0;
 
     // Visual script editor
     ZGraph graph{};

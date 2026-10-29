@@ -40,6 +40,56 @@ int main(int argc, char **argv) {
     CHECK(z_ui_pick(&s, 800, 600, (ZVec2){5, 5}) == Z_NULL_ENTITY, "pick nothing");
     z_scene_free(&s);
 
+    /* ---- layout groups and scroll views ---- */
+    {
+        ZScene ls; z_scene_init(&ls, "l");
+        ZEntity list = ui_entity(&ls, "List", Z_UI_PANEL, 0);
+        { ZUI *u = &z_entity_get(&ls, list)->ui; u->anchor = Z_ANCHOR_TOP_LEFT; u->pivot = (ZVec2){0, 0}; u->offset = (ZVec2){100, 50}; u->size = (ZVec2){200, 300};
+          u->layout = Z_LAYOUT_VERTICAL; u->spacing = 10; u->padding = (ZVec2){5, 5}; u->fit_children = true; }
+        ZEntity item[4];
+        for (int i = 0; i < 4; i++) { item[i] = ui_entity(&ls, "Item", Z_UI_BUTTON, list); z_entity_get(&ls, item[i])->ui.size = (ZVec2){999, 40}; }
+        ZRect r0 = z_ui_rect(&ls, item[0], 800, 600), r2 = z_ui_rect(&ls, item[2], 800, 600);
+        CHECK(NEAR(r0.x, 105) && NEAR(r0.y, 55) && NEAR(r0.w, 190) && NEAR(r0.h, 40), "vertical layout first item %g %g %g %g", r0.x, r0.y, r0.w, r0.h);
+        CHECK(NEAR(r2.y, 55 + 2 * 50), "vertical layout third item y=%g", r2.y);
+        z_entity_get(&ls, item[1])->active = false;   /* inactive children leave a gap-free layout */
+        CHECK(NEAR(z_ui_rect(&ls, item[2], 800, 600).y, 55 + 50), "inactive child is skipped by the layout");
+        z_entity_get(&ls, item[1])->active = true;
+        ZUI *lu = &z_entity_get(&ls, list)->ui;
+        lu->layout = Z_LAYOUT_HORIZONTAL; lu->fit_children = false;
+        for (int i = 0; i < 4; i++) z_entity_get(&ls, item[i])->ui.size = (ZVec2){30, 20};
+        CHECK(NEAR(z_ui_rect(&ls, item[3], 800, 600).x, 105 + 3 * 40) && NEAR(z_ui_rect(&ls, item[3], 800, 600).h, 20), "horizontal layout");
+        lu->layout = Z_LAYOUT_GRID; lu->cell = (ZVec2){40, 40}; lu->columns = 0; lu->spacing = 10; lu->size = (ZVec2){110, 300};
+        /* inner width 100 -> (100+10)/(40+10) = 2 columns */
+        ZRect g3 = z_ui_rect(&ls, item[3], 800, 600);
+        CHECK(NEAR(g3.x, 105 + 50) && NEAR(g3.y, 55 + 50) && NEAR(g3.w, 40), "grid layout 2 columns: item 3 at %g %g", g3.x, g3.y);
+        z_scene_free(&ls);
+
+        ZScene ss; z_scene_init(&ss, "s");
+        ZEntity sv = ui_entity(&ss, "Scroll", Z_UI_SCROLL, 0);
+        { ZUI *u = &z_entity_get(&ss, sv)->ui; u->anchor = Z_ANCHOR_TOP_LEFT; u->pivot = (ZVec2){0, 0}; u->offset = (ZVec2){0, 0}; u->size = (ZVec2){200, 100};
+          u->spacing = 0; u->padding = (ZVec2){0, 0}; }
+        ZEntity rows[10];
+        for (int i = 0; i < 10; i++) { rows[i] = ui_entity(&ss, "Row", Z_UI_BUTTON, sv); z_entity_get(&ss, rows[i])->ui.size = (ZVec2){100, 40}; }
+        ZVec2 cs = z_ui_content_size(&ss, sv, 800, 600);
+        CHECK(NEAR(cs.y, 400), "content height %g", cs.y);
+        CHECK(z_ui_pick(&ss, 800, 600, (ZVec2){50, 20}) == rows[0], "visible row is pickable");
+        CHECK(z_ui_pick(&ss, 800, 600, (ZVec2){50, 150}) == Z_NULL_ENTITY, "rows below the clip rectangle are not pickable");
+        CHECK(z_ui_scroll(&ss, 800, 600, (ZVec2){50, 50}, -1), "wheel over the scroll view is handled");
+        CHECK(NEAR(z_entity_get(&ss, sv)->ui.scroll_y, 48), "scrolled one step down: %g", z_entity_get(&ss, sv)->ui.scroll_y);
+        CHECK(NEAR(z_ui_rect(&ss, rows[1], 800, 600).y, 40 - 48), "children move with the scroll offset");
+        for (int i = 0; i < 20; i++) z_ui_scroll(&ss, 800, 600, (ZVec2){50, 50}, -1);
+        CHECK(NEAR(z_entity_get(&ss, sv)->ui.scroll_y, 300), "scroll clamps to content - viewport = 300, got %g", z_entity_get(&ss, sv)->ui.scroll_y);
+        for (int i = 0; i < 20; i++) z_ui_scroll(&ss, 800, 600, (ZVec2){50, 50}, 1);
+        CHECK(NEAR(z_entity_get(&ss, sv)->ui.scroll_y, 0), "scroll clamps at the top");
+        CHECK(!z_ui_scroll(&ss, 800, 600, (ZVec2){500, 500}, -1), "wheel outside any scroll view is ignored");
+        z_scene_save(&ss, "t_scroll.zscene");
+        ZScene sl; z_scene_init(&sl, "x");
+        z_scene_load(&sl, "t_scroll.zscene");
+        const ZEntityData *sd = z_entity_get_const(&sl, z_entity_handle(&sl.slots[0], 0));
+        CHECK(sd && sd->ui.type == Z_UI_SCROLL && sd->ui.layout == Z_LAYOUT_VERTICAL && sd->ui.fit_children, "layout settings survive save/load");
+        z_scene_free(&sl); z_scene_free(&ss);
+    }
+
     /* ---- fonts ---- */
     ZFont *f = z_font_get(font, 24);
     CHECK(f != NULL, "font loads (%s)", font);

@@ -516,6 +516,8 @@ void panel_game_view() {
         ImVec2 m = ImGui::GetIO().MousePos;
         ed.game_mouse = {m.x - origin.x, m.y - origin.y};
         ed.game_mouse_down = game_hovered && ImGui::IsMouseDown(0);
+        ed.game_wheel = game_hovered ? ImGui::GetIO().MouseWheel : 0;
+        if (ed.play == PlayState::Edit && ed.game_wheel != 0) z_ui_scroll(&ed.scene, w, h, ed.game_mouse, ed.game_wheel);   // scroll preview
     }
     // Editing UI directly in the Game view (edit mode): click to select, drag to move.
     static ZEntity dragging_ui = Z_NULL_ENTITY;

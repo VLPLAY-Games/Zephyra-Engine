@@ -257,6 +257,12 @@ void z_entity_add_ui(ZEntityData *d, ZUIType type) {
         snprintf(u.text, sizeof u.text, "Button");
     }
     if (type == Z_UI_TEXT) snprintf(u.text, sizeof u.text, "Text");
+    u.spacing = 6; u.padding = (ZVec2){8, 8}; u.cell = (ZVec2){80, 80}; u.fit_children = true;
+    if (type == Z_UI_SCROLL) {
+        u.layout = Z_LAYOUT_VERTICAL;
+        u.size = (ZVec2){260, 180};
+        u.color = (ZColor){0.08f, 0.1f, 0.14f, 0.85f};
+    }
     d->ui = u;
 }
 
@@ -468,6 +474,7 @@ static void write_entity(FILE *f, const ZScene *s, ZEntity e, int parent_id, int
                 u->offset.x, u->offset.y, u->size.x, u->size.y, u->pivot.x, u->pivot.y, u->color.r, u->color.g, u->color.b, u->color.a,
                 u->hover_color.r, u->hover_color.g, u->hover_color.b, u->hover_color.a, u->pressed_color.r, u->pressed_color.g,
                 u->pressed_color.b, u->pressed_color.a, u->font_size, u->align, u->interactable, text, font, image);
+        fprintf(f, "uilayout %d %g %g %g %g %g %d %d\n", u->layout, u->spacing, u->padding.x, u->padding.y, u->cell.x, u->cell.y, u->columns, u->fit_children);
     }
     if (d->mask & Z_COMP_AUDIO)
         fprintf(f, "audio %g %d %d \"%s\"\n", d->audio.volume, d->audio.loop, d->audio.play_on_start, d->audio.clip);
@@ -626,6 +633,11 @@ bool z_scene_load(ZScene *s, const char *path) {
                 read_quoted_n(line, 0, u->text, sizeof u->text);
                 read_quoted_n(line, 1, u->font, sizeof u->font);
                 read_quoted_n(line, 2, u->image, sizeof u->image);
+            } else if (strncmp(line, "uilayout ", 9) == 0) {
+                ZUI *u = &d->ui;
+                int fit = 1;
+                sscanf(line + 9, "%d %f %f %f %f %f %d %d", &u->layout, &u->spacing, &u->padding.x, &u->padding.y, &u->cell.x, &u->cell.y, &u->columns, &fit);
+                u->fit_children = fit != 0;
             } else if (strncmp(line, "audio ", 6) == 0) {
                 int lp = 0, pos = 1;
                 z_entity_add_audio(d);

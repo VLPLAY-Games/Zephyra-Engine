@@ -31,6 +31,9 @@ void z_rt_bind(const ZRenderTarget *rt, int fallback_width, int fallback_height)
 /* World-space bounds of the view of the current z_renderer_begin (conservative AABB). */
 bool z_renderer_view_bounds(ZRect *out);
 
+/* Clips drawing to a pixel rectangle of the current target (origin bottom-left, like OpenGL). Flushes first. */
+void z_draw_set_scissor(bool enable, int x, int y, int w, int h);
+
 typedef enum ZBlendMode { Z_BLEND_ALPHA, Z_BLEND_ADDITIVE } ZBlendMode;
 /* Flushes pending geometry when the mode changes. Reset to alpha by z_renderer_begin. */
 void z_draw_set_blend(ZBlendMode mode);

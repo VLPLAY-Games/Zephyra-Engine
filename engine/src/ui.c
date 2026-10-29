@@ -138,21 +138,102 @@ static const ZEntityData *ui_data(const ZScene *s, ZEntity e) {
     return d && (d->mask & Z_COMP_UI) ? d : NULL;
 }
 
-static ZRect parent_rect(const ZScene *s, const ZEntityData *d, int w, int h) {
+static ZEntity ui_parent(const ZScene *s, const ZEntityData *d) {
     for (ZEntity p = d->parent; p; p = z_entity_get_const(s, p)->parent)
-        if (ui_data(s, p)) return z_ui_rect(s, p, w, h);
-    return (ZRect){0, 0, (float)w, (float)h};
+        if (ui_data(s, p)) return p;
+    return Z_NULL_ENTITY;
+}
+
+static ZRect parent_rect(const ZScene *s, const ZEntityData *d, int w, int h) {
+    ZEntity p = ui_parent(s, d);
+    return p ? z_ui_rect(s, p, w, h) : (ZRect){0, 0, (float)w, (float)h};
+}
+
+static int grid_columns(const ZUI *pu, float inner_w) {
+    if (pu->columns > 0) return pu->columns;
+    int c = (int)floorf((inner_w + pu->spacing) / (pu->cell.x + pu->spacing));
+    return c < 1 ? 1 : c;
+}
+
+/* Rectangle of `child` when its direct parent arranges children (after scrolling). */
+static ZRect layout_rect(const ZScene *s, ZEntity parent, ZEntity child, int w, int h) {
+    const ZEntityData *pd = ui_data(s, parent);
+    const ZUI *pu = &pd->ui;
+    ZRect pr = z_ui_rect(s, parent, w, h);
+    float ix = pr.x + pu->padding.x - pu->scroll_x, iy = pr.y + pu->padding.y - pu->scroll_y;
+    float iw = pr.w - 2 * pu->padding.x, ih = pr.h - 2 * pu->padding.y;
+    int cols = pu->layout == Z_LAYOUT_GRID ? grid_columns(pu, iw) : 1;
+    float cx = ix, cy = iy;
+    int idx = 0;
+    for (ZEntity c = pd->first_child; c; c = z_entity_get_const(s, c)->next_sibling) {
+        const ZEntityData *cd = ui_data(s, c);
+        if (!cd || !cd->active) continue;
+        ZRect r = {0, 0, 0, 0};
+        switch (pu->layout) {
+        case Z_LAYOUT_VERTICAL:
+            r = (ZRect){ix, cy, pu->fit_children ? iw : cd->ui.size.x, cd->ui.size.y};
+            cy += r.h + pu->spacing;
+            break;
+        case Z_LAYOUT_HORIZONTAL:
+            r = (ZRect){cx, iy, cd->ui.size.x, pu->fit_children ? ih : cd->ui.size.y};
+            cx += r.w + pu->spacing;
+            break;
+        default:
+            r = (ZRect){ix + (float)(idx % cols) * (pu->cell.x + pu->spacing), iy + (float)(idx / cols) * (pu->cell.y + pu->spacing), pu->cell.x, pu->cell.y};
+            break;
+        }
+        if (c == child) return r;
+        idx++;
+    }
+    return (ZRect){ix, iy, 0, 0};
+}
+
+ZVec2 z_ui_content_size(const ZScene *s, ZEntity e, int w, int h) {
+    const ZEntityData *d = ui_data(s, e);
+    if (!d || d->ui.layout == Z_LAYOUT_NONE) return (ZVec2){0, 0};
+    const ZUI *u = &d->ui;
+    ZRect r = z_ui_rect(s, e, w, h);
+    float iw = r.w - 2 * u->padding.x;
+    int n = 0;
+    float sum_w = 0, sum_h = 0;
+    for (ZEntity c = d->first_child; c; c = z_entity_get_const(s, c)->next_sibling) {
+        const ZEntityData *cd = ui_data(s, c);
+        if (!cd || !cd->active) continue;
+        sum_w += cd->ui.size.x;
+        sum_h += cd->ui.size.y;
+        n++;
+    }
+    if (!n) return (ZVec2){0, 0};
+    float gap = u->spacing * (float)(n - 1);
+    switch (u->layout) {
+    case Z_LAYOUT_VERTICAL: return (ZVec2){0, sum_h + gap + 2 * u->padding.y};
+    case Z_LAYOUT_HORIZONTAL: return (ZVec2){sum_w + gap + 2 * u->padding.x, 0};
+    default: {
+        int cols = grid_columns(u, iw), rows = (n + cols - 1) / cols;
+        return (ZVec2){(float)cols * u->cell.x + (float)(cols - 1) * u->spacing + 2 * u->padding.x,
+                       (float)rows * u->cell.y + (float)(rows - 1) * u->spacing + 2 * u->padding.y};
+    }
+    }
 }
 
 ZRect z_ui_rect(const ZScene *s, ZEntity e, int w, int h) {
     const ZEntityData *d = ui_data(s, e);
     if (!d) return (ZRect){0, 0, 0, 0};
+    ZEntity pe = ui_parent(s, d);
+    if (pe && d->parent == pe && ui_data(s, pe)->ui.layout != Z_LAYOUT_NONE) return layout_rect(s, pe, e, w, h);
     ZRect pr = parent_rect(s, d, w, h);
     const ZUI *u = &d->ui;
     if (u->anchor == Z_ANCHOR_STRETCH)
         return (ZRect){pr.x + u->offset.x, pr.y + u->offset.y, pr.w - 2 * u->offset.x, pr.h - 2 * u->offset.y};
     float ax = pr.x + pr.w * 0.5f * (float)(u->anchor % 3), ay = pr.y + pr.h * 0.5f * (float)(u->anchor / 3);
     return (ZRect){ax + u->offset.x - u->pivot.x * u->size.x, ay + u->offset.y - u->pivot.y * u->size.y, u->size.x, u->size.y};
+}
+
+static bool contains(ZRect r, ZVec2 p) { return p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h; }
+
+static ZRect intersect(ZRect a, ZRect b) {
+    float x0 = fmaxf(a.x, b.x), y0 = fmaxf(a.y, b.y), x1 = fminf(a.x + a.w, b.x + b.w), y1 = fminf(a.y + a.h, b.y + b.h);
+    return (ZRect){x0, y0, fmaxf(0, x1 - x0), fmaxf(0, y1 - y0)};
 }
 
 /* ---------------------------------------------------------------- rendering */
@@ -167,7 +248,6 @@ static void draw_label(const ZScene *s, const ZEntityData *d, ZRect r) {
     for (const char *c = u->text; *c; c++) if (*c == '\n') lines++;
     float th = lines * f->line_height;
     float y = r.y + (r.h - th) * 0.5f;
-    /* per line alignment */
     char line[128];
     const char *p = u->text;
     while (*p || p == u->text) {
@@ -184,15 +264,26 @@ static void draw_label(const ZScene *s, const ZEntityData *d, ZRect r) {
     }
 }
 
-static void render_rec(const ZScene *s, ZEntity e, int w, int h) {
+static void apply_clip(bool on, ZRect c, int h) {
+    z_draw_set_scissor(on, (int)floorf(c.x), (int)floorf((float)h - (c.y + c.h)), (int)ceilf(c.w), (int)ceilf(c.h));
+}
+
+static void render_rec(const ZScene *s, ZEntity e, int w, int h, bool has_clip, ZRect clip) {
     const ZEntityData *d = z_entity_get_const(s, e);
     if (!d || !d->active) return;
+    bool child_clip = has_clip;
+    ZRect cclip = clip;
     if (d->mask & Z_COMP_UI) {
         const ZUI *u = &d->ui;
         ZRect r = z_ui_rect(s, e, w, h);
         ZMat4 m = z_mat4_trs(z_v2(r.x + r.w * 0.5f, r.y + r.h * 0.5f), 0, z_v2(1, 1));
         switch (u->type) {
         case Z_UI_PANEL: z_draw_sprite(NULL, m, z_v2(r.w, r.h), u->color, (ZRect){0, 0, 1, 1}, false, true); break;
+        case Z_UI_SCROLL:
+            z_draw_sprite(NULL, m, z_v2(r.w, r.h), u->color, (ZRect){0, 0, 1, 1}, false, true);
+            child_clip = true;
+            cclip = has_clip ? intersect(clip, r) : r;
+            break;
         case Z_UI_IMAGE: {
             const ZTexture *t = z_texture_cache_get(u->image);
             z_draw_sprite(t, m, z_v2(r.w, r.h), u->color, (ZRect){0, 0, 1, 1}, false, true);
@@ -207,8 +298,25 @@ static void render_rec(const ZScene *s, ZEntity e, int w, int h) {
         }
         case Z_UI_TEXT: draw_label(s, d, r); break;
         }
+        if (child_clip != has_clip || u->type == Z_UI_SCROLL) apply_clip(true, cclip, h);
     }
-    for (ZEntity c = d->first_child; c; c = z_entity_get_const(s, c)->next_sibling) render_rec(s, c, w, h);
+    for (ZEntity c = d->first_child; c; c = z_entity_get_const(s, c)->next_sibling) render_rec(s, c, w, h, child_clip, cclip);
+    if ((d->mask & Z_COMP_UI) && d->ui.type == Z_UI_SCROLL) {
+        if (has_clip) apply_clip(true, clip, h); else z_draw_set_scissor(false, 0, 0, 0, 0);
+        ZRect r = z_ui_rect(s, e, w, h);   /* scroll bar */
+        ZVec2 content = z_ui_content_size(s, e, w, h);
+        if (d->ui.layout != Z_LAYOUT_HORIZONTAL && content.y > r.h) {
+            float track = r.h - 8, thumb = fmaxf(20.0f, track * r.h / content.y);
+            float t = d->ui.scroll_y / (content.y - r.h);
+            ZMat4 m = z_mat4_trs(z_v2(r.x + r.w - 6, r.y + 4 + thumb * 0.5f + (track - thumb) * t), 0, z_v2(1, 1));
+            z_draw_sprite(NULL, m, z_v2(4, thumb), (ZColor){1, 1, 1, 0.35f}, (ZRect){0, 0, 1, 1}, false, true);
+        } else if (d->ui.layout == Z_LAYOUT_HORIZONTAL && content.x > r.w) {
+            float track = r.w - 8, thumb = fmaxf(20.0f, track * r.w / content.x);
+            float t = d->ui.scroll_x / (content.x - r.w);
+            ZMat4 m = z_mat4_trs(z_v2(r.x + 4 + thumb * 0.5f + (track - thumb) * t, r.y + r.h - 6), 0, z_v2(1, 1));
+            z_draw_sprite(NULL, m, z_v2(thumb, 4), (ZColor){1, 1, 1, 0.35f}, (ZRect){0, 0, 1, 1}, false, true);
+        }
+    }
 }
 
 void z_ui_render(const ZScene *s, int w, int h) {
@@ -216,21 +324,25 @@ void z_ui_render(const ZScene *s, int w, int h) {
     for (int i = 0; i < s->count && !any; i++) any = s->slots[i].alive && (s->slots[i].mask & Z_COMP_UI);
     if (!any) return;
     z_renderer_begin(z_mat4_ortho(0, (float)w, (float)h, 0, -1, 1));
-    for (ZEntity e = s->root_first; e; e = z_entity_get_const(s, e)->next_sibling) render_rec(s, e, w, h);
+    for (ZEntity e = s->root_first; e; e = z_entity_get_const(s, e)->next_sibling) render_rec(s, e, w, h, false, (ZRect){0, 0, 0, 0});
     z_renderer_end();
 }
 
 /* -------------------------------------------------------------- interaction */
 
-static bool contains(ZRect r, ZVec2 p) { return p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h; }
-
-static ZEntity pick_rec(const ZScene *s, ZEntity e, int w, int h, ZVec2 p) {
+static ZEntity pick_rec(const ZScene *s, ZEntity e, int w, int h, ZVec2 p, bool has_clip, ZRect clip) {
     const ZEntityData *d = z_entity_get_const(s, e);
     if (!d || !d->active) return Z_NULL_ENTITY;
     ZEntity hit = Z_NULL_ENTITY;
-    if ((d->mask & Z_COMP_UI) && contains(z_ui_rect(s, e, w, h), p)) hit = e;
+    bool child_clip = has_clip;
+    ZRect cclip = clip;
+    if (d->mask & Z_COMP_UI) {
+        ZRect r = z_ui_rect(s, e, w, h);
+        if (contains(r, p) && (!has_clip || contains(clip, p))) hit = e;
+        if (d->ui.type == Z_UI_SCROLL) { child_clip = true; cclip = has_clip ? intersect(clip, r) : r; }
+    }
     for (ZEntity c = d->first_child; c; c = z_entity_get_const(s, c)->next_sibling) {
-        ZEntity ch = pick_rec(s, c, w, h, p);
+        ZEntity ch = pick_rec(s, c, w, h, p, child_clip, cclip);
         if (ch) hit = ch;   /* later siblings and children draw on top */
     }
     return hit;
@@ -239,10 +351,36 @@ static ZEntity pick_rec(const ZScene *s, ZEntity e, int w, int h, ZVec2 p) {
 ZEntity z_ui_pick(const ZScene *s, int w, int h, ZVec2 p) {
     ZEntity hit = Z_NULL_ENTITY;
     for (ZEntity e = s->root_first; e; e = z_entity_get_const(s, e)->next_sibling) {
-        ZEntity r = pick_rec(s, e, w, h, p);
+        ZEntity r = pick_rec(s, e, w, h, p, false, (ZRect){0, 0, 0, 0});
         if (r) hit = r;
     }
     return hit;
+}
+
+static void clamp_scroll(ZScene *s, ZEntity e, int w, int h) {
+    ZEntityData *d = z_entity_get(s, e);
+    ZRect r = z_ui_rect(s, e, w, h);
+    ZVec2 c = z_ui_content_size(s, e, w, h);
+    d->ui.scroll_x = z_clamp(d->ui.scroll_x, 0, fmaxf(0, c.x - r.w));
+    d->ui.scroll_y = z_clamp(d->ui.scroll_y, 0, fmaxf(0, c.y - r.h));
+}
+
+bool z_ui_scroll(ZScene *s, int w, int h, ZVec2 mouse, float wheel) {
+    ZEntity best = Z_NULL_ENTITY;
+    float best_area = 1e30f;
+    for (int i = 0; i < s->count; i++) {
+        const ZEntityData *d = &s->slots[i];
+        if (!d->alive || !(d->mask & Z_COMP_UI) || d->ui.type != Z_UI_SCROLL) continue;
+        ZEntity e = z_entity_handle(d, i);
+        if (!z_entity_active_in_hierarchy(s, e)) continue;
+        ZRect r = z_ui_rect(s, e, w, h);
+        if (contains(r, mouse) && r.w * r.h < best_area) { best = e; best_area = r.w * r.h; }   /* innermost wins */
+    }
+    ZEntityData *d = z_entity_get(s, best);
+    if (!d || wheel == 0) return false;
+    if (d->ui.layout == Z_LAYOUT_HORIZONTAL) d->ui.scroll_x -= wheel * 48.0f; else d->ui.scroll_y -= wheel * 48.0f;
+    clamp_scroll(s, best, w, h);
+    return true;
 }
 
 int z_ui_update(ZScene *s, int w, int h, ZVec2 mouse, bool down, ZEntity *clicked, int max) {
@@ -253,8 +391,10 @@ int z_ui_update(ZScene *s, int w, int h, ZVec2 mouse, bool down, ZEntity *clicke
     ZEntity over = z_ui_pick(s, w, h, mouse);
     for (int i = 0; i < s->count; i++) {
         ZEntityData *d = &s->slots[i];
-        if (!d->alive || !(d->mask & Z_COMP_UI) || d->ui.type != Z_UI_BUTTON) continue;
+        if (!d->alive || !(d->mask & Z_COMP_UI)) continue;
         ZEntity e = z_entity_handle(d, i);
+        if (d->ui.type == Z_UI_SCROLL) { clamp_scroll(s, e, w, h); continue; }
+        if (d->ui.type != Z_UI_BUTTON) continue;
         bool hover = d->ui.interactable && over == e && z_entity_active_in_hierarchy(s, e);
         if (edge && hover) d->ui.pressed = true;          /* armed on press ... */
         if (!down) {                                      /* ... fires on release over the same button */

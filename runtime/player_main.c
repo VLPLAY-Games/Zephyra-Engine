@@ -45,6 +45,7 @@ int main(void) {
             rt.view_w = vw; rt.view_h = vh;
             rt.mouse = (ZVec2){in->mouse_x, in->mouse_y};
             rt.mouse_down = in->mouse_down[Z_MOUSE_LEFT];
+            rt.mouse_wheel = in->scroll_y;
         }
         z_runtime_update(&rt, dt);
         if (rt.quit_requested) running = false;

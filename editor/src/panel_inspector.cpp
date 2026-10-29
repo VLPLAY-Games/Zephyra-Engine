@@ -273,9 +273,20 @@ void panel_inspector() {
         if (component_header("UI Element", &remove_ui, Icon::UIElement) && begin_props("##ui")) {
             ZUI &u = d->ui;
             begin_row("Type");
-            const char *types[] = {"Panel", "Text", "Image", "Button"};
+            const char *types[] = {"Panel", "Text", "Image", "Button", "Scroll View"};
             int t = (int)u.type;
-            if (ImGui::Combo("##uitype", &t, types, 4)) { u.type = (ZUIType)t; ed_mark_edited(); }
+            if (ImGui::Combo("##uitype", &t, types, 5)) { u.type = (ZUIType)t; ed_mark_edited(); }
+            bool laid_out = false;
+            for (ZEntity pe = d->parent; pe && !laid_out; pe = z_entity_get(&ed.scene, pe)->parent) {
+                const ZEntityData *pd = z_entity_get_const(&ed.scene, pe);
+                if (pd && (pd->mask & Z_COMP_UI)) { laid_out = pe == d->parent && pd->ui.layout != Z_LAYOUT_NONE; break; }
+            }
+            if (laid_out) {
+                begin_row("Placement");
+                ImGui::TextDisabled("Arranged by the parent layout");
+                if (vec2_row("Size (px)", &u.size.x, 0.5f, 100, "%.0f")) ed_mark_edited();
+            }
+            if (!laid_out) {
             begin_row("Anchor");
             {
                 static const char *labels[] = {"TL", "T", "TR", "L", "C", "R", "BL", "B", "BR"};
@@ -299,6 +310,28 @@ void panel_inspector() {
                 if (vec2_row("Offset (px)", &u.offset.x, 0.5f, 0, "%.0f")) ed_mark_edited();
                 if (vec2_row("Size (px)", &u.size.x, 0.5f, 100, "%.0f")) ed_mark_edited();
                 if (vec2_row("Pivot", &u.pivot.x, 0.01f, 0.5f, "%.2f")) ed_mark_edited();
+            }
+            }   // !laid_out
+            {   // layout of this element's children
+                begin_row("Child Layout");
+                const char *layouts[] = {"None", "Vertical", "Horizontal", "Grid"};
+                if (ImGui::Combo("##uilay", &u.layout, layouts, 4)) ed_mark_edited();
+                if (u.layout != Z_LAYOUT_NONE) {
+                    begin_row("Spacing");
+                    if (ImGui::DragFloat("##uisp", &u.spacing, 0.2f, 0, 200, "%.0f px")) ed_mark_edited();
+                    if (vec2_row("Padding", &u.padding.x, 0.2f, 8, "%.0f")) ed_mark_edited();
+                    if (u.layout == Z_LAYOUT_GRID) {
+                        if (vec2_row("Cell Size", &u.cell.x, 0.5f, 80, "%.0f")) ed_mark_edited();
+                        begin_row("Columns (0 = auto)");
+                        if (ImGui::DragInt("##uicol", &u.columns, 0.1f, 0, 32)) ed_mark_edited();
+                    } else {
+                        begin_row("Children Fill Width");
+                        if (ImGui::Checkbox("##uifit", &u.fit_children)) ed_mark_edited();
+                    }
+                }
+                if (u.type == Z_UI_SCROLL) {
+                    if (vec2_row("Scroll Preview", &u.scroll_x, 1.0f, 0, "%.0f")) ed_mark_edited();
+                }
             }
             begin_row(u.type == Z_UI_TEXT ? "Text Color" : "Color");
             if (ImGui::ColorEdit4("##uicol", &u.color.r, ImGuiColorEditFlags_AlphaBar)) ed_mark_edited();

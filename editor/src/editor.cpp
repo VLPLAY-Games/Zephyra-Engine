@@ -287,6 +287,22 @@ void ed_init() {
             rd->mask |= Z_COMP_SCRIPT;
             snprintf(rd->script.graph, sizeof rd->script.graph, "Assets/Scripts/ResetButton.zgraph");
         }
+        {   // scrolling quest list (vertical layout inside a scroll view)
+            ZEntity qv = ed_create_ui(Z_UI_SCROLL);
+            auto *qd = z_entity_get(&ed.scene, qv);
+            snprintf(qd->name, 64, "Quests");
+            qd->ui.anchor = Z_ANCHOR_TOP_LEFT; qd->ui.pivot = {0, 0}; qd->ui.offset = {20, 66}; qd->ui.size = {270, 150};
+            static const char *lines[] = {"Collect all 3 coins", "Jump on the staircase", "Drop a crate with E", "Warm up at the campfire", "Cross the pond",
+                                          "Push a crate off the step", "Find the firefly swarm", "Press Restart to try again"};
+            for (const char *ln : lines) {
+                ZEntity it = ed_create_ui(Z_UI_TEXT, qv);
+                auto *id = z_entity_get(&ed.scene, it);
+                snprintf(id->name, 64, "Quest");
+                snprintf(id->ui.text, sizeof id->ui.text, "- %s", ln);
+                id->ui.size = {250, 28}; id->ui.font_size = 18; id->ui.align = 0;
+                id->ui.color = {0.85f, 0.9f, 1, 1};
+            }
+        }
         {   // atmosphere: campfire with smoke, drifting fireflies
             ZEntity fire = ed_create_particles(Z_PARTICLES_FIRE);
             z_entity_get(&ed.scene, fire)->transform.position = {4.0f, -2.75f};
@@ -382,7 +398,7 @@ ZEntity ed_create_camera(ZEntity parent) {
 }
 
 ZEntity ed_create_ui(ZUIType type, ZEntity parent) {
-    static const char *names[] = {"Panel", "Text", "Image", "Button"};
+    static const char *names[] = {"Panel", "Text", "Image", "Button", "Scroll View"};
     ZEntity e = z_entity_create(&ed.scene, names[type], parent);
     ZEntityData *d = z_entity_get(&ed.scene, e);
     z_entity_add_ui(d, type);
@@ -695,7 +711,7 @@ void ed_tick(float dt) {
     if (run && ed.rt_active) {
         float step = ed.step_requested ? 1.0f / 60.0f : (dt > 0.1f ? 0.1f : dt);
         ed.rt.view_w = ed.game_view_w; ed.rt.view_h = ed.game_view_h;
-        ed.rt.mouse = ed.game_mouse; ed.rt.mouse_down = ed.game_mouse_down;
+        ed.rt.mouse = ed.game_mouse; ed.rt.mouse_down = ed.game_mouse_down; ed.rt.mouse_wheel = ed.game_wheel;
         z_runtime_update(&ed.rt, step);
         if (ed.rt.quit_requested) { Z_INFO("Quit Game requested by a script: leaving play mode"); ed_stop(); return; }
         if (ed.rt.pending_scene[0]) {
@@ -917,6 +933,7 @@ static void create_menu_items(ZEntity parent) {
         if (ImGui::MenuItem("Text")) { ed.selected = ed_create_ui(Z_UI_TEXT, parent); ed_mark_edited(); }
         if (ImGui::MenuItem("Button")) { ed.selected = ed_create_ui(Z_UI_BUTTON, parent); ed_mark_edited(); }
         if (ImGui::MenuItem("Image")) { ed.selected = ed_create_ui(Z_UI_IMAGE, parent); ed_mark_edited(); }
+        if (ImGui::MenuItem("Scroll View")) { ed.selected = ed_create_ui(Z_UI_SCROLL, parent); ed_mark_edited(); }
         ImGui::EndMenu();
     }
     if (ImGui::BeginMenu("Prefab", !ed.prefab_assets.empty())) {

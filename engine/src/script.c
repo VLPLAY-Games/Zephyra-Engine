@@ -398,6 +398,7 @@ void z_runtime_update(ZRuntime *rt, float dt) {
         if (d->alive && d->active && (d->mask & Z_COMP_SCRIPT) && d->script.started) dispatch(rt, z_entity_handle(d, i), EV_UPDATE, Z_NULL_ENTITY, 0);
     }
     if (rt->view_w > 0 && rt->view_h > 0) {   // UI buttons -> "On UI Click"
+        if (rt->mouse_wheel != 0) z_ui_scroll(s, rt->view_w, rt->view_h, rt->mouse, rt->mouse_wheel);
         ZEntity clicked[16];
         int n = z_ui_update(s, rt->view_w, rt->view_h, rt->mouse, rt->mouse_down, clicked, 16);
         for (int i = 0; i < n; i++) dispatch(rt, clicked[i], EV_UI_CLICK, Z_NULL_ENTITY, 0);

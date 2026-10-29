@@ -26,6 +26,7 @@ typedef struct ZRuntime {
     int view_w, view_h;
     ZVec2 mouse;
     bool mouse_down;
+    float mouse_wheel;      /* wheel steps this frame (positive = up) */
     /* runtime -> host */
     char pending_scene[256];
     bool quit_requested;

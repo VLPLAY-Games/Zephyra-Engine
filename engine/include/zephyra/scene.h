@@ -92,7 +92,10 @@ typedef struct ZAnimator {
     bool playing;
 } ZAnimator;
 
-typedef enum ZUIType { Z_UI_PANEL, Z_UI_TEXT, Z_UI_IMAGE, Z_UI_BUTTON } ZUIType;
+typedef enum ZUIType { Z_UI_PANEL, Z_UI_TEXT, Z_UI_IMAGE, Z_UI_BUTTON, Z_UI_SCROLL } ZUIType;
+
+/* Automatic arrangement of an element's UI children (their own anchor/offset/pivot are then ignored). */
+typedef enum ZUILayout { Z_LAYOUT_NONE, Z_LAYOUT_VERTICAL, Z_LAYOUT_HORIZONTAL, Z_LAYOUT_GRID } ZUILayout;
 
 /* Anchor presets, laid out like a numpad grid. Stretch fills the parent minus `offset` margins. */
 typedef enum ZUIAnchor {
@@ -117,6 +120,13 @@ typedef struct ZUI {
     int align;              /* 0 left, 1 centre, 2 right */
     ZColor hover_color, pressed_color;
     bool interactable;
+    int layout;             /* ZUILayout */
+    float spacing;
+    ZVec2 padding;
+    ZVec2 cell;             /* grid cell size, pixels */
+    int columns;            /* grid columns, 0 = as many as fit */
+    bool fit_children;      /* vertical/horizontal: children fill the cross axis */
+    float scroll_x, scroll_y;   /* scroll views: content offset in pixels */
     bool hovered, pressed;  /* runtime */
 } ZUI;
 
