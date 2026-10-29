@@ -26,7 +26,10 @@ typedef struct Body {
     bool one_way;
     ZVec2 center;            /* shape center in world space */
     bool main_body;          /* the entity's own body (not a tile) */
+    bool asleep, touch, wake;      /* sleeping: solved as static; touch: contacted something this tick */
 } Body;
+
+static bool body_raycast(const struct Body *b, ZVec2 o, ZVec2 dir, float max_dist, float *t_out, ZVec2 *n_out);
 
 typedef struct JointC {
     int a, b;                /* body indices; b < 0: fixed world point */
@@ -37,6 +40,8 @@ typedef struct JointC {
     float impulse;           /* accumulated along the constraint axis (distance / rope) */
     ZVec2 ra, rb, pa, pb;    /* per step */
     float gamma, beta;
+    bool motor, limit;
+    float motor_speed, max_torque, lower, upper;   /* radians */
 } JointC;
 
 typedef struct Contact {
@@ -278,6 +283,10 @@ static void gather(ZScene *scene, Body **out, int *count) {
         if (has_rb) { b->v = d->body.velocity; b->w = d->body.angular_velocity; }
         b->dynamic = has_rb && d->body.type == Z_BODY_DYNAMIC;
         b->simulated = has_rb && d->body.type != Z_BODY_STATIC;
+        if (has_rb && d->body.asleep) {   /* a script or a push may have set a velocity: wake up */
+            if (fabsf(d->body.velocity.x) + fabsf(d->body.velocity.y) > 0.2f || fabsf(d->body.angular_velocity) > 0.2f) { d->body.asleep = false; d->body.sleep_time = 0; }
+            else { b->asleep = true; b->simulated = false; }
+        }
         if (d->mask & Z_COMP_COLLIDER) {
             const ZCollider *c = &d->collider;
             b->has_shape = true;
@@ -290,7 +299,7 @@ static void gather(ZScene *scene, Body **out, int *count) {
             b->half = v2(fabsf(c->size.x * sc.x) * 0.5f, fabsf(c->size.y * sc.y) * 0.5f);
             b->radius = c->radius * fmaxf(sc.x, sc.y);
         }
-        if (b->dynamic) {
+        if (b->dynamic && !b->asleep) {
             float mass = d->body.mass > 0.0001f ? d->body.mass : 0.0001f;
             float inertia = !b->has_shape ? mass : b->is_box ? mass * (4 * (b->half.x * b->half.x + b->half.y * b->half.y)) / 12.0f
                                                              : 0.5f * mass * b->radius * b->radius;
@@ -334,6 +343,8 @@ static int build_joints(const ZScene *scene, const Body *bodies, int n, JointC *
         JointC *c = &js[cnt++];
         memset(c, 0, sizeof *c);
         c->a = i; c->type = j->type; c->la = j->anchor; c->length = j->length; c->freq = j->frequency; c->damping = j->damping; c->collide = j->collide_connected;
+        c->motor = j->motor; c->motor_speed = j->motor_speed * Z_DEG2RAD; c->max_torque = j->max_torque; c->limit = j->limit;
+        c->lower = j->lower * Z_DEG2RAD; c->upper = j->upper * Z_DEG2RAD;
         ZEntity te = j->target[0] ? z_scene_find_name(scene, j->target) : Z_NULL_ENTITY;
         c->b = te ? body_of_entity(bodies, n, te) : -1;
         if (c->b >= 0) c->lb = j->target_anchor;
@@ -392,8 +403,29 @@ static float joint_eff_mass(const JointC *c, const Body *bodies, ZVec2 n) {
     return k;
 }
 
+static void joint_angular(JointC *c, Body *bodies, float dt) {
+    Body *A = &bodies[c->a], *B = c->b >= 0 ? &bodies[c->b] : NULL;
+    float ia = A->inv_i, ib = B ? B->inv_i : 0, k = ia + ib;
+    if (k <= 0) return;
+    float rel = A->w - (B ? B->w : 0);
+    if (c->motor) {
+        float lambda = -(rel - c->motor_speed) / k;
+        if (c->max_torque > 0) { float m = c->max_torque * dt; lambda = z_clamp(lambda, -m, m); }
+        A->w += ia * lambda;
+        if (B) B->w -= ib * lambda;
+        rel = A->w - (B ? B->w : 0);
+    }
+    if (c->limit) {
+        float angle = A->angle - (B ? B->angle : 0), lambda = 0;
+        if (angle < c->lower) lambda = fmaxf(0.0f, -(rel + 0.2f * (angle - c->lower) / dt) / k);
+        else if (angle > c->upper) lambda = fminf(0.0f, -(rel + 0.2f * (angle - c->upper) / dt) / k);
+        if (lambda != 0) { A->w += ia * lambda; if (B) B->w -= ib * lambda; }
+    }
+}
+
 static void joint_solve(JointC *c, Body *bodies, float dt) {
     if (c->type == Z_JOINT_PIN) {
+        if (c->motor || c->limit) joint_angular(c, bodies, dt);
         for (int axis = 0; axis < 2; axis++) {
             ZVec2 n = axis ? v2(0, 1) : v2(1, 0);
             float k = joint_eff_mass(c, bodies, n);
@@ -461,7 +493,7 @@ static void step(ZPhysicsWorld *w, const ZScene *scene, Body *bodies, int n, flo
             int i = sweep[si].index < sweep[sj].index ? sweep[si].index : sweep[sj].index;
             int j = sweep[si].index < sweep[sj].index ? sweep[sj].index : sweep[si].index;
             Body *A = &bodies[i], *B = &bodies[j];
-            if (!A->simulated && !B->simulated) continue;
+            if (!A->simulated && !B->simulated && !A->asleep && !B->asleep) continue;
             if (jn && joint_blocks_contact(joints, jn, i, j)) continue;
             if (!((A->mask >> B->layer) & 1u) || !((B->mask >> A->layer) & 1u)) continue;
             ZVec2 d = sub(B->center, A->center);
@@ -477,6 +509,14 @@ static void step(ZPhysicsWorld *w, const ZScene *scene, Body *bodies, int n, flo
                 if (side < 0.5f || dot(top->v, up) > 0.0f) continue;
             }
             bool trig = A->trigger || B->trigger;
+            if (!trig) {   /* sleeping bodies: note that they are still supported, wake them when a moving body hits them */
+                bool g0 = fabsf(w->gravity.x) + fabsf(w->gravity.y) < 1e-4f;
+                float side = dot(sub(B->center, A->center), w->gravity);   /* > 0: B lies in the direction gravity pulls */
+                if (A->asleep && (g0 || side > 0)) A->touch = true;
+                if (B->asleep && (g0 || side < 0)) B->touch = true;
+                if (A->asleep && B->simulated && (fabsf(B->v.x) + fabsf(B->v.y) > 0.5f)) A->wake = true;
+                if (B->asleep && A->simulated && (fabsf(A->v.x) + fabsf(A->v.y) > 0.5f)) B->wake = true;
+            }
             push_pair(w, A->e, B->e, trig);
             if (trig) continue;
             if (ccount + m.count > ccap) {
@@ -537,16 +577,40 @@ static void step(ZPhysicsWorld *w, const ZScene *scene, Body *bodies, int n, flo
         }
     }
     z_free(contacts);
-    z_free(joints);
     z_free(sweep);
 
-    /* 4. integrate positions */
+    /* 4. integrate positions (continuous bodies stop at the first solid thing on their path) */
     for (int i = 0; i < n; i++) {
         Body *b = &bodies[i];
         if (!b->simulated) continue;
+        if (b->dynamic && b->d->body.continuous && b->has_shape && !b->trigger) {
+            ZVec2 disp = mul(b->v, dt);
+            float len = sqrtf(dot(disp, disp)), r = aabb_radius(b);
+            if (len > r * 0.5f && len > 1e-6f) {
+                ZVec2 dir = mul(disp, 1.0f / len);
+                float best = len + r;
+                bool hit = false;
+                for (int k = 0; k < n; k++) {
+                    const Body *o = &bodies[k];
+                    if (k == i || !o->has_shape || o->trigger || o->e == b->e || !((b->mask >> o->layer) & 1u) || !((o->mask >> b->layer) & 1u)) continue;
+                    if (jn && joint_blocks_contact(joints, jn, i, k)) continue;
+                    float t;
+                    ZVec2 nrm;
+                    if (body_raycast(o, b->center, dir, best, &t, &nrm) && t < best) { best = t; hit = true; }
+                }
+                if (hit && best - r < len) {
+                    float travel = fmaxf(best - r, 0.0f);
+                    b->pos = add(b->pos, mul(dir, travel));
+                    b->v = sub(b->v, mul(dir, dot(b->v, dir)));   /* the rest of the motion is absorbed by the next contact pass */
+                    b->angle += b->w * dt;
+                    continue;
+                }
+            }
+        }
         b->pos = add(b->pos, mul(b->v, dt));
         b->angle += b->w * dt;
     }
+    z_free(joints);
 }
 
 void z_physics_update(ZPhysicsWorld *w, ZScene *scene, float dt) {
@@ -558,7 +622,9 @@ void z_physics_update(ZPhysicsWorld *w, ZScene *scene, float dt) {
     int n;
     gather(scene, &bodies, &n);
     w->pair_count = 0;
+    float step_time = 0;
     while (w->accumulator >= w->fixed_dt) {
+        step_time += w->fixed_dt;
         step(w, scene, bodies, n, w->fixed_dt);
         w->accumulator -= w->fixed_dt;
     }
@@ -566,10 +632,19 @@ void z_physics_update(ZPhysicsWorld *w, ZScene *scene, float dt) {
     /* write back */
     for (int i = 0; i < n; i++) {
         Body *b = &bodies[i];
+        if (b->asleep && b->main_body) {
+            if (!b->touch || b->wake) { b->d->body.asleep = false; b->d->body.sleep_time = 0; }   /* nothing supports it any more, or it was hit */
+            continue;
+        }
         if (!b->simulated) continue;
         ZEntityData *d = b->d;
         d->body.velocity = b->v;
         d->body.angular_velocity = b->w;
+        if (b->dynamic && d->body.can_sleep && !(d->mask & Z_COMP_JOINT)) {
+            bool still = fabsf(b->v.x) + fabsf(b->v.y) < 0.06f && fabsf(b->w) < 0.06f;
+            d->body.sleep_time = still ? d->body.sleep_time + step_time : 0;
+            if (d->body.sleep_time > 0.5f) { d->body.asleep = true; d->body.velocity = v2(0, 0); d->body.angular_velocity = 0; }
+        }
         float da = (b->angle - b->start_angle) * Z_RAD2DEG;
         if (da != 0) d->transform.rotation += da;
         z_entity_set_world_position(scene, b->e, b->pos);
@@ -615,7 +690,7 @@ bool z_collider_contains(const ZScene *scene, ZEntity e, ZVec2 p) {
 
 /* ---------------------------------------------------------------- queries */
 
-static bool body_raycast(const Body *b, ZVec2 o, ZVec2 dir, float max_dist, float *t_out, ZVec2 *n_out) {
+static bool body_raycast(const struct Body *b, ZVec2 o, ZVec2 dir, float max_dist, float *t_out, ZVec2 *n_out) {
     if (!b->is_box) {
         ZVec2 oc = sub(o, b->center);
         float bb = dot(oc, dir), cc = dot(oc, oc) - b->radius * b->radius;

@@ -248,7 +248,7 @@ void z_entity_set_world_position(ZScene *s, ZEntity e, ZVec2 wp) {
 
 void z_entity_add_rigidbody(ZEntityData *d) {
     d->mask |= Z_COMP_RIGIDBODY;
-    d->body = (ZRigidbody){Z_BODY_DYNAMIC, 1.0f, 1.0f, 0.0f, 0.05f, false, {0, 0}, 0};
+    d->body = (ZRigidbody){Z_BODY_DYNAMIC, 1.0f, 1.0f, 0.0f, 0.05f, false, {0, 0}, 0, true, false, false, 0};
 }
 
 void z_entity_add_collider(ZEntityData *d) {
@@ -549,8 +549,8 @@ static void write_comps(Out *o, const ZEntityData *d, uint32_t only) {
                    c->dead_zone.y, c->use_bounds, c->bounds.x, c->bounds.y, c->bounds.w, c->bounds.h, c->zoom_speed, c->shake_max, c->shake_decay, c->follow);
     }
     if ((d->mask & Z_COMP_RIGIDBODY) && (!only || only == Z_COMP_RIGIDBODY))
-        out_printf(o, "rigidbody %d %g %g %g %g %d\n", d->body.type, d->body.mass, d->body.gravity_scale, d->body.linear_drag,
-                d->body.angular_drag, d->body.fixed_rotation);
+        out_printf(o, "rigidbody %d %g %g %g %g %d %d %d\n", d->body.type, d->body.mass, d->body.gravity_scale, d->body.linear_drag,
+                d->body.angular_drag, d->body.fixed_rotation, d->body.can_sleep, d->body.continuous);
     if ((d->mask & Z_COMP_COLLIDER) && (!only || only == Z_COMP_COLLIDER))
         out_printf(o, "collider %d %g %g %g %g %g %d %g %g %d\n", d->collider.shape, d->collider.size.x, d->collider.size.y,
                 d->collider.radius, d->collider.offset.x, d->collider.offset.y, d->collider.is_trigger,
@@ -588,8 +588,9 @@ static void write_comps(Out *o, const ZEntityData *d, uint32_t only) {
         out_printf(o, "light %d %g %g %g %g %g %g %g %g %g %g %d\n", d->light.type, d->light.color.r, d->light.color.g, d->light.color.b, d->light.color.a,
                    d->light.intensity, d->light.radius, d->light.falloff, d->light.angle, d->light.cone, d->light.cone_soft, d->light.shadows);
     if ((d->mask & Z_COMP_JOINT) && (!only || only == Z_COMP_JOINT))
-        out_printf(o, "joint %d %g %g %g %g %g %g %g %d \"%s\"\n", d->joint.type, d->joint.anchor.x, d->joint.anchor.y, d->joint.target_anchor.x,
-                   d->joint.target_anchor.y, d->joint.length, d->joint.frequency, d->joint.damping, d->joint.collide_connected, d->joint.target);
+        out_printf(o, "joint %d %g %g %g %g %g %g %g %d %d %g %g %d %g %g \"%s\"\n", d->joint.type, d->joint.anchor.x, d->joint.anchor.y, d->joint.target_anchor.x,
+                   d->joint.target_anchor.y, d->joint.length, d->joint.frequency, d->joint.damping, d->joint.collide_connected, d->joint.motor,
+                   d->joint.motor_speed, d->joint.max_torque, d->joint.limit, d->joint.lower, d->joint.upper, d->joint.target);
     if ((d->mask & Z_COMP_TIMELINE) && (!only || only == Z_COMP_TIMELINE)) out_printf(o, "timeline %g %d \"%s\"\n", d->timeline.speed, d->timeline.play_on_start, d->timeline.asset);
     if ((d->mask & Z_COMP_UI) && (!only || only == Z_COMP_UI)) {
         const ZUI *u = &d->ui;
@@ -717,10 +718,11 @@ bool z_scene_load(ZScene *s, const char *path) {
                 read_quoted(line, sp->texture, sizeof sp->texture);
                 d->mask |= Z_COMP_SPRITE;
             } else if (strncmp(line, "rigidbody ", 10) == 0) {
-                int type = 1, fixed = 0;
+                int type = 1, fixed = 0, cs = 1, cont = 0;
                 z_entity_add_rigidbody(d);
-                sscanf(line + 10, "%d %f %f %f %f %d", &type, &d->body.mass, &d->body.gravity_scale, &d->body.linear_drag,
-                       &d->body.angular_drag, &fixed);
+                sscanf(line + 10, "%d %f %f %f %f %d %d %d", &type, &d->body.mass, &d->body.gravity_scale, &d->body.linear_drag,
+                       &d->body.angular_drag, &fixed, &cs, &cont);
+                d->body.can_sleep = cs != 0; d->body.continuous = cont != 0;
                 d->body.type = (ZBodyType)type; d->body.fixed_rotation = fixed != 0;
             } else if (strncmp(line, "collider ", 9) == 0) {
                 int shape = 0, trig = 0, sh = 0;
@@ -729,12 +731,12 @@ bool z_scene_load(ZScene *s, const char *path) {
                        &d->collider.offset.x, &d->collider.offset.y, &trig, &d->collider.friction, &d->collider.restitution, &sh);
                 d->collider.shape = (ZShapeType)shape; d->collider.is_trigger = trig != 0; d->collider.casts_shadow = sh != 0;
             } else if (strncmp(line, "joint ", 6) == 0) {
-                int type = 0, cc = 0;
+                int type = 0, cc = 0, mo = 0, li = 0;
                 z_entity_add_joint(d, Z_JOINT_DISTANCE);
                 ZJoint *j = &d->joint;
-                sscanf(line + 6, "%d %f %f %f %f %f %f %f %d", &type, &j->anchor.x, &j->anchor.y, &j->target_anchor.x, &j->target_anchor.y, &j->length,
-                       &j->frequency, &j->damping, &cc);
-                j->type = type; j->collide_connected = cc != 0;
+                sscanf(line + 6, "%d %f %f %f %f %f %f %f %d %d %f %f %d %f %f", &type, &j->anchor.x, &j->anchor.y, &j->target_anchor.x, &j->target_anchor.y, &j->length,
+                       &j->frequency, &j->damping, &cc, &mo, &j->motor_speed, &j->max_torque, &li, &j->lower, &j->upper);
+                j->type = type; j->collide_connected = cc != 0; j->motor = mo != 0; j->limit = li != 0;
                 read_quoted(line, j->target, sizeof j->target);
             } else if (strncmp(line, "collayer ", 9) == 0) {
                 int ow = 0;

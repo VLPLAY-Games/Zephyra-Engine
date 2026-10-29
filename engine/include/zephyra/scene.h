@@ -92,6 +92,10 @@ typedef struct ZRigidbody {
     bool fixed_rotation;
     ZVec2 velocity;             /* runtime state, kept in the component */
     float angular_velocity;     /* radians / second */
+    bool can_sleep;             /* dynamic bodies at rest for 0.5 s stop being simulated until something moves them */
+    bool continuous;            /* fast bodies are stopped by the first solid thing on their path instead of tunnelling */
+    bool asleep;                /* runtime */
+    float sleep_time;           /* runtime */
 } ZRigidbody;
 
 typedef enum ZShapeType { Z_SHAPE_BOX, Z_SHAPE_CIRCLE } ZShapeType;
@@ -277,6 +281,12 @@ typedef struct ZJoint {
     float frequency;            /* distance: spring Hz, 0 = rigid */
     float damping;              /* spring damping ratio, 0..1 */
     bool collide_connected;     /* the two bodies may still collide with each other */
+    /* pin joints: angular motor and limits (angle of this body relative to the target, degrees) */
+    bool motor;
+    float motor_speed;          /* degrees / second */
+    float max_torque;           /* per second; 0 = unlimited */
+    bool limit;
+    float lower, upper;         /* degrees */
 } ZJoint;
 
 typedef struct ZEntityData {

@@ -329,7 +329,11 @@ void panel_inspector() {
                 if (ImGui::DragFloat("##ld", &b.linear_drag, 0.02f, 0, 100, "%.2f")) ed_mark_edited();
                 begin_row("Angular Drag");
                 if (ImGui::DragFloat("##ad", &b.angular_drag, 0.02f, 0, 100, "%.2f")) ed_mark_edited();
-                begin_row("Fixed Rotation");
+                begin_row("Can Sleep");
+            if (ImGui::Checkbox("##csl", &b.can_sleep)) ed_mark_edited();
+            begin_row("Continuous Collision");
+            if (ImGui::Checkbox("##ccd", &b.continuous)) ed_mark_edited();
+            begin_row("Fixed Rotation");
                 if (ImGui::Checkbox("##fr", &b.fixed_rotation)) ed_mark_edited();
             }
             if (ed.play != PlayState::Edit) {
@@ -729,6 +733,23 @@ void panel_inspector() {
                 if (ImGui::DragFloat("##jf", &j.frequency, 0.05f, 0, 60, "%.2f Hz")) ed_mark_edited();
                 begin_row("Damping");
                 if (ImGui::SliderFloat("##jd", &j.damping, 0, 1)) ed_mark_edited();
+            }
+            if (j.type == Z_JOINT_PIN) {
+                begin_row("Motor");
+                if (ImGui::Checkbox("##jm", &j.motor)) ed_mark_edited();
+                if (j.motor) {
+                    begin_row("  Speed (deg/s)");
+                    if (ImGui::DragFloat("##jms", &j.motor_speed, 1.0f, -3600, 3600)) ed_mark_edited();
+                    begin_row("  Max Torque (0 = any)");
+                    if (ImGui::DragFloat("##jmt", &j.max_torque, 0.1f, 0, 10000)) ed_mark_edited();
+                }
+                begin_row("Angle Limit");
+                if (ImGui::Checkbox("##jli", &j.limit)) ed_mark_edited();
+                if (j.limit) {
+                    begin_row("  Lower / Upper (deg)");
+                    float lu[2] = {j.lower, j.upper};
+                    if (ImGui::DragFloat2("##jlu", lu, 0.5f, -360, 360)) { j.lower = lu[0]; j.upper = lu[1]; ed_mark_edited(); }
+                }
             }
             begin_row("Collide Connected");
             if (ImGui::Checkbox("##jc", &j.collide_connected)) ed_mark_edited();

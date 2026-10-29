@@ -67,3 +67,6 @@ add_test(NAME audio_mixer COMMAND audio_mixer_test WORKING_DIRECTORY ${CMAKE_BIN
 add_executable(joint_test tests/joint_test.c)
 target_link_libraries(joint_test PRIVATE zephyra)
 add_test(NAME joints COMMAND joint_test WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+add_executable(physics_advanced_test tests/physics_advanced_test.c)
+target_link_libraries(physics_advanced_test PRIVATE zephyra)
+add_test(NAME physics_advanced COMMAND physics_advanced_test WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
