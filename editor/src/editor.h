@@ -86,6 +86,7 @@ struct Editor {
     // Animation clip editor
     ZAnimClip clip{};
     ZAnimController ctrl{};
+    bool show_profiler = false;
     bool ctrl_open = false, ctrl_dirty = false, show_ctrl = false, focus_ctrl = false;
     bool clip_open = false, clip_dirty = false, show_anim = true, focus_anim_tab = false;
     float clip_preview_time = 0;
@@ -210,6 +211,7 @@ void panel_console();
 void panel_graph();
 void panel_animation();
 void panel_controller();
+void panel_profiler();
 void panel_timeline();
 bool ed_open_timeline(const std::string &path);
 bool ed_save_timeline();

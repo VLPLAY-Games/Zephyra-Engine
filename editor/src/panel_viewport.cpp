@@ -344,7 +344,7 @@ void render_scene_target(int w, int h) {
     float hw = w / (2 * ed.cam_zoom), hh = h / (2 * ed.cam_zoom);
     ZMat4 vp = z_mat4_ortho(ed.cam_pos.x - hw, ed.cam_pos.x + hw, ed.cam_pos.y - hh, ed.cam_pos.y + hh, -1, 1);
     if (ed.show_grid) { z_renderer_begin(vp); draw_grid(w, h); z_renderer_end(); }
-    if (ed.show_lighting) z_scene_render_lit(&ed.scene, vp, w, h);
+    Z_PROF("render scene") if (ed.show_lighting) z_scene_render_lit(&ed.scene, vp, w, h);
     else { z_renderer_begin(vp); z_scene_render(&ed.scene); z_renderer_end(); }
     z_renderer_begin(vp);
     ZRenderStats scene_pass = z_renderer_stats();
@@ -542,8 +542,8 @@ void panel_game_view() {
     z_rt_resize(&ed.game_rt, w, h);
     z_rt_bind(&ed.game_rt, w, h);
     ZEntity cam = z_scene_primary_camera(&ed.scene);
-    z_scene_render_cameras(&ed.scene, w, h);
-    z_ui_render(&ed.scene, w, h);
+    Z_PROF("render game") z_scene_render_cameras(&ed.scene, w, h);
+    Z_PROF("ui") z_ui_render(&ed.scene, w, h);
     ZRenderStats gs = z_renderer_stats();
     ed.game_view_w = w; ed.game_view_h = h;
     int ww, wh;

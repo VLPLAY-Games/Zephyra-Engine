@@ -95,7 +95,7 @@ int main(void) {
         int w, h;
         z_window_size(win, &w, &h);
         z_rt_bind(NULL, w, h);
-        z_scene_render_cameras(&scene, w, h);
+        Z_PROF("render") z_scene_render_cameras(&scene, w, h);
         z_ui_render(&scene, w, h);
         z_window_swap(win);
 

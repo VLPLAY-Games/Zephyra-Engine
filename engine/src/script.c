@@ -1,6 +1,7 @@
 #include "zephyra/script.h"
 #include "zephyra/audio.h"
 #include "zephyra/animation.h"
+#include "zephyra/profiler.h"
 #include "zephyra/localization.h"
 #include "zephyra/pathfinding.h"
 #include "zephyra/ui.h"
@@ -594,7 +595,7 @@ void z_runtime_update(ZRuntime *rt, float dt) {
             }
         }
     }
-    for (int i = 0; i < s->count; i++) {
+    Z_PROF("scripts") for (int i = 0; i < s->count; i++) {
         ZEntityData *d = &s->slots[i];
         if (d->alive && d->active && (d->mask & Z_COMP_SCRIPT) && d->script.started) dispatch(rt, z_entity_handle(d, i), EV_UPDATE, Z_NULL_ENTITY, 0);
     }
@@ -610,12 +611,12 @@ void z_runtime_update(ZRuntime *rt, float dt) {
     }
     run_timers(rt, dt);
     z_cameras_update(s, dt, rt->view_h > 0 ? (float)rt->view_w / (float)rt->view_h : 16.0f / 9.0f);
-    z_timelines_update(s, dt);
+    Z_PROF("timelines") z_timelines_update(s, dt);
     flush_destroys(rt);
-    z_animators_update(s, dt);
-    z_particles_update(s, dt, true);
+    Z_PROF("animation") z_animators_update(s, dt);
+    Z_PROF("particles") z_particles_update(s, dt, true);
 
-    z_physics_update(&rt->physics, s, dt);
+    Z_PROF("physics") z_physics_update(&rt->physics, s, dt);
     for (int i = 0; i < rt->physics.event_count; i++) {
         const ZContactEvent *ev = &rt->physics.events[i];
         if (ev->type != Z_CONTACT_ENTER) continue;

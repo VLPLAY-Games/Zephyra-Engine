@@ -208,6 +208,7 @@ int main(int argc, char **argv) {
         ed_update_game_input();
         if (autotest && !strcmp(autotest, "play") && (frame_no == 100 || frame_no == 118)) ed.game_input.key_pressed[Z_KEY_E] = true;
         if (autotest && !strcmp(autotest, "play") && frame_no > 60 && frame_no < 140) ed.game_input.key_down[Z_KEY_RIGHT] = true;
+        z_prof_frame_begin();
         ed_tick(dt);
         ed_handle_shortcuts();
         ed_draw_menu_bar();
@@ -242,6 +243,7 @@ int main(int argc, char **argv) {
         panel_graph();
         panel_animation();
         panel_controller();
+        panel_profiler();
         panel_timeline();
         panel_settings();
         if (ed.show_demo) ImGui::ShowDemoWindow(&ed.show_demo);
@@ -260,6 +262,7 @@ int main(int argc, char **argv) {
         z_rt_bind(nullptr, w, h);
         z_renderer_clear({0.07f, 0.07f, 0.08f, 1});
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+        z_prof_frame_end();
         z_window_swap(ed.window);
     }
 

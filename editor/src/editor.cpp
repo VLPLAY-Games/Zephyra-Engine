@@ -1078,7 +1078,47 @@ void ed_update_game_input() {
     else memset(&ed.game_input, 0, sizeof ed.game_input);
 }
 
+/* Hot reload: assets that change on disk are reloaded without restarting (images, clips, controllers, graphs, sounds,
+ * prefabs, fonts, string tables, input maps). */
+static void hot_reload_poll() {
+    static double last_poll;
+    static std::map<std::string, std::filesystem::file_time_type> seen;
+    static bool primed = false;
+    double now = z_time_now();
+    if (now - last_poll < 0.5) return;
+    last_poll = now;
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    for (fs::recursive_directory_iterator it("Assets", ec), end; !ec && it != end; it.increment(ec)) {
+        if (!it->is_regular_file()) continue;
+        std::string p = it->path().generic_string(), ext = it->path().extension().string();
+        auto t = it->last_write_time(ec);
+        auto f = seen.find(p);
+        if (f == seen.end()) { seen[p] = t; if (primed) ed.assets_scanned_at = -100; continue; }
+        if (f->second == t) continue;
+        f->second = t;
+        if (!primed) continue;
+        bool done = true;
+        if (ext == ".png" || ext == ".jpg" || ext == ".jpeg" || ext == ".bmp" || ext == ".tga" || ext == ".zimport") {
+            std::string img = ext == ".zimport" ? p.substr(0, p.size() - 8) : p;
+            z_texture_cache_invalidate(img.c_str());
+        }
+        else if (ext == ".zanim" || ext == ".zctrl") z_anim_cache_clear();
+        else if (ext == ".zgraph") { if (!(ed.graph_open && ed.graph_dirty)) z_script_cache_clear(); }
+        else if (ext == ".wav" || ext == ".ogg") z_audio_clip_invalidate(p.c_str());
+        else if (ext == ".zprefab") z_prefab_cache_clear();
+        else if (ext == ".ttf") z_font_cache_clear();
+        else if (ext == ".zloc") z_loc_load(p.c_str());
+        else if (ext == ".zinput" && !ed.actions_dirty) ed_load_actions();
+        else if (ext == ".zimport") {}
+        else done = false;
+        if (done) { Z_INFO("Hot reload: %s", p.c_str()); ed.assets_scanned_at = -100; }
+    }
+    primed = true;
+}
+
 void ed_tick(float dt) {
+    hot_reload_poll();
     if (!z_entity_valid(&ed.scene, ed.selected)) ed.selected = Z_NULL_ENTITY;
     if (ed.multi_for != ed.selected) ed.multi.clear();
     ed.multi.erase(std::remove_if(ed.multi.begin(), ed.multi.end(), [](ZEntity e) { return !z_entity_valid(&ed.scene, e); }), ed.multi.end());
@@ -1437,6 +1477,7 @@ void ed_draw_menu_bar() {
             ImGui::MenuItem("Animation Clip", nullptr, &ed.show_anim);
             if (ImGui::MenuItem("Animator Controller", nullptr, &ed.show_ctrl)) ed.focus_ctrl = ed.show_ctrl;
             ImGui::MenuItem("Timeline", nullptr, &ed.show_timeline);
+            ImGui::MenuItem("Profiler", nullptr, &ed.show_profiler);
             if (ImGui::MenuItem("Project Settings", nullptr, &ed.show_settings)) ed.focus_settings = ed.show_settings;
             ImGui::MenuItem("Statistics", nullptr, &ed.show_stats);
             ImGui::Separator();
