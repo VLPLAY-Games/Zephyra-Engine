@@ -109,6 +109,10 @@ void z_sapi_set_anim_param(ZGraphCtx *c, const char *target, const char *param, 
     ZEntityData *d = target[0] ? z_entity_get(c->scene, find_by_name(c->scene, target)) : self_data(c);
     if (d && (d->mask & Z_COMP_ANIMATOR)) z_animator_set_param(&d->animator, param, value);
 }
+void z_sapi_save_ui_text(ZGraphCtx *c, const char *target, const char *key) {
+    const ZEntityData *d = z_entity_get_const(c->scene, target[0] ? find_by_name(c->scene, target) : c->self);
+    if (d && (d->mask & Z_COMP_UI)) z_save_set_string(key, d->ui.text);
+}
 void z_sapi_set_ui_value(ZGraphCtx *c, const char *target, float value) {
     ZEntityData *d = z_entity_get(c->scene, target[0] ? find_by_name(c->scene, target) : c->self);
     if (!d || !(d->mask & Z_COMP_UI)) return;
@@ -365,6 +369,7 @@ static void exec_node(Interp *I, int id, int depth) {
     case ZN_SET_LANGUAGE: z_sapi_set_language(c, n->text); break;
     case ZN_MOVE_ALONG_PATH: z_sapi_move_along_path(c, n->text, IN(1), IN(2), IN(3)); break;
     case ZN_SET_ANIM_PARAM: z_sapi_set_anim_param(c, n->text2, n->text, IN(1)); break;
+    case ZN_SAVE_UI_TEXT: z_sapi_save_ui_text(c, n->text, n->text2); break;
     case ZN_SET_UI_VALUE: z_sapi_set_ui_value(c, n->text, IN(1)); break;
     case ZN_SET_ACTIVE_BY_NAME: z_sapi_set_active_by_name(c, n->text, IN(1)); break;
     case ZN_SPAWN_PREFAB: z_sapi_spawn_prefab(c, n->text, IN(1), IN(2)); break;
@@ -598,6 +603,10 @@ void z_runtime_update(ZRuntime *rt, float dt) {
         ZEntity clicked[16];
         int n = z_ui_update(s, rt->view_w, rt->view_h, rt->mouse, rt->mouse_down, clicked, 16);
         for (int i = 0; i < n; i++) dispatch(rt, clicked[i], EV_UI_CLICK, Z_NULL_ENTITY, 0);
+        bool press_edge = rt->mouse_down && !rt->prev_mouse_down;
+        ZEntity sub = z_ui_text_input(s, rt->view_w, rt->view_h, rt->mouse, press_edge, rt->input);
+        if (sub) dispatch(rt, sub, EV_UI_CLICK, Z_NULL_ENTITY, 0);   /* Enter in a text input counts as a click on it */
+        rt->prev_mouse_down = rt->mouse_down;
     }
     run_timers(rt, dt);
     z_cameras_update(s, dt, rt->view_h > 0 ? (float)rt->view_w / (float)rt->view_h : 16.0f / 9.0f);

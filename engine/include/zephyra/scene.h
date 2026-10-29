@@ -146,7 +146,7 @@ typedef struct ZAnimator {
 } ZAnimator;
 
 typedef enum ZUIType { Z_UI_PANEL, Z_UI_TEXT, Z_UI_IMAGE, Z_UI_BUTTON, Z_UI_SCROLL,
-                Z_UI_SLIDER, Z_UI_TOGGLE, Z_UI_PROGRESS } ZUIType;
+                Z_UI_SLIDER, Z_UI_TOGGLE, Z_UI_PROGRESS, Z_UI_INPUT } ZUIType;
 
 /* Automatic arrangement of an element's UI children (their own anchor/offset/pivot are then ignored). */
 typedef enum ZUILayout { Z_LAYOUT_NONE, Z_LAYOUT_VERTICAL, Z_LAYOUT_HORIZONTAL, Z_LAYOUT_GRID } ZUILayout;
@@ -187,6 +187,9 @@ typedef struct ZUI {
     ZColor fill_color;      /* slider / progress fill, toggle check mark */
     bool wrap;              /* text: break lines at spaces to fit the width */
     float border;           /* images and buttons: 9-slice border in image pixels, 0 = stretch */
+    int max_chars;          /* text input: 0 = as many as fit in `text` */
+    char hint[48];          /* text input: greyed text while empty */
+    bool focused;           /* runtime: text input has the keyboard */
     bool hovered, pressed;  /* runtime */
 } ZUI;
 

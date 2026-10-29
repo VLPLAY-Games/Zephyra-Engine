@@ -78,6 +78,39 @@ int main(void) {
         z_runtime_free(&rt);
         remove("uv.zgraph");
     }
+    { /* text input */
+        ZEntity ie = z_entity_create(&s, "Name", 0);
+        ZEntityData *id = z_entity_get(&s, ie);
+        z_entity_add_ui(id, Z_UI_INPUT);
+        ZUI *iu = &id->ui;
+        iu->anchor = Z_ANCHOR_TOP_LEFT; iu->offset = (ZVec2){300, 300}; iu->pivot = (ZVec2){0, 0}; iu->max_chars = 5;
+        static ZInput in;
+        memset(&in, 0, sizeof in);
+        CHECK(z_ui_text_input(&s, 800, 600, (ZVec2){310, 310}, true, &in) == Z_NULL_ENTITY && iu->focused, "click focuses the input");
+        in.chars[0] = 'A'; in.chars[1] = 'b'; in.chars[2] = 0x43F; in.char_count = 3;   /* 0x43F = Cyrillic "п" */
+        z_ui_text_input(&s, 800, 600, (ZVec2){310, 310}, false, &in);
+        CHECK(!strcmp(iu->text, "Ab\xD0\xBF"), "typed text (UTF-8): %s", iu->text);
+        in.chars[0] = 'x'; in.chars[1] = 'y'; in.chars[2] = 'z'; in.char_count = 3;
+        z_ui_text_input(&s, 800, 600, (ZVec2){310, 310}, false, &in);
+        CHECK(!strcmp(iu->text, "Ab\xD0\xBFxy"), "max_chars limits the length: %s", iu->text);
+        in.char_count = 0; in.key_typed[Z_KEY_BACKSPACE] = true;
+        for (int k = 0; k < 3; k++) z_ui_text_input(&s, 800, 600, (ZVec2){310, 310}, false, &in);
+        CHECK(!strcmp(iu->text, "Ab"), "backspace removes whole characters: %s", iu->text);
+        in.key_typed[Z_KEY_BACKSPACE] = false; in.key_pressed[Z_KEY_ENTER] = true;
+        CHECK(z_ui_text_input(&s, 800, 600, (ZVec2){310, 310}, false, &in) == ie && !iu->focused, "Enter submits and unfocuses");
+        in.key_pressed[Z_KEY_ENTER] = false;
+        z_ui_text_input(&s, 800, 600, (ZVec2){310, 310}, true, &in);
+        CHECK(iu->focused, "focus again");
+        z_ui_text_input(&s, 800, 600, (ZVec2){5, 5}, true, &in);
+        CHECK(!iu->focused, "clicking elsewhere unfocuses");
+        z_scene_save(&s, "uiinput.zscene");
+        ZScene il; z_scene_init(&il, "x");
+        z_scene_load(&il, "uiinput.zscene");
+        const ZUI *lu2 = &z_entity_get_const(&il, z_scene_find_name(&il, "Name"))->ui;
+        CHECK(lu2->type == Z_UI_INPUT && lu2->max_chars == 5 && !strcmp(lu2->hint, "Type here...") && !strcmp(lu2->text, "Ab"), "input round trip");
+        remove("uiinput.zscene");
+        z_scene_free(&il);
+    }
     z_scene_free(&s); z_scene_free(&l);
     if (failures) { printf("%d failure(s)\n", failures); return 1; }
     printf("ui widget tests passed\n");

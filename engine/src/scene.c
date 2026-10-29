@@ -147,7 +147,7 @@ ZEntity z_entity_copy_tree(ZScene *dst, const ZScene *src, ZEntity src_root, ZEn
     d->sprite = copy.sprite; d->camera = copy.camera; d->body = copy.body; d->collider = copy.collider;
     d->script = copy.script; d->script.started = false;
     d->audio = copy.audio; d->audio.started = false; d->audio.voice = 0;
-    d->animator = copy.animator; d->animator.ctrl_init = false; d->ui = copy.ui; d->ui.hovered = d->ui.pressed = false;
+    d->animator = copy.animator; d->animator.ctrl_init = false; d->ui = copy.ui; d->ui.hovered = d->ui.pressed = d->ui.focused = false;
     memcpy(d->prefab, copy.prefab, sizeof d->prefab);
     memcpy(d->tag, copy.tag, sizeof d->tag);
     d->override_mask = copy.override_mask;
@@ -297,6 +297,15 @@ void z_entity_add_ui(ZEntityData *d, ZUIType type) {
         u.interactable = type == Z_UI_SLIDER;
         u.hover_color = (ZColor){0.85f, 0.9f, 1.0f, 1};
         u.pressed_color = Z_COLOR_WHITE;
+    }
+    if (type == Z_UI_INPUT) {
+        u.size = (ZVec2){260, 38};
+        u.color = (ZColor){0.1f, 0.12f, 0.16f, 1};
+        u.hover_color = (ZColor){0.16f, 0.19f, 0.25f, 1};
+        u.interactable = true;
+        u.align = 0;
+        u.max_chars = 24;
+        snprintf(u.hint, sizeof u.hint, "Type here...");
     }
     if (type == Z_UI_TOGGLE) {
         u.size = (ZVec2){200, 32};
@@ -603,6 +612,12 @@ static void write_comps(Out *o, const ZEntityData *d, uint32_t only) {
                 u->offset.x, u->offset.y, u->size.x, u->size.y, u->pivot.x, u->pivot.y, u->color.r, u->color.g, u->color.b, u->color.a,
                 u->hover_color.r, u->hover_color.g, u->hover_color.b, u->hover_color.a, u->pressed_color.r, u->pressed_color.g,
                 u->pressed_color.b, u->pressed_color.a, u->font_size, u->align, u->interactable, text, font, image);
+        if (u->type == Z_UI_INPUT) {
+            char hint[48];
+            snprintf(hint, sizeof hint, "%s", u->hint);
+            for (char *c = hint; *c; c++) if (*c == '"' || *c == '\n') *c = '\'';
+            out_printf(o, "uiinput %d \"%s\"\n", u->max_chars, hint);
+        }
         if (u->type >= Z_UI_SLIDER || u->wrap || u->border > 0)
             out_printf(o, "uiw %g %g %g %d %d %g %g %g %g %g\n", u->value, u->min_value, u->max_value, u->checked, u->wrap, u->border,
                        u->fill_color.r, u->fill_color.g, u->fill_color.b, u->fill_color.a);
@@ -837,6 +852,9 @@ bool z_scene_load(ZScene *s, const char *path) {
                 read_quoted_n(line, 0, u->text, sizeof u->text);
                 read_quoted_n(line, 1, u->font, sizeof u->font);
                 read_quoted_n(line, 2, u->image, sizeof u->image);
+            } else if (strncmp(line, "uiinput ", 8) == 0) {
+                sscanf(line + 8, "%d", &d->ui.max_chars);
+                read_quoted(line, d->ui.hint, sizeof d->ui.hint);
             } else if (strncmp(line, "uiw ", 4) == 0) {
                 ZUI *u = &d->ui;
                 int ck = 0, wr = 0;

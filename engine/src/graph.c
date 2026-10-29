@@ -93,6 +93,7 @@ static const ZNodeDef g_defs[ZN_COUNT] = {
     [ZN_SET_LANGUAGE]      = {"set_language", "Set Language", "Game", 1, 1, {{"", E, 0}}, {{"", E, 0}}, ZP_TEXT},
     [ZN_MOVE_ALONG_PATH]   = {"move_along_path", "Move Along Path", "Physics", 4, 1, {{"", E, 0}, {"Target X", F, 0}, {"Target Y", F, 0}, {"Speed", F, 3}}, {{"", E, 0}}, ZP_TEXT},
     [ZN_SET_ANIM_PARAM]    = {"set_anim_param", "Set Animator Parameter", "Animation", 2, 1, {{"", E, 0}, {"Value", F, 0}}, {{"", E, 0}}, ZP_TEXT | ZP_TEXT2},
+    [ZN_SAVE_UI_TEXT]      = {"save_ui_text", "Save UI Text", "UI", 1, 1, {{"", E, 0}}, {{"", E, 0}}, ZP_TEXT | ZP_TEXT2},
     [ZN_SET_UI_VALUE]      = {"set_ui_value", "Set UI Value", "UI", 2, 1, {{"", E, 0}, {"Value", F, 0}}, {{"", E, 0}}, ZP_TEXT},
     [ZN_GET_UI_VALUE]      = {"get_ui_value", "Get UI Value", "UI", 0, 1, {{0}}, {{"Value", F, 0}}, ZP_TEXT},
     [ZN_SET_ACTIVE_BY_NAME]= {"set_active_by_name", "Set Active By Name", "UI", 2, 1, {{"", E, 0}, {"Active", B, 1}}, {{"", E, 0}}, ZP_TEXT},
@@ -656,6 +657,12 @@ static void emit_chain(const ZGraph *g, SB *sb, int node_id, int ind, int depth)
         char *t = cstr(n->text), *t2 = cstr(n->text2), *v = expr_in(g, n, 1, depth);
         sb_add(sb, "%*sz_sapi_set_anim_param(c, %s, %s, %s);\n", ind, "", t2, t, v);
         z_free(t); z_free(t2); z_free(v);
+        break;
+    }
+    case ZN_SAVE_UI_TEXT: {
+        char *t = cstr(n->text), *k = cstr(n->text2);
+        sb_add(sb, "%*sz_sapi_save_ui_text(c, %s, %s);\n", ind, "", t, k);
+        z_free(t); z_free(k);
         break;
     }
     case ZN_SET_UI_VALUE: {

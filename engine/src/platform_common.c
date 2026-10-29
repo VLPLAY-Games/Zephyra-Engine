@@ -17,6 +17,8 @@ bool z_queue_pop(ZEventQueue *q, ZEvent *out) {
 void z_input_new_frame(ZInput *in) {
     memset(in->key_pressed, 0, sizeof in->key_pressed);
     memset(in->key_released, 0, sizeof in->key_released);
+    memset(in->key_typed, 0, sizeof in->key_typed);
+    in->char_count = 0;
     memset(in->mouse_pressed, 0, sizeof in->mouse_pressed);
     memset(in->mouse_released, 0, sizeof in->mouse_released);
     in->scroll_x = in->scroll_y = 0;
@@ -27,10 +29,14 @@ void z_input_apply(ZInput *in, const ZEvent *e) {
     case Z_EVENT_KEY:
         if (e->key > 0 && e->key < Z_KEY_COUNT) {
             if (e->down && !e->repeat) in->key_pressed[e->key] = true;
+            if (e->down) in->key_typed[e->key] = true;
             if (!e->down) in->key_released[e->key] = true;
             in->key_down[e->key] = e->down;
         }
         in->mods = e->mods;
+        break;
+    case Z_EVENT_CHAR:
+        if (in->char_count < 16 && e->codepoint >= 32 && e->codepoint != 127) in->chars[in->char_count++] = e->codepoint;
         break;
     case Z_EVENT_MOUSE_MOVE: in->mouse_x = e->x; in->mouse_y = e->y; break;
     case Z_EVENT_MOUSE_BUTTON:

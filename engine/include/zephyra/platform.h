@@ -58,6 +58,9 @@ typedef struct ZEvent {
  * once per frame before polling to reset the pressed/released edges. */
 typedef struct ZInput {
     bool key_down[Z_KEY_COUNT], key_pressed[Z_KEY_COUNT], key_released[Z_KEY_COUNT];
+    bool key_typed[Z_KEY_COUNT];    /* pressed or auto-repeating this frame (text editing) */
+    uint32_t chars[16];             /* characters typed this frame (Unicode code points) */
+    int char_count;
     bool mouse_down[Z_MOUSE_COUNT], mouse_pressed[Z_MOUSE_COUNT], mouse_released[Z_MOUSE_COUNT];
     float mouse_x, mouse_y, scroll_x, scroll_y;
     int mods;

@@ -26,7 +26,7 @@ typedef struct ZRuntime {
     /* host -> runtime: size of the game view and the mouse in it (pixels, top-left origin) */
     int view_w, view_h;
     ZVec2 mouse;
-    bool mouse_down;
+    bool mouse_down, prev_mouse_down;
     struct ZTimer *timers;   /* pending Delay nodes */
     int timer_count, timer_cap;
     struct ZInputMap *actions;  /* optional host-owned action map used by action nodes */
@@ -124,6 +124,7 @@ void  z_sapi_set_bus_volume(ZGraphCtx *c, const char *bus, float volume);   /* "
 void  z_sapi_set_language(ZGraphCtx *c, const char *language);
 void  z_sapi_move_along_path(ZGraphCtx *c, const char *tilemap_name, float target_x, float target_y, float speed);   /* sets velocity towards the next waypoint */
 void  z_sapi_set_anim_param(ZGraphCtx *c, const char *target, const char *param, float value);   /* target name, empty = self */
+void  z_sapi_save_ui_text(ZGraphCtx *c, const char *target, const char *save_key);   /* text of a UI element -> save store (string) */
 void  z_sapi_set_ui_value(ZGraphCtx *c, const char *target, float value);   /* slider / progress value, toggle on/off */
 float z_sapi_get_ui_value(ZGraphCtx *c, const char *target);
 void  z_sapi_set_ui_text(ZGraphCtx *c, const char *target, const char *prefix, float value);

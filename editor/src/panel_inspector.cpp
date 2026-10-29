@@ -372,9 +372,9 @@ void panel_inspector() {
         if (component_header("UI Element", &remove_ui, Icon::UIElement, Z_COMP_UI) && begin_props("##ui")) {
             ZUI &u = d->ui;
             begin_row("Type");
-            const char *types[] = {"Panel", "Text", "Image", "Button", "Scroll View", "Slider", "Toggle", "Progress Bar"};
+            const char *types[] = {"Panel", "Text", "Image", "Button", "Scroll View", "Slider", "Toggle", "Progress Bar", "Text Input"};
             int t = (int)u.type;
-            if (ImGui::Combo("##uitype", &t, types, 8)) { u.type = (ZUIType)t; ed_mark_edited(); }
+            if (ImGui::Combo("##uitype", &t, types, 9)) { u.type = (ZUIType)t; ed_mark_edited(); }
             bool laid_out = false;
             for (ZEntity pe = d->parent; pe && !laid_out; pe = z_entity_get(&ed.scene, pe)->parent) {
                 const ZEntityData *pd = z_entity_get_const(&ed.scene, pe);
@@ -446,6 +446,18 @@ void panel_inspector() {
                 begin_row(u.type == Z_UI_TOGGLE ? "Check Color" : "Fill Color");
                 if (ImGui::ColorEdit4("##uifill", &u.fill_color.r, ImGuiColorEditFlags_AlphaBar)) ed_mark_edited();
             }
+            if (u.type == Z_UI_INPUT) {
+                begin_row("Hint");
+                if (ImGui::InputText("##uihint", u.hint, sizeof u.hint)) ed_mark_edited();
+                begin_row("Max Characters");
+                if (ImGui::DragInt("##uimax", &u.max_chars, 0.2f, 0, 120)) ed_mark_edited();
+                begin_row("Initial Text");
+                if (ImGui::InputText("##uiinit", u.text, sizeof u.text)) ed_mark_edited();
+                begin_row("Font Size");
+                if (ImGui::DragFloat("##uifsi", &u.font_size, 0.2f, 6, 64, "%.0f px")) ed_mark_edited();
+                begin_row("Focus Color");
+                if (ImGui::ColorEdit4("##uifc", &u.fill_color.r, ImGuiColorEditFlags_AlphaBar)) ed_mark_edited();
+            }
             if (u.type == Z_UI_TEXT || u.type == Z_UI_BUTTON || u.type == Z_UI_TOGGLE || u.type == Z_UI_PROGRESS) {
                 begin_row("Wrap Text");
                 if (ImGui::Checkbox("##uiwrap", &u.wrap)) ed_mark_edited();
@@ -479,7 +491,7 @@ void panel_inspector() {
                 begin_row("9-Slice Border");
                 if (ImGui::DragFloat("##uib", &u.border, 0.2f, 0, 256, "%.0f px")) ed_mark_edited();
             }
-            if (u.type == Z_UI_BUTTON || u.type == Z_UI_SLIDER || u.type == Z_UI_TOGGLE) {
+            if (u.type == Z_UI_BUTTON || u.type == Z_UI_SLIDER || u.type == Z_UI_TOGGLE || u.type == Z_UI_INPUT) {
                 begin_row("Hover");
                 if (ImGui::ColorEdit4("##uih", &u.hover_color.r, ImGuiColorEditFlags_AlphaBar)) ed_mark_edited();
                 begin_row("Pressed");

@@ -3,6 +3,7 @@
 #define ZEPHYRA_UI_H
 
 #include "zephyra/scene.h"
+#include "zephyra/platform.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -29,6 +30,10 @@ bool  z_ui_scroll(ZScene *s, int w, int h, ZVec2 mouse, float wheel_steps);
 
 /* Draws every active UI element in hierarchy order. Calls z_renderer_begin/end itself. */
 void  z_ui_render(const ZScene *s, int w, int h);
+/* Text inputs: clicking one focuses it (clicking elsewhere unfocuses), typed characters, Backspace and Enter edit it.
+ * Returns the input that was submitted with Enter this call (or Z_NULL_ENTITY). Call after z_ui_update. */
+ZEntity z_ui_text_input(ZScene *s, int w, int h, ZVec2 mouse, bool mouse_pressed, const ZInput *in);
+
 /* Topmost UI element under p, or Z_NULL_ENTITY. */
 ZEntity z_ui_pick(const ZScene *s, int w, int h, ZVec2 p);
 /* Updates hover/pressed state of buttons. Entities of buttons clicked this call are written to `clicked`. */

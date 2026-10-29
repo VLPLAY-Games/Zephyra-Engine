@@ -368,6 +368,23 @@ static void render_rec(const ZScene *s, ZEntity e, int w, int h, bool has_clip, 
             draw_rect((ZRect){cx - hw * 0.5f, r.y, hw, r.h}, hc);
             break;
         }
+        case Z_UI_INPUT: {
+            ZColor bg = u->focused ? (ZColor){u->hover_color.r * 1.2f, u->hover_color.g * 1.2f, u->hover_color.b * 1.2f, 1} : u->hovered ? u->hover_color : u->color;
+            draw_rect(r, bg);
+            draw_rect((ZRect){r.x, r.y + r.h - 2, r.w, 2}, u->focused ? u->fill_color : (ZColor){1, 1, 1, 0.15f});
+            ZFont *f = z_font_get(u->font[0] ? u->font : Z_DEFAULT_FONT, u->font_size > 0 ? u->font_size : 20);
+            if (f) {
+                const char *shown = u->text[0] ? u->text : u->hint;
+                ZColor col = u->text[0] ? (ZColor){1, 1, 1, 1} : (ZColor){1, 1, 1, 0.35f};
+                float tw = u->text[0] ? z_font_text_width(f, u->text) : 0, y = r.y + (r.h - f->line_height) * 0.5f;
+                float x = r.x + 10 - (tw > r.w - 24 ? tw - (r.w - 24) : 0);   /* scroll so the end stays visible */
+                z_draw_set_scissor(true, (int)(r.x + 4), (int)((float)h - (r.y + r.h)), (int)(r.w - 8), (int)r.h);
+                z_font_draw(f, floorf(x), floorf(y), shown, col);
+                if (u->focused && fmodf((float)z_time_now(), 1.0f) < 0.6f) draw_rect((ZRect){floorf(x + tw) + 1, y + 2, 2, f->line_height - 4}, (ZColor){1, 1, 1, 0.9f});
+                if (has_clip) apply_clip(true, clip, h); else z_draw_set_scissor(false, 0, 0, 0, 0);
+            }
+            break;
+        }
         case Z_UI_TOGGLE: {
             float bs = fminf(r.h - 6, 24.0f);
             ZRect box = {r.x + 4, r.y + (r.h - bs) * 0.5f, bs, bs};
@@ -411,6 +428,54 @@ void z_ui_render(const ZScene *s, int w, int h) {
 }
 
 /* -------------------------------------------------------------- interaction */
+
+static int utf8_encode(uint32_t cp, char *out) {
+    if (cp < 0x80) { out[0] = (char)cp; return 1; }
+    if (cp < 0x800) { out[0] = (char)(0xC0 | (cp >> 6)); out[1] = (char)(0x80 | (cp & 0x3F)); return 2; }
+    if (cp < 0x10000) { out[0] = (char)(0xE0 | (cp >> 12)); out[1] = (char)(0x80 | ((cp >> 6) & 0x3F)); out[2] = (char)(0x80 | (cp & 0x3F)); return 3; }
+    out[0] = (char)(0xF0 | (cp >> 18)); out[1] = (char)(0x80 | ((cp >> 12) & 0x3F)); out[2] = (char)(0x80 | ((cp >> 6) & 0x3F)); out[3] = (char)(0x80 | (cp & 0x3F));
+    return 4;
+}
+
+static int utf8_length(const char *s) { int n = 0; for (; *s; s++) if (((unsigned char)*s & 0xC0) != 0x80) n++; return n; }
+
+ZEntity z_ui_text_input(ZScene *s, int w, int h, ZVec2 mouse, bool pressed, const ZInput *in) {
+    ZEntity submitted = Z_NULL_ENTITY;
+    if (pressed) {   /* focus follows clicks */
+        ZEntity over = z_ui_pick(s, w, h, mouse);
+        for (int i = 0; i < s->count; i++) {
+            ZEntityData *d = &s->slots[i];
+            if (d->alive && (d->mask & Z_COMP_UI) && d->ui.type == Z_UI_INPUT)
+                d->ui.focused = d->ui.interactable && over == z_entity_handle(d, i) && z_entity_active_in_hierarchy(s, over);
+        }
+    }
+    if (!in) return submitted;
+    for (int i = 0; i < s->count; i++) {
+        ZEntityData *d = &s->slots[i];
+        if (!d->alive || !(d->mask & Z_COMP_UI) || d->ui.type != Z_UI_INPUT || !d->ui.focused) continue;
+        ZUI *u = &d->ui;
+        size_t cap = sizeof u->text - 1;
+        int limit = u->max_chars > 0 ? u->max_chars : (int)cap;
+        for (int k = 0; k < in->char_count; k++) {
+            char enc[4];
+            int n = utf8_encode(in->chars[k], enc);
+            size_t len = strlen(u->text);
+            if (utf8_length(u->text) >= limit || len + (size_t)n > cap) continue;
+            memcpy(u->text + len, enc, (size_t)n);
+            u->text[len + (size_t)n] = 0;
+        }
+        if (in->key_typed[Z_KEY_BACKSPACE]) {
+            size_t len = strlen(u->text);
+            while (len > 0 && ((unsigned char)u->text[len - 1] & 0xC0) == 0x80) len--;   /* drop the continuation bytes ... */
+            if (len > 0) len--;                                                         /* ... and the lead byte */
+            u->text[len] = 0;
+        }
+        if (in->key_pressed[Z_KEY_ENTER]) { u->focused = false; submitted = z_entity_handle(d, i); }
+        if (in->key_pressed[Z_KEY_ESCAPE]) u->focused = false;
+    }
+    return submitted;
+}
+
 
 static ZEntity pick_rec(const ZScene *s, ZEntity e, int w, int h, ZVec2 p, bool has_clip, ZRect clip) {
     const ZEntityData *d = z_entity_get_const(s, e);
@@ -476,6 +541,7 @@ int z_ui_update(ZScene *s, int w, int h, ZVec2 mouse, bool down, ZEntity *clicke
         if (!d->alive || !(d->mask & Z_COMP_UI)) continue;
         ZEntity e = z_entity_handle(d, i);
         if (d->ui.type == Z_UI_SCROLL) { clamp_scroll(s, e, w, h); continue; }
+        if (d->ui.type == Z_UI_INPUT) { d->ui.hovered = d->ui.interactable && over == e; continue; }
         if (d->ui.type != Z_UI_BUTTON && d->ui.type != Z_UI_SLIDER && d->ui.type != Z_UI_TOGGLE) continue;
         bool hover = d->ui.interactable && over == e && z_entity_active_in_hierarchy(s, e);
         if (edge && hover) d->ui.pressed = true;          /* armed on press ... */
