@@ -243,7 +243,8 @@ int main(int argc, char **argv) {
                 z_terrain_sample(&z_entity_get(&ed.scene, terr)->terrain, w, z_mat4_inverse(w), z_v3(2, 0, -2), &h, &n);
                 z_entity_set_world_position3(&ed.scene, fire, z_v3(2, h + 0.2f, -2));
                 ed.cam3.pos = {9, 9, 14}; ed.cam3.yaw = -0.6f; ed.cam3.pitch = -0.4f;
-                ed_play();
+                if (getenv("ZEPHYRA_SAVE")) { ed.scene_path = "Assets/Scenes/Main.zscene"; ed_save_scene(ed.scene_path); }
+                else ed_play();
             }
             else if (!strcmp(autotest, "multi")) {
                 Z_SCENE_FOREACH(&ed.scene, e)
