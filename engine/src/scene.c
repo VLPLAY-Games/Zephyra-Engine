@@ -147,7 +147,7 @@ ZEntity z_entity_copy_tree(ZScene *dst, const ZScene *src, ZEntity src_root, ZEn
     d->sprite = copy.sprite; d->camera = copy.camera; d->body = copy.body; d->collider = copy.collider;
     d->script = copy.script; d->script.started = false;
     d->audio = copy.audio; d->audio.started = false; d->audio.voice = 0;
-    d->animator = copy.animator; d->ui = copy.ui; d->ui.hovered = d->ui.pressed = false;
+    d->animator = copy.animator; d->animator.ctrl_init = false; d->ui = copy.ui; d->ui.hovered = d->ui.pressed = false;
     memcpy(d->prefab, copy.prefab, sizeof d->prefab);
     memcpy(d->tag, copy.tag, sizeof d->tag);
     d->override_mask = copy.override_mask;
@@ -343,7 +343,8 @@ void z_entity_remove_tilemap(ZEntityData *d) {
 
 void z_entity_add_animator(ZEntityData *d) {
     d->mask |= Z_COMP_ANIMATOR;
-    d->animator = (ZAnimator){{0}, 0, 1.0f, true};
+    memset(&d->animator, 0, sizeof d->animator);
+    d->animator.speed = 1.0f; d->animator.playing = true;
 }
 
 /* ---------------------------------------------------------------- rendering */
@@ -582,7 +583,7 @@ static void write_comps(Out *o, const ZEntityData *d, uint32_t only) {
     if ((d->mask & Z_COMP_AUDIO) && (!only || only == Z_COMP_AUDIO))
         out_printf(o, "audio %g %d %d \"%s\"\n", d->audio.volume, d->audio.loop, d->audio.play_on_start, d->audio.clip);
     if ((d->mask & Z_COMP_ANIMATOR) && (!only || only == Z_COMP_ANIMATOR))
-        out_printf(o, "animator %g %d \"%s\"\n", d->animator.speed, d->animator.playing, d->animator.clip);
+        out_printf(o, "animator %g %d \"%s\" \"%s\"\n", d->animator.speed, d->animator.playing, d->animator.clip, d->animator.controller);
     if ((d->mask & Z_COMP_SCRIPT) && (!only || only == Z_COMP_SCRIPT)) out_printf(o, "script \"%s\"\n", d->script.graph);
 }
 
@@ -809,7 +810,8 @@ bool z_scene_load(ZScene *s, const char *path) {
                 z_entity_add_animator(d);
                 sscanf(line + 9, "%f %d", &d->animator.speed, &pl);
                 d->animator.playing = pl != 0;
-                read_quoted(line, d->animator.clip, sizeof d->animator.clip);
+                read_quoted_n(line, 0, d->animator.clip, sizeof d->animator.clip);
+                read_quoted_n(line, 1, d->animator.controller, sizeof d->animator.controller);
             } else if (strncmp(line, "script ", 7) == 0) {
                 d->mask |= Z_COMP_SCRIPT;
                 d->script.graph[0] = 0;

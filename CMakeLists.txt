@@ -52,3 +52,6 @@ add_test(NAME input_actions COMMAND input_test WORKING_DIRECTORY ${CMAKE_BINARY_
 add_executable(ui_widgets_test tests/ui_widgets_test.c)
 target_link_libraries(ui_widgets_test PRIVATE zephyra)
 add_test(NAME ui_widgets COMMAND ui_widgets_test WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+add_executable(anim_controller_test tests/anim_controller_test.c)
+target_link_libraries(anim_controller_test PRIVATE zephyra)
+add_test(NAME anim_controller COMMAND anim_controller_test WORKING_DIRECTORY ${CMAKE_BINARY_DIR})

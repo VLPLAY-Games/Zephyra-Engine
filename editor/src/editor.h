@@ -82,6 +82,8 @@ struct Editor {
 
     // Animation clip editor
     ZAnimClip clip{};
+    ZAnimController ctrl{};
+    bool ctrl_open = false, ctrl_dirty = false, show_ctrl = false, focus_ctrl = false;
     bool clip_open = false, clip_dirty = false, show_anim = true, focus_anim_tab = false;
     float clip_preview_time = 0;
 
@@ -114,6 +116,7 @@ struct Editor {
     std::vector<std::string> graph_assets;   // every .zgraph under Assets/
     std::vector<std::string> audio_assets;   // .wav / .ogg
     std::vector<std::string> anim_assets;    // .zanim
+    std::vector<std::string> ctrl_assets;    // .zctrl
     std::vector<std::string> prefab_assets;  // .zprefab
     std::vector<std::string> scene_assets;   // .zscene
     double assets_scanned_at = -100;
@@ -190,6 +193,7 @@ void panel_content();
 void panel_console();
 void panel_graph();
 void panel_animation();
+void panel_controller();
 void panel_timeline();
 bool ed_open_timeline(const std::string &path);
 bool ed_save_timeline();
@@ -198,6 +202,9 @@ void ed_timeline_preview_end();      // restores the scene that was captured whe
 bool ed_open_clip(const std::string &path);
 bool ed_save_clip();
 bool ed_create_clip(const std::string &path);
+bool ed_open_ctrl(const std::string &path);
+bool ed_save_ctrl();
+bool ed_create_ctrl(const std::string &path);
 void ed_begin_rename(ZEntity e);
 
 // platform_imgui.cpp

@@ -884,6 +884,38 @@ bool ed_create_clip(const std::string &path) {
     return ok;
 }
 
+bool ed_save_ctrl() {
+    if (!ed.ctrl_open || !ed.ctrl.path[0]) return false;
+    if (!z_anim_ctrl_save(&ed.ctrl, ed.ctrl.path)) return false;
+    ed.ctrl_dirty = false;
+    z_anim_cache_clear();
+    Z_INFO("Saved animator controller %s", ed.ctrl.path);
+    return true;
+}
+
+bool ed_open_ctrl(const std::string &path) {
+    if (ed.ctrl_open && ed.ctrl_dirty) ed_save_ctrl();
+    ZAnimController c;
+    if (!z_anim_ctrl_load(&c, path.c_str())) { Z_ERROR("Cannot open animator controller %s", path.c_str()); return false; }
+    ed.ctrl = c;
+    ed.ctrl_open = true;
+    ed.ctrl_dirty = false;
+    ed.show_ctrl = true;
+    ed.focus_ctrl = true;
+    return true;
+}
+
+bool ed_create_ctrl(const std::string &path) {
+    ZAnimController c;
+    z_anim_ctrl_default(&c);
+    snprintf(c.states[0].name, sizeof c.states[0].name, "Idle");
+    c.states[0].speed = 1;
+    c.state_count = 1;
+    bool ok = z_anim_ctrl_save(&c, path.c_str());
+    if (ok) { Z_INFO("Created %s", path.c_str()); ed_rescan_assets(true); }
+    return ok;
+}
+
 /* -------------------------------------------------------------- play mode */
 
 void ed_play() {
@@ -892,6 +924,7 @@ void ed_play() {
     ed_commit_if_idle();
     if (ed.graph_open && ed.graph_dirty) ed_save_graph();
     if (ed.clip_open && ed.clip_dirty) ed_save_clip();
+    if (ed.ctrl_open && ed.ctrl_dirty) ed_save_ctrl();
     z_script_cache_clear();   // re-read graphs from disk so the latest edits run
     z_anim_cache_clear();
     z_timeline_cache_clear();
@@ -983,6 +1016,7 @@ void ed_rescan_assets(bool force) {
     ed.graph_assets.clear();
     ed.audio_assets.clear();
     ed.anim_assets.clear();
+    ed.ctrl_assets.clear();
     ed.prefab_assets.clear();
     ed.timeline_assets.clear();
     ed.scene_assets.clear();
@@ -994,7 +1028,7 @@ void ed_rescan_assets(bool force) {
         if (ic == Icon::Image) ed.image_assets.push_back(p);
         else if (ic == Icon::Graph) ed.graph_assets.push_back(p);
         else if (ic == Icon::Audio) ed.audio_assets.push_back(p);
-        else if (ic == Icon::Animation) ed.anim_assets.push_back(p);
+        else if (ic == Icon::Animation) (p.size() > 6 && p.compare(p.size() - 6, 6, ".zctrl") == 0 ? ed.ctrl_assets : ed.anim_assets).push_back(p);
         else if (ic == Icon::Prefab) ed.prefab_assets.push_back(p);
         else if (ic == Icon::Timeline) ed.timeline_assets.push_back(p);
         else if (ic == Icon::Scene) ed.scene_assets.push_back(p);
@@ -1003,6 +1037,7 @@ void ed_rescan_assets(bool force) {
     std::sort(ed.graph_assets.begin(), ed.graph_assets.end());
     std::sort(ed.audio_assets.begin(), ed.audio_assets.end());
     std::sort(ed.anim_assets.begin(), ed.anim_assets.end());
+    std::sort(ed.ctrl_assets.begin(), ed.ctrl_assets.end());
     std::sort(ed.prefab_assets.begin(), ed.prefab_assets.end());
     std::sort(ed.scene_assets.begin(), ed.scene_assets.end());
 }
@@ -1284,6 +1319,7 @@ void ed_draw_menu_bar() {
             ImGui::MenuItem("Console", nullptr, &ed.show_console);
             ImGui::MenuItem("Visual Script", nullptr, &ed.show_graph);
             ImGui::MenuItem("Animation Clip", nullptr, &ed.show_anim);
+            if (ImGui::MenuItem("Animator Controller", nullptr, &ed.show_ctrl)) ed.focus_ctrl = ed.show_ctrl;
             ImGui::MenuItem("Timeline", nullptr, &ed.show_timeline);
             if (ImGui::MenuItem("Project Settings", nullptr, &ed.show_settings)) ed.focus_settings = ed.show_settings;
             ImGui::MenuItem("Statistics", nullptr, &ed.show_stats);

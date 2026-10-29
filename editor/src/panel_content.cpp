@@ -70,6 +70,7 @@ void panel_content() {
         }
         if (ImGui::MenuItem("Timeline")) ed_create_timeline(ed.content_dir + "/NewTimeline.ztimeline");
         if (ImGui::MenuItem("Animation Clip")) ed_create_clip(ed.content_dir + "/NewAnimation.zanim");
+        if (ImGui::MenuItem("Animator Controller")) ed_create_ctrl(ed.content_dir + "/NewController.zctrl");
         if (ImGui::MenuItem("Visual Script")) ed_create_graph(ed.content_dir + "/NewScript.zgraph");
         if (ImGui::MenuItem("Scene")) {
             std::string path = ed.content_dir + "/NewScene.zscene";
@@ -155,7 +156,7 @@ void panel_content() {
             if (it.dir) ed.content_dir = gp;
             else if (icon == Icon::Scene) { ed_stop(); ed_open_scene(gp); }
             else if (icon == Icon::Graph) ed_open_graph(gp);
-            else if (icon == Icon::Animation) ed_open_clip(gp);
+            else if (icon == Icon::Animation) { if (gp.size() > 6 && gp.compare(gp.size() - 6, 6, ".zctrl") == 0) ed_open_ctrl(gp); else ed_open_clip(gp); }
             else if (icon == Icon::Timeline) ed_open_timeline(gp);
             else if (icon == Icon::Audio) z_audio_play(z_audio_clip_get(gp.c_str()), 1.0f, 1.0f, false);   // preview
         }

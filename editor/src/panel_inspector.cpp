@@ -740,6 +740,29 @@ void panel_inspector() {
                 if (ed.anim_assets.empty()) ImGui::TextDisabled("No clips yet: Content Browser > + Add > Animation Clip");
                 ImGui::EndPopup();
             }
+            begin_row("Controller");
+            {
+                std::string cn = an.controller[0] ? std::filesystem::path(an.controller).filename().string() : "None";
+                if (ImGui::Button(cn.c_str(), ImVec2(ImGui::GetContentRegionAvail().x - 52, 0))) ImGui::OpenPopup("##pickctrl");
+                if (ImGui::BeginDragDropTarget()) {
+                    if (const ImGuiPayload *pl = ImGui::AcceptDragDropPayload("ASSET_PATH")) {
+                        const char *path = (const char *)pl->Data;
+                        size_t n = strlen(path);
+                        if (n > 6 && !strcmp(path + n - 6, ".zctrl")) { snprintf(an.controller, sizeof an.controller, "%s", path); an.ctrl_init = false; ed_mark_edited(); }
+                    }
+                    ImGui::EndDragDropTarget();
+                }
+                ImGui::SameLine();
+                if (ImGui::Button("Edit##ctrl") && an.controller[0]) ed_open_ctrl(an.controller);
+                if (ImGui::BeginPopup("##pickctrl")) {
+                    if (ImGui::Selectable("None")) { an.controller[0] = 0; an.ctrl_init = false; ed_mark_edited(); }
+                    for (auto &a : ed.ctrl_assets)
+                        if (ImGui::Selectable(a.c_str(), a == an.controller)) { snprintf(an.controller, sizeof an.controller, "%s", a.c_str()); an.ctrl_init = false; ed_mark_edited(); }
+                    if (ed.ctrl_assets.empty()) ImGui::TextDisabled("Content Browser > + Add > Animator Controller");
+                    ImGui::EndPopup();
+                }
+                if (an.controller[0] && ed.play != PlayState::Edit) { begin_row("State"); ImGui::TextUnformatted(z_animator_state_name(&an)); }
+            }
             begin_row("Speed");
             if (ImGui::DragFloat("##aspd", &an.speed, 0.02f, -10, 10, "%.2f")) ed_mark_edited();
             begin_row("Playing");

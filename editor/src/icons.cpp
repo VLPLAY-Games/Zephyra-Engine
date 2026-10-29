@@ -181,6 +181,6 @@ Icon icon_for_path(const std::string &path, bool is_dir) {
     if (ends(".zprefab")) return Icon::Prefab;
     if (ends(".ztimeline")) return Icon::Timeline;
     if (ends(".wav") || ends(".ogg")) return Icon::Audio;
-    if (ends(".zanim")) return Icon::Animation;
+    if (ends(".zanim") || ends(".zctrl")) return Icon::Animation;
     return Icon::File;
 }

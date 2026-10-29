@@ -140,6 +140,33 @@ int main(int argc, char **argv) {
                 ed_mark_edited();
                 ed.focus_scene_tab = true;
             }
+            else if (!strcmp(autotest, "ctrl")) {
+                ZAnimController c; z_anim_ctrl_default(&c);
+                snprintf(c.param_names[0], 32, "speed"); snprintf(c.param_names[1], 32, "attack"); c.param_count = 2;
+                const char *names[] = {"Idle", "Run", "Attack"};
+                for (int i = 0; i < 3; i++) { snprintf(c.states[i].name, 32, "%s", names[i]); snprintf(c.states[i].clip, 256, "Assets/Animations/CoinSpin.zanim"); c.states[i].speed = 1; }
+                c.state_count = 3;
+                c.transitions[0] = ZAnimTransition{0, 1, false, 0, 1, {{0, Z_COND_GREATER, 0.1f}}};
+                c.transitions[1] = ZAnimTransition{1, 0, false, 0, 1, {{0, Z_COND_LESS, 0.1f}}};
+                c.transitions[2] = ZAnimTransition{-1, 2, false, 0, 1, {{1, Z_COND_GREATER, 0.5f}}};
+                c.transitions[3] = ZAnimTransition{2, 0, true, 1.0f, 0, {{0}}};
+                c.transition_count = 4;
+                z_anim_ctrl_save(&c, "Assets/Animations/Hero.zctrl");
+                ed_rescan_assets(true);
+                ed_open_ctrl("Assets/Animations/Hero.zctrl");
+            }
+            else if (!strcmp(autotest, "widgets")) {
+                ZEntity panel = ed_create_ui(Z_UI_PANEL);
+                auto *pd = z_entity_get(&ed.scene, panel);
+                pd->ui.anchor = Z_ANCHOR_TOP_LEFT; pd->ui.offset = {40, 40}; pd->ui.pivot = {0, 0}; pd->ui.size = {320, 300}; pd->ui.layout = Z_LAYOUT_VERTICAL;
+                ed_create_ui(Z_UI_SLIDER, panel); ed_create_ui(Z_UI_TOGGLE, panel); ed_create_ui(Z_UI_PROGRESS, panel);
+                ZEntity tx = ed_create_ui(Z_UI_TEXT, panel);
+                auto *td = z_entity_get(&ed.scene, tx);
+                td->ui.wrap = true; td->ui.size.y = 90; td->ui.font_size = 18;
+                snprintf(td->ui.text, sizeof td->ui.text, "This long sentence is wrapped to the width of the panel by the word wrap option.");
+                ed.selected = tx;
+                ed.focus_game_tab = true;
+            }
             else if (!strcmp(autotest, "anim")) ed_open_clip("Assets/Animations/CoinSpin.zanim");
         }
         if (autotest && !strcmp(autotest, "play") && frame_no > 60 && frame_no < 140) ed.game_input.key_down[Z_KEY_RIGHT] = true;
@@ -185,6 +212,7 @@ int main(int argc, char **argv) {
         panel_console();
         panel_graph();
         panel_animation();
+        panel_controller();
         panel_timeline();
         panel_settings();
         if (ed.show_demo) ImGui::ShowDemoWindow(&ed.show_demo);

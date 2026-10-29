@@ -87,6 +87,7 @@ static const ZNodeDef g_defs[ZN_COUNT] = {
     [ZN_STOP_ANIMATION] = {"stop_animation", "Stop Animation", "Animation", 1, 1, {{"", E, 0}}, {{"", E, 0}}, 0},
     [ZN_SET_ANIM_SPEED] = {"set_anim_speed", "Set Animation Speed", "Animation", 2, 1, {{"", E, 0}, {"Speed", F, 1}}, {{"", E, 0}}, 0},
     [ZN_SET_UI_TEXT]       = {"set_ui_text", "Set UI Text", "UI", 2, 1, {{"", E, 0}, {"Value", F, 0}}, {{"", E, 0}}, ZP_TEXT | ZP_TEXT2},
+    [ZN_SET_ANIM_PARAM]    = {"set_anim_param", "Set Animator Parameter", "Animation", 2, 1, {{"", E, 0}, {"Value", F, 0}}, {{"", E, 0}}, ZP_TEXT | ZP_TEXT2},
     [ZN_SET_UI_VALUE]      = {"set_ui_value", "Set UI Value", "UI", 2, 1, {{"", E, 0}, {"Value", F, 0}}, {{"", E, 0}}, ZP_TEXT},
     [ZN_GET_UI_VALUE]      = {"get_ui_value", "Get UI Value", "UI", 0, 1, {{0}}, {{"Value", F, 0}}, ZP_TEXT},
     [ZN_SET_ACTIVE_BY_NAME]= {"set_active_by_name", "Set Active By Name", "UI", 2, 1, {{"", E, 0}, {"Active", B, 1}}, {{"", E, 0}}, ZP_TEXT},
@@ -605,6 +606,12 @@ static void emit_chain(const ZGraph *g, SB *sb, int node_id, int ind, int depth)
         char *t = cstr(n->text), *p = cstr(n->text2), *v = expr_in(g, n, 1, depth);
         sb_add(sb, "%*sz_sapi_set_ui_text(c, %s, %s, %s);\n", ind, "", t, p, v);
         z_free(t); z_free(p); z_free(v);
+        break;
+    }
+    case ZN_SET_ANIM_PARAM: {
+        char *t = cstr(n->text), *t2 = cstr(n->text2), *v = expr_in(g, n, 1, depth);
+        sb_add(sb, "%*sz_sapi_set_anim_param(c, %s, %s, %s);\n", ind, "", t2, t, v);
+        z_free(t); z_free(t2); z_free(v);
         break;
     }
     case ZN_SET_UI_VALUE: {

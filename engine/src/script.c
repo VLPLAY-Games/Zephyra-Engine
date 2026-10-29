@@ -83,6 +83,10 @@ void z_sapi_set_ui_text(ZGraphCtx *c, const char *target, const char *prefix, fl
     ZEntityData *d = z_entity_get(c->scene, e);
     if (d && (d->mask & Z_COMP_UI)) snprintf(d->ui.text, sizeof d->ui.text, "%s%g", prefix, value);
 }
+void z_sapi_set_anim_param(ZGraphCtx *c, const char *target, const char *param, float value) {
+    ZEntityData *d = target[0] ? z_entity_get(c->scene, find_by_name(c->scene, target)) : self_data(c);
+    if (d && (d->mask & Z_COMP_ANIMATOR)) z_animator_set_param(&d->animator, param, value);
+}
 void z_sapi_set_ui_value(ZGraphCtx *c, const char *target, float value) {
     ZEntityData *d = z_entity_get(c->scene, target[0] ? find_by_name(c->scene, target) : c->self);
     if (!d || !(d->mask & Z_COMP_UI)) return;
@@ -321,6 +325,7 @@ static void exec_node(Interp *I, int id, int depth) {
     case ZN_SET_ANIM_SPEED: z_sapi_set_anim_speed(c, IN(1)); break;
     case ZN_SET_FLIP_X: z_sapi_set_flip_x(c, IN(1)); break;
     case ZN_SET_UI_TEXT: z_sapi_set_ui_text(c, n->text, n->text2, IN(1)); break;
+    case ZN_SET_ANIM_PARAM: z_sapi_set_anim_param(c, n->text2, n->text, IN(1)); break;
     case ZN_SET_UI_VALUE: z_sapi_set_ui_value(c, n->text, IN(1)); break;
     case ZN_SET_ACTIVE_BY_NAME: z_sapi_set_active_by_name(c, n->text, IN(1)); break;
     case ZN_SPAWN_PREFAB: z_sapi_spawn_prefab(c, n->text, IN(1), IN(2)); break;

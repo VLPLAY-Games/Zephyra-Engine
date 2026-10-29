@@ -81,6 +81,179 @@ const ZAnimClip *z_anim_clip_get(const char *path) {
 void z_anim_cache_clear(void) {
     for (int i = 0; i < g_cache_count; i++) z_free(g_cache[i]);
     g_cache_count = 0;
+    z_anim_ctrl_cache_clear();
+}
+
+/* ------------------------------------------------------------- controller */
+
+void z_anim_ctrl_default(ZAnimController *c) { memset(c, 0, sizeof *c); }
+
+bool z_anim_ctrl_save(const ZAnimController *c, const char *path) {
+    FILE *f = fopen(path, "wb");
+    if (!f) return false;
+    fprintf(f, "ZCTRL 1\n");
+    for (int i = 0; i < c->param_count; i++) fprintf(f, "param %g \"%s\"\n", c->param_defaults[i], c->param_names[i]);
+    for (int i = 0; i < c->state_count; i++) fprintf(f, "state %g \"%s\" \"%s\"\n", c->states[i].speed, c->states[i].name, c->states[i].clip);
+    fprintf(f, "default %d\n", c->default_state);
+    for (int i = 0; i < c->transition_count; i++) {
+        const ZAnimTransition *t = &c->transitions[i];
+        fprintf(f, "trans %d %d %d %g %d", t->from, t->to, t->has_exit_time, t->exit_time, t->cond_count);
+        for (int k = 0; k < t->cond_count; k++) fprintf(f, " %d %d %g", t->conds[k].param, t->conds[k].op, t->conds[k].value);
+        fprintf(f, "\n");
+    }
+    fclose(f);
+    return true;
+}
+
+bool z_anim_ctrl_load(ZAnimController *c, const char *path) {
+    char *text = z_read_file(path, NULL);
+    if (!text) return false;
+    z_anim_ctrl_default(c);
+    snprintf(c->path, sizeof c->path, "%s", path);
+    bool header = false;
+    char *save = NULL;
+    for (char *line = strtok_r(text, "\r\n", &save); line; line = strtok_r(NULL, "\r\n", &save)) {
+        if (!header) {
+            if (strncmp(line, "ZCTRL", 5) != 0) { z_free(text); return false; }
+            header = true;
+        } else if (!strncmp(line, "param ", 6) && c->param_count < Z_CTRL_MAX_PARAMS) {
+            sscanf(line + 6, "%f", &c->param_defaults[c->param_count]);
+            quoted(line, c->param_names[c->param_count], sizeof c->param_names[0]);
+            c->param_count++;
+        } else if (!strncmp(line, "state ", 6) && c->state_count < Z_CTRL_MAX_STATES) {
+            ZAnimState *st = &c->states[c->state_count++];
+            st->speed = 1;
+            sscanf(line + 6, "%f", &st->speed);
+            const char *q1 = strchr(line, '"');
+            if (q1) {
+                const char *q2 = strchr(q1 + 1, '"');
+                if (q2) {
+                    size_t n = (size_t)(q2 - q1 - 1);
+                    if (n >= sizeof st->name) n = sizeof st->name - 1;
+                    memcpy(st->name, q1 + 1, n);
+                    const char *q3 = strchr(q2 + 1, '"');
+                    const char *q4 = q3 ? strrchr(q3 + 1, '"') : NULL;
+                    if (q3 && q4 && q4 > q3) {
+                        n = (size_t)(q4 - q3 - 1);
+                        if (n >= sizeof st->clip) n = sizeof st->clip - 1;
+                        memcpy(st->clip, q3 + 1, n);
+                    }
+                }
+            }
+        } else if (!strncmp(line, "default ", 8)) {
+            sscanf(line + 8, "%d", &c->default_state);
+        } else if (!strncmp(line, "trans ", 6) && c->transition_count < Z_CTRL_MAX_TRANSITIONS) {
+            ZAnimTransition *t = &c->transitions[c->transition_count];
+            int he = 0, used = 0, nc = 0;
+            if (sscanf(line + 6, "%d %d %d %f %d%n", &t->from, &t->to, &he, &t->exit_time, &nc, &used) < 5) continue;
+            t->has_exit_time = he != 0;
+            const char *p = line + 6 + used;
+            for (int k = 0; k < nc && k < Z_CTRL_MAX_CONDS; k++) {
+                int u2 = 0;
+                if (sscanf(p, "%d %d %f%n", &t->conds[k].param, &t->conds[k].op, &t->conds[k].value, &u2) < 3) break;
+                p += u2;
+                t->cond_count++;
+            }
+            c->transition_count++;
+        }
+    }
+    z_free(text);
+    if (c->default_state < 0 || c->default_state >= c->state_count) c->default_state = 0;
+    return true;
+}
+
+typedef struct CtrlEntry { ZAnimController ctrl; bool ok; } CtrlEntry;
+static CtrlEntry *g_ctrls[64];
+static int g_ctrl_count;
+
+const ZAnimController *z_anim_ctrl_get(const char *path) {
+    if (!path || !path[0]) return NULL;
+    for (int i = 0; i < g_ctrl_count; i++)
+        if (!strcmp(g_ctrls[i]->ctrl.path, path)) return g_ctrls[i]->ok ? &g_ctrls[i]->ctrl : NULL;
+    if (g_ctrl_count >= (int)Z_ARRAY_LEN(g_ctrls)) return NULL;
+    CtrlEntry *e = z_alloc(sizeof *e);
+    e->ok = z_anim_ctrl_load(&e->ctrl, path);
+    if (!e->ok) { Z_ERROR("Animator controller '%s' cannot be loaded", path); snprintf(e->ctrl.path, sizeof e->ctrl.path, "%s", path); }
+    g_ctrls[g_ctrl_count++] = e;
+    return e->ok ? &e->ctrl : NULL;
+}
+
+void z_anim_ctrl_cache_clear(void) {
+    for (int i = 0; i < g_ctrl_count; i++) z_free(g_ctrls[i]);
+    g_ctrl_count = 0;
+}
+
+int z_anim_ctrl_param_index(const ZAnimController *c, const char *name) {
+    for (int i = 0; i < c->param_count; i++) if (!strcmp(c->param_names[i], name)) return i;
+    return -1;
+}
+
+static void enter_state(ZAnimator *a, const ZAnimController *c, int state) {
+    a->state = state;
+    a->time = 0;
+    a->playing = true;
+    if (state >= 0 && state < c->state_count) {
+        snprintf(a->clip, sizeof a->clip, "%s", c->states[state].clip);
+        a->speed = c->states[state].speed;
+    }
+}
+
+static const ZAnimController *init_ctrl(ZAnimator *a) {
+    const ZAnimController *c = z_anim_ctrl_get(a->controller);
+    if (!c) return NULL;
+    if (!a->ctrl_init) {
+        a->ctrl_init = true;
+        for (int i = 0; i < Z_CTRL_MAX_PARAMS; i++) a->params[i] = i < c->param_count ? c->param_defaults[i] : 0;
+        if (c->state_count > 0) enter_state(a, c, c->default_state);
+    }
+    return c;
+}
+
+bool z_animator_set_param(ZAnimator *a, const char *name, float value) {
+    const ZAnimController *c = init_ctrl(a);
+    int i = c ? z_anim_ctrl_param_index(c, name) : -1;
+    if (i < 0) return false;
+    a->params[i] = value;
+    return true;
+}
+
+float z_animator_get_param(const ZAnimator *a, const char *name) {
+    const ZAnimController *c = z_anim_ctrl_get(a->controller);
+    int i = c ? z_anim_ctrl_param_index(c, name) : -1;
+    return i >= 0 && a->ctrl_init ? a->params[i] : (i >= 0 ? c->param_defaults[i] : 0);
+}
+
+const char *z_animator_state_name(const ZAnimator *a) {
+    const ZAnimController *c = z_anim_ctrl_get(a->controller);
+    return c && a->ctrl_init && a->state >= 0 && a->state < c->state_count ? c->states[a->state].name : "";
+}
+
+static bool cond_holds(const ZAnimCond *k, const ZAnimator *a) {
+    float v = k->param >= 0 && k->param < Z_CTRL_MAX_PARAMS ? a->params[k->param] : 0;
+    switch (k->op) {
+    case Z_COND_GREATER: return v > k->value;
+    case Z_COND_LESS: return v < k->value;
+    case Z_COND_EQUAL: return fabsf(v - k->value) < 1e-4f;
+    default: return fabsf(v - k->value) >= 1e-4f;
+    }
+}
+
+static void run_controller(ZAnimator *a) {
+    const ZAnimController *c = init_ctrl(a);
+    if (!c || c->state_count == 0) return;
+    const ZAnimClip *clip = z_anim_clip_get(a->clip);
+    float dur = clip ? z_anim_clip_duration(clip) : 0;
+    for (int i = 0; i < c->transition_count; i++) {
+        const ZAnimTransition *t = &c->transitions[i];
+        if (t->from != -1 && t->from != a->state) continue;
+        if (t->to == a->state || t->to < 0 || t->to >= c->state_count) continue;
+        if (t->has_exit_time && (dur <= 0 || a->time < dur * t->exit_time)) continue;
+        bool ok = true;
+        for (int k = 0; k < t->cond_count && ok; k++) ok = cond_holds(&t->conds[k], a);
+        if (!ok) continue;
+        enter_state(a, c, t->to);
+        return;
+    }
 }
 
 /* ---------------------------------------------------------------- playback */
@@ -106,7 +279,9 @@ ZRect z_anim_cell_uv(const ZAnimClip *c, int cell) {
 void z_animators_update(ZScene *scene, float dt) {
     for (int i = 0; i < scene->count; i++) {
         ZEntityData *d = &scene->slots[i];
-        if (!d->alive || !(d->mask & Z_COMP_ANIMATOR) || !d->animator.playing) continue;
+        if (!d->alive || !(d->mask & Z_COMP_ANIMATOR)) continue;
+        if (d->animator.controller[0]) run_controller(&d->animator);
+        if (!d->animator.playing) continue;
         const ZAnimClip *c = z_anim_clip_get(d->animator.clip);
         if (!c) continue;
         d->animator.time += dt * d->animator.speed;

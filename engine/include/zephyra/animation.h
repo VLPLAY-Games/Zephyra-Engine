@@ -35,6 +35,50 @@ float z_anim_clip_duration(const ZAnimClip *c);
 int   z_anim_sheet_cell_at(const ZAnimClip *c, float time);  /* sheet cell shown at `time` */
 ZRect z_anim_cell_uv(const ZAnimClip *c, int cell);
 
+/* ---- animator controller (.zctrl): states playing clips, parameters and conditional transitions ---- */
+#define Z_CTRL_MAX_STATES 16
+#define Z_CTRL_MAX_TRANSITIONS 48
+#define Z_CTRL_MAX_CONDS 4
+
+typedef enum ZCondOp { Z_COND_GREATER, Z_COND_LESS, Z_COND_EQUAL, Z_COND_NOT_EQUAL } ZCondOp;
+
+typedef struct ZAnimCond { int param, op; float value; } ZAnimCond;   /* bool params: Greater 0.5 = true */
+
+typedef struct ZAnimTransition {
+    int from;               /* state index, -1 = any state */
+    int to;
+    bool has_exit_time;     /* wait until the source clip has played exit_time of its length (1 = one full cycle) */
+    float exit_time;
+    int cond_count;
+    ZAnimCond conds[Z_CTRL_MAX_CONDS];
+} ZAnimTransition;
+
+typedef struct ZAnimState { char name[32]; char clip[256]; float speed; } ZAnimState;
+
+typedef struct ZAnimController {
+    char path[256];
+    char param_names[Z_CTRL_MAX_PARAMS][32];
+    float param_defaults[Z_CTRL_MAX_PARAMS];
+    int param_count;
+    ZAnimState states[Z_CTRL_MAX_STATES];
+    int state_count;
+    int default_state;
+    ZAnimTransition transitions[Z_CTRL_MAX_TRANSITIONS];
+    int transition_count;
+} ZAnimController;
+
+void z_anim_ctrl_default(ZAnimController *c);
+bool z_anim_ctrl_load(ZAnimController *c, const char *path);
+bool z_anim_ctrl_save(const ZAnimController *c, const char *path);
+const ZAnimController *z_anim_ctrl_get(const char *path);   /* cached */
+void z_anim_ctrl_cache_clear(void);
+int  z_anim_ctrl_param_index(const ZAnimController *c, const char *name);   /* -1 if missing */
+
+/* Sets a controller parameter of an animator (initialising the controller state on first use). */
+bool z_animator_set_param(ZAnimator *a, const char *name, float value);
+float z_animator_get_param(const ZAnimator *a, const char *name);
+const char *z_animator_state_name(const ZAnimator *a);   /* "" without a controller */
+
 /* Advances every playing animator by dt * speed. Non-looping clips stop on the last frame. */
 void z_animators_update(ZScene *scene, float dt);
 

@@ -105,10 +105,16 @@ typedef struct ZAudioSource {
     int voice;              /* runtime */
 } ZAudioSource;
 
+#define Z_CTRL_MAX_PARAMS 8
+
 typedef struct ZAnimator {
     char clip[256];         /* .zanim asset; overrides the sprite texture while set */
     float time, speed;
     bool playing;
+    char controller[256];   /* optional .zctrl state machine that switches clips (see animation.h) */
+    int state;              /* runtime: current controller state */
+    bool ctrl_init;         /* runtime */
+    float params[Z_CTRL_MAX_PARAMS];   /* runtime parameter values */
 } ZAnimator;
 
 typedef enum ZUIType { Z_UI_PANEL, Z_UI_TEXT, Z_UI_IMAGE, Z_UI_BUTTON, Z_UI_SCROLL,
