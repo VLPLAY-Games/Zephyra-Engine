@@ -181,12 +181,20 @@ void ed_init() {
             z_tilemap_resize(&ld->tilemap, 18, 10);
             ld->tilemap.layer = -2;
             ZTilemap &tm = ld->tilemap;
-            for (int x = 0; x < 18; x++) { z_tilemap_set(&tm, x, 0, 1); z_tilemap_set(&tm, x, 1, 1); z_tilemap_set(&tm, x, 2, 0); }
-            for (int y = 3; y < 10; y++) { z_tilemap_set(&tm, 0, y, 2); z_tilemap_set(&tm, 17, y, 2); }
-            for (int y = 0; y < 3; y++) { z_tilemap_set(&tm, 0, y, 2); z_tilemap_set(&tm, 17, y, 2); }
-            for (int x = 11; x <= 14; x++) z_tilemap_set(&tm, x, 3, 4);
-            for (int x = 13; x <= 14; x++) z_tilemap_set(&tm, x, 4, 4);
-            for (int x = 4; x <= 6; x++) z_tilemap_set(&tm, x, 2, 7);   // water: decoration only, not solid
+            for (int k = 0; k < 2; k++) {   // two auto-tile terrains: grass/dirt and stone (4x4 blocks in rows 2..5 of the tileset)
+                tm.terrains[k].enabled = true;
+                snprintf(tm.terrains[k].name, sizeof tm.terrains[k].name, k ? "Stone" : "Grass");
+                for (int i = 0; i < 16; i++) {
+                    tm.terrains[k].tiles[i] = (int16_t)((2 + i / 4) * 8 + k * 4 + i % 4);
+                    z_tilemap_set_solid(&tm, tm.terrains[k].tiles[i], true);
+                }
+            }
+            for (int x = 0; x < 18; x++) for (int y = 0; y < 3; y++) z_tilemap_paint_terrain(&tm, x, y, 0);
+            for (int y = 0; y < 10; y++) { z_tilemap_paint_terrain(&tm, 0, y, 1); z_tilemap_paint_terrain(&tm, 17, y, 1); }
+            for (int x = 11; x <= 14; x++) z_tilemap_paint_terrain(&tm, x, 3, 0);
+            for (int x = 13; x <= 14; x++) z_tilemap_paint_terrain(&tm, x, 4, 0);
+            for (int x = 4; x <= 6; x++) { z_tilemap_erase_terrain(&tm, x, 2); z_tilemap_set(&tm, x, 2, 7); }   // water: decoration, not solid
+            z_tilemap_refresh_terrains(&tm);
         }
         ZEntity player = ed_create_sprite("Player", "Assets/Sprites/circle.png");
         auto *p = z_entity_get(&ed.scene, player);
@@ -808,13 +816,26 @@ static unsigned hash2(int x, int y, int seed) {
 
 static void write_tileset(const char *path) {
     if (z_file_exists(path)) return;
-    const int ts = 32, cols = 8, rows = 2, w = ts * cols, h = ts * rows;
+    const int ts = 32, cols = 8, rows = 6, w = ts * cols, h = ts * rows;
     std::vector<unsigned char> px((size_t)w * h * 4, 255);
     struct Base { int r, g, b; } base[16] = {{110, 78, 52}, {120, 84, 56}, {128, 130, 138}, {176, 82, 60}, {170, 120, 70}, {222, 200, 140}, {170, 220, 240}, {60, 120, 220},
                                               {96, 150, 70}, {90, 92, 100}, {120, 60, 50}, {60, 40, 30}, {235, 190, 60}, {200, 200, 210}, {150, 90, 170}, {50, 160, 150}};
     for (int t = 0; t < cols * rows; t++)
         for (int y = 0; y < ts; y++)
             for (int x = 0; x < ts; x++) {
+                if (t >= 16) {   // rows 2..5: two auto-tile blocks (grass-dirt, stone), tile = block cell, index = neighbour mask
+                    int tc = t % cols, tr = t / cols - 2, block = tc >= 4, mask = tr * 4 + tc % 4;
+                    bool n_ = mask & 1, e_ = mask & 2, s_ = mask & 4, w_ = mask & 8;
+                    int nz = (int)(hash2(x, y, t) % 21) - 10;
+                    int r = block ? 128 + nz : 118 + nz, g = block ? 130 + nz : 84 + nz, b = block ? 138 + nz : 56 + nz;
+                    int fromTop = y, fromBot = ts - 1 - y, fromL = x, fromR = ts - 1 - x;
+                    if (!n_ && fromTop < (block ? 3 : 9)) { if (block) { r = 170; g = 172; b = 180; } else { r = 70 + nz; g = 160 + nz; b = 60 + nz; } }
+                    bool edge = (!n_ && fromTop < 2) || (!s_ && fromBot < 2) || (!w_ && fromL < 2) || (!e_ && fromR < 2);
+                    if (edge) { r = r * 3 / 5; g = g * 3 / 5; b = b * 3 / 5; }
+                    unsigned char *q = &px[((size_t)(y + (t / cols) * ts) * w + (size_t)(x + (t % cols) * ts)) * 4];
+                    q[0] = (unsigned char)z_clamp((float)r, 0, 255); q[1] = (unsigned char)z_clamp((float)g, 0, 255); q[2] = (unsigned char)z_clamp((float)b, 0, 255); q[3] = 255;
+                    continue;
+                }
                 int n = (int)(hash2(x, y, t) % 31) - 15;
                 int r = base[t].r + n, g = base[t].g + n, b = base[t].b + n, a = 255;
                 if (t == 0 && y < 9) { r = 70 + n; g = 160 + n; b = 60 + n; }                    // grass on top of dirt

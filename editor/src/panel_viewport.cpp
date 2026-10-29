@@ -420,10 +420,13 @@ void panel_scene_view() {
             ZTilemap &tm = sel_data->tilemap;
             bool down = io.MouseDown[0] && active, click = ImGui::IsMouseClicked(0) && active;
             TileTool tool = ed.tile_tool;
-            if (io.KeyShift && tool == TileTool::Paint) tool = TileTool::Erase;
+            if (io.KeyShift && tool == TileTool::Paint) tool = TileTool::Erase;   // (terrain: shift is handled below)
             if (down && !io.MouseDown[1] && !io.MouseDown[2]) {
                 bool changed = false;
-                if (tool == TileTool::Paint) changed = z_tilemap_get(&tm, cx, cy) != ed.tile_selected && z_tilemap_set(&tm, cx, cy, ed.tile_selected);
+                if (tool == TileTool::Terrain) {
+                    if (io.KeyShift) z_tilemap_erase_terrain(&tm, cx, cy); else z_tilemap_paint_terrain(&tm, cx, cy, ed.terrain_selected);
+                    changed = true;
+                } else if (tool == TileTool::Paint) changed = z_tilemap_get(&tm, cx, cy) != ed.tile_selected && z_tilemap_set(&tm, cx, cy, ed.tile_selected);
                 else if (tool == TileTool::Erase) changed = z_tilemap_get(&tm, cx, cy) != Z_TILE_EMPTY && z_tilemap_set(&tm, cx, cy, Z_TILE_EMPTY);
                 else if (tool == TileTool::Fill && click) changed = z_tilemap_flood_fill(&tm, cx, cy, ed.tile_selected) > 0;
                 else if (tool == TileTool::Pick && click) { int t = z_tilemap_get(&tm, cx, cy); if (t >= 0) ed.tile_selected = t; }
@@ -433,12 +436,12 @@ void panel_scene_view() {
         }
     }
     if (paint_mode) {   // tile tool bar
-        static const char *names[] = {"Paint", "Erase", "Fill", "Pick"};
+        static const char *names[] = {"Paint", "Erase", "Fill", "Pick", "Terrain"};
         ImVec2 p0(v.origin.x + 10, v.origin.y + 10);
-        dl->AddRectFilled(p0, ImVec2(p0.x + 330, p0.y + 34), IM_COL32(0, 0, 0, 150), 6);
+        dl->AddRectFilled(p0, ImVec2(p0.x + 420, p0.y + 34), IM_COL32(0, 0, 0, 150), 6);
         ImGui::SetCursorScreenPos(ImVec2(p0.x + 6, p0.y + 4));
         ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(8, 2));
-        for (int i = 0; i < 4; i++) {
+        for (int i = 0; i < 5; i++) {
             bool on = (int)ed.tile_tool == i;
             if (on) ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.24f, 0.55f, 1.0f, 1));
             if (ImGui::Button(names[i])) ed.tile_tool = (TileTool)i;
@@ -446,7 +449,8 @@ void panel_scene_view() {
             ImGui::SameLine();
         }
         ImGui::PopStyleVar();
-        ImGui::Text("tile %d  (shift = erase)", ed.tile_selected);
+        if (ed.tile_tool == TileTool::Terrain) ImGui::Text("terrain %d (shift = erase)", ed.terrain_selected);
+        else ImGui::Text("tile %d (shift = erase)", ed.tile_selected);
     }
 
     if (has_sel && ed.show_gizmos && gizmo_tool) {

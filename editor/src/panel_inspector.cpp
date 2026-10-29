@@ -415,6 +415,49 @@ void panel_inspector() {
                 bool solid = z_tilemap_is_solid(&tm, sel);
                 if (ImGui::Checkbox("Selected tile is solid (green outline)", &solid)) { z_tilemap_set_solid(&tm, sel, solid); ed_mark_edited(); }
             }
+            if (tex && ImGui::TreeNode("Auto-tiling terrains")) {
+                int cols = std::max(1, tex->width / std::max(1, tm.tile_w));
+                ImGui::TextWrapped("A terrain picks one of 16 tiles per cell from its neighbours (N=1, E=2, S=4, W=8). Select the top-left tile of a 4x4 block in the palette and press Assign; the 16 tiles are read row by row in mask order 0..15.");
+                for (int k = 0; k < Z_TERRAIN_COUNT; k++) {
+                    ZTerrain &tr = tm.terrains[k];
+                    ImGui::PushID(k);
+                    if (ImGui::Checkbox("##en", &tr.enabled)) ed_mark_edited();
+                    ImGui::SameLine();
+                    if (!tr.name[0]) snprintf(tr.name, sizeof tr.name, "Terrain %d", k + 1);
+                    ImGui::SetNextItemWidth(110);
+                    if (ImGui::InputText("##nm", tr.name, sizeof tr.name)) ed_mark_edited();
+                    ImGui::SameLine();
+                    bool sel_t = ed.terrain_selected == k && ed.tile_tool == TileTool::Terrain;
+                    if (sel_t) ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.24f, 0.55f, 1.0f, 1));
+                    if (ImGui::SmallButton("Paint")) { ed.terrain_selected = k; ed.tile_tool = TileTool::Terrain; ed.tool = Tool::Paint; }
+                    if (sel_t) ImGui::PopStyleColor();
+                    ImGui::SameLine();
+                    if (ImGui::SmallButton("Assign")) {
+                        int sx = ed.tile_selected % cols, sy = ed.tile_selected / cols;
+                        for (int i = 0; i < 16; i++) tr.tiles[i] = (int16_t)((sy + i / 4) * cols + sx + i % 4);
+                        tr.enabled = true;
+                        ed_mark_edited();
+                    }
+                    if (tr.enabled) {
+                        ImDrawList *dl2 = ImGui::GetWindowDrawList();
+                        ImVec2 o2 = ImGui::GetCursorScreenPos();
+                        float c2 = 22;
+                        int rows2 = std::max(1, tex->height / std::max(1, tm.tile_h));
+                        for (int i = 0; i < 16; i++) {
+                            ImVec2 a(o2.x + (float)(i % 4) * c2, o2.y + (float)(i / 4) * c2);
+                            int tl = tr.tiles[i];
+                            float uw = (float)tm.tile_w / (float)tex->width, uh = (float)tm.tile_h / (float)tex->height;
+                            ImVec2 uv0((float)(tl % cols) * uw, (float)((tl / cols) % rows2) * uh);
+                            dl2->AddImage(tex_id(*tex), a, ImVec2(a.x + c2, a.y + c2), uv0, ImVec2(uv0.x + uw, uv0.y + uh));
+                            dl2->AddRect(a, ImVec2(a.x + c2, a.y + c2), IM_COL32(255, 255, 255, 40));
+                        }
+                        ImGui::Dummy(ImVec2(c2 * 4, c2 * 4));
+                    }
+                    ImGui::PopID();
+                }
+                if (ImGui::Button("Re-tile whole map", ImVec2(-FLT_MIN, 0))) { z_tilemap_refresh_terrains(&tm); ed_mark_edited(); }
+                ImGui::TreePop();
+            }
             if (ImGui::Button("Clear Map", ImVec2(-FLT_MIN, 0))) {
                 for (int i = 0; i < tm.width * tm.height; i++) tm.tiles[i] = Z_TILE_EMPTY;
                 ed_mark_edited();

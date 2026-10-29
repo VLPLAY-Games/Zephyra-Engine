@@ -15,7 +15,7 @@
 #include "zephyra/zephyra.h"
 
 enum class Tool { Hand, Move, Rotate, Scale, Paint };
-enum class TileTool { Paint, Erase, Fill, Pick };
+enum class TileTool { Paint, Erase, Fill, Pick, Terrain };
 enum class PlayState { Edit, Playing, Paused };
 
 struct LogLine {
@@ -48,7 +48,7 @@ struct Editor {
     Tool tool = Tool::Move;
     ZVec2 cam_pos{0, 0};
     float cam_zoom = 64.0f;       // pixels per world unit
-    int tile_selected = 0;
+    int tile_selected = 0, terrain_selected = 0;
     TileTool tile_tool = TileTool::Paint;
     bool show_grid = true, show_gizmos = true, snap = false;
     float snap_move = 0.25f, snap_rot = 15.0f, snap_scale = 0.1f;

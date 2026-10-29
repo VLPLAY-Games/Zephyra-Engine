@@ -68,6 +68,35 @@ int main(void) {
     z_scene_free(&l);
     z_scene_free(&s);
 
+    /* ---- auto-tiling ---- */
+    {
+        ZScene as; z_scene_init(&as, "a");
+        ZEntity am = z_entity_create(&as, "A", 0);
+        ZEntityData *ad = z_entity_get(&as, am);
+        z_entity_add_tilemap(ad, 6, 6);
+        ZTilemap *at = &ad->tilemap;
+        at->terrains[0].enabled = true;
+        snprintf(at->terrains[0].name, 16, "Grass");
+        for (int i = 0; i < 16; i++) at->terrains[0].tiles[i] = (int16_t)(100 + i);   /* tile id encodes the neighbour mask */
+        z_tilemap_paint_terrain(at, 3, 3, 0);
+        CHECK(z_tilemap_get(at, 3, 3) == 100, "isolated cell has mask 0, got %d", z_tilemap_get(at, 3, 3));
+        for (int y = 2; y <= 4; y++) for (int x = 2; x <= 4; x++) z_tilemap_paint_terrain(at, x, y, 0);
+        CHECK(z_tilemap_get(at, 3, 3) == 115, "centre of a 3x3 block is fully connected (15), got %d", z_tilemap_get(at, 3, 3));
+        CHECK(z_tilemap_get(at, 2, 2) == 100 + 3, "bottom-left corner connects N and E (mask 3), got %d", z_tilemap_get(at, 2, 2));
+        CHECK(z_tilemap_get(at, 4, 4) == 100 + 12, "top-right corner connects S and W (mask 12), got %d", z_tilemap_get(at, 4, 4));
+        CHECK(z_tilemap_get(at, 3, 4) == 100 + 14, "top edge connects E,S,W (mask 14), got %d", z_tilemap_get(at, 3, 4));
+        z_tilemap_erase_terrain(at, 3, 3);
+        CHECK(z_tilemap_get(at, 3, 3) == Z_TILE_EMPTY && z_tilemap_get(at, 3, 4) == 100 + 10, "erasing updates neighbours (top edge loses S: mask 10), got %d", z_tilemap_get(at, 3, 4));
+        z_tilemap_set(at, 0, 0, 7);   /* a plain tile is not part of any terrain */
+        CHECK(z_tilemap_terrain_of(at, 7) == -1 && z_tilemap_terrain_of(at, 105) == 0, "terrain_of");
+        CHECK(z_scene_save(&as, "t_auto.zscene"), "save terrain scene");
+        ZScene al; z_scene_init(&al, "l");
+        CHECK(z_scene_load(&al, "t_auto.zscene"), "load terrain scene");
+        const ZEntityData *dl = z_entity_get_const(&al, z_entity_handle(&al.slots[0], 0));
+        CHECK(dl && dl->tilemap.terrains[0].enabled && !strcmp(dl->tilemap.terrains[0].name, "Grass") && dl->tilemap.terrains[0].tiles[9] == 109 && !dl->tilemap.terrains[1].enabled, "terrain definition survives save/load");
+        z_scene_free(&al); z_scene_free(&as);
+    }
+
     /* ---- physics against solid tiles ---- */
     {
         ZScene ps; z_scene_init(&ps, "p");

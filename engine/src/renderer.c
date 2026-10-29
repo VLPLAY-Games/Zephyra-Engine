@@ -27,6 +27,8 @@ static struct {
     ZMat4 vp;
     ZRenderStats stats;
     ZBlendMode blend;
+    ZRect view;
+    bool in_frame;
     bool ready;
 } R;
 
@@ -247,9 +249,28 @@ void z_draw_set_blend(ZBlendMode m) {
     R.blend = m;
 }
 
+bool z_renderer_view_bounds(ZRect *out) {
+    if (!R.in_frame) return false;
+    *out = R.view;
+    return true;
+}
+
 void z_renderer_begin(ZMat4 vp) {
     R.blend = Z_BLEND_ALPHA;
     R.vp = vp;
+    {   /* AABB of the NDC square in world space */
+        ZMat4 inv = z_mat4_inverse_affine(vp);
+        float minx = 1e30f, miny = 1e30f, maxx = -1e30f, maxy = -1e30f;
+        for (int i = 0; i < 4; i++) {
+            ZVec2 p = z_mat4_point(inv, z_v2((i & 1) ? 1.0f : -1.0f, (i & 2) ? 1.0f : -1.0f));
+            if (p.x < minx) minx = p.x;
+            if (p.y < miny) miny = p.y;
+            if (p.x > maxx) maxx = p.x;
+            if (p.y > maxy) maxy = p.y;
+        }
+        R.view = (ZRect){minx, miny, maxx - minx, maxy - miny};
+        R.in_frame = true;
+    }
     R.count = 0;
     R.mode = MODE_NONE;
     R.bound_tex = R.white.id;
@@ -262,6 +283,7 @@ void z_renderer_begin(ZMat4 vp) {
 
 void z_renderer_end(void) {
     flush();
+    R.in_frame = false;
     R.mode = MODE_NONE;
     glBindVertexArray(0);
     glUseProgram(0);

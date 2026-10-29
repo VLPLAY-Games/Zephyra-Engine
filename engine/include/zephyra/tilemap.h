@@ -17,6 +17,12 @@ int  z_tilemap_flood_fill(ZTilemap *t, int x, int y, int tile);   /* returns cel
 bool z_tilemap_is_solid(const ZTilemap *t, int tile);
 void z_tilemap_set_solid(ZTilemap *t, int tile, bool solid);
 
+/* Auto-tiling. Painting a terrain picks each cell's tile from its neighbours and updates the neighbours too. */
+int  z_tilemap_terrain_of(const ZTilemap *t, int tile);          /* terrain index owning the tile, or -1 */
+void z_tilemap_paint_terrain(ZTilemap *t, int x, int y, int terrain);
+void z_tilemap_erase_terrain(ZTilemap *t, int x, int y);          /* clears the cell and fixes neighbours */
+void z_tilemap_refresh_terrains(ZTilemap *t);                     /* recompute every terrain cell */
+
 /* Tileset geometry from the image (needs the GL context). */
 int  z_tilemap_tileset_cols(const ZTilemap *t);
 int  z_tilemap_tileset_rows(const ZTilemap *t);

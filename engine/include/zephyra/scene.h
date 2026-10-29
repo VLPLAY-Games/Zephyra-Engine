@@ -144,6 +144,15 @@ typedef struct ZParticles {
 #define Z_TILE_EMPTY (-1)
 #define Z_TILE_SOLID_BYTES 64   /* solid flags for tile indices 0..511 */
 
+#define Z_TERRAIN_COUNT 4
+
+/* Auto-tiling terrain: 16 tiles chosen by which 4-neighbours (N=1, E=2, S=4, W=8) hold the same terrain. */
+typedef struct ZTerrain {
+    char name[16];
+    bool enabled;
+    int16_t tiles[16];          /* tile index for each neighbour mask */
+} ZTerrain;
+
 /* Grid of tiles. Cell (0,0) is the bottom-left corner at the entity's origin, y grows up. */
 typedef struct ZTilemap {
     char tileset[256];          /* image holding the tiles, row 0 = top row */
@@ -153,6 +162,7 @@ typedef struct ZTilemap {
     bool collide;               /* solid tiles become static colliders */
     int layer;
     unsigned char solid[Z_TILE_SOLID_BYTES];
+    ZTerrain terrains[Z_TERRAIN_COUNT];
     int16_t *tiles;             /* width*height, owned by the scene; Z_TILE_EMPTY for none */
 } ZTilemap;
 

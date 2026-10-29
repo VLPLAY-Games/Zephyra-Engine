@@ -441,6 +441,12 @@ static void write_entity(FILE *f, const ZScene *s, ZEntity e, int parent_id, int
     if ((d->mask & Z_COMP_TILEMAP) && d->tilemap.tiles) {
         const ZTilemap *t = &d->tilemap;
         fprintf(f, "tilemap %d %d %g %d %d %d %d \"%s\"\n", t->width, t->height, t->cell_size, t->tile_w, t->tile_h, t->collide, t->layer, t->tileset);
+        for (int k = 0; k < Z_TERRAIN_COUNT; k++) {
+            if (!t->terrains[k].enabled) continue;
+            fprintf(f, "terrain %d \"%s\"", k, t->terrains[k].name);
+            for (int i = 0; i < 16; i++) fprintf(f, " %d", t->terrains[k].tiles[i]);
+            fprintf(f, "\n");
+        }
         fprintf(f, "tsolid");
         for (int i = 0; i < Z_TILE_SOLID_BYTES * 8; i++) if (z_tilemap_is_solid(t, i)) fprintf(f, " %d", i);
         fprintf(f, "\n");
@@ -588,6 +594,15 @@ bool z_scene_load(ZScene *s, const char *path) {
                 t->cell_size = cs; t->collide = collide != 0;
                 read_quoted(line, t->tileset, sizeof t->tileset);
                 tile_row = h - 1;
+            } else if (strncmp(line, "terrain ", 8) == 0) {
+                int k, used;
+                if (sscanf(line + 8, "%d", &k) == 1 && k >= 0 && k < Z_TERRAIN_COUNT) {
+                    ZTerrain *tr = &d->tilemap.terrains[k];
+                    tr->enabled = true;
+                    read_quoted(line, tr->name, sizeof tr->name);
+                    const char *p = strrchr(line, '"') + 1;
+                    for (int i = 0; i < 16 && sscanf(p, "%d%n", &k, &used) == 1; i++) { tr->tiles[i] = (int16_t)k; p += used; }
+                }
             } else if (strncmp(line, "tsolid", 6) == 0) {
                 const char *p = line + 6;
                 int v, used;
