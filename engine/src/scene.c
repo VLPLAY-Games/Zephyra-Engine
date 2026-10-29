@@ -314,6 +314,7 @@ void z_entity_add_mesh(ZEntityData *d, const char *mesh) {
     d->mesh.metallic = 0.0f; d->mesh.roughness = 0.6f;
     d->mesh.uv_scale = (ZVec2){1, 1};
     d->mesh.cast_shadow = d->mesh.receive_shadow = true;
+    d->mesh.anim_speed = 1.0f; d->mesh.anim_loop = true;
 }
 
 void z_entity_add_rigidbody(ZEntityData *d) {
@@ -706,6 +707,7 @@ static void write_comps(Out *o, const ZEntityData *d, uint32_t only) {
         out_printf(o, "mesh %g %g %g %g %g %g %g %g %g %g %g %g %d %d %d %d \"%s\" \"%s\" \"%s\"\n", m->color.r, m->color.g, m->color.b, m->color.a,
                    m->metallic, m->roughness, m->emissive.r, m->emissive.g, m->emissive.b, m->uv_scale.x, m->uv_scale.y, m->emissive.a,
                    m->cast_shadow, m->receive_shadow, m->double_sided, m->unlit, m->mesh, m->texture, m->normal_map);
+        if (m->anim[0]) out_printf(o, "meshanim %g %d %d \"%s\"\n", m->anim_speed, m->anim_playing, m->anim_loop, m->anim);
     }
     if ((d->mask & Z_COMP_JOINT) && (!only || only == Z_COMP_JOINT))
         out_printf(o, "joint %d %g %g %g %g %g %g %g %d %d %g %g %d %g %g \"%s\"\n", d->joint.type, d->joint.anchor.x, d->joint.anchor.y, d->joint.target_anchor.x,
@@ -862,6 +864,11 @@ bool z_scene_load(ZScene *s, const char *path) {
                 sscanf(line + 9, "%d %f %f %f %f %f %d %f %f %d", &shape, &d->collider.size.x, &d->collider.size.y, &d->collider.radius,
                        &d->collider.offset.x, &d->collider.offset.y, &trig, &d->collider.friction, &d->collider.restitution, &sh);
                 d->collider.shape = (ZShapeType)shape; d->collider.is_trigger = trig != 0; d->collider.casts_shadow = sh != 0;
+            } else if (strncmp(line, "meshanim ", 9) == 0) {
+                int pl = 0, lp = 1;
+                sscanf(line + 9, "%f %d %d", &d->mesh.anim_speed, &pl, &lp);
+                d->mesh.anim_playing = pl != 0; d->mesh.anim_loop = lp != 0;
+                read_quoted(line, d->mesh.anim, sizeof d->mesh.anim);
             } else if (strncmp(line, "collider3d ", 11) == 0) {
                 ZCollider3D *c = &d->collider3d;
                 int tr = 0;

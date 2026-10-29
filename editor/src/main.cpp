@@ -205,6 +205,21 @@ int main(int argc, char **argv) {
                 ed.cam3.pos = {5.5f, 4.5f, 8.0f}; ed.cam3.yaw = -0.6f; ed.cam3.pitch = -0.4f;
                 ed.focus_scene_tab = true;
             }
+            else if (!strcmp(autotest, "gltf")) {
+                ed_new_scene();
+                ZEntity c2d = z_scene_primary_camera(&ed.scene);
+                if (c2d) z_entity_destroy(&ed.scene, c2d);
+                ed_create_demo_3d(false);
+                ZEntity bar = ed_create_mesh("Assets/Models/bar.gltf");
+                ZEntityData *bd = z_entity_get(&ed.scene, bar);
+                snprintf(bd->mesh.anim, sizeof bd->mesh.anim, "Bend"); bd->mesh.anim_playing = true; bd->mesh.anim_loop = true;
+                bd->transform.scale = {1.5f, 1.5f}; bd->transform.scale_z = 1.5f;
+                z_entity_set_world_position3(&ed.scene, bar, z_v3(-1.5f, 0, 0));
+                ed.view3d = true;
+                ed.cam3.pos = {0.5f, 1.5f, 6.0f}; ed.cam3.yaw = 0; ed.cam3.pitch = -0.1f;
+                ed.selected = bar;
+                ed.focus_scene_tab = true;
+            }
             else if (!strcmp(autotest, "multi")) {
                 Z_SCENE_FOREACH(&ed.scene, e)
                     if (!strncmp(z_entity_get(&ed.scene, e)->name, "Crate ", 6) || !strcmp(z_entity_get(&ed.scene, e)->name, "Player")) { if (!ed.selected) ed_select(e); else ed_toggle_select(e); }

@@ -108,8 +108,8 @@ void draw_helpers(ImDrawList *dl, const Cam &c) {
         ZMat4 w = z_entity_world_matrix(&ed.scene, e);
         ZVec3 pos = z_v3(w.m[12], w.m[13], w.m[14]), fwd = z_v3_norm(z_mat4_dir3(w, z_v3(0, 0, -1))), right = z_v3_norm(z_mat4_dir3(w, z_v3(1, 0, 0))), up = z_v3_norm(z_mat4_dir3(w, z_v3(0, 1, 0)));
         if (sel && (d->mask & Z_COMP_MESH)) {
-            const ZMesh *m = z_mesh_get(d->mesh.mesh);
-            if (m) draw_box(dl, c, w, m->bounds_min, m->bounds_max, kYellow);
+            if (z_model_is_path(d->mesh.mesh)) { const ZModel *md = z_model_get(d->mesh.mesh); if (md) draw_box(dl, c, w, md->bounds_min, md->bounds_max, kYellow); }
+            else { const ZMesh *m = z_mesh_get(d->mesh.mesh); if (m) draw_box(dl, c, w, m->bounds_min, m->bounds_max, kYellow); }
         }
         if (d->mask & Z_COMP_LIGHT) {
             ImU32 col = sel ? kYellow : IM_COL32(255, 235, 150, 220);
@@ -365,7 +365,7 @@ void panel_scene_view_3d() {
     if (ImGui::BeginDragDropTarget()) {
         if (const ImGuiPayload *pl = ImGui::AcceptDragDropPayload("ASSET_PATH")) {
             std::string path = (const char *)pl->Data;
-            if (path.size() > 4 && path.compare(path.size() - 4, 4, ".obj") == 0) { ed_select(ed_create_mesh(path.c_str())); ed_mark_edited(); }
+            if (z_model_is_path(path.c_str()) || (path.size() > 4 && path.compare(path.size() - 4, 4, ".obj") == 0)) { ed_select(ed_create_mesh(path.c_str())); ed_mark_edited(); }
         }
         ImGui::EndDragDropTarget();
     }

@@ -21,7 +21,8 @@ typedef struct ZMesh {
     uint32_t *indices;
     int vertex_count, index_count;
     ZVec3 bounds_min, bounds_max;
-    uint32_t vao, vbo, ibo;     /* GL objects, created on first draw */
+    float *skin_joints, *skin_weights;   /* optional, 4 per vertex (joint indices stored as floats) */
+    uint32_t vao, vbo, ibo, svbo;        /* GL objects, created on first draw */
 } ZMesh;
 
 /* "primitive:cube" (1x1x1), "primitive:sphere" (diameter 1), "primitive:plane" (1x1 on XZ, facing +Y),

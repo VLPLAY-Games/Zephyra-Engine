@@ -217,7 +217,7 @@ void panel_inspector() {
             if (ImGui::BeginDragDropTarget()) {
                 if (const ImGuiPayload *pl = ImGui::AcceptDragDropPayload("ASSET_PATH")) {
                     std::string path = (const char *)pl->Data;
-                    if (path.size() > 4 && path.compare(path.size() - 4, 4, ".obj") == 0) { snprintf(m.mesh, sizeof m.mesh, "%s", path.c_str()); ed_mark_edited(); }
+                    if (z_model_is_path(path.c_str()) || (path.size() > 4 && path.compare(path.size() - 4, 4, ".obj") == 0)) { snprintf(m.mesh, sizeof m.mesh, "%s", path.c_str()); ed_mark_edited(); }
                 }
                 ImGui::EndDragDropTarget();
             }
@@ -237,6 +237,23 @@ void panel_inspector() {
                     ImGui::EndPopup();
                 }
             };
+            if (z_model_is_path(m.mesh)) {
+                const ZModel *md = z_model_get(m.mesh);
+                begin_row("Animation");
+                if (ImGui::BeginCombo("##manim", m.anim[0] ? m.anim : "(bind pose)")) {
+                    if (ImGui::Selectable("(bind pose)", !m.anim[0])) { m.anim[0] = 0; ed_mark_edited(); }
+                    for (int i = 0; md && i < md->anim_count; i++) if (ImGui::Selectable(md->anims[i].name, !strcmp(md->anims[i].name, m.anim))) { snprintf(m.anim, sizeof m.anim, "%s", md->anims[i].name); m.anim_time = 0; ed_mark_edited(); }
+                    ImGui::EndCombo();
+                }
+                if (m.anim[0]) {
+                    begin_row("  Playing / Loop");
+                    if (ImGui::Checkbox("##mapl", &m.anim_playing)) ed_mark_edited();
+                    ImGui::SameLine();
+                    if (ImGui::Checkbox("##mal", &m.anim_loop)) ed_mark_edited();
+                    begin_row("  Speed");
+                    if (ImGui::DragFloat("##masp", &m.anim_speed, 0.02f, -4, 4)) ed_mark_edited();
+                }
+            }
             tex_row("Albedo Texture", m.texture, "##alb");
             tex_row("Normal Map", m.normal_map, "##nrm");
             begin_row("Color");

@@ -329,6 +329,10 @@ typedef struct ZMeshRenderer {
     ZColor emissive;
     ZVec2 uv_scale;
     bool cast_shadow, receive_shadow, double_sided, unlit;
+    /* glTF models: animation clip played by this renderer */
+    char anim[48];
+    float anim_time, anim_speed;
+    bool anim_playing, anim_loop;
 } ZMeshRenderer;
 
 /* Heightfield terrain, centred on the entity (x / z in -size/2..size/2), heights 0..height upwards. Heights come from a .zheight file

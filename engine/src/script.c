@@ -1,6 +1,7 @@
 #include "zephyra/script.h"
 #include "zephyra/audio.h"
 #include "zephyra/animation.h"
+#include "zephyra/model.h"
 #include "zephyra/profiler.h"
 #include "zephyra/localization.h"
 #include "zephyra/pathfinding.h"
@@ -55,6 +56,12 @@ float z_sapi_is_grounded3(ZGraphCtx *c) {
     (void)sy;
     ZRayHit3D h;
     return ray3(c, 0, -1, 0, half + 0.08f, &h) && h.normal.y > 0.5f ? 1.0f : 0.0f;
+}
+void z_sapi_play_model_anim(ZGraphCtx *c, const char *name, float speed) {
+    ZEntityData *d = self_data(c);
+    if (!d || !(d->mask & Z_COMP_MESH)) return;
+    if (strcmp(d->mesh.anim, name) != 0) { snprintf(d->mesh.anim, sizeof d->mesh.anim, "%s", name); d->mesh.anim_time = 0; }
+    d->mesh.anim_speed = speed; d->mesh.anim_playing = true; d->mesh.anim_loop = true;
 }
 void z_sapi_set_position(ZGraphCtx *c, float x, float y) { z_entity_set_world_position(c->scene, c->self, z_v2(x, y)); }
 void z_sapi_translate(ZGraphCtx *c, float dx, float dy) {
@@ -420,6 +427,7 @@ static void exec_node(Interp *I, int id, int depth) {
     case ZN_SET_VELOCITY3: z_sapi_set_velocity3(c, IN(1), IN(2), IN(3)); break;
     case ZN_MOVE3: z_sapi_move3(c, IN(1), IN(2)); break;
     case ZN_ADD_IMPULSE3: z_sapi_add_impulse3(c, IN(1), IN(2), IN(3)); break;
+    case ZN_PLAY_MODEL_ANIM: z_sapi_play_model_anim(c, n->text, IN(1)); break;
     case ZN_SET_POSITION3: z_sapi_set_position3(c, IN(1), IN(2), IN(3)); break;
     case ZN_TRANSLATE3: z_sapi_translate3(c, IN(1), IN(2), IN(3)); break;
     case ZN_ROTATE3: z_sapi_rotate3(c, IN(1), IN(2), IN(3)); break;
@@ -698,7 +706,7 @@ void z_runtime_update(ZRuntime *rt, float dt) {
     z_cameras_update(s, dt, rt->view_h > 0 ? (float)rt->view_w / (float)rt->view_h : 16.0f / 9.0f);
     Z_PROF("timelines") z_timelines_update(s, dt);
     flush_destroys(rt);
-    Z_PROF("animation") z_animators_update(s, dt);
+    Z_PROF("animation") { z_animators_update(s, dt); z_models_update(s, dt); }
     Z_PROF("particles") z_particles_update(s, dt, true);
 
     Z_PROF("physics") z_physics_update(&rt->physics, s, dt);

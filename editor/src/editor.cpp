@@ -1276,7 +1276,7 @@ void ed_tick(float dt) {
         if (!z_entity_valid(&ed.scene, ed.selected)) ed.selected = Z_NULL_ENTITY;
     }
     ed.step_requested = false;
-    if (ed.play == PlayState::Edit) z_particles_update(&ed.scene, dt > 0.05f ? 0.05f : dt, false);   // live preview of emitters
+    if (ed.play == PlayState::Edit) { z_particles_update(&ed.scene, dt > 0.05f ? 0.05f : dt, false); z_models_update(&ed.scene, dt > 0.05f ? 0.05f : dt); }   // live preview of emitters
     // clear edges after scripts consumed them
     memset(ed.game_input.key_pressed, 0, sizeof ed.game_input.key_pressed);
 }
@@ -1301,7 +1301,7 @@ void ed_rescan_assets(bool force) {
         if (!it->is_regular_file()) continue;
         std::string p = it->path().generic_string();
         Icon ic = icon_for_path(p, false);
-        if (p.size() > 4 && p.compare(p.size() - 4, 4, ".obj") == 0) { ed.model_assets.push_back(p); continue; }
+        if (z_model_is_path(p.c_str()) || (p.size() > 4 && p.compare(p.size() - 4, 4, ".obj") == 0)) { ed.model_assets.push_back(p); continue; }
         if (ic == Icon::Image) ed.image_assets.push_back(p);
         else if (ic == Icon::Graph) ed.graph_assets.push_back(p);
         else if (ic == Icon::Audio) ed.audio_assets.push_back(p);

@@ -238,7 +238,8 @@ bool z_mesh_load_obj(ZMesh *m, const char *path) {
 
 void z_mesh_free(ZMesh *m) {
     if (!m) return;
-    if (m->vao) { glDeleteVertexArrays(1, &m->vao); glDeleteBuffers(1, &m->vbo); glDeleteBuffers(1, &m->ibo); }
+    if (m->vao) { glDeleteVertexArrays(1, &m->vao); glDeleteBuffers(1, &m->vbo); glDeleteBuffers(1, &m->ibo); if (m->svbo) glDeleteBuffers(1, &m->svbo); }
+    z_free(m->skin_joints); z_free(m->skin_weights);
     z_free(m->verts); z_free(m->indices); z_free(m);
 }
 
@@ -282,6 +283,16 @@ void z_mesh_draw(const ZMesh *cm) {
         glEnableVertexAttribArray(1); glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, sizeof(ZVertex3), (const void *)offsetof(ZVertex3, normal));
         glEnableVertexAttribArray(2); glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, sizeof(ZVertex3), (const void *)offsetof(ZVertex3, uv));
         glEnableVertexAttribArray(3); glVertexAttribPointer(3, 4, GL_FLOAT, GL_FALSE, sizeof(ZVertex3), (const void *)offsetof(ZVertex3, tangent));
+        if (m->skin_joints && m->skin_weights) {
+            float *sk = z_alloc(sizeof(float) * 8 * (size_t)m->vertex_count);
+            for (int i = 0; i < m->vertex_count; i++) { memcpy(sk + i * 8, m->skin_joints + i * 4, sizeof(float) * 4); memcpy(sk + i * 8 + 4, m->skin_weights + i * 4, sizeof(float) * 4); }
+            glGenBuffers(1, &m->svbo);
+            glBindBuffer(GL_ARRAY_BUFFER, m->svbo);
+            glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)(sizeof(float) * 8 * (size_t)m->vertex_count), sk, GL_STATIC_DRAW);
+            z_free(sk);
+            glEnableVertexAttribArray(4); glVertexAttribPointer(4, 4, GL_FLOAT, GL_FALSE, sizeof(float) * 8, (const void *)0);
+            glEnableVertexAttribArray(5); glVertexAttribPointer(5, 4, GL_FLOAT, GL_FALSE, sizeof(float) * 8, (const void *)(sizeof(float) * 4));
+        }
     }
     glBindVertexArray(m->vao);
     glDrawElements(GL_TRIANGLES, m->index_count, GL_UNSIGNED_INT, 0);

@@ -5,19 +5,25 @@
 #include "zephyra/gl.h"
 #include "zephyra/mesh.h"
 #include "zephyra/terrain.h"
+#include "zephyra/model.h"
 
 #define MAX_LIGHTS 8
 #define SHADOW_SIZE 2048
 
 /* ------------------------------------------------------------------ shaders */
 
+#define SKIN_IN "layout(location=4) in vec4 aJoints; layout(location=5) in vec4 aWeights; uniform int uSkinned; uniform mat4 uBones[64];\n"
+#define SKIN_POS "  vec4 lp = vec4(aPos, 1.0); vec3 ln = aNormal; vec3 lt = aTan.xyz;\n" \
+                 "  if (uSkinned == 1) { mat4 sk = aWeights.x * uBones[int(aJoints.x)] + aWeights.y * uBones[int(aJoints.y)] + aWeights.z * uBones[int(aJoints.z)] + aWeights.w * uBones[int(aJoints.w)];\n" \
+                 "    lp = sk * lp; ln = mat3(sk) * ln; lt = mat3(sk) * lt; }\n"
 static const char *VS_MESH =
     "#version 330 core\n"
     "layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNormal; layout(location=2) in vec2 aUV; layout(location=3) in vec4 aTan;\n"
+    SKIN_IN
     "uniform mat4 uModel; uniform mat4 uVP;\n"
     "out vec3 vPos; out vec3 vN; out vec2 vUV; out vec3 vT; out float vS;\n"
-    "void main(){ vec4 w = uModel * vec4(aPos, 1.0); vPos = w.xyz; mat3 nm = transpose(inverse(mat3(uModel)));\n"
-    "  vN = normalize(nm * aNormal); vT = normalize(mat3(uModel) * aTan.xyz); vS = aTan.w; vUV = aUV; gl_Position = uVP * w; }\n";
+    "void main(){\n" SKIN_POS "  vec4 w = uModel * lp; vPos = w.xyz; mat3 nm = transpose(inverse(mat3(uModel)));\n"
+    "  vN = normalize(nm * ln); vT = normalize(mat3(uModel) * lt); vS = aTan.w; vUV = aUV; gl_Position = uVP * w; }\n";
 
 static const char *FS_MESH =
     "#version 330 core\n"
@@ -75,11 +81,13 @@ static const char *FS_MESH =
 
 static const char *FS_DEPTH = "#version 330 core\nvoid main(){}\n";
 static const char *VS_DEPTH =
-    "#version 330 core\nlayout(location=0) in vec3 aPos; uniform mat4 uModel; uniform mat4 uVP;\nvoid main(){ gl_Position = uVP * uModel * vec4(aPos, 1.0); }\n";
+    "#version 330 core\nlayout(location=0) in vec3 aPos; layout(location=1) in vec3 aNormal; layout(location=3) in vec4 aTan;\n" SKIN_IN
+    "uniform mat4 uModel; uniform mat4 uVP;\nvoid main(){\n" SKIN_POS "  gl_Position = uVP * uModel * lp; }\n";
 
 static const char *VS_PSHADOW =
-    "#version 330 core\nlayout(location=0) in vec3 aPos; uniform mat4 uModel; uniform mat4 uVP; out vec3 vW;\n"
-    "void main(){ vec4 w = uModel * vec4(aPos, 1.0); vW = w.xyz; gl_Position = uVP * w; }\n";
+    "#version 330 core\nlayout(location=0) in vec3 aPos; layout(location=1) in vec3 aNormal; layout(location=3) in vec4 aTan;\n" SKIN_IN
+    "uniform mat4 uModel; uniform mat4 uVP; out vec3 vW;\n"
+    "void main(){\n" SKIN_POS "  vec4 w = uModel * lp; vW = w.xyz; gl_Position = uVP * w; }\n";
 static const char *FS_PSHADOW =
     "#version 330 core\nin vec3 vW; uniform vec3 uLight; uniform float uRange; out vec4 oCol;\nvoid main(){ oCol = vec4(length(vW - uLight) / uRange, 0.0, 0.0, 1.0); }\n";
 
@@ -157,13 +165,14 @@ void z_render3d_shutdown(void) {
     if (R3.pcube) { glDeleteTextures(1, &R3.pcube); glDeleteTextures(1, &R3.pdepth); glDeleteFramebuffers(1, &R3.pfbo); }
     glDeleteVertexArrays(1, &R3.vao);
     z_mesh_cache_clear();
+    z_model_cache_clear();
     z_terrain_cache_clear();
     memset(&R3, 0, sizeof R3);
 }
 
 /* --------------------------------------------------------------------- scene */
 
-typedef struct Item { ZEntity e; const ZEntityData *d; const ZMesh *mesh; ZMat4 model; float dist; ZMeshRenderer mr; const ZTexture *tex; } Item;
+typedef struct Item { ZEntity e; const ZEntityData *d; const ZMesh *mesh; ZMat4 model; float dist; ZMeshRenderer mr; const ZTexture *tex, *ntex; ZMat4 *bones; int nbones; } Item;
 
 static int cmp_far_first(const void *a, const void *b) { float x = ((const Item *)a)->dist, y = ((const Item *)b)->dist; return x < y ? 1 : x > y ? -1 : 0; }
 
@@ -175,6 +184,40 @@ static int collect(const ZScene *s, ZVec3 eye, Item **out) {
         if (!d->alive || !(d->mask & (Z_COMP_MESH | Z_COMP_TERRAIN))) continue;
         ZEntity e = z_entity_handle(d, i);
         if (!z_entity_active_in_hierarchy(s, e)) continue;
+        if ((d->mask & Z_COMP_MESH) && z_model_is_path(d->mesh.mesh)) {   /* glTF: one item per primitive, posed by the clip */
+            const ZModel *md = z_model_get(d->mesh.mesh);
+            if (!md) continue;
+            ZMat4 *world_nodes = z_alloc(sizeof(ZMat4) * (size_t)(md->node_count + 1));
+            z_model_pose(md, d->mesh.anim[0] ? z_model_anim_index(md, d->mesh.anim) : -1, d->mesh.anim_time, d->mesh.anim_loop, world_nodes);
+            ZMat4 ew = z_entity_world_matrix(s, e);
+            ZMat4 *skin_mats[8] = {0};
+            for (int pi = 0; pi < md->part_count; pi++) {
+                const ZModelPart *pt = &md->parts[pi];
+                if (n == cap) { cap *= 2; it = z_realloc(it, sizeof(Item) * (size_t)cap); }
+                ZMeshRenderer mr = pt->mat;
+                mr.color.r *= d->mesh.color.r; mr.color.g *= d->mesh.color.g; mr.color.b *= d->mesh.color.b; mr.color.a *= d->mesh.color.a;
+                mr.emissive.r += d->mesh.emissive.r * d->mesh.emissive.a; mr.emissive.g += d->mesh.emissive.g * d->mesh.emissive.a; mr.emissive.b += d->mesh.emissive.b * d->mesh.emissive.a;
+                mr.emissive.a = 1.0f;
+                mr.cast_shadow = d->mesh.cast_shadow; mr.receive_shadow = d->mesh.receive_shadow; mr.unlit = d->mesh.unlit; mr.double_sided |= d->mesh.double_sided;
+                if (d->mesh.uv_scale.x > 0) mr.uv_scale = d->mesh.uv_scale;
+                Item item;
+                memset(&item, 0, sizeof item);
+                item.e = e; item.d = d; item.mesh = pt->mesh; item.mr = mr; item.tex = pt->color_tex; item.ntex = pt->normal_tex;
+                if (pt->skin >= 0 && pt->skin < 8) {
+                    if (!skin_mats[pt->skin]) {
+                        skin_mats[pt->skin] = z_alloc(sizeof(ZMat4) * Z_MODEL_MAX_JOINTS);
+                        z_model_skin_matrices(md, pt->skin, world_nodes, skin_mats[pt->skin]);
+                    }
+                    item.bones = skin_mats[pt->skin]; item.nbones = md->skins[pt->skin].joint_count;
+                    item.model = ew;
+                } else item.model = z_mat4_mul(ew, world_nodes[pt->node]);
+                ZVec3 c = z_mat4_point3(item.model, z_v3(0, 0, 0));
+                item.dist = z_v3_len(z_v3_sub(c, eye));
+                it[n++] = item;
+            }
+            z_free(world_nodes);
+            continue;
+        }
         const ZMesh *m;
         ZMeshRenderer mr;
         const ZTexture *tex = NULL;
@@ -188,7 +231,7 @@ static int collect(const ZScene *s, ZVec3 eye, Item **out) {
         if (n == cap) { cap *= 2; it = z_realloc(it, sizeof(Item) * (size_t)cap); }
         ZMat4 model = z_entity_world_matrix(s, e);
         ZVec3 c = z_mat4_point3(model, z_v3((m->bounds_min.x + m->bounds_max.x) * 0.5f, (m->bounds_min.y + m->bounds_max.y) * 0.5f, (m->bounds_min.z + m->bounds_max.z) * 0.5f));
-        it[n++] = (Item){e, d, m, model, z_v3_len(z_v3_sub(c, eye)), mr, tex};
+        it[n++] = (Item){e, d, m, model, z_v3_len(z_v3_sub(c, eye)), mr, tex, NULL, NULL, 0};
     }
     *out = it;
     return n;
@@ -231,6 +274,11 @@ static void gather_lights(const ZScene *s, LightU *L, ZMat4 *shadow_view_out, ZE
 }
 
 static void set_mat(GLuint prog, const char *name, ZMat4 m) { glUniformMatrix4fv(U(prog, name), 1, GL_FALSE, m.m); }
+
+static void set_skin(GLuint prog, const Item *it) {
+    glUniform1i(U(prog, "uSkinned"), it->bones != NULL);
+    if (it->bones) glUniformMatrix4fv(U(prog, "uBones[0]"), it->nbones, GL_FALSE, it->bones[0].m);
+}
 
 static void render_shadow(const ZScene *s, LightU *L, ZEntity light, Item *items, int n) {
     const ZEntityData *ld = z_entity_get_const(s, light);
@@ -295,6 +343,7 @@ static void render_shadow(const ZScene *s, LightU *L, ZEntity light, Item *items
     for (int i = 0; i < n; i++) {
         if (!items[i].mr.cast_shadow || items[i].mr.color.a < 0.99f) continue;
         set_mat(R3.depth, "uModel", items[i].model);
+        set_skin(R3.depth, &items[i]);
         z_mesh_draw(items[i].mesh);
     }
     glCullFace(GL_BACK);
@@ -341,6 +390,7 @@ static void render_point_shadow(LightU *L, Item *items, int n) {
         for (int i = 0; i < n; i++) {
             if (!items[i].mr.cast_shadow || items[i].mr.color.a < 0.99f) continue;
             set_mat(R3.pshadow, "uModel", items[i].model);
+            set_skin(R3.pshadow, &items[i]);
             z_mesh_draw(items[i].mesh);
         }
     }
@@ -357,7 +407,8 @@ static void draw_item(const Item *it, GLuint prog) {
     glUniform2f(U(prog, "uUVScale"), m->uv_scale.x != 0 ? m->uv_scale.x : 1, m->uv_scale.y != 0 ? m->uv_scale.y : 1);
     glUniform1i(U(prog, "uUnlit"), m->unlit);
     glUniform1i(U(prog, "uReceive"), m->receive_shadow);
-    const ZTexture *t = it->tex ? it->tex : get_tex(m->texture), *nt = get_tex(m->normal_map);
+    const ZTexture *t = it->tex ? it->tex : get_tex(m->texture), *nt = it->ntex ? it->ntex : get_tex(m->normal_map);
+    set_skin(prog, it);
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, t ? t->id : 0);
     glUniform1i(U(prog, "uHasTex"), t != NULL);
@@ -456,6 +507,12 @@ void z_render3d_scene(const ZScene *s, const ZRenderView3D *v, int w, int h) {
             for (int i = 0; i < n; i++) if (items[i].mr.color.a >= 0.99f) draw_item(&items[i], P);
         }
     }
+    for (int i = 0; i < n; i++) {   /* skin matrix arrays are shared between the parts of one entity */
+        if (!items[i].bones) continue;
+        ZMat4 *b = items[i].bones;
+        for (int k = i; k < n; k++) if (items[k].bones == b) items[k].bones = NULL;
+        z_free(b);
+    }
     z_free(items);
 
     glActiveTexture(GL_TEXTURE0 + 3); glBindTexture(GL_TEXTURE_CUBE_MAP, 0);
@@ -496,9 +553,21 @@ void z_scene_render_3d(const ZScene *s, ZEntity cam, int w, int h) {
 bool z_entity_mesh_bounds(const ZScene *s, ZEntity e, ZVec3 *bmin, ZVec3 *bmax) {
     const ZEntityData *d = z_entity_get_const(s, e);
     if (!d || !(d->mask & Z_COMP_MESH)) return false;
+    ZMat4 w = z_entity_world_matrix(s, e);
+    if (z_model_is_path(d->mesh.mesh)) {
+        const ZModel *md = z_model_get(d->mesh.mesh);
+        if (!md) return false;
+        ZVec3 lo = z_v3(1e30f, 1e30f, 1e30f), hi = z_v3(-1e30f, -1e30f, -1e30f);
+        for (int c = 0; c < 8; c++) {
+            ZVec3 p = z_mat4_point3(w, z_v3((c & 1) ? md->bounds_max.x : md->bounds_min.x, (c & 2) ? md->bounds_max.y : md->bounds_min.y, (c & 4) ? md->bounds_max.z : md->bounds_min.z));
+            for (int k = 0; k < 3; k++) { (&lo.x)[k] = fminf((&lo.x)[k], (&p.x)[k]); (&hi.x)[k] = fmaxf((&hi.x)[k], (&p.x)[k]); }
+        }
+        if (bmin) *bmin = lo;
+        if (bmax) *bmax = hi;
+        return true;
+    }
     const ZMesh *m = z_mesh_get(d->mesh.mesh);
     if (!m) return false;
-    ZMat4 w = z_entity_world_matrix(s, e);
     ZVec3 lo = z_v3(1e30f, 1e30f, 1e30f), hi = z_v3(-1e30f, -1e30f, -1e30f);
     for (int c = 0; c < 8; c++) {
         ZVec3 p = z_mat4_point3(w, z_v3((c & 1) ? m->bounds_max.x : m->bounds_min.x, (c & 2) ? m->bounds_max.y : m->bounds_min.y, (c & 4) ? m->bounds_max.z : m->bounds_min.z));
@@ -521,6 +590,22 @@ ZEntity z_scene_pick_mesh(const ZScene *s, ZVec3 origin, ZVec3 dir, float *out) 
             ZMat4 w = z_entity_world_matrix(s, e);
             float t;
             if (z_terrain_raycast(&d->terrain, w, z_mat4_inverse(w), origin, dir, 2000.0f, &t, NULL) && t < bd) { bd = t; best = e; }
+            continue;
+        }
+        if (z_model_is_path(d->mesh.mesh)) {   /* models are picked by their bounding box */
+            ZVec3 lo, hi;
+            if (!z_entity_mesh_bounds(s, e, &lo, &hi)) continue;
+            float t0 = 0, t1 = 1e30f;
+            bool hit = true;
+            for (int k = 0; k < 3 && hit; k++) {
+                float o = (&origin.x)[k], dd = (&dir.x)[k];
+                if (fabsf(dd) < 1e-8f) { if (o < (&lo.x)[k] || o > (&hi.x)[k]) hit = false; continue; }
+                float ta = ((&lo.x)[k] - o) / dd, tb = ((&hi.x)[k] - o) / dd;
+                if (ta > tb) { float tt = ta; ta = tb; tb = tt; }
+                t0 = fmaxf(t0, ta); t1 = fminf(t1, tb);
+                if (t0 > t1) hit = false;
+            }
+            if (hit && t0 < bd) { bd = t0; best = e; }
             continue;
         }
         const ZMesh *m = z_mesh_get(d->mesh.mesh);
