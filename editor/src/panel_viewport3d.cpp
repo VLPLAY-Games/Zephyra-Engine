@@ -100,6 +100,31 @@ void draw_circle3(ImDrawList *dl, const Cam &c, ZVec3 ctr, ZVec3 u, ZVec3 v, flo
     }
 }
 
+void draw_colliders3d(ImDrawList *dl, const Cam &c, ZEntity e) {
+    const ZEntityData *d = z_entity_get_const(&ed.scene, e);
+    if (!d || !(d->mask & Z_COMP_COLLIDER3D)) return;
+    ZMat4 w = z_entity_world_matrix(&ed.scene, e);
+    const ZCollider3D &cc = d->collider3d;
+    ImU32 col = cc.is_trigger ? IM_COL32(90, 220, 255, 255) : IM_COL32(100, 255, 120, 255);
+    ZVec3 sc = z_v3(z_v3_len(z_v3(w.m[0], w.m[1], w.m[2])), z_v3_len(z_v3(w.m[4], w.m[5], w.m[6])), z_v3_len(z_v3(w.m[8], w.m[9], w.m[10])));
+    ZVec3 axx = z_v3_norm(z_v3(w.m[0], w.m[1], w.m[2])), axy = z_v3_norm(z_v3(w.m[4], w.m[5], w.m[6])), axz = z_v3_norm(z_v3(w.m[8], w.m[9], w.m[10]));
+    ZVec3 ctr = z_mat4_point3(w, cc.offset);
+    if (cc.shape == Z_SHAPE3_BOX) {
+        ZMat4 m = w;
+        draw_box(dl, c, m, z_v3(cc.offset.x - cc.size.x * 0.5f, cc.offset.y - cc.size.y * 0.5f, cc.offset.z - cc.size.z * 0.5f), z_v3(cc.offset.x + cc.size.x * 0.5f, cc.offset.y + cc.size.y * 0.5f, cc.offset.z + cc.size.z * 0.5f), col);
+        return;
+    }
+    float r = cc.radius * (cc.shape == Z_SHAPE3_CAPSULE ? fmaxf(sc.x, sc.z) : fmaxf(sc.x, fmaxf(sc.y, sc.z)));
+    float hs = cc.shape == Z_SHAPE3_CAPSULE ? fmaxf(0.0f, cc.height * 0.5f * sc.y - r) : 0.0f;
+    ZVec3 top = z_v3_add(ctr, z_v3_mul(axy, hs)), bot = z_v3_sub(ctr, z_v3_mul(axy, hs));
+    for (ZVec3 pc : {top, bot}) {
+        draw_circle3(dl, c, pc, axx, axz, r, col, 28);
+        draw_circle3(dl, c, pc, axx, axy, r, col, 28);
+        draw_circle3(dl, c, pc, axz, axy, r, col, 28);
+    }
+    if (hs > 0) for (ZVec3 side : {axx, axz, z_v3_mul(axx, -1), z_v3_mul(axz, -1)}) line3(dl, c, z_v3_add(top, z_v3_mul(side, r)), z_v3_add(bot, z_v3_mul(side, r)), col);
+}
+
 void draw_helpers(ImDrawList *dl, const Cam &c) {
     Z_SCENE_FOREACH(&ed.scene, e) {
         const ZEntityData *d = z_entity_get_const(&ed.scene, e);
@@ -110,6 +135,25 @@ void draw_helpers(ImDrawList *dl, const Cam &c) {
         if (sel && (d->mask & Z_COMP_MESH)) {
             if (z_model_is_path(d->mesh.mesh)) { const ZModel *md = z_model_get(d->mesh.mesh); if (md) draw_box(dl, c, w, md->bounds_min, md->bounds_max, kYellow); }
             else { const ZMesh *m = z_mesh_get(d->mesh.mesh); if (m) draw_box(dl, c, w, m->bounds_min, m->bounds_max, kYellow); }
+        }
+        if (sel && (d->mask & Z_COMP_COLLIDER3D)) draw_colliders3d(dl, c, e);
+        if (sel && (d->mask & Z_COMP_TERRAIN)) {
+            const ZTerrain3D &t = d->terrain;
+            draw_box(dl, c, w, z_v3(-t.size.x * 0.5f, 0, -t.size.y * 0.5f), z_v3(t.size.x * 0.5f, t.height, t.size.y * 0.5f), IM_COL32(220, 190, 120, 255));
+        }
+        if (sel && (d->mask & Z_COMP_NAVMESH)) {
+            ZNavParams np = z_navmesh_params_of(&ed.scene, e);
+            draw_box(dl, c, z_mat4_identity(), np.origin, z_v3_add(np.origin, np.size), IM_COL32(120, 200, 255, 255));
+            if (ed.show_nav) {
+                const ZNavMesh *nm = z_navmesh_for(&ed.scene, e);
+                for (int z = 0; nm && z < nm->h; z++)
+                    for (int x = 0; x < nm->w; x++) {
+                        if (!nm->walk[z * nm->w + x]) continue;
+                        ImVec2 sp;
+                        if (c.project(z_v3(nm->p.origin.x + ((float)x + 0.5f) * nm->p.cell, nm->height[z * nm->w + x] + 0.03f, nm->p.origin.z + ((float)z + 0.5f) * nm->p.cell), &sp))
+                            dl->AddCircleFilled(sp, 2.2f, IM_COL32(60, 200, 255, 140));
+                    }
+            }
         }
         if (d->mask & Z_COMP_LIGHT) {
             ImU32 col = sel ? kYellow : IM_COL32(255, 235, 150, 220);
@@ -408,6 +452,51 @@ void panel_scene_view_3d() {
         cam.pos = z_v3_sub(p, z_v3_mul(ed_cam3_forward(), cam.focus));
     }
 
+    // ---- terrain sculpting: Paint tool on a selected terrain
+    bool sculpt = ed.tool == Tool::Paint && z_entity_valid(&ed.scene, ed.selected) && (z_entity_get(&ed.scene, ed.selected)->mask & Z_COMP_TERRAIN);
+    static bool sculpting = false;
+    if (sculpt && hovered && !io.MouseDown[1] && !io.MouseDown[2]) {
+        ZEntityData *td = z_entity_get(&ed.scene, ed.selected);
+        ZMat4 tw = z_entity_world_matrix(&ed.scene, ed.selected), ti = z_mat4_inverse(tw);
+        ZVec3 ro, rd;
+        c.ray(mouse, &ro, &rd);
+        float dist;
+        ZVec3 nrm;
+        if (z_terrain_raycast(&td->terrain, tw, ti, ro, rd, 3000.0f, &dist, &nrm)) {
+            ZVec3 hit = z_v3_add(ro, z_v3_mul(rd, dist));
+            for (int i = 0; i < 48; i++) {   // brush ring following the ground
+                float a0 = (float)i / 48 * 2 * Z_PI, a1 = (float)(i + 1) / 48 * 2 * Z_PI;
+                ZVec3 p[2];
+                for (int k = 0; k < 2; k++) {
+                    float a = k ? a1 : a0, hh;
+                    ZVec3 q = z_v3(hit.x + cosf(a) * ed.brush3_radius, hit.y, hit.z + sinf(a) * ed.brush3_radius);
+                    ZVec3 lq = z_mat4_point3(ti, q);
+                    p[k] = z_terrain_height_local(&td->terrain, lq.x, lq.z, &hh, nullptr) ? z_mat4_point3(tw, z_v3(lq.x, hh + 0.05f, lq.z)) : q;
+                }
+                line3(dl, c, p[0], p[1], io.KeyShift ? IM_COL32(255, 120, 80, 255) : IM_COL32(120, 255, 140, 255), 2.0f);
+            }
+            if (io.MouseDown[0] && !io.KeyAlt) {
+                if (!td->terrain.heightmap[0]) {   // first stroke: freeze the procedural heights into an asset so edits persist
+                    std::filesystem::create_directories("Assets/Terrain");
+                    std::string path = "Assets/Terrain/" + std::string(td->name) + ".zheight";
+                    z_terrain_save_heights(&td->terrain, path.c_str());
+                    snprintf(td->terrain.heightmap, sizeof td->terrain.heightmap, "%s", path.c_str());
+                }
+                ZVec3 lh = z_mat4_point3(ti, hit);
+                z_terrain_brush(&td->terrain, lh.x, lh.z, ed.brush3_radius, (io.KeyShift ? -1.0f : 1.0f) * ed.brush3_strength * io.DeltaTime * 4.0f);
+                sculpting = true;
+                ed_mark_edited();
+            }
+        }
+    }
+    if (sculpting && !io.MouseDown[0]) {   // stroke finished: write the heights
+        sculpting = false;
+        if (z_entity_valid(&ed.scene, ed.selected)) {
+            const ZEntityData *td = z_entity_get_const(&ed.scene, ed.selected);
+            if ((td->mask & Z_COMP_TERRAIN) && td->terrain.heightmap[0]) z_terrain_save_heights(&td->terrain, td->terrain.heightmap);
+        }
+    }
+
     // ---- selection + gizmo
     bool has_sel = z_entity_valid(&ed.scene, ed.selected);
     int axis = -1;
@@ -418,7 +507,7 @@ void panel_scene_view_3d() {
         fr = gizmo_frame(c, ed.selected);
         if (g.h == H::None && hovered && !io.MouseDown[1] && !io.MouseDown[2]) hover = hit_test(c, fr, mouse, &axis);
     }
-    if (hovered && ImGui::IsMouseClicked(0) && !io.KeyAlt) {
+    if (hovered && ImGui::IsMouseClicked(0) && !io.KeyAlt && !sculpt) {
         if (hover != H::None) { begin_drag(c, fr, hover, axis, mouse, ed.selected); }
         else { g = Drag(); g.pick_pending = true; g.press = mouse; }
     }

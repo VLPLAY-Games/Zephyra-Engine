@@ -57,6 +57,8 @@ struct Editor {
 
     // Scene view
     Tool tool = Tool::Move;
+    float brush3_radius = 3.0f, brush3_strength = 2.0f;   // terrain sculpting (radius, units per second)
+    bool show_nav = false;          // draw the baked navigation mesh of the selected volume
     bool view3d = false;            // scene view shows the scene in 3D (fly / orbit camera)
     struct { ZVec3 pos{6, 5, 9}; float yaw = 0.55f, pitch = -0.38f, focus = 11.0f; } cam3;
     ZVec2 cam_pos{0, 0};
@@ -154,6 +156,9 @@ ZEntity ed_create_empty(ZEntity parent = Z_NULL_ENTITY);
 ZEntity ed_create_sprite(const char *name, const char *texture, ZEntity parent = Z_NULL_ENTITY);
 ZEntity ed_create_mesh(const char *primitive, ZEntity parent = Z_NULL_ENTITY);   // "cube", "sphere", ... or a model path
 ZEntity ed_create_light3d(ZLightType type, ZEntity parent = Z_NULL_ENTITY);
+ZEntity ed_create_terrain(ZEntity parent = Z_NULL_ENTITY);
+ZEntity ed_create_physics3d(const char *primitive, bool body, ZEntity parent = Z_NULL_ENTITY);
+ZEntity ed_create_particles3d(ZEntity parent = Z_NULL_ENTITY);
 ZEntity ed_create_camera3d(ZEntity parent = Z_NULL_ENTITY);
 ZVec3   ed_cam3_forward();
 void    ed_create_demo_3d(bool full);   // camera, sun and (full) a small showcase scene

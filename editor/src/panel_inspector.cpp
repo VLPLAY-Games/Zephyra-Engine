@@ -429,6 +429,7 @@ void panel_inspector() {
         }
     }
     bool remove_ui = false, remove_particles = false, remove_tilemap = false, remove_timeline = false, remove_light = false;
+    bool remove_c3d = false, remove_b3d = false, remove_terrain = false, remove_nav = false;
     bool remove_joint = false, remove_body = false, remove_collider = false, remove_script = false, remove_audio = false, remove_anim = false;
     if (d->mask & Z_COMP_RIGIDBODY) {
         if (component_header("Rigidbody 2D", &remove_body, Icon::Body, Z_COMP_RIGIDBODY) && begin_props("##body")) {
@@ -774,6 +775,14 @@ void panel_inspector() {
             if (ImGui::DragFloat("##ra", &ps.rate, 0.5f, 0, 5000, "%.1f")) ed_mark_edited();
             begin_row("Burst Count");
             if (ImGui::DragInt("##bu", &ps.burst, 0.5f, 0, 5000)) ed_mark_edited();
+            begin_row("3D Emitter");
+            if (ImGui::Checkbox("##p3d", &ps.mode3d)) ed_mark_edited();
+            if (ps.mode3d) {
+                begin_row("  Gravity Z");
+                if (ImGui::DragFloat("##pgz", &ps.gravity_z, 0.05f, -50, 50)) ed_mark_edited();
+                ImGui::TableNextRow(); ImGui::TableSetColumnIndex(1);
+                ImGui::TextDisabled("Cone around the entity's local +Y axis; billboards in the 3D view.");
+            }
             begin_row("Sub-Emitter On Death");
             if (ImGui::BeginCombo("##psub", ps.sub_emitter[0] ? ps.sub_emitter : "None")) {
                 if (ImGui::Selectable("None", !ps.sub_emitter[0])) { ps.sub_emitter[0] = 0; ed_mark_edited(); }
@@ -904,6 +913,117 @@ void panel_inspector() {
             }
             begin_row("Collide Connected");
             if (ImGui::Checkbox("##jc", &j.collide_connected)) ed_mark_edited();
+            ImGui::EndTable();
+        }
+    }
+    if (d->mask & Z_COMP_COLLIDER3D) {
+        if (component_header("Collider 3D", &remove_c3d, Icon::Body, Z_COMP_COLLIDER3D) && begin_props("##c3d")) {
+            ZCollider3D &c = d->collider3d;
+            begin_row("Shape");
+            const char *shapes[] = {"Box", "Sphere", "Capsule"};
+            if (ImGui::Combo("##c3shape", &c.shape, shapes, 3)) ed_mark_edited();
+            if (c.shape == Z_SHAPE3_BOX) { begin_row("Size"); if (ImGui::DragFloat3("##c3size", &c.size.x, 0.02f, 0.01f, 1000)) ed_mark_edited(); }
+            else {
+                begin_row("Radius"); if (ImGui::DragFloat("##c3rad", &c.radius, 0.01f, 0.01f, 1000)) ed_mark_edited();
+                if (c.shape == Z_SHAPE3_CAPSULE) { begin_row("Height"); if (ImGui::DragFloat("##c3h", &c.height, 0.02f, 0.02f, 1000)) ed_mark_edited(); }
+            }
+            begin_row("Offset");
+            if (ImGui::DragFloat3("##c3off", &c.offset.x, 0.02f)) ed_mark_edited();
+            begin_row("Is Trigger");
+            if (ImGui::Checkbox("##c3trig", &c.is_trigger)) ed_mark_edited();
+            begin_row("Friction");
+            if (ImGui::SliderFloat("##c3fr", &c.friction, 0, 2)) ed_mark_edited();
+            begin_row("Bounciness");
+            if (ImGui::SliderFloat("##c3re", &c.restitution, 0, 1.2f)) ed_mark_edited();
+            begin_row("Layer");
+            if (ImGui::DragInt("##c3layer", &c.layer, 0.1f, 0, 31)) ed_mark_edited();
+            ImGui::EndTable();
+        }
+    }
+    if (d->mask & Z_COMP_BODY3D) {
+        if (component_header("Rigidbody 3D", &remove_b3d, Icon::Body, Z_COMP_BODY3D) && begin_props("##b3d")) {
+            ZBody3D &bd = d->body3d;
+            begin_row("Body Type");
+            const char *types[] = {"Static", "Dynamic", "Kinematic"};
+            int t = (int)bd.type;
+            if (ImGui::Combo("##b3type", &t, types, 3)) { bd.type = (ZBodyType)t; ed_mark_edited(); }
+            begin_row("Mass");
+            if (ImGui::DragFloat("##b3m", &bd.mass, 0.05f, 0.01f, 10000)) ed_mark_edited();
+            begin_row("Gravity Scale");
+            if (ImGui::DragFloat("##b3g", &bd.gravity_scale, 0.02f, -10, 10)) ed_mark_edited();
+            begin_row("Linear / Angular Drag");
+            float dr[2] = {bd.linear_drag, bd.angular_drag};
+            if (ImGui::DragFloat2("##b3d", dr, 0.01f, 0, 50)) { bd.linear_drag = dr[0]; bd.angular_drag = dr[1]; ed_mark_edited(); }
+            begin_row("Freeze Rotation");
+            if (ImGui::Checkbox("X##b3fx", &bd.freeze_rot[0])) ed_mark_edited();
+            ImGui::SameLine(); if (ImGui::Checkbox("Y##b3fy", &bd.freeze_rot[1])) ed_mark_edited();
+            ImGui::SameLine(); if (ImGui::Checkbox("Z##b3fz", &bd.freeze_rot[2])) ed_mark_edited();
+            ImGui::EndTable();
+        }
+    }
+    if (d->mask & Z_COMP_TERRAIN) {
+        if (component_header("Terrain", &remove_terrain, Icon::Tilemap, Z_COMP_TERRAIN) && begin_props("##terrain")) {
+            ZTerrain3D &t = d->terrain;
+            bool regen = false;
+            begin_row("Size (x, z)");
+            if (ImGui::DragFloat2("##tsz", &t.size.x, 0.5f, 2, 5000)) ed_mark_edited();
+            begin_row("Height");
+            if (ImGui::DragFloat("##th", &t.height, 0.1f, 0.1f, 1000)) ed_mark_edited();
+            begin_row("Resolution");
+            { const char *rs[] = {"33", "65", "129", "257", "513"}; int vals[] = {33, 65, 129, 257, 513}; int ri = 2; for (int i = 0; i < 5; i++) if (t.res == vals[i]) ri = i;
+              if (!t.heightmap[0] && ImGui::Combo("##tres", &ri, rs, 5)) { t.res = vals[ri]; ed_mark_edited(); } else if (t.heightmap[0]) ImGui::TextDisabled("%d (from file)", t.res); }
+            begin_row("Heightmap File");
+            ImGui::TextDisabled("%s", t.heightmap[0] ? t.heightmap : "procedural noise");
+            if (!t.heightmap[0]) {
+                begin_row("Seed / Octaves");
+                int so[2] = {t.seed, t.octaves};
+                if (ImGui::DragInt2("##tseed", so, 0.2f, 0, 100000)) { t.seed = so[0]; t.octaves = so[1] < 1 ? 1 : so[1]; regen = true; }
+                begin_row("Noise Scale / Persistence");
+                float np[2] = {t.noise_scale, t.persistence};
+                if (ImGui::DragFloat2("##tnoise", np, 0.02f, 0.1f, 50)) { t.noise_scale = np[0]; t.persistence = np[1]; regen = true; }
+            } else {
+                begin_row("Detach");
+                if (ImGui::Button("Back To Noise", ImVec2(-FLT_MIN, 0))) { t.heightmap[0] = 0; ed_mark_edited(); }
+            }
+            begin_row("Sand / Grass");
+            if (ImGui::ColorEdit3("##tcs", &t.color_sand.r) | ImGui::ColorEdit3("##tcg", &t.color_grass.r)) ed_mark_edited();
+            begin_row("Rock / Snow");
+            if (ImGui::ColorEdit3("##tcr", &t.color_rock.r) | ImGui::ColorEdit3("##tcn", &t.color_snow.r)) ed_mark_edited();
+            begin_row("Sand Level / Snow Level");
+            float lv[2] = {t.sand_level, t.snow_level};
+            if (ImGui::SliderFloat2("##tlv", lv, 0, 1)) { t.sand_level = lv[0]; t.snow_level = lv[1]; ed_mark_edited(); }
+            begin_row("Rock Slope");
+            if (ImGui::SliderFloat("##trs", &t.rock_slope, 0, 1)) ed_mark_edited();
+            begin_row("Roughness");
+            if (ImGui::SliderFloat("##tro", &t.roughness, 0, 1)) ed_mark_edited();
+            begin_row("Detail Texture");
+            ImGui::TextDisabled("%s", t.texture[0] ? t.texture : "none");
+            if (ImGui::BeginPopupContextItem("##tdet")) { for (auto &a : ed.image_assets) if (ImGui::Selectable(a.c_str())) { snprintf(t.texture, sizeof t.texture, "%s", a.c_str()); ed_mark_edited(); } if (ImGui::Selectable("None")) { t.texture[0] = 0; ed_mark_edited(); } ImGui::EndPopup(); }
+            begin_row("Sculpt");
+            ImGui::TextDisabled("Paint tool (T) in the 3D view: LMB raise, Shift+LMB lower");
+            begin_row("Brush Radius / Strength");
+            if (ImGui::DragFloat2("##tbrush", &ed.brush3_radius, 0.05f, 0.1f, 100)) {}
+            ImGui::EndTable();
+            if (regen) ed_mark_edited();
+        }
+    }
+    if (d->mask & Z_COMP_NAVMESH) {
+        if (component_header("Navigation Mesh", &remove_nav, Icon::Move, Z_COMP_NAVMESH) && begin_props("##nav")) {
+            ZNavMeshSettings &nm = d->navmesh;
+            begin_row("Volume Size");
+            if (ImGui::DragFloat3("##nvs", &nm.size.x, 0.2f, 1, 2000)) ed_mark_edited();
+            begin_row("Cell Size");
+            if (ImGui::DragFloat("##nvc", &nm.cell, 0.01f, 0.1f, 5)) ed_mark_edited();
+            begin_row("Agent Radius / Height");
+            float ah[2] = {nm.agent_radius, nm.agent_height};
+            if (ImGui::DragFloat2("##nva", ah, 0.01f, 0.05f, 10)) { nm.agent_radius = ah[0]; nm.agent_height = ah[1]; ed_mark_edited(); }
+            begin_row("Max Slope");
+            if (ImGui::SliderFloat("##nvsl", &nm.max_slope, 1, 80, "%.0f deg")) ed_mark_edited();
+            begin_row("Step Height");
+            if (ImGui::DragFloat("##nvst", &nm.step_height, 0.01f, 0, 3)) ed_mark_edited();
+            begin_row("Bake");
+            if (ImGui::Button("Bake Now", ImVec2(-FLT_MIN, 0))) { z_navmesh_invalidate(); z_navmesh_for(&ed.scene, ed.selected); ed.show_nav = true; }
+            ImGui::TextDisabled("The mesh is baked from Collider 3D / Terrain shapes; scripts use the Move Along Nav Mesh node.");
             ImGui::EndTable();
         }
     }
@@ -1098,6 +1218,10 @@ void panel_inspector() {
         }
     }
     if (remove_mesh) { d->mask &= ~Z_COMP_MESH; ed_mark_edited(); }
+    if (remove_c3d) { d->mask &= ~Z_COMP_COLLIDER3D; ed_mark_edited(); }
+    if (remove_b3d) { d->mask &= ~Z_COMP_BODY3D; ed_mark_edited(); }
+    if (remove_terrain) { d->mask &= ~Z_COMP_TERRAIN; ed_mark_edited(); }
+    if (remove_nav) { d->mask &= ~Z_COMP_NAVMESH; ed_mark_edited(); }
     if (remove_joint) { d->mask &= ~Z_COMP_JOINT; ed_mark_edited(); }
     if (remove_light) { d->mask &= ~Z_COMP_LIGHT; ed_mark_edited(); }
     if (remove_timeline) { d->mask &= ~Z_COMP_TIMELINE; ed_mark_edited(); }
@@ -1146,6 +1270,15 @@ void panel_inspector() {
                 if (ImGui::MenuItem(z_mesh_primitive_name(i))) { z_entity_add_mesh(d, (std::string("primitive:") + z_mesh_primitive_name(i)).c_str()); ed_mark_edited(); }
             ImGui::EndMenu();
         }
+        if (ImGui::BeginMenu("Collider 3D", !(d->mask & Z_COMP_COLLIDER3D))) {
+            if (ImGui::MenuItem("Box")) { z_entity_add_collider3d(d, Z_SHAPE3_BOX); ed_mark_edited(); }
+            if (ImGui::MenuItem("Sphere")) { z_entity_add_collider3d(d, Z_SHAPE3_SPHERE); ed_mark_edited(); }
+            if (ImGui::MenuItem("Capsule")) { z_entity_add_collider3d(d, Z_SHAPE3_CAPSULE); ed_mark_edited(); }
+            ImGui::EndMenu();
+        }
+        if (ImGui::MenuItem("Rigidbody 3D", nullptr, false, !(d->mask & Z_COMP_BODY3D))) { z_entity_add_body3d(d); ed_mark_edited(); }
+        if (ImGui::MenuItem("Terrain", nullptr, false, !(d->mask & Z_COMP_TERRAIN))) { z_entity_add_terrain(d); ed_mark_edited(); }
+        if (ImGui::MenuItem("Navigation Mesh", nullptr, false, !(d->mask & Z_COMP_NAVMESH))) { z_entity_add_navmesh(d); ed_mark_edited(); }
         if (ImGui::BeginMenu("Joint 2D", !(d->mask & Z_COMP_JOINT))) {
             if (ImGui::MenuItem("Distance / Spring")) { z_entity_add_joint(d, Z_JOINT_DISTANCE); ed_mark_edited(); }
             if (ImGui::MenuItem("Rope")) { z_entity_add_joint(d, Z_JOINT_ROPE); ed_mark_edited(); }

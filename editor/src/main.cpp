@@ -220,6 +220,31 @@ int main(int argc, char **argv) {
                 ed.selected = bar;
                 ed.focus_scene_tab = true;
             }
+            else if (!strcmp(autotest, "world3d")) {
+                ed_new_scene();
+                ZEntity c2d = z_scene_primary_camera(&ed.scene);
+                if (c2d) z_entity_destroy(&ed.scene, c2d);
+                ed.view3d = true;
+                ed_create_demo_3d(false);
+                ZEntity terr = ed_create_terrain();
+                z_entity_get(&ed.scene, terr)->terrain.size = {70, 70};
+                z_entity_get(&ed.scene, terr)->terrain.height = 9;
+                for (int i = 0; i < 6; i++) {
+                    ZEntity b = ed_create_physics3d(i % 3 == 0 ? "sphere" : i % 3 == 1 ? "cube" : "capsule", true);
+                    float h = 0; ZVec3 n;
+                    ZMat4 w = z_entity_world_matrix(&ed.scene, terr);
+                    z_terrain_sample(&z_entity_get(&ed.scene, terr)->terrain, w, z_mat4_inverse(w), z_v3(-2.0f + (float)i * 1.3f, 0, 2), &h, &n);
+                    z_entity_set_world_position3(&ed.scene, b, z_v3(-2.0f + (float)i * 1.3f, h + 3.0f + (float)i * 0.6f, 2));
+                    z_entity_get(&ed.scene, b)->mesh.color = {0.9f - 0.1f * (float)i, 0.4f + 0.08f * (float)i, 0.3f, 1};
+                }
+                ZEntity fire = ed_create_particles3d();
+                ZMat4 w = z_entity_world_matrix(&ed.scene, terr);
+                float h = 0; ZVec3 n;
+                z_terrain_sample(&z_entity_get(&ed.scene, terr)->terrain, w, z_mat4_inverse(w), z_v3(2, 0, -2), &h, &n);
+                z_entity_set_world_position3(&ed.scene, fire, z_v3(2, h + 0.2f, -2));
+                ed.cam3.pos = {9, 9, 14}; ed.cam3.yaw = -0.6f; ed.cam3.pitch = -0.4f;
+                ed_play();
+            }
             else if (!strcmp(autotest, "multi")) {
                 Z_SCENE_FOREACH(&ed.scene, e)
                     if (!strncmp(z_entity_get(&ed.scene, e)->name, "Crate ", 6) || !strcmp(z_entity_get(&ed.scene, e)->name, "Player")) { if (!ed.selected) ed_select(e); else ed_toggle_select(e); }

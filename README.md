@@ -22,22 +22,38 @@ Linux needs X11 + OpenGL development headers. Windows (Win32/WGL) code is writte
 - `editor/` - editor: hierarchy, inspector, scene/game views with gizmos, content browser, console, undo/redo, play mode
 - `third_party/` - Dear ImGui (docking), stb
 
-## 3D (phase 1)
+## 3D
 
-Scenes become 3D when the primary camera is **Perspective**. Same entities, hierarchy, prefabs, scripts and UI as in 2D:
-the transform gained Z, X/Y rotation and Z scale (right-handed, Y up, cameras and lights look down -Z).
+Scenes become 3D when the primary camera is **Perspective**. Same entities, hierarchy, prefabs, scripts and UI as in 2D: the transform
+gained Z, X/Y rotation and Z scale (right-handed, Y up, cameras and lights look down -Z).
 
-- **Meshes:** `Mesh Renderer` component with primitives (cube, sphere, plane, cylinder, capsule, cone, quad) or Wavefront `.obj`
-  models (drag an `.obj` into the scene view). Tangents are generated for normal mapping.
-- **Materials:** PBR metallic / roughness, albedo texture, normal map, emission, UV tiling, transparency (sorted), double-sided, unlit.
-- **Lighting:** directional, point and spot lights plus ambient (Global light); one shadow map (directional or spot, 3x3 PCF);
-  procedural gradient sky with sky reflections on metals; ACES tone mapping. Post-processing (bloom, vignette...) works on 3D cameras.
-- **Editor:** the **2D / 3D** toolbar button switches the scene view. RMB + WASD/QE fly, MMB pan, Alt+LMB orbit, wheel dolly, F focus;
-  click / Shift-click picking (mesh triangles, lights, cameras); move / rotate / scale gizmos; light and camera helpers;
-  *Entity > 3D Object* menu; new-project templates *3D Scene* and *3D Empty*.
-- **Scripts:** *Get Position Z*, *Set Position 3D*, *Translate 3D*, *Rotate 3D*, *Set Rotation 3D*, *Set Scale 3D*, *Set Mesh Color*.
-- **Not yet in 3D:** physics (the 2D physics ignores Z), skeletal animation / glTF, terrain, 3D particles, 3D audio, navmesh,
-  point-light shadows, 2D sprites inside 3D scenes (use meshes), 3D picking of non-mesh objects, camera 3D follow rig.
+- **Meshes and models:** `Mesh Renderer` with primitives (cube, sphere, plane, cylinder, capsule, cone, quad), Wavefront `.obj` and
+  **glTF 2.0** (`.gltf` / `.glb`, embedded or external buffers and textures). glTF brings node hierarchies, PBR material factors,
+  base-colour and normal textures, **skins and keyframe animation** (translation / rotation / scale, linear and step; 64 joints per skin).
+  Pick the clip in the Mesh Renderer, or script it with *Play Model Animation*.
+- **Materials:** PBR metallic / roughness, albedo, normal map, emission, UV tiling, transparency (sorted), double-sided, unlit.
+- **Lighting:** directional, point and spot lights plus ambient (Global light); soft 3x3 PCF **shadow maps**: one directional or spot
+  light and one **point light with a cube shadow map**; procedural sky with reflections on metals; ACES tone mapping; post-processing.
+- **3D physics** (`physics3d.h`): box / sphere / capsule / **terrain** colliders, `Rigidbody 3D` (static / dynamic / kinematic, rotation
+  freeze for characters), impulse solver with friction and restitution, SAT box-box with face clipping, triggers and collision events
+  (the same script events as 2D), layers, `z_physics3d_raycast` / `overlap_sphere` / `overlap_box` and frozen snapshots for many queries.
+  Nodes: *Set Velocity 3D*, *Move 3D (keep Y)*, *Add Impulse 3D*, *Get Velocity Y 3D*, *Raycast 3D Hit / Distance*, *Is Grounded 3D*.
+- **Terrain** component: heightfield from fractal noise or a `.zheight` / image heightmap, baked colour texture blended by height and slope
+  (sand, grass, rock, snow, optional detail texture), collider and raycasts. Sculpt with the **Paint tool (T)** in the 3D view
+  (LMB raise, Shift+LMB lower; heights are saved to `Assets/Terrain/<name>.zheight`).
+- **3D particles:** tick *3D Emitter* in a particle system: cone emission around the entity's +Y axis, gravity in Z, camera-facing
+  billboards depth-tested against meshes.
+- **3D audio:** positional Audio Sources use the 3D distance to the primary camera and its right axis for panning.
+- **Navigation mesh:** the *Navigation Mesh* component bakes a walkable surface inside its box from the scene's colliders and terrain
+  (slope limit, step height, agent radius and height tested with physics queries), A* paths with string pulling
+  (`z_navmesh_find_path`), node *Move Along Nav Mesh 3D*; *Bake Now* previews the cells in the 3D view.
+- **Editor:** the **2D / 3D** toolbar button; RMB + WASD/QE fly, MMB pan, Alt+LMB orbit, wheel dolly, F focus; mesh / light / camera
+  picking; move / rotate / scale gizmos; collider, terrain, light and camera helpers; *Entity > 3D Object* (primitives, lights, terrain,
+  navigation mesh, physics objects, 3D particles); templates *3D Scene* and *3D Empty*.
+- **Scripts:** *Get Position Z*, *Set Position / Translate / Rotate / Set Rotation / Set Scale 3D*, *Set Mesh Color*.
+- **Not in 3D yet:** mesh colliders and joints, sleeping and continuous collision for 3D bodies, cascaded / multiple shadows, image-based
+  lighting, LODs and occlusion culling, IK and animation blending, terrain texture layers painted by hand, navmesh polygons / crowds /
+  off-mesh links, 2D sprites inside 3D scenes.
 
 ## Physics 2D
 
@@ -246,10 +262,7 @@ ctest --test-dir build --output-on-failure   # physics (+ layers, one-way, rayca
 
 ## Roadmap
 
-3D phases still to do: 3D physics (rigid bodies, box / sphere / capsule / mesh colliders, raycasts, character controller), glTF import
-with skeletal animation, 3D particles, terrain, point-light and cascaded shadows, image-based lighting, 3D audio, navigation mesh,
-LODs and occlusion culling, a 3D camera rig (follow / orbit) and 3D prefabs / templates.
-
-Other open items: Windows build verification (the Win32 window, audio and gamepad code is untested), vector and array script
-variables, a script debugger for compiled builds, pathfinding on isometric / hex grids, particle collisions with scene colliders,
-installers and icon embedding, web / mobile export, networking, ready-made dialogue / inventory / quest systems.
+3D still to do: see "Not in 3D yet" above. Other open items: Windows build verification (the Win32 window, audio and gamepad code is
+untested), vector and array script variables, a script debugger for compiled builds, pathfinding on isometric / hex grids, particle
+collisions with scene colliders, installers and icon embedding, web / mobile export, networking, ready-made dialogue / inventory /
+quest systems.

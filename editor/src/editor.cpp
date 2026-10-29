@@ -802,6 +802,34 @@ ZEntity ed_create_mesh(const char *prim, ZEntity parent) {
     return e;
 }
 
+ZEntity ed_create_terrain(ZEntity parent) {
+    ZEntity e = z_entity_create(&ed.scene, "Terrain", parent);
+    z_entity_add_terrain(z_entity_get(&ed.scene, e));
+    z_entity_set_world_position3(&ed.scene, e, z_v3(0, 0, 0));
+    return e;
+}
+
+ZEntity ed_create_physics3d(const char *prim, bool body, ZEntity parent) {
+    ZEntity e = ed_create_mesh(prim, parent);
+    ZEntityData *d = z_entity_get(&ed.scene, e);
+    ZShape3D shape = !strcmp(prim, "sphere") ? Z_SHAPE3_SPHERE : (!strcmp(prim, "capsule") || !strcmp(prim, "cylinder")) ? Z_SHAPE3_CAPSULE : Z_SHAPE3_BOX;
+    z_entity_add_collider3d(d, shape);
+    if (!strcmp(prim, "capsule")) { d->collider3d.radius = 0.5f; d->collider3d.height = 2.0f; }
+    if (!strcmp(prim, "cylinder")) { d->collider3d.radius = 0.5f; d->collider3d.height = 1.0f; }
+    if (body) z_entity_add_body3d(d);
+    return e;
+}
+
+ZEntity ed_create_particles3d(ZEntity parent) {
+    ZEntity e = ed_create_particles(Z_PARTICLES_FIRE, parent);
+    ZEntityData *d = z_entity_get(&ed.scene, e);
+    d->particles.mode3d = true; d->particles.spread = 25; d->particles.size_start = 0.7f; d->particles.size_end = 0.1f; d->particles.gravity = {0, 1.0f};
+    d->particles.speed_min = 1.0f; d->particles.speed_max = 2.2f; d->particles.radius = 0.2f; d->particles.rate = 80;
+    d->particles.angle = 90;
+    if (ed.view3d) z_entity_set_world_position3(&ed.scene, e, z_v3_add(ed.cam3.pos, z_v3_mul(ed_cam3_forward(), ed.cam3.focus * 0.6f)));
+    return e;
+}
+
 ZEntity ed_create_light3d(ZLightType type, ZEntity parent) {
     static const char *names[] = {"Point Light", "Spot Light", "Ambient Light", "Directional Light"};
     ZEntity e = z_entity_create(&ed.scene, names[type], parent);
@@ -1161,6 +1189,7 @@ void ed_play() {
     z_scene_copy(&ed.play_backup, &ed.scene);
     z_particles_reset();
     if (ed.settings.localization[0] && z_loc_load(ed.settings.localization) && ed.settings.language[0]) z_loc_set_language(ed.settings.language);
+    z_navmesh_invalidate();
     z_runtime_init(&ed.rt, &ed.scene, &ed.game_input);
     ed.rt.actions = &ed.actions;
     ed.actions.input = &ed.game_input;
@@ -1490,6 +1519,29 @@ static void create_menu_items(ZEntity parent) {
             if (ImGui::MenuItem(nm.c_str())) { ed.selected = ed_create_mesh(z_mesh_primitive_name(i), parent); ed_mark_edited(); }
         }
         ImGui::Separator();
+        if (ImGui::MenuItem("Terrain")) { ed.selected = ed_create_terrain(parent); ed_mark_edited(); }
+        if (ImGui::MenuItem("Navigation Mesh")) {
+            ed.selected = z_entity_create(&ed.scene, "Navigation Mesh", parent);
+            z_entity_add_navmesh(z_entity_get(&ed.scene, ed.selected));
+            ed_mark_edited();
+        }
+        if (ImGui::MenuItem("Particle System (3D)")) { ed.selected = ed_create_particles3d(parent); ed_mark_edited(); }
+        if (ImGui::BeginMenu("Physics Object")) {
+            for (const char *pn : {"cube", "sphere", "capsule", "cylinder"}) {
+                std::string label = std::string("Dynamic ") + pn;
+                if (ImGui::MenuItem(label.c_str())) { ed.selected = ed_create_physics3d(pn, true, parent); ed_mark_edited(); }
+            }
+            if (ImGui::MenuItem("Static cube")) { ed.selected = ed_create_physics3d("cube", false, parent); ed_mark_edited(); }
+            if (ImGui::MenuItem("Character (capsule)")) {
+                ed.selected = ed_create_physics3d("capsule", true, parent);
+                ZEntityData *cd = z_entity_get(&ed.scene, ed.selected);
+                cd->body3d.freeze_rot[0] = cd->body3d.freeze_rot[1] = cd->body3d.freeze_rot[2] = true;
+                snprintf(cd->name, sizeof cd->name, "Character");
+                ed_mark_edited();
+            }
+            ImGui::EndMenu();
+        }
+        ImGui::Separator();
         if (ImGui::MenuItem("Directional Light")) { ed.selected = ed_create_light3d(Z_LIGHT_DIRECTIONAL, parent); ed_mark_edited(); }
         if (ImGui::MenuItem("Point Light (3D)")) { ed.selected = ed_create_light3d(Z_LIGHT_POINT, parent); ed_mark_edited(); }
         if (ImGui::MenuItem("Spot Light (3D)")) { ed.selected = ed_create_light3d(Z_LIGHT_SPOT, parent); ed_mark_edited(); }
@@ -1716,7 +1768,7 @@ void ed_draw_toolbar(float height) {
         }
 
         ImGui::SameLine(0, 10);
-        if (ImGui::Button(ed.view3d ? "3D" : "2D", ImVec2(34, 28))) { ed.view3d = !ed.view3d; if (ed.view3d) ed.tool = ed.tool == Tool::Hand || ed.tool == Tool::Paint ? Tool::Move : ed.tool; }
+        if (ImGui::Button(ed.view3d ? "3D" : "2D", ImVec2(34, 28))) { ed.view3d = !ed.view3d; if (ed.view3d && ed.tool == Tool::Hand) ed.tool = Tool::Move; }
         ImGui::SetItemTooltip("Scene view mode (2D / 3D)");
 
         // Play controls, centred.
