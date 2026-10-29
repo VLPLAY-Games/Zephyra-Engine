@@ -41,7 +41,9 @@ static bool vec2_row(const char *label, float *v, float speed, float reset, cons
     return changed;
 }
 
-static bool component_header(const char *label, bool *removed, Icon icon) {
+static const ZEntityData *g_insp = nullptr;   // entity being inspected (for override markers)
+
+static bool component_header(const char *label, bool *removed, Icon icon, uint32_t ovr_bit = 0) {
     ImGui::PushID(label);
     ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(0.17f, 0.18f, 0.2f, 1));
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(6, 5));
@@ -53,9 +55,15 @@ static bool component_header(const char *label, bool *removed, Icon icon) {
     float cy = (mn.y + mx.y) * 0.5f;
     draw_icon(dl, icon, ImVec2(mn.x + 34, cy), 13, IM_COL32(150, 190, 255, 255));
     dl->AddText(ImVec2(mn.x + 48, cy - ImGui::GetFontSize() * 0.5f), ImGui::GetColorU32(ImGuiCol_Text), label);
-    if (removed) {
+    bool ovr = g_insp && ovr_bit && (g_insp->override_mask & ovr_bit);
+    if (ovr) {   // orange bar: this part differs from the prefab
+        dl->AddRectFilled(ImVec2(mn.x, mn.y), ImVec2(mn.x + 3, mx.y), IM_COL32(255, 170, 60, 255));
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Overridden: differs from the prefab (right-click to revert)");
+    }
+    if (removed || ovr) {
         if (ImGui::BeginPopupContextItem("##ctx")) {
-            if (ImGui::MenuItem("Remove Component")) *removed = true;
+            if (ovr && ImGui::MenuItem("Revert to Prefab")) { if (z_prefab_revert_part(&ed.scene, ed.selected, ovr_bit)) ed_mark_edited(); }
+            if (removed && ImGui::MenuItem("Remove Component")) *removed = true;
             ImGui::EndPopup();
         }
     }
@@ -152,10 +160,14 @@ void panel_inspector() {
     ImGui::InputText("##name", d->name, sizeof d->name);
     if (ImGui::IsItemEdited()) ed_mark_edited();
     ImGui::TextDisabled("ID %u", ed.selected & 0xFFFFF);
-    if (d->prefab[0]) {
+    g_insp = d;
+    ZEntity inst_root = z_prefab_root_of(&ed.scene, ed.selected);
+    if (inst_root) {
+        const ZEntityData *rd = z_entity_get_const(&ed.scene, inst_root);
         ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.45f, 0.7f, 1.0f, 1));
-        ImGui::Text("Prefab: %s", std::filesystem::path(d->prefab).filename().string().c_str());
+        ImGui::Text("%s: %s", inst_root == ed.selected ? "Prefab" : "Part of prefab", std::filesystem::path(rd->prefab).filename().string().c_str());
         ImGui::PopStyleColor();
+        if (d->override_mask & ~(uint32_t)Z_OVR_TRANSFORM) { ImGui::SameLine(); ImGui::TextColored(ImVec4(1, 0.67f, 0.24f, 1), "(overridden)"); }
         if (ImGui::SmallButton("Apply")) ed_apply_prefab(ed.selected);
         ImGui::SameLine();
         if (ImGui::SmallButton("Revert")) { ed_revert_prefab(ed.selected); ImGui::End(); return; }
@@ -168,7 +180,7 @@ void panel_inspector() {
     ImGui::Spacing();
 
     // Transform
-    if (component_header("Transform", nullptr, Icon::Move) && begin_props("##transform")) {
+    if (component_header("Transform", nullptr, Icon::Move, Z_OVR_TRANSFORM) && begin_props("##transform")) {
         ZTransform &t = d->transform;
         if (vec2_row("Position", &t.position.x, 0.02f, 0)) ed_mark_edited();
         begin_row("Rotation");
@@ -179,7 +191,7 @@ void panel_inspector() {
 
     bool remove_sprite = false, remove_camera = false;
     if (d->mask & Z_COMP_SPRITE) {
-        if (component_header("Sprite Renderer", &remove_sprite, Icon::Sprite) && begin_props("##sprite")) {
+        if (component_header("Sprite Renderer", &remove_sprite, Icon::Sprite, Z_COMP_SPRITE) && begin_props("##sprite")) {
             ZSprite &sp = d->sprite;
             ImGui::TableNextRow();  // texture picker spans its own row
             ImGui::TableSetColumnIndex(0);
@@ -202,7 +214,7 @@ void panel_inspector() {
         }
     }
     if (d->mask & Z_COMP_CAMERA) {
-        if (component_header("Camera", &remove_camera, Icon::Camera) && begin_props("##camera")) {
+        if (component_header("Camera", &remove_camera, Icon::Camera, Z_COMP_CAMERA) && begin_props("##camera")) {
             ZCamera &c = d->camera;
             begin_row("Orthographic Size");
             if (ImGui::DragFloat("##os", &c.ortho_size, 0.05f, 0.05f, 1000.0f, "%.2f")) ed_mark_edited();
@@ -221,7 +233,7 @@ void panel_inspector() {
     bool remove_ui = false, remove_particles = false, remove_tilemap = false, remove_timeline = false;
     bool remove_body = false, remove_collider = false, remove_script = false, remove_audio = false, remove_anim = false;
     if (d->mask & Z_COMP_RIGIDBODY) {
-        if (component_header("Rigidbody 2D", &remove_body, Icon::Body) && begin_props("##body")) {
+        if (component_header("Rigidbody 2D", &remove_body, Icon::Body, Z_COMP_RIGIDBODY) && begin_props("##body")) {
             ZRigidbody &b = d->body;
             begin_row("Body Type");
             const char *types[] = {"Static", "Dynamic", "Kinematic"};
@@ -247,7 +259,7 @@ void panel_inspector() {
         }
     }
     if (d->mask & Z_COMP_COLLIDER) {
-        if (component_header("Collider 2D", &remove_collider, Icon::Collider) && begin_props("##collider")) {
+        if (component_header("Collider 2D", &remove_collider, Icon::Collider, Z_COMP_COLLIDER) && begin_props("##collider")) {
             ZCollider &c = d->collider;
             begin_row("Shape");
             const char *shapes[] = {"Box", "Circle"};
@@ -270,7 +282,7 @@ void panel_inspector() {
         }
     }
     if (d->mask & Z_COMP_UI) {
-        if (component_header("UI Element", &remove_ui, Icon::UIElement) && begin_props("##ui")) {
+        if (component_header("UI Element", &remove_ui, Icon::UIElement, Z_COMP_UI) && begin_props("##ui")) {
             ZUI &u = d->ui;
             begin_row("Type");
             const char *types[] = {"Panel", "Text", "Image", "Button", "Scroll View"};
@@ -374,7 +386,7 @@ void panel_inspector() {
         }
     }
     if (d->mask & Z_COMP_TILEMAP) {
-        if (component_header("Tilemap", &remove_tilemap, Icon::Tilemap) && begin_props("##tilemap")) {
+        if (component_header("Tilemap", &remove_tilemap, Icon::Tilemap, Z_COMP_TILEMAP) && begin_props("##tilemap")) {
             ZTilemap &tm = d->tilemap;
             begin_row("Tileset");
             std::string nm = tm.tileset[0] ? std::filesystem::path(tm.tileset).filename().string() : "None";
@@ -498,7 +510,7 @@ void panel_inspector() {
         }
     }
     if (d->mask & Z_COMP_PARTICLES) {
-        if (component_header("Particle System", &remove_particles, Icon::Particles) && begin_props("##particles")) {
+        if (component_header("Particle System", &remove_particles, Icon::Particles, Z_COMP_PARTICLES) && begin_props("##particles")) {
             ZParticles &ps = d->particles;
             begin_row("Preset");
             if (ImGui::BeginCombo("##preset", "Apply preset...")) {
@@ -585,7 +597,7 @@ void panel_inspector() {
         }
     }
     if (d->mask & Z_COMP_TIMELINE) {
-        if (component_header("Timeline Player", &remove_timeline, Icon::Timeline) && begin_props("##timeline")) {
+        if (component_header("Timeline Player", &remove_timeline, Icon::Timeline, Z_COMP_TIMELINE) && begin_props("##timeline")) {
             ZTimelinePlayer &tp = d->timeline;
             begin_row("Timeline");
             std::string nm = tp.asset[0] ? std::filesystem::path(tp.asset).filename().string() : "None";
@@ -615,7 +627,7 @@ void panel_inspector() {
         }
     }
     if (d->mask & Z_COMP_ANIMATOR) {
-        if (component_header("Animator", &remove_anim, Icon::Animation) && begin_props("##animator")) {
+        if (component_header("Animator", &remove_anim, Icon::Animation, Z_COMP_ANIMATOR) && begin_props("##animator")) {
             ZAnimator &an = d->animator;
             begin_row("Clip");
             std::string name = an.clip[0] ? std::filesystem::path(an.clip).filename().string() : "None";
@@ -645,7 +657,7 @@ void panel_inspector() {
         }
     }
     if (d->mask & Z_COMP_AUDIO) {
-        if (component_header("Audio Source", &remove_audio, Icon::Audio) && begin_props("##audio")) {
+        if (component_header("Audio Source", &remove_audio, Icon::Audio, Z_COMP_AUDIO) && begin_props("##audio")) {
             ZAudioSource &au = d->audio;
             begin_row("Clip");
             std::string name = au.clip[0] ? std::filesystem::path(au.clip).filename().string() : "None";
@@ -677,7 +689,7 @@ void panel_inspector() {
         }
     }
     if (d->mask & Z_COMP_SCRIPT) {
-        if (component_header("Script (Visual)", &remove_script, Icon::Graph) && begin_props("##script")) {
+        if (component_header("Script (Visual)", &remove_script, Icon::Graph, Z_COMP_SCRIPT) && begin_props("##script")) {
             ZScript &sc = d->script;
             begin_row("Graph");
             std::string name = sc.graph[0] ? std::filesystem::path(sc.graph).filename().string() : "None";

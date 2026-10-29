@@ -186,6 +186,9 @@ typedef struct ZTimelinePlayer {
     float time;                 /* runtime */
 } ZTimelinePlayer;
 
+/* Prefab override bits: a Z_COMP_* bit means "this component differs from the prefab, keep it on refresh". */
+enum { Z_OVR_TRANSFORM = 1u << 20, Z_OVR_NAME = 1u << 21, Z_OVR_ACTIVE = 1u << 22 };
+
 typedef struct ZEntityData {
     uint32_t gen;       /* current generation of this slot */
     bool alive;
@@ -206,6 +209,7 @@ typedef struct ZEntityData {
     ZParticles particles;
     ZTilemap tilemap;
     ZTimelinePlayer timeline;
+    uint32_t override_mask; /* prefab instance parts that differ from the prefab */
 } ZEntityData;
 
 typedef struct ZScene {
@@ -282,6 +286,18 @@ bool    z_prefab_save(const ZScene *s, ZEntity root, const char *path);
 /* Instantiates the prefab below `parent`; the new root remembers its source in .prefab. */
 ZEntity z_prefab_instantiate(ZScene *dst, const char *path, ZEntity parent);
 void    z_prefab_cache_clear(void);
+
+/* ---- prefab instances: nesting and overrides ----
+ * Instances are stored expanded in scenes. Every entity of an instance remembers (override_mask) which of its
+ * components/transform/name/active differ from the prefab; a refresh rebuilds the instance from the prefab file
+ * and keeps exactly those parts. Prefabs may contain other prefab instances; those are refreshed recursively. */
+ZEntity z_prefab_root_of(const ZScene *s, ZEntity e);          /* innermost prefab instance root containing e, or null */
+uint32_t z_prefab_diff(const ZScene *s, ZEntity e);            /* override bits of e against its prefab (does not store them) */
+void    z_scene_update_overrides(ZScene *s);                   /* recompute override_mask of every instance entity */
+ZEntity z_prefab_refresh(ZScene *s, ZEntity root, bool keep_overrides);   /* returns the new root */
+int     z_scene_refresh_prefabs(ZScene *s);                    /* refresh all top-level instances; returns how many */
+bool    z_prefab_revert_part(ZScene *s, ZEntity e, uint32_t bit);         /* take one overridden part back from the prefab */
+void    z_prefab_clear_overrides(ZScene *s, ZEntity root);     /* after applying: the instance equals its prefab */
 
 /* Scene (de)serialization: human readable, diff-friendly text (.zscene). */
 bool z_scene_save(const ZScene *s, const char *path);

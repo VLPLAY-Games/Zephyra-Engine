@@ -1,8 +1,10 @@
 #include "zephyra/scene.h"
+#include "scene_internal.h"
 #include "zephyra/animation.h"
 #include "zephyra/tilemap.h"
 #include "zephyra/particles.h"
 
+#include <stdarg.h>
 #include <stdio.h>
 
 #define INDEX_MASK 0xFFFFFu
@@ -147,6 +149,7 @@ ZEntity z_entity_copy_tree(ZScene *dst, const ZScene *src, ZEntity src_root, ZEn
     d->audio = copy.audio; d->audio.started = false; d->audio.voice = 0;
     d->animator = copy.animator; d->ui = copy.ui; d->ui.hovered = d->ui.pressed = false;
     memcpy(d->prefab, copy.prefab, sizeof d->prefab);
+    d->override_mask = copy.override_mask;
     d->particles = copy.particles; d->particles.pending_burst = 0;
     d->timeline = copy.timeline; d->timeline.started = d->timeline.playing = false; d->timeline.time = 0;
     d->tilemap = copy.tilemap;
@@ -423,74 +426,108 @@ ZMat4 z_camera_view_proj(const ZScene *s, ZEntity cam, float aspect) {
  *   camera <ortho> <cr> <cg> <cb> <ca> <primary>
  */
 
-static void write_entity(FILE *f, const ZScene *s, ZEntity e, int parent_id, int *next_id) {
-    const ZEntityData *d = z_entity_get_const(s, e);
-    int id = (*next_id)++;
-    fprintf(f, "entity %d %d %d \"%s\"\n", id, parent_id, d->active, d->name);
-    fprintf(f, "transform %g %g %g %g %g\n", d->transform.position.x, d->transform.position.y,
-            d->transform.rotation, d->transform.scale.x, d->transform.scale.y);
-    if (d->mask & Z_COMP_SPRITE) {
+/* ---- text writer that targets a file or a memory buffer (the latter is used to compare components) ---- */
+typedef struct Out { FILE *f; char *buf; size_t n, cap; } Out;
+
+static void out_printf(Out *o, const char *fmt, ...) {
+    va_list ap;
+    va_start(ap, fmt);
+    if (o->f) { vfprintf(o->f, fmt, ap); va_end(ap); return; }
+    for (;;) {
+        va_list cp;
+        va_copy(cp, ap);
+        int w = vsnprintf(o->buf ? o->buf + o->n : NULL, o->cap - o->n, fmt, cp);
+        va_end(cp);
+        if (w >= 0 && o->n + (size_t)w < o->cap) { o->n += (size_t)w; break; }
+        o->cap = o->cap ? o->cap * 2 : 512;
+        while (o->cap - o->n <= (size_t)(w > 0 ? w : 0)) o->cap *= 2;
+        o->buf = z_realloc(o->buf, o->cap);
+    }
+    va_end(ap);
+}
+
+/* Component lines of an entity; `only` = one Z_COMP_* bit, or 0 for all of them. */
+static void write_comps(Out *o, const ZEntityData *d, uint32_t only) {
+    if ((d->mask & Z_COMP_SPRITE) && (!only || only == Z_COMP_SPRITE)) {
         const ZSprite *sp = &d->sprite;
-        fprintf(f, "sprite %g %g %g %g %g %g %g %d %d %d \"%s\"\n", sp->color.r, sp->color.g, sp->color.b, sp->color.a,
+        out_printf(o, "sprite %g %g %g %g %g %g %g %d %d %d \"%s\"\n", sp->color.r, sp->color.g, sp->color.b, sp->color.a,
                 sp->size.x, sp->size.y, sp->pixels_per_unit, sp->layer, sp->flip_x, sp->flip_y, sp->texture);
     }
-    if (d->mask & Z_COMP_CAMERA)
-        fprintf(f, "camera %g %g %g %g %g %d\n", d->camera.ortho_size, d->camera.clear_color.r, d->camera.clear_color.g,
+    if ((d->mask & Z_COMP_CAMERA) && (!only || only == Z_COMP_CAMERA))
+        out_printf(o, "camera %g %g %g %g %g %d\n", d->camera.ortho_size, d->camera.clear_color.r, d->camera.clear_color.g,
                 d->camera.clear_color.b, d->camera.clear_color.a, d->camera.primary);
-    if (d->mask & Z_COMP_RIGIDBODY)
-        fprintf(f, "rigidbody %d %g %g %g %g %d\n", d->body.type, d->body.mass, d->body.gravity_scale, d->body.linear_drag,
+    if ((d->mask & Z_COMP_RIGIDBODY) && (!only || only == Z_COMP_RIGIDBODY))
+        out_printf(o, "rigidbody %d %g %g %g %g %d\n", d->body.type, d->body.mass, d->body.gravity_scale, d->body.linear_drag,
                 d->body.angular_drag, d->body.fixed_rotation);
-    if (d->mask & Z_COMP_COLLIDER)
-        fprintf(f, "collider %d %g %g %g %g %g %d %g %g\n", d->collider.shape, d->collider.size.x, d->collider.size.y,
+    if ((d->mask & Z_COMP_COLLIDER) && (!only || only == Z_COMP_COLLIDER))
+        out_printf(o, "collider %d %g %g %g %g %g %d %g %g\n", d->collider.shape, d->collider.size.x, d->collider.size.y,
                 d->collider.radius, d->collider.offset.x, d->collider.offset.y, d->collider.is_trigger,
                 d->collider.friction, d->collider.restitution);
-    if (d->mask & Z_COMP_PARTICLES) {
+    if ((d->mask & Z_COMP_PARTICLES) && (!only || only == Z_COMP_PARTICLES)) {
         const ZParticles *q = &d->particles;
-        fprintf(f, "particles %d %d %d %d %d %d %g %d %g %g %g %g %g %g %g %g %g %g %g %g %g %g %g %g %g %g %g %g %g %g %g %g %d \"%s\"\n",
+        out_printf(o, "particles %d %d %d %d %d %d %g %d %g %g %g %g %g %g %g %g %g %g %g %g %g %g %g %g %g %g %g %g %g %g %g %g %d \"%s\"\n",
                 q->playing, q->loop, q->world_space, q->additive, q->auto_destroy, q->max_particles, q->rate, q->burst, q->duration,
                 q->life_min, q->life_max, q->speed_min, q->speed_max, q->angle, q->spread, q->radius, q->gravity.x, q->gravity.y,
                 q->size_start, q->size_end, q->color_start.r, q->color_start.g, q->color_start.b, q->color_start.a, q->color_end.r,
                 q->color_end.g, q->color_end.b, q->color_end.a, q->rot_speed, 0.0f, 0.0f, 0.0f, q->layer, q->texture);
     }
-    if ((d->mask & Z_COMP_TILEMAP) && d->tilemap.tiles) {
+    if ((d->mask & Z_COMP_TILEMAP) && (!only || only == Z_COMP_TILEMAP) && d->tilemap.tiles) {
         const ZTilemap *t = &d->tilemap;
-        fprintf(f, "tilemap %d %d %g %d %d %d %d \"%s\"\n", t->width, t->height, t->cell_size, t->tile_w, t->tile_h, t->collide, t->layer, t->tileset);
+        out_printf(o, "tilemap %d %d %g %d %d %d %d \"%s\"\n", t->width, t->height, t->cell_size, t->tile_w, t->tile_h, t->collide, t->layer, t->tileset);
         for (int k = 0; k < Z_TERRAIN_COUNT; k++) {
             if (!t->terrains[k].enabled) continue;
-            fprintf(f, "terrain %d \"%s\"", k, t->terrains[k].name);
-            for (int i = 0; i < 16; i++) fprintf(f, " %d", t->terrains[k].tiles[i]);
-            fprintf(f, "\n");
+            out_printf(o, "terrain %d \"%s\"", k, t->terrains[k].name);
+            for (int i = 0; i < 16; i++) out_printf(o, " %d", t->terrains[k].tiles[i]);
+            out_printf(o, "\n");
         }
-        fprintf(f, "tsolid");
-        for (int i = 0; i < Z_TILE_SOLID_BYTES * 8; i++) if (z_tilemap_is_solid(t, i)) fprintf(f, " %d", i);
-        fprintf(f, "\n");
+        out_printf(o, "tsolid");
+        for (int i = 0; i < Z_TILE_SOLID_BYTES * 8; i++) if (z_tilemap_is_solid(t, i)) out_printf(o, " %d", i);
+        out_printf(o, "\n");
         for (int y = t->height - 1; y >= 0; y--) {   /* top row first, like the picture */
-            fprintf(f, "trow");
-            for (int x = 0; x < t->width; x++) fprintf(f, " %d", t->tiles[y * t->width + x]);
-            fprintf(f, "\n");
+            out_printf(o, "trow");
+            for (int x = 0; x < t->width; x++) out_printf(o, " %d", t->tiles[y * t->width + x]);
+            out_printf(o, "\n");
         }
     }
-    if (d->mask & Z_COMP_TIMELINE) fprintf(f, "timeline %g %d \"%s\"\n", d->timeline.speed, d->timeline.play_on_start, d->timeline.asset);
-    if (d->prefab[0]) fprintf(f, "prefab \"%s\"\n", d->prefab);
-    if (d->mask & Z_COMP_UI) {
+    if ((d->mask & Z_COMP_TIMELINE) && (!only || only == Z_COMP_TIMELINE)) out_printf(o, "timeline %g %d \"%s\"\n", d->timeline.speed, d->timeline.play_on_start, d->timeline.asset);
+    if ((d->mask & Z_COMP_UI) && (!only || only == Z_COMP_UI)) {
         const ZUI *u = &d->ui;
         char text[128], font[256], image[256];
         snprintf(text, sizeof text, "%s", u->text);
         for (char *c = text; *c; c++) if (*c == '"' || *c == '\n') *c = '\'';
         snprintf(font, sizeof font, "%s", u->font);
         snprintf(image, sizeof image, "%s", u->image);
-        fprintf(f, "ui %d %d %g %g %g %g %g %g %g %g %g %g %g %g %g %g %g %g %g %g %g %d %d \"%s\" \"%s\" \"%s\"\n", u->type, u->anchor,
+        out_printf(o, "ui %d %d %g %g %g %g %g %g %g %g %g %g %g %g %g %g %g %g %g %g %g %d %d \"%s\" \"%s\" \"%s\"\n", u->type, u->anchor,
                 u->offset.x, u->offset.y, u->size.x, u->size.y, u->pivot.x, u->pivot.y, u->color.r, u->color.g, u->color.b, u->color.a,
                 u->hover_color.r, u->hover_color.g, u->hover_color.b, u->hover_color.a, u->pressed_color.r, u->pressed_color.g,
                 u->pressed_color.b, u->pressed_color.a, u->font_size, u->align, u->interactable, text, font, image);
-        fprintf(f, "uilayout %d %g %g %g %g %g %d %d\n", u->layout, u->spacing, u->padding.x, u->padding.y, u->cell.x, u->cell.y, u->columns, u->fit_children);
+        out_printf(o, "uilayout %d %g %g %g %g %g %d %d\n", u->layout, u->spacing, u->padding.x, u->padding.y, u->cell.x, u->cell.y, u->columns, u->fit_children);
     }
-    if (d->mask & Z_COMP_AUDIO)
-        fprintf(f, "audio %g %d %d \"%s\"\n", d->audio.volume, d->audio.loop, d->audio.play_on_start, d->audio.clip);
-    if (d->mask & Z_COMP_ANIMATOR)
-        fprintf(f, "animator %g %d \"%s\"\n", d->animator.speed, d->animator.playing, d->animator.clip);
-    if (d->mask & Z_COMP_SCRIPT) fprintf(f, "script \"%s\"\n", d->script.graph);
-    for (ZEntity c = d->first_child; c; c = z_entity_get_const(s, c)->next_sibling) write_entity(f, s, c, id, next_id);
+    if ((d->mask & Z_COMP_AUDIO) && (!only || only == Z_COMP_AUDIO))
+        out_printf(o, "audio %g %d %d \"%s\"\n", d->audio.volume, d->audio.loop, d->audio.play_on_start, d->audio.clip);
+    if ((d->mask & Z_COMP_ANIMATOR) && (!only || only == Z_COMP_ANIMATOR))
+        out_printf(o, "animator %g %d \"%s\"\n", d->animator.speed, d->animator.playing, d->animator.clip);
+    if ((d->mask & Z_COMP_SCRIPT) && (!only || only == Z_COMP_SCRIPT)) out_printf(o, "script \"%s\"\n", d->script.graph);
+}
+
+static void write_entity(Out *o, const ZScene *s, ZEntity e, int parent_id, int *next_id) {
+    const ZEntityData *d = z_entity_get_const(s, e);
+    int id = (*next_id)++;
+    out_printf(o, "entity %d %d %d \"%s\"\n", id, parent_id, d->active, d->name);
+    out_printf(o, "transform %g %g %g %g %g\n", d->transform.position.x, d->transform.position.y,
+               d->transform.rotation, d->transform.scale.x, d->transform.scale.y);
+    write_comps(o, d, 0);
+    if (d->prefab[0]) out_printf(o, "prefab \"%s\"\n", d->prefab);
+    if (d->override_mask) out_printf(o, "override %u\n", d->override_mask);
+    for (ZEntity c = d->first_child; c; c = z_entity_get_const(s, c)->next_sibling) write_entity(o, s, c, id, next_id);
+}
+
+/* Text of one component group, for comparisons; free with z_free. */
+char *z_entity_group_text(const ZEntityData *d, uint32_t bit) {
+    Out o = {0};
+    write_comps(&o, d, bit);
+    if (!o.buf) { o.buf = z_alloc(1); }
+    return o.buf;
 }
 
 bool z_scene_save(const ZScene *s, const char *path) {
@@ -498,7 +535,8 @@ bool z_scene_save(const ZScene *s, const char *path) {
     if (!f) { Z_ERROR("Cannot write scene '%s'", path); return false; }
     fprintf(f, "ZSCENE 1\nscene \"%s\"\n", s->name);
     int next = 0;
-    for (ZEntity e = s->root_first; e; e = z_entity_get_const(s, e)->next_sibling) write_entity(f, s, e, -1, &next);
+    Out o = {f, NULL, 0, 0};
+    for (ZEntity e = s->root_first; e; e = z_entity_get_const(s, e)->next_sibling) write_entity(&o, s, e, -1, &next);
     fclose(f);
     return true;
 }
@@ -634,6 +672,10 @@ bool z_scene_load(ZScene *s, const char *path) {
                 sscanf(line + 9, "%f %d", &d->timeline.speed, &pos);
                 d->timeline.play_on_start = pos != 0;
                 read_quoted(line, d->timeline.asset, sizeof d->timeline.asset);
+            } else if (strncmp(line, "override ", 9) == 0) {
+                unsigned m = 0;
+                sscanf(line + 9, "%u", &m);
+                d->override_mask = m;
             } else if (strncmp(line, "prefab ", 7) == 0) {
                 read_quoted(line, d->prefab, sizeof d->prefab);
             } else if (strncmp(line, "ui ", 3) == 0) {
@@ -695,6 +737,10 @@ bool z_prefab_save(const ZScene *s, ZEntity root, const char *path) {
     ZEntity copy = z_entity_copy_tree(&tmp, s, root, Z_NULL_ENTITY);
     z_entity_get(&tmp, copy)->prefab[0] = 0;
     z_entity_get(&tmp, copy)->camera.primary = z_entity_get_const(s, root)->camera.primary;
+    for (int i = 0; i < tmp.count; i++) {   /* the file IS the prefab: only nested instances keep (their own) overrides */
+        ZEntityData *td = &tmp.slots[i];
+        if (td->alive && !z_prefab_root_of(&tmp, z_entity_handle(td, i))) td->override_mask = 0;
+    }
     bool ok = z_scene_save(&tmp, path);
     z_scene_free(&tmp);
     z_prefab_cache_clear();
@@ -721,11 +767,7 @@ static PrefabCache *prefab_get(const char *path) {
     return c;
 }
 
-ZEntity z_prefab_instantiate(ZScene *dst, const char *path, ZEntity parent) {
+const ZScene *z_prefab_scene(const char *path) {
     PrefabCache *c = prefab_get(path);
-    if (!c || !c->ok) { Z_ERROR("Prefab '%s' cannot be loaded", path); return Z_NULL_ENTITY; }
-    ZEntity e = z_entity_copy_tree(dst, &c->scene, c->scene.root_first, parent);
-    ZEntityData *d = z_entity_get(dst, e);
-    if (d) snprintf(d->prefab, sizeof d->prefab, "%s", path);
-    return e;
+    return c && c->ok ? &c->scene : NULL;
 }

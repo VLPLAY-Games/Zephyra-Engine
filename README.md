@@ -50,20 +50,30 @@ physics and sprite nodes.
 Screen-space UI elements (`UI Element` component: Panel, Text, Image, Button) laid out by anchors (9 presets + stretch),
 pixel offset/size/pivot, nested inside each other. Text uses TrueType fonts (Latin + Cyrillic) from `Assets/Fonts/`
 (`default.ttf` is installed into every project). Edit UI right in the Game view: click to select, drag to move.
-Buttons raise *On UI Click*; nodes *Set UI Text*, *Set Active By Name*, *Load Scene*, *Quit Game*.
+Elements can arrange their children automatically (**vertical / horizontal / grid layouts**) and **scroll views** clip and scroll
+long lists (mouse wheel, scroll bar). Buttons raise *On UI Click*; nodes *Set UI Text*, *Set Active By Name*, *Load Scene*, *Quit Game*.
 
 ## Prefabs
 
 Right-click an entity in the Hierarchy > *Create Prefab* (or drag it into the Content Browser) to save it as
 `Assets/Prefabs/*.zprefab`. Drag prefabs into the Scene view or Hierarchy to instantiate; scripts spawn them at runtime with
-the *Spawn Prefab* node. Instances are linked: **Apply** writes the instance back to the prefab and refreshes all other
-instances (keeping their transforms), **Revert** reloads it, **Unpack** removes the link. Per-property overrides are not
-tracked yet.
+the *Spawn Prefab* node.
+
+- **Nesting**: prefabs may contain instances of other prefabs; they are rebuilt from their own files when the outer prefab is
+  instantiated or refreshed.
+- **Overrides**: every part of an instance (transform, name, active, each component) that differs from its prefab is
+  remembered (orange dot in the Hierarchy, orange bar on the component header in the Inspector). Refreshing an instance
+  keeps overridden parts and takes everything else from the prefab file; children added to an instance survive.
+  Right-click an overridden component header > *Revert to Prefab*. Granularity is a whole component.
+- **Apply** writes the instance to the prefab and refreshes every other instance; **Revert** drops all overrides
+  (keeping the placement); **Unpack** removes the link. Scenes refresh their instances when opened
+  (*Edit > Refresh All Prefab Instances* does it on demand).
 
 ## Tilemaps
 
 `Tilemap` component: grid of tiles from a tileset image (cell (0,0) at the entity origin, y up), per-tile *solid* flags,
-optional collision (solid cells are merged into few static box colliders). Paint in the Scene view with the **Tile Paint**
+optional collision (solid cells are merged into few static box colliders), **auto-tiling terrains** (16-variant
+neighbour-mask tile sets; the *Terrain* brush also fixes neighbours) and rendering that only submits cells inside the camera view. Paint in the Scene view with the **Tile Paint**
 tool (T): Paint / Erase / Fill / Pick, pick tiles in the palette in the Inspector. Script nodes *Set Tile* / *Get Tile*.
 
 ## Particles
@@ -72,12 +82,20 @@ tool (T): Paint / Erase / Fill / Pick, pick tiles in the palette in the Inspecto
 over life, spin, additive or alpha blending, world or local space, auto-destroy for one-shot effects. Presets: Fire, Smoke,
 Sparks, Explosion, Snow, Magic. Emitters preview live in the editor; script nodes *Play/Stop Particles* and *Emit Burst*.
 
+## Delay and timelines
+
+*Delay* / *Cancel Delays* nodes pause a script chain without blocking the game (compiled graphs get generated continuation
+functions; loop indices do not survive a delay). **Timelines** (`.ztimeline`, Timeline panel) animate entities by name with
+keyframed position / rotation / scale / colour / active tracks and event tracks for sounds, particle bursts and animations
+(step / linear / smooth). Attach one with the *Timeline Player* component or the *Play Timeline* node; scrub in the editor and
+press Reset to roll the scene back.
+
 ## Tests
 
 ```bash
-ctest --test-dir build --output-on-failure   # physics, interpreter-vs-generated-C (all node types), audio, animation, UI layout/clicks, prefabs, tilemaps, particles
+ctest --test-dir build --output-on-failure   # physics, interpreter-vs-generated-C (all node types), audio, animation, UI layout/scroll/clicks, prefabs (nesting, overrides), tilemaps (auto-tiling), particles, timelines, delays
 ```
 
 ## Roadmap
 
-Tilemap auto-tiling and culling for huge maps, particle sub-emitters and collisions, prefab overrides and nested prefabs, UI layout groups / scroll views, delay/timeline nodes, MP3 import, positional audio, asset import settings, Windows build verification.
+Sprite culling, per-property (finer than per-component) prefab overrides, particle sub-emitters and collisions, timeline curves and camera tracks, UI animation and text wrapping, MP3 import, positional audio, asset import settings, Windows build verification.

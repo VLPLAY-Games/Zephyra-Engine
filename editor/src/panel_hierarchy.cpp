@@ -26,14 +26,13 @@ static void accept_entity_drop(ZEntity parent, ZEntity before) {
 static void context_menu(ZEntity e) {
     if (ImGui::BeginMenu("Create Child")) { ed_draw_create_menu(e); ImGui::EndMenu(); }
     ImGui::Separator();
-    ZEntityData *ed_ = z_entity_get(&ed.scene, e);
-    if (ed_ && ed_->prefab[0]) {
-        if (ImGui::MenuItem("Prefab: Apply")) ed_apply_prefab(e);
-        if (ImGui::MenuItem("Prefab: Revert")) ed_revert_prefab(e);
+    if (z_prefab_root_of(&ed.scene, e)) {
+        if (ImGui::MenuItem("Prefab: Apply to Prefab")) ed_apply_prefab(e);
+        if (ImGui::MenuItem("Prefab: Revert All Overrides")) ed_revert_prefab(e);
         if (ImGui::MenuItem("Prefab: Unpack")) ed_unpack_prefab(e);
-    } else if (ImGui::MenuItem("Create Prefab")) {
-        ed_create_prefab(e);
+        ImGui::Separator();
     }
+    if (ImGui::MenuItem("Create Prefab")) ed_create_prefab(e);
     ImGui::Separator();
     if (ImGui::MenuItem("Rename", "F2")) ed_begin_rename(e);
     if (ImGui::MenuItem("Duplicate", "Ctrl+D")) { ed_select(e); ed_duplicate_selected(); }
@@ -88,6 +87,10 @@ static void draw_node(ZEntity e, bool flat) {
     bool open = ImGui::TreeNodeEx("##node", flags, "      %s", d->name);
     ImGui::PopStyleVar();
     if (dim || d->prefab[0]) ImGui::PopStyleColor();
+    if (d->override_mask & ~(uint32_t)Z_OVR_TRANSFORM) {   // orange dot: this object differs from its prefab
+        ImVec2 a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+        ImGui::GetWindowDrawList()->AddCircleFilled(ImVec2(b.x - 12, (a.y + b.y) * 0.5f), 3.5f, IM_COL32(255, 170, 60, 255));
+    }
 
     // Icon in front of the label.
     ImVec2 mn = ImGui::GetItemRectMin(), mx = ImGui::GetItemRectMax();

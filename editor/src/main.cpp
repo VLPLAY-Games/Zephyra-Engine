@@ -125,6 +125,15 @@ int main(int argc, char **argv) {
                 ed.focus_scene_tab = true;
             }
             else if (!strcmp(autotest, "timeline")) { ed_open_timeline("Assets/Timelines/Intro.ztimeline"); ed.tl_track = 0; ed.tl_key = 1; }
+            else if (!strcmp(autotest, "prefab")) {   // select a crate inside the nested stack and recolour it (an override)
+                Z_SCENE_FOREACH(&ed.scene, e) {
+                    ZEntityData *cd = z_entity_get(&ed.scene, e);
+                    ZEntityData *pd = z_entity_get(&ed.scene, cd->parent);
+                    if (pd && !strcmp(pd->name, "CrateStack") && !strcmp(cd->name, "Crate")) { ed.selected = e; cd->sprite.color = {0.3f, 0.9f, 0.4f, 1}; }
+                }
+                ed_mark_edited();
+                ed.focus_scene_tab = true;
+            }
             else if (!strcmp(autotest, "anim")) ed_open_clip("Assets/Animations/CoinSpin.zanim");
         }
         if (autotest && !strcmp(autotest, "play") && frame_no > 60 && frame_no < 140) ed.game_input.key_down[Z_KEY_RIGHT] = true;

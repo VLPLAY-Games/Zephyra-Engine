@@ -12,6 +12,7 @@ namespace fs = std::filesystem;
 Editor ed;
 
 static const size_t kMaxUndo = 100;
+static bool any_prefab_instance();
 static bool g_open_scene_popup, g_save_as_popup, g_about_popup;
 static char g_save_as_buf[256];
 
@@ -266,6 +267,20 @@ void ed_init() {
             phys(crate, Z_BODY_DYNAMIC, false);
             z_prefab_save(&ed.scene, crate, "Assets/Prefabs/Crate.zprefab");
             z_entity_destroy(&ed.scene, crate);
+
+            // a prefab built from other prefabs: two stacked crates
+            ZEntity stack = z_entity_create(&ed.scene, "CrateStack", Z_NULL_ENTITY);
+            for (int i = 0; i < 2; i++) {
+                ZEntity c = z_prefab_instantiate(&ed.scene, "Assets/Prefabs/Crate.zprefab", stack);
+                z_entity_get(&ed.scene, c)->transform.position = {0, (float)i * 1.05f};
+            }
+            z_scene_update_overrides(&ed.scene);
+            z_prefab_save(&ed.scene, stack, "Assets/Prefabs/CrateStack.zprefab");
+            z_entity_destroy(&ed.scene, stack);
+        }
+        {
+            ZEntity st = z_prefab_instantiate(&ed.scene, "Assets/Prefabs/CrateStack.zprefab", Z_NULL_ENTITY);
+            z_entity_get(&ed.scene, st)->transform.position = {-5.2f, -2.45f};
         }
         for (int i = 0; i < 3; i++) {
             ZEntity coin = z_prefab_instantiate(&ed.scene, "Assets/Prefabs/Coin.zprefab", Z_NULL_ENTITY);
@@ -343,6 +358,7 @@ void ed_init() {
             md->particles.color_start = {1.0f, 0.95f, 0.5f, 0.9f}; md->particles.color_end = {0.6f, 1.0f, 0.5f, 0};
         }
         }   // sandbox template
+        z_scene_update_overrides(&ed.scene);
         z_scene_save(&ed.scene, ed.scene_path.c_str());
     }
     reset_history();
@@ -379,6 +395,7 @@ void ed_commit_if_idle() {
     ZScene snap{};
     z_scene_copy(&snap, &ed.baseline);
     ed.undo.push_back(snap);
+    if (any_prefab_instance()) z_scene_update_overrides(&ed.scene);   // which parts of each instance differ from its prefab
     if (ed.undo.size() > kMaxUndo) { z_scene_free(&ed.undo.front()); ed.undo.erase(ed.undo.begin()); }
     free_stack(ed.redo);
     z_scene_copy(&ed.baseline, &ed.scene);
@@ -466,53 +483,52 @@ ZEntity ed_instantiate_prefab(const std::string &path, ZEntity parent, const ZVe
     return e;
 }
 
-// Replaces an instance with a fresh copy of its prefab, keeping its place in the hierarchy and its transform.
-static ZEntity replace_instance(ZEntity e) {
-    ZEntityData *d = z_entity_get(&ed.scene, e);
-    if (!d) return Z_NULL_ENTITY;
-    std::string path = d->prefab;
-    ZTransform tr = d->transform;
-    ZEntity parent = d->parent, next = d->next_sibling;
-    bool active = d->active;
-    std::string name = d->name;
-    z_entity_destroy(&ed.scene, e);
-    ZEntity ne = z_prefab_instantiate(&ed.scene, path.c_str(), parent);
-    ZEntityData *nd = z_entity_get(&ed.scene, ne);
-    if (!nd) return Z_NULL_ENTITY;
-    nd->transform = tr;
-    nd->active = active;
-    snprintf(nd->name, sizeof nd->name, "%s", name.c_str());
-    if (next && z_entity_valid(&ed.scene, next)) z_entity_set_parent(&ed.scene, ne, parent, next, false);
-    return ne;
+static bool any_prefab_instance() {
+    for (int i = 0; i < ed.scene.count; i++) if (ed.scene.slots[i].alive && ed.scene.slots[i].prefab[0]) return true;
+    return false;
 }
 
-void ed_apply_prefab(ZEntity root) {
+// Re-selects an instance root after a refresh replaced the entities (same prefab, same placement).
+static ZEntity find_instance(const std::string &path, ZVec2 pos) {
+    ZEntity found = Z_NULL_ENTITY;
+    Z_SCENE_FOREACH(&ed.scene, e) {
+        const ZEntityData *d = z_entity_get_const(&ed.scene, e);
+        if (path == d->prefab && fabsf(d->transform.position.x - pos.x) < 1e-4f && fabsf(d->transform.position.y - pos.y) < 1e-4f) found = e;
+    }
+    return found;
+}
+
+void ed_apply_prefab(ZEntity e) {
+    ZEntity root = z_prefab_root_of(&ed.scene, e);
     ZEntityData *d = z_entity_get(&ed.scene, root);
-    if (!d || !d->prefab[0]) return;
+    if (!d) return;
     std::string path = d->prefab;
+    ZVec2 pos = d->transform.position;
     if (!z_prefab_save(&ed.scene, root, path.c_str())) { Z_ERROR("Cannot write %s", path.c_str()); return; }
-    snprintf(z_entity_get(&ed.scene, root)->prefab, 256, "%s", path.c_str());   // saving works on a copy: keep the link
-    std::vector<ZEntity> others;
-    Z_SCENE_FOREACH(&ed.scene, e)
-        if (e != root && path == z_entity_get(&ed.scene, e)->prefab) others.push_back(e);
-    ZEntity sel = ed.selected;
-    for (ZEntity o : others) { ZEntity n = replace_instance(o); if (o == sel) sel = n; }
-    ed_select(sel);
+    z_prefab_clear_overrides(&ed.scene, root);
+    // other instances: rebuilt from the new file, each keeping its own overrides
+    int n = z_scene_refresh_prefabs(&ed.scene);
+    ZEntity sel = find_instance(path, pos);
+    if (sel) ed_select(sel);
     ed_mark_edited();
-    Z_INFO("Applied changes to %s (%d other instance%s updated)", path.c_str(), (int)others.size(), others.size() == 1 ? "" : "s");
+    Z_INFO("Applied changes to %s (%d instance%s refreshed)", path.c_str(), n, n == 1 ? "" : "s");
 }
 
-ZEntity ed_revert_prefab(ZEntity root) {
+ZEntity ed_revert_prefab(ZEntity e) {
+    ZEntity root = z_prefab_root_of(&ed.scene, e);
+    if (!root) return Z_NULL_ENTITY;
     z_prefab_cache_clear();
-    ZEntity n = replace_instance(root);
+    ZEntity n = z_prefab_refresh(&ed.scene, root, false);   // drops every override except the placement
     ed_select(n);
     ed_mark_edited();
     return n;
 }
 
-void ed_unpack_prefab(ZEntity root) {
+void ed_unpack_prefab(ZEntity e) {
+    ZEntity root = z_prefab_root_of(&ed.scene, e);
     ZEntityData *d = z_entity_get(&ed.scene, root);
     if (!d) return;
+    z_prefab_clear_overrides(&ed.scene, root);
     d->prefab[0] = 0;
     ed_mark_edited();
 }
@@ -578,6 +594,8 @@ void ed_new_scene() {
 
 bool ed_open_scene(const std::string &path) {
     if (!z_scene_load(&ed.scene, path.c_str())) return false;
+    z_prefab_cache_clear();
+    if (int n = z_scene_refresh_prefabs(&ed.scene)) Z_INFO("Refreshed %d prefab instance%s from their prefab files", n, n == 1 ? "" : "s");
     ed.scene_path = path;
     ed.selected = Z_NULL_ENTITY;
     reset_history();
@@ -1071,6 +1089,13 @@ void ed_draw_menu_bar() {
             if (ImGui::MenuItem("Delete", "Del", false, has)) ed_delete_selected();
             if (ImGui::MenuItem("Rename", "F2", false, has)) ed_begin_rename(ed.selected);
             if (ImGui::MenuItem("Create Prefab from Selection", nullptr, false, has)) ed_create_prefab(ed.selected);
+            if (ImGui::MenuItem("Refresh All Prefab Instances")) {
+                z_prefab_cache_clear();
+                int n = z_scene_refresh_prefabs(&ed.scene);
+                Z_INFO("Refreshed %d prefab instance%s", n, n == 1 ? "" : "s");
+                ed.selected = Z_NULL_ENTITY;
+                ed_mark_edited();
+            }
             ImGui::Separator();
             if (ImGui::MenuItem("Deselect All")) ed.selected = Z_NULL_ENTITY;
             ImGui::EndMenu();

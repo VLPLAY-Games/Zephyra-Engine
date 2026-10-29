@@ -34,3 +34,6 @@ add_test(NAME tilemap_particles COMMAND tilemap_particles_test WORKING_DIRECTORY
 add_executable(timeline_test tests/timeline_test.c)
 target_link_libraries(timeline_test PRIVATE zephyra)
 add_test(NAME timeline COMMAND timeline_test WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+add_executable(prefab_override_test tests/prefab_override_test.c)
+target_link_libraries(prefab_override_test PRIVATE zephyra)
+add_test(NAME prefab_overrides COMMAND prefab_override_test WORKING_DIRECTORY ${CMAKE_BINARY_DIR})

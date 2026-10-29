@@ -17,7 +17,8 @@ add_library(zephyra STATIC
   src/timeline.c
   src/platform_win32.c
   src/renderer.c
-  src/scene.c)
+  src/scene.c
+  src/prefab.c)
 
 target_include_directories(zephyra PUBLIC include)
 target_include_directories(zephyra PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../third_party/stb)
