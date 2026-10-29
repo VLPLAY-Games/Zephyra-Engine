@@ -312,9 +312,14 @@ static void run_from(Interp *I, const ZGraphNode *n, int out_pin, int depth) {
     if (l) exec_node(I, l->to_node, depth + 1);
 }
 
+static ZScriptDebugHook g_debug;
+static void *g_debug_user;
+void z_script_set_debug_hook(ZScriptDebugHook hook, void *user) { g_debug = hook; g_debug_user = user; }
+
 static void exec_node(Interp *I, int id, int depth) {
     const ZGraphNode *n = z_graph_find_node(I->g, id);
     if (!n || depth > 64 || ++I->steps > 200000) return;
+    if (g_debug) g_debug(g_debug_user, I->g->path, n->id);
     ZGraphCtx *c = I->c;
 #define IN(i) eval_in(I, n, i, 0)
     switch (n->type) {
@@ -325,6 +330,13 @@ static void exec_node(Interp *I, int id, int depth) {
         for (int i = 0; i < count && i < 100000; i++) { I->loop_idx[n - I->g->nodes] = (float)i; run_from(I, n, 0, depth); }
         run_from(I, n, 1, depth);
         return;
+    }
+    case ZN_CALL_FUNCTION: {
+        for (int i = 0; i < I->g->node_count; i++) {
+            const ZGraphNode *fn = &I->g->nodes[i];
+            if (fn->type == ZN_FUNCTION && !strcmp(fn->text, n->text)) { run_from(I, fn, 0, depth + 8); break; }
+        }
+        break;
     }
     case ZN_SET_VAR: c->script->vars[(unsigned)n->ivalue % Z_SCRIPT_MAX_VARS] = IN(1); break;
     case ZN_SET_POSITION: z_sapi_set_position(c, IN(1), IN(2)); break;

@@ -179,6 +179,11 @@ void ed_select_all();
 void ed_copy_selected();
 void ed_cut_selected();
 void ed_paste();
+// Visual script debugging: nodes that ran recently glow, breakpoints pause play mode.
+bool ed_has_breakpoint(const std::string &graph, int node);
+void ed_toggle_breakpoint(const std::string &graph, int node);
+double ed_node_last_run(const std::string &graph, int node);   // seconds ago, large when never
+void ed_debug_install(bool on);
 void ed_load_actions();
 bool ed_save_actions();
 void ed_load_settings();

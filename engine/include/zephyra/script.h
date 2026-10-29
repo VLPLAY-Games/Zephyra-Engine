@@ -69,6 +69,10 @@ typedef struct ZScriptVTable {
 void z_script_register(const ZScriptVTable *vt);
 void z_script_cache_clear(void);   /* drop cached interpreted graphs (after editing) */
 
+/* Debugging: called by the interpreter before each executable node runs (compiled graphs are not traced). */
+typedef void (*ZScriptDebugHook)(void *user, const char *graph_path, int node_id);
+void z_script_set_debug_hook(ZScriptDebugHook hook, void *user);
+
 void z_runtime_init(ZRuntime *rt, ZScene *scene, const ZInput *input);
 struct ZProjectSettings;
 void z_runtime_apply_settings(ZRuntime *rt, const struct ZProjectSettings *settings);   /* gravity, solver, step */

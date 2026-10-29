@@ -5,6 +5,8 @@
 #include "editor.h"
 
 #include <algorithm>
+#include <map>
+#include <set>
 #include <filesystem>
 
 namespace fs = std::filesystem;
@@ -169,6 +171,27 @@ static void generate_coin_graph(const char *path) {
 }
 
 /* ---------------------------------------------------------- project settings */
+
+static std::map<std::pair<std::string, int>, double> g_node_runs;
+static std::set<std::pair<std::string, int>> g_breakpoints;
+
+bool ed_has_breakpoint(const std::string &g, int n) { return g_breakpoints.count({g, n}) != 0; }
+void ed_toggle_breakpoint(const std::string &g, int n) { auto k = std::make_pair(g, n); if (!g_breakpoints.erase(k)) g_breakpoints.insert(k); }
+double ed_node_last_run(const std::string &g, int n) {
+    auto it = g_node_runs.find({g, n});
+    return it == g_node_runs.end() ? 1e9 : ImGui::GetTime() - it->second;
+}
+
+static void debug_hook(void *, const char *graph, int node) {
+    auto key = std::make_pair(std::string(graph), node);
+    g_node_runs[key] = ImGui::GetTime();
+    if (ed.play == PlayState::Playing && g_breakpoints.count(key)) {
+        ed.play = PlayState::Paused;
+        Z_INFO("Breakpoint hit: %s node %d (paused after this frame)", graph, node);
+    }
+}
+
+void ed_debug_install(bool on) { z_script_set_debug_hook(on ? debug_hook : nullptr, nullptr); if (!on) g_node_runs.clear(); }
 
 void ed_load_actions() {
     z_input_map_free(&ed.actions);
@@ -1020,6 +1043,7 @@ void ed_play() {
     z_runtime_apply_settings(&ed.rt, &ed.settings);
     z_save_select_slot(ed.settings.default_slot);      // reload from disk: a fresh session
     ed.rt_active = true;
+    ed_debug_install(true);
     ed.play = PlayState::Playing;
     ed.play_time = 0;
     ed.focus_game_tab = true;
@@ -1029,6 +1053,7 @@ void ed_play() {
 void ed_stop() {
     if (ed.play == PlayState::Edit) return;
     if (ed.rt_active) { z_runtime_free(&ed.rt); ed.rt_active = false; }
+    ed_debug_install(false);
     if (ed.settings.autosave_on_quit && z_save_dirty()) z_save_flush();
     z_particles_reset();
     z_scene_free(&ed.scene);

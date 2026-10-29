@@ -28,8 +28,8 @@ static void run_scenario(void) {
         z_runtime_update(&rt, 1.0f / 60.0f);
     }
     d = z_entity_get(&s, p);
-    printf("RESULT x=%.3f y=%.3f rot=%.2f counter=%.0f marks=%.0f late=%.0f\n", d->transform.position.x, d->transform.position.y,
-           d->transform.rotation, d->script.vars[1], d->script.vars[2], d->script.vars[3]);
+    printf("RESULT x=%.3f y=%.3f rot=%.2f counter=%.0f marks=%.0f late=%.0f fn=%.0f\n", d->transform.position.x, d->transform.position.y,
+           d->transform.rotation, d->script.vars[1], d->script.vars[2], d->script.vars[3], d->script.vars[4]);
     z_runtime_free(&rt);
     z_scene_free(&s);
 }

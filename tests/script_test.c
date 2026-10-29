@@ -9,6 +9,7 @@ int main(int argc, char **argv) {
     z_graph_add_var(&g, "counter", 0.0f);
     z_graph_add_var(&g, "marks", 0.0f);
     z_graph_add_var(&g, "late", 0.0f);
+    z_graph_add_var(&g, "fnv", 0.0f);
 
     int upd = z_graph_add_node(&g, ZN_ON_UPDATE, 0, 0);
     int axis = z_graph_add_node(&g, ZN_KEY_AXIS, 0, 0);
@@ -30,7 +31,12 @@ int main(int argc, char **argv) {
     int start = z_graph_add_node(&g, ZN_ON_START, 0, 0), dly = z_graph_add_node(&g, ZN_DELAY, 0, 0), setl = z_graph_add_node(&g, ZN_SET_VAR, 0, 0);
     z_graph_find_node(&g, dly)->defaults[1] = 0.5f;
     z_graph_find_node(&g, setl)->ivalue = 3; z_graph_find_node(&g, setl)->defaults[1] = 7;
+    int fnn = z_graph_add_node(&g, ZN_FUNCTION, 0, 0), call = z_graph_add_node(&g, ZN_CALL_FUNCTION, 0, 0), setf = z_graph_add_node(&g, ZN_SET_VAR, 0, 0);
+    snprintf(z_graph_find_node(&g, fnn)->text, 128, "mark"); snprintf(z_graph_find_node(&g, call)->text, 128, "mark");
+    z_graph_find_node(&g, setf)->ivalue = 4; z_graph_find_node(&g, setf)->defaults[1] = 9;
     int ok = 1;
+    ok &= z_graph_connect(&g, fnn, 0, setf, 0);
+    ok &= z_graph_connect(&g, imp, 0, call, 0);
     ok &= z_graph_connect(&g, start, 0, dly, 0);
     ok &= z_graph_connect(&g, dly, 0, setl, 0);
     ok &= z_graph_connect(&g, axis, 0, mul, 0);

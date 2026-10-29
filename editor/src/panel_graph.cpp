@@ -339,6 +339,11 @@ void panel_graph() {
         dl->AddRectFilled(b.min, ImVec2(b.max.x, b.min.y + kTitleH), category_color(d->category), 6, ImDrawFlags_RoundTop);
         dl->AddRect(b.min, b.max, sel ? IM_COL32(255, 220, 70, 255) : IM_COL32(70, 73, 80, 255), 6.0f, sel ? 2.0f : 1.0f);
         dl->AddText(ImVec2(b.min.x + 10, b.min.y + 4), IM_COL32(245, 245, 248, 255), d->title);
+        if (ed.rt_active) {   // debugger: glow for nodes that just ran
+            double ago = ed_node_last_run(g.path, n.id);
+            if (ago < 0.6) dl->AddRect(ImVec2(b.min.x - 2, b.min.y - 2), ImVec2(b.max.x + 2, b.max.y + 2), IM_COL32(80, 255, 140, (int)(255 * (1.0 - ago / 0.6))), 7.0f, 3.0f);
+        }
+        if (ed_has_breakpoint(g.path, n.id)) dl->AddCircleFilled(ImVec2(b.min.x - 8, b.min.y + kTitleH * 0.5f), 5.5f, IM_COL32(235, 60, 60, 255));
 
         for (int k = 0; k < d->n_in; k++) {
             ImVec2 p = pin_pos(b, false, k);
@@ -437,6 +442,7 @@ void panel_graph() {
             g_open_ctx = true;
         }
     }
+    if (hovered && !io.WantTextInput && ImGui::IsKeyPressed(ImGuiKey_F9, false) && ed.graph_selected >= 0) ed_toggle_breakpoint(g.path, ed.graph_selected);
     if (hovered && !io.WantTextInput && ImGui::IsKeyPressed(ImGuiKey_Delete) && ed.graph_selected >= 0) {
         z_graph_remove_node(&g, ed.graph_selected);
         ed.graph_selected = -1;
