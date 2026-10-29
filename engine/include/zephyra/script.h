@@ -114,6 +114,9 @@ void  z_sapi_play_animation(ZGraphCtx *c, const char *clip);
 void  z_sapi_stop_animation(ZGraphCtx *c);
 void  z_sapi_set_anim_speed(ZGraphCtx *c, float speed);
 void  z_sapi_set_flip_x(ZGraphCtx *c, float flip);
+void  z_sapi_play_music(ZGraphCtx *c, const char *clip, float volume, float fade_seconds);
+void  z_sapi_stop_music(ZGraphCtx *c, float fade_seconds);
+void  z_sapi_set_bus_volume(ZGraphCtx *c, const char *bus, float volume);   /* "sfx", "music", "ui", "voice" */
 void  z_sapi_set_language(ZGraphCtx *c, const char *language);
 void  z_sapi_move_along_path(ZGraphCtx *c, const char *tilemap_name, float target_x, float target_y, float speed);   /* sets velocity towards the next waypoint */
 void  z_sapi_set_anim_param(ZGraphCtx *c, const char *target, const char *param, float value);   /* target name, empty = self */

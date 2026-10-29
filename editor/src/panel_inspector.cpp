@@ -827,6 +827,15 @@ void panel_inspector() {
             }
             begin_row("Volume");
             if (ImGui::SliderFloat("##vol", &au.volume, 0, 1, "%.2f")) ed_mark_edited();
+            begin_row("Bus");
+            { const char *buses[] = {"SFX", "Music", "UI", "Voice"}; if (ImGui::Combo("##bus", &au.bus, buses, 4)) ed_mark_edited(); }
+            begin_row("Positional");
+            if (ImGui::Checkbox("##spatial", &au.spatial)) ed_mark_edited();
+            if (au.spatial) {
+                begin_row("Min / Max Distance");
+                float md[2] = {au.min_dist, au.max_dist};
+                if (ImGui::DragFloat2("##md", md, 0.1f, 0, 500)) { au.min_dist = md[0]; au.max_dist = md[1]; ed_mark_edited(); }
+            }
             begin_row("Loop");
             if (ImGui::Checkbox("##loop", &au.loop)) ed_mark_edited();
             begin_row("Play On Start");

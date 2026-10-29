@@ -42,6 +42,31 @@ bool z_audio_voice_playing(int voice);
 int  z_audio_active_voices(void);
 void z_audio_set_master_volume(float v);
 
+/* ---- buses, panning, fades, music ---- */
+typedef enum ZAudioBus { Z_BUS_SFX, Z_BUS_MUSIC, Z_BUS_UI, Z_BUS_VOICE, Z_BUS_COUNT } ZAudioBus;
+
+typedef struct ZAudioPlay {
+    float volume, pitch, pan;   /* pan: -1 left .. 1 right */
+    bool loop;
+    int bus;                    /* ZAudioBus */
+} ZAudioPlay;
+
+/* Like z_audio_play with a bus and a pan (a zeroed struct is a default sound: volume 0 -> use z_audio_play_defaults). */
+ZAudioPlay z_audio_play_defaults(void);
+int  z_audio_play_ex(const ZAudioClip *clip, ZAudioPlay p);
+void z_audio_set_bus_volume(int bus, float v);
+float z_audio_bus_volume(int bus);
+int  z_audio_bus_from_name(const char *name);            /* "sfx", "music", "ui", "voice" (any case); -1 if unknown */
+void z_audio_voice_set_volume(int voice, float v);
+void z_audio_voice_set_pan(int voice, float pan);
+void z_audio_voice_fade(int voice, float target, float seconds, bool stop_at_end);   /* ramps the voice volume */
+/* One music track at a time on the music bus; the old one fades out while the new one fades in. */
+int  z_audio_music_play(const ZAudioClip *clip, float volume, float fade_seconds);
+void z_audio_music_stop(float fade_seconds);
+/* Distance model of positional sound: full volume inside min_dist, linear to silence at max_dist; pan from the
+ * horizontal offset. */
+void z_audio_spatial(ZVec2 listener, ZVec2 source, float min_dist, float max_dist, float *volume, float *pan);
+
 /* Renders `frames` stereo frames of the current mix (used by the device thread). */
 void z_audio_mix(float *out_stereo, int frames);
 

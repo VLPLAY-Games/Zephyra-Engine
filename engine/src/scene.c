@@ -257,7 +257,7 @@ void z_entity_add_collider(ZEntityData *d) {
 
 void z_entity_add_audio(ZEntityData *d) {
     d->mask |= Z_COMP_AUDIO;
-    d->audio = (ZAudioSource){{0}, 1.0f, false, true, false, 0};
+    d->audio = (ZAudioSource){{0}, 1.0f, false, true, false, 0, 0, false, 2.0f, 20.0f};
 }
 
 void z_entity_add_ui(ZEntityData *d, ZUIType type) {
@@ -593,7 +593,8 @@ static void write_comps(Out *o, const ZEntityData *d, uint32_t only) {
         out_printf(o, "uilayout %d %g %g %g %g %g %d %d\n", u->layout, u->spacing, u->padding.x, u->padding.y, u->cell.x, u->cell.y, u->columns, u->fit_children);
     }
     if ((d->mask & Z_COMP_AUDIO) && (!only || only == Z_COMP_AUDIO))
-        out_printf(o, "audio %g %d %d \"%s\"\n", d->audio.volume, d->audio.loop, d->audio.play_on_start, d->audio.clip);
+        out_printf(o, "audio %g %d %d %d %d %g %g \"%s\"\n", d->audio.volume, d->audio.loop, d->audio.play_on_start, d->audio.bus, d->audio.spatial,
+                   d->audio.min_dist, d->audio.max_dist, d->audio.clip);
     if ((d->mask & Z_COMP_ANIMATOR) && (!only || only == Z_COMP_ANIMATOR))
         out_printf(o, "animator %g %d \"%s\" \"%s\"\n", d->animator.speed, d->animator.playing, d->animator.clip, d->animator.controller);
     if ((d->mask & Z_COMP_SCRIPT) && (!only || only == Z_COMP_SCRIPT)) out_printf(o, "script \"%s\"\n", d->script.graph);
@@ -820,8 +821,9 @@ bool z_scene_load(ZScene *s, const char *path) {
             } else if (strncmp(line, "audio ", 6) == 0) {
                 int lp = 0, pos = 1;
                 z_entity_add_audio(d);
-                sscanf(line + 6, "%f %d %d", &d->audio.volume, &lp, &pos);
-                d->audio.loop = lp != 0; d->audio.play_on_start = pos != 0;
+                int sp = 0;
+                sscanf(line + 6, "%f %d %d %d %d %f %f", &d->audio.volume, &lp, &pos, &d->audio.bus, &sp, &d->audio.min_dist, &d->audio.max_dist);
+                d->audio.loop = lp != 0; d->audio.play_on_start = pos != 0; d->audio.spatial = sp != 0;
                 read_quoted(line, d->audio.clip, sizeof d->audio.clip);
             } else if (strncmp(line, "animator ", 9) == 0) {
                 int pl = 1;

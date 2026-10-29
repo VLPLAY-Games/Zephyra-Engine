@@ -61,3 +61,6 @@ add_test(NAME pathfinding_localization COMMAND path_loc_test WORKING_DIRECTORY $
 add_executable(pak_test tests/pak_test.c)
 target_link_libraries(pak_test PRIVATE zephyra)
 add_test(NAME asset_pak COMMAND pak_test WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+add_executable(audio_mixer_test tests/audio_mixer_test.c)
+target_link_libraries(audio_mixer_test PRIVATE zephyra)
+add_test(NAME audio_mixer COMMAND audio_mixer_test WORKING_DIRECTORY ${CMAKE_BINARY_DIR})

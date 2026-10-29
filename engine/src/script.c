@@ -61,6 +61,9 @@ void z_sapi_set_color(ZGraphCtx *c, float r, float g, float b, float a) {
 }
 
 void z_sapi_play_sound(ZGraphCtx *c, const char *clip, float volume) { (void)c; z_audio_play(z_audio_clip_get(clip), volume, 1.0f, false); }
+void z_sapi_play_music(ZGraphCtx *c, const char *clip, float volume, float fade) { (void)c; z_audio_music_play(z_audio_clip_get(clip), volume, fade); }
+void z_sapi_stop_music(ZGraphCtx *c, float fade) { (void)c; z_audio_music_stop(fade); }
+void z_sapi_set_bus_volume(ZGraphCtx *c, const char *bus, float volume) { (void)c; z_audio_set_bus_volume(z_audio_bus_from_name(bus), volume); }
 void z_sapi_stop_sounds(ZGraphCtx *c) { (void)c; z_audio_stop_all(); }
 void z_sapi_play_animation(ZGraphCtx *c, const char *clip) {
     ZEntityData *d = self_data(c);
@@ -337,6 +340,9 @@ static void exec_node(Interp *I, int id, int depth) {
     case ZN_SET_VEL_Y: z_sapi_set_vel_y(c, IN(1)); break;
     case ZN_ADD_IMPULSE: z_sapi_add_impulse(c, IN(1), IN(2)); break;
     case ZN_SET_COLOR: z_sapi_set_color(c, IN(1), IN(2), IN(3), IN(4)); break;
+    case ZN_PLAY_MUSIC: z_sapi_play_music(c, n->text, IN(1), IN(2)); break;
+    case ZN_STOP_MUSIC: z_sapi_stop_music(c, IN(1)); break;
+    case ZN_SET_BUS_VOLUME: z_sapi_set_bus_volume(c, n->text, IN(1)); break;
     case ZN_PLAY_SOUND: z_sapi_play_sound(c, n->text, IN(1)); break;
     case ZN_STOP_SOUNDS: z_sapi_stop_sounds(c); break;
     case ZN_PLAY_ANIMATION: z_sapi_play_animation(c, n->text); break;
@@ -541,7 +547,26 @@ void z_runtime_update(ZRuntime *rt, float dt) {
         ZEntityData *d = &s->slots[i];
         if (!d->alive || !d->active || !(d->mask & Z_COMP_AUDIO) || d->audio.started) continue;
         d->audio.started = true;
-        if (d->audio.play_on_start) d->audio.voice = z_audio_play(z_audio_clip_get(d->audio.clip), d->audio.volume, 1.0f, d->audio.loop);
+        if (d->audio.play_on_start) {
+            ZAudioPlay pl = z_audio_play_defaults();
+            pl.volume = d->audio.volume; pl.loop = d->audio.loop; pl.bus = d->audio.bus;
+            d->audio.voice = z_audio_play_ex(z_audio_clip_get(d->audio.clip), pl);
+        }
+    }
+    {   /* positional sources follow the listener (primary camera) */
+        ZEntity cam = z_scene_primary_camera(s);
+        if (cam) {
+            ZMat4 cm = z_entity_world_matrix(s, cam);
+            for (int i = 0; i < s->count; i++) {
+                ZEntityData *d = &s->slots[i];
+                if (!d->alive || !(d->mask & Z_COMP_AUDIO) || !d->audio.spatial || !d->audio.voice) continue;
+                ZMat4 sm = z_entity_world_matrix(s, z_entity_handle(d, i));
+                float vol, pan;
+                z_audio_spatial(z_v2(cm.m[12], cm.m[13]), z_v2(sm.m[12], sm.m[13]), d->audio.min_dist, d->audio.max_dist, &vol, &pan);
+                z_audio_voice_set_volume(d->audio.voice, d->audio.volume * vol);
+                z_audio_voice_set_pan(d->audio.voice, pan);
+            }
+        }
     }
     if (rt->input) {
         for (int k = 1; k < Z_KEY_COUNT; k++) {

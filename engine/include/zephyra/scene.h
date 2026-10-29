@@ -118,6 +118,9 @@ typedef struct ZAudioSource {
     bool loop, play_on_start;
     bool started;           /* runtime */
     int voice;              /* runtime */
+    int bus;                /* ZAudioBus */
+    bool spatial;           /* positional: volume and pan follow the distance to the listener (the primary camera) */
+    float min_dist, max_dist;
 } ZAudioSource;
 
 #define Z_CTRL_MAX_PARAMS 8

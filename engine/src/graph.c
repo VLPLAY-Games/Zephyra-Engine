@@ -87,6 +87,9 @@ static const ZNodeDef g_defs[ZN_COUNT] = {
     [ZN_STOP_ANIMATION] = {"stop_animation", "Stop Animation", "Animation", 1, 1, {{"", E, 0}}, {{"", E, 0}}, 0},
     [ZN_SET_ANIM_SPEED] = {"set_anim_speed", "Set Animation Speed", "Animation", 2, 1, {{"", E, 0}, {"Speed", F, 1}}, {{"", E, 0}}, 0},
     [ZN_SET_UI_TEXT]       = {"set_ui_text", "Set UI Text", "UI", 2, 1, {{"", E, 0}, {"Value", F, 0}}, {{"", E, 0}}, ZP_TEXT | ZP_TEXT2},
+    [ZN_PLAY_MUSIC]        = {"play_music", "Play Music", "Audio", 3, 1, {{"", E, 0}, {"Volume", F, 1}, {"Fade (s)", F, 1}}, {{"", E, 0}}, ZP_AUDIO},
+    [ZN_STOP_MUSIC]        = {"stop_music", "Stop Music", "Audio", 2, 1, {{"", E, 0}, {"Fade (s)", F, 1}}, {{"", E, 0}}, 0},
+    [ZN_SET_BUS_VOLUME]    = {"set_bus_volume", "Set Bus Volume", "Audio", 2, 1, {{"", E, 0}, {"Volume", F, 1}}, {{"", E, 0}}, ZP_TEXT},
     [ZN_SET_LANGUAGE]      = {"set_language", "Set Language", "Game", 1, 1, {{"", E, 0}}, {{"", E, 0}}, ZP_TEXT},
     [ZN_MOVE_ALONG_PATH]   = {"move_along_path", "Move Along Path", "Physics", 4, 1, {{"", E, 0}, {"Target X", F, 0}, {"Target Y", F, 0}, {"Speed", F, 3}}, {{"", E, 0}}, ZP_TEXT},
     [ZN_SET_ANIM_PARAM]    = {"set_anim_param", "Set Animator Parameter", "Animation", 2, 1, {{"", E, 0}, {"Value", F, 0}}, {{"", E, 0}}, ZP_TEXT | ZP_TEXT2},
@@ -608,6 +611,24 @@ static void emit_chain(const ZGraph *g, SB *sb, int node_id, int ind, int depth)
         char *t = cstr(n->text), *p = cstr(n->text2), *v = expr_in(g, n, 1, depth);
         sb_add(sb, "%*sz_sapi_set_ui_text(c, %s, %s, %s);\n", ind, "", t, p, v);
         z_free(t); z_free(p); z_free(v);
+        break;
+    }
+    case ZN_PLAY_MUSIC: {
+        char *t = cstr(n->text), *v = expr_in(g, n, 1, depth), *f = expr_in(g, n, 2, depth);
+        sb_add(sb, "%*sz_sapi_play_music(c, %s, %s, %s);\n", ind, "", t, v, f);
+        z_free(t); z_free(v); z_free(f);
+        break;
+    }
+    case ZN_STOP_MUSIC: {
+        char *f = expr_in(g, n, 1, depth);
+        sb_add(sb, "%*sz_sapi_stop_music(c, %s);\n", ind, "", f);
+        z_free(f);
+        break;
+    }
+    case ZN_SET_BUS_VOLUME: {
+        char *t = cstr(n->text), *v = expr_in(g, n, 1, depth);
+        sb_add(sb, "%*sz_sapi_set_bus_volume(c, %s, %s);\n", ind, "", t, v);
+        z_free(t); z_free(v);
         break;
     }
     case ZN_SET_LANGUAGE: {

@@ -27,8 +27,12 @@ typedef struct Voice {
     int id;
     const ZAudioClip *clip;
     double pos;      /* in frames */
-    float volume, pitch;
+    float volume, pitch, pan;
     bool loop, active;
+    int bus;
+    float fade_rate;     /* volume change per frame while fading */
+    float fade_target;
+    bool stop_at_target;
 } Voice;
 
 static struct {
@@ -36,6 +40,8 @@ static struct {
     bool ready, device;
     int rate;
     float master;
+    float bus_volume[Z_BUS_COUNT];
+    int music_voice;
     Voice voices[MAX_VOICES];
     int next_id;
 } A;
@@ -210,20 +216,108 @@ void z_audio_clip_cache_clear(void) {
 /* -------------------------------------------------------------------- mixer */
 
 static void ensure_lock(void) {
-    if (!A.ready) { mutex_init(&A.lock); A.ready = true; A.master = 1.0f; }
+    if (!A.ready) { mutex_init(&A.lock); A.ready = true; A.master = 1.0f; for (int i = 0; i < Z_BUS_COUNT; i++) A.bus_volume[i] = 1.0f; }
 }
 
-int z_audio_play(const ZAudioClip *clip, float volume, float pitch, bool loop) {
+ZAudioPlay z_audio_play_defaults(void) { return (ZAudioPlay){1.0f, 1.0f, 0.0f, false, Z_BUS_SFX}; }
+
+int z_audio_play_ex(const ZAudioClip *clip, ZAudioPlay p) {
     if (!clip || !clip->samples || clip->frames <= 0) return 0;
     ensure_lock();
     mutex_lock(&A.lock);
     Voice *slot = NULL;
     for (int i = 0; i < MAX_VOICES; i++) if (!A.voices[i].active) { slot = &A.voices[i]; break; }
     if (!slot) slot = &A.voices[0];   /* steal the first voice when all are busy */
-    *slot = (Voice){++A.next_id, clip, 0, volume, pitch > 0.01f ? pitch : 1.0f, loop, true};
+    *slot = (Voice){++A.next_id, clip, 0, p.volume, p.pitch > 0.01f ? p.pitch : 1.0f, z_clamp(p.pan, -1, 1), p.loop, true,
+                    p.bus >= 0 && p.bus < Z_BUS_COUNT ? p.bus : Z_BUS_SFX, 0, 0, false};
     int id = slot->id;
     mutex_unlock(&A.lock);
     return id;
+}
+
+int z_audio_play(const ZAudioClip *clip, float volume, float pitch, bool loop) {
+    ZAudioPlay p = z_audio_play_defaults();
+    p.volume = volume; p.pitch = pitch; p.loop = loop;
+    return z_audio_play_ex(clip, p);
+}
+
+void z_audio_set_bus_volume(int bus, float v) { ensure_lock(); if (bus >= 0 && bus < Z_BUS_COUNT) A.bus_volume[bus] = z_clamp(v, 0, 2); }
+float z_audio_bus_volume(int bus) { ensure_lock(); return bus >= 0 && bus < Z_BUS_COUNT ? A.bus_volume[bus] : 0; }
+
+int z_audio_bus_from_name(const char *name) {
+    static const char *names[Z_BUS_COUNT] = {"sfx", "music", "ui", "voice"};
+    for (int i = 0; i < Z_BUS_COUNT; i++) {
+        const char *a = name, *b = names[i];
+        while (*a && *b && (*a | 32) == *b) { a++; b++; }
+        if (!*a && !*b) return i;
+    }
+    return -1;
+}
+
+static Voice *voice_by_id(int id) {
+    for (int i = 0; i < MAX_VOICES; i++) if (A.voices[i].active && A.voices[i].id == id) return &A.voices[i];
+    return NULL;
+}
+
+void z_audio_voice_set_volume(int id, float v) {
+    ensure_lock();
+    mutex_lock(&A.lock);
+    Voice *vc = voice_by_id(id);
+    if (vc) { vc->volume = fmaxf(v, 0); vc->fade_rate = 0; }
+    mutex_unlock(&A.lock);
+}
+
+void z_audio_voice_set_pan(int id, float pan) {
+    ensure_lock();
+    mutex_lock(&A.lock);
+    Voice *vc = voice_by_id(id);
+    if (vc) vc->pan = z_clamp(pan, -1, 1);
+    mutex_unlock(&A.lock);
+}
+
+void z_audio_voice_fade(int id, float target, float seconds, bool stop_at_end) {
+    ensure_lock();
+    mutex_lock(&A.lock);
+    Voice *vc = voice_by_id(id);
+    if (vc) {
+        float frames = seconds * (float)(A.rate > 0 ? A.rate : 48000);
+        if (frames < 1) { vc->volume = fmaxf(target, 0); vc->fade_rate = 0; if (stop_at_end && target <= 0) vc->active = false; }
+        else { vc->fade_target = fmaxf(target, 0); vc->fade_rate = (vc->fade_target - vc->volume) / frames; vc->stop_at_target = stop_at_end; }
+    }
+    mutex_unlock(&A.lock);
+}
+
+int z_audio_music_play(const ZAudioClip *clip, float volume, float fade) {
+    ensure_lock();
+    mutex_lock(&A.lock);
+    int old = A.music_voice;
+    mutex_unlock(&A.lock);
+    if (old) z_audio_voice_fade(old, 0, fade, true);
+    ZAudioPlay p = z_audio_play_defaults();
+    p.volume = fade > 0 ? 0.0f : volume; p.loop = true; p.bus = Z_BUS_MUSIC;
+    int id = z_audio_play_ex(clip, p);
+    if (id && fade > 0) z_audio_voice_fade(id, volume, fade, false);
+    mutex_lock(&A.lock);
+    A.music_voice = id;
+    mutex_unlock(&A.lock);
+    return id;
+}
+
+void z_audio_music_stop(float fade) {
+    ensure_lock();
+    mutex_lock(&A.lock);
+    int old = A.music_voice;
+    A.music_voice = 0;
+    mutex_unlock(&A.lock);
+    if (old) z_audio_voice_fade(old, 0, fade, true);
+}
+
+void z_audio_spatial(ZVec2 listener, ZVec2 source, float min_dist, float max_dist, float *volume, float *pan) {
+    ZVec2 d = z_v2_sub(source, listener);
+    float dist = z_v2_len(d);
+    if (max_dist <= min_dist) max_dist = min_dist + 0.001f;
+    if (volume) *volume = dist <= min_dist ? 1.0f : dist >= max_dist ? 0.0f : 1.0f - (dist - min_dist) / (max_dist - min_dist);
+    if (pan) *pan = z_clamp(d.x / (0.5f * (min_dist + max_dist)), -1, 1);
 }
 
 void z_audio_stop(int id) {
@@ -277,9 +371,19 @@ void z_audio_mix(float *out, int frames) {
                 else { vc->active = false; break; }
             }
             int i1 = i0 + 1 < c->frames ? i0 + 1 : (vc->loop ? 0 : i0);
-            float t = (float)(vc->pos - i0), g = vc->volume;
-            out[i * 2] += (c->samples[i0 * 2] * (1 - t) + c->samples[i1 * 2] * t) * g;
-            out[i * 2 + 1] += (c->samples[i0 * 2 + 1] * (1 - t) + c->samples[i1 * 2 + 1] * t) * g;
+            if (vc->fade_rate != 0) {
+                vc->volume += vc->fade_rate;
+                if ((vc->fade_rate > 0 && vc->volume >= vc->fade_target) || (vc->fade_rate < 0 && vc->volume <= vc->fade_target)) {
+                    vc->volume = vc->fade_target;
+                    vc->fade_rate = 0;
+                    if (vc->stop_at_target) { vc->active = false; break; }
+                }
+            }
+            float t = (float)(vc->pos - i0), g = vc->volume * A.bus_volume[vc->bus];
+            float ang = (vc->pan + 1.0f) * 0.78539816f;   /* equal-power pan, centre = unity gain */
+            float gl = g * cosf(ang) * 1.41421356f, gr = g * sinf(ang) * 1.41421356f;
+            out[i * 2] += (c->samples[i0 * 2] * (1 - t) + c->samples[i1 * 2] * t) * gl;
+            out[i * 2 + 1] += (c->samples[i0 * 2 + 1] * (1 - t) + c->samples[i1 * 2 + 1] * t) * gr;
             vc->pos += vc->pitch;
         }
     }
