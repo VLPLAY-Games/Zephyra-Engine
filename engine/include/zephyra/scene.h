@@ -23,7 +23,8 @@ typedef enum ZComponentBit {
     Z_COMP_UI = 1u << 7,
     Z_COMP_PARTICLES = 1u << 8,
     Z_COMP_TILEMAP = 1u << 9,
-    Z_COMP_TIMELINE = 1u << 10
+    Z_COMP_TIMELINE = 1u << 10,
+    Z_COMP_LIGHT = 1u << 11
 } ZComponentBit;
 
 typedef struct ZTransform {
@@ -39,12 +40,25 @@ typedef struct ZSprite {
     float pixels_per_unit;
     int layer;          /* sorting layer / z-order, higher draws on top */
     bool flip_x, flip_y;
+    bool unlit;         /* drawn after the lighting pass: not darkened (emissive) */
 } ZSprite;
 
 typedef struct ZCamera {
     float ortho_size;   /* half of the vertical view height, world units */
     ZColor clear_color;
     bool primary;
+    /* following (runtime, see z_cameras_update) */
+    char follow[64];            /* entity name to follow; empty = none */
+    ZVec2 follow_offset;
+    float follow_speed;         /* 1/s, 0 = snap to the target */
+    ZVec2 dead_zone;            /* half extents the target may move inside before the camera follows */
+    bool use_bounds;
+    ZRect bounds;               /* world rectangle the view is kept inside */
+    float zoom_target;          /* > 0: ortho_size eases towards this */
+    float zoom_speed;
+    float shake_max;            /* world units of shake at full trauma */
+    float shake_decay;          /* trauma lost per second */
+    float trauma, shake_clock, shake_x, shake_y;   /* runtime */
 } ZCamera;
 
 typedef enum ZBodyType { Z_BODY_STATIC, Z_BODY_DYNAMIC, Z_BODY_KINEMATIC } ZBodyType;
@@ -68,6 +82,7 @@ typedef struct ZCollider {
     ZVec2 offset;
     bool is_trigger;
     float friction, restitution;
+    bool casts_shadow;  /* blocks shadow-casting lights */
 } ZCollider;
 
 #define Z_SCRIPT_MAX_VARS 16
@@ -148,6 +163,7 @@ typedef struct ZParticles {
     ZColor color_start, color_end;
     float rot_speed;            /* degrees / second */
     int layer;
+    bool unlit;                 /* not darkened by lighting (glowing effects) */
     int pending_burst;          /* runtime */
     float time;                 /* runtime: emitter clock */
 } ZParticles;
@@ -171,6 +187,7 @@ typedef struct ZTilemap {
     int width, height;          /* cells */
     float cell_size;            /* world units per cell */
     bool collide;               /* solid tiles become static colliders */
+    bool casts_shadow;          /* solid tiles block shadow-casting lights */
     int layer;
     unsigned char solid[Z_TILE_SOLID_BYTES];
     ZTerrain terrains[Z_TERRAIN_COUNT];
@@ -188,6 +205,21 @@ typedef struct ZTimelinePlayer {
 
 /* Prefab override bits: a Z_COMP_* bit means "this component differs from the prefab, keep it on refresh". */
 enum { Z_OVR_TRANSFORM = 1u << 20, Z_OVR_NAME = 1u << 21, Z_OVR_ACTIVE = 1u << 22 };
+
+typedef enum ZLightType { Z_LIGHT_POINT, Z_LIGHT_SPOT, Z_LIGHT_GLOBAL } ZLightType;
+
+/* 2D light. Lighting is on as soon as a scene contains any Light; Global lights provide the ambient colour. */
+typedef struct ZLight {
+    int type;                   /* ZLightType */
+    ZColor color;
+    float intensity;
+    float radius;               /* world units (point / spot) */
+    float falloff;              /* attenuation exponent: 1 = linear, higher = tighter core */
+    float angle;                /* spot direction, degrees relative to the entity rotation (0 = +X) */
+    float cone;                 /* spot full opening angle, degrees */
+    float cone_soft;            /* spot edge softness, degrees */
+    bool shadows;               /* occluded by shadow-casting colliders / tilemaps */
+} ZLight;
 
 typedef struct ZEntityData {
     uint32_t gen;       /* current generation of this slot */
@@ -210,6 +242,7 @@ typedef struct ZEntityData {
     ZTilemap tilemap;
     ZTimelinePlayer timeline;
     uint32_t override_mask; /* prefab instance parts that differ from the prefab */
+    ZLight light;
 } ZEntityData;
 
 typedef struct ZScene {
@@ -257,13 +290,22 @@ static inline ZEntity z_entity_handle(const ZEntityData *d, int index) {
 /* Rendering. Draws every active sprite sorted by layer then hierarchy order.
  * Caller binds the target and calls z_renderer_begin/end around it. */
 void z_scene_render(const ZScene *s);
+/* Same, restricted to lit or unlit (emissive) items; used by the lighting pass. */
+enum { Z_PASS_ALL = 0, Z_PASS_LIT = 1, Z_PASS_UNLIT = 2 };
+void z_scene_render_pass(const ZScene *s, int pass);
 ZEntity z_scene_primary_camera(const ZScene *s);
 /* World-space size of a sprite (explicit size, else texture size / pixels_per_unit). */
 ZVec2   z_sprite_size(const ZSprite *sp);
 /* Returns the topmost sprite entity under world point p, or Z_NULL_ENTITY. */
 ZEntity z_scene_pick(const ZScene *s, ZVec2 p);
 /* View-projection for a camera entity rendering into an aspect ratio. */
-ZMat4   z_camera_view_proj(const ZScene *s, ZEntity cam, float aspect);
+ZMat4   z_camera_view_proj(const ZScene *s, ZEntity cam, float aspect);   /* includes the current shake offset */
+
+/* Camera behaviour: follow target with smoothing / dead zone, bounds, zoom easing, shake decay.
+ * aspect = view width / height (needed to keep the view inside the bounds). */
+void    z_cameras_update(ZScene *s, float dt, float aspect);
+void    z_camera_shake(ZScene *s, ZEntity cam, float amount);        /* adds trauma, 0..1 */
+void    z_camera_defaults(ZCamera *c);
 
 /* Default-initialises a component and sets its mask bit. */
 void z_entity_add_rigidbody(ZEntityData *d);
@@ -272,6 +314,7 @@ void z_entity_add_audio(ZEntityData *d);
 void z_entity_add_animator(ZEntityData *d);
 void z_entity_add_ui(ZEntityData *d, ZUIType type);
 void z_entity_add_particles(ZEntityData *d);
+void z_entity_add_light(ZEntityData *d, ZLightType type);
 void z_entity_add_timeline(ZEntityData *d);
 void z_entity_add_tilemap(ZEntityData *d, int width, int height);
 void z_entity_remove_tilemap(ZEntityData *d);   /* frees the tile buffer */

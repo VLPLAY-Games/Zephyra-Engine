@@ -206,6 +206,8 @@ void panel_inspector() {
             if (ImGui::DragFloat("##ppu", &sp.pixels_per_unit, 0.5f, 1, 4096, "%.1f")) ed_mark_edited();
             begin_row("Sorting Layer");
             if (ImGui::DragInt("##layer", &sp.layer, 0.2f, -1000, 1000)) ed_mark_edited();
+            begin_row("Unlit (glows)");
+            if (ImGui::Checkbox("##unlit", &sp.unlit)) ed_mark_edited();
             begin_row("Flip");
             if (ImGui::Checkbox("X##fx", &sp.flip_x)) ed_mark_edited();
             ImGui::SameLine();
@@ -227,10 +229,44 @@ void panel_inspector() {
                         if (other != ed.selected) z_entity_get(&ed.scene, other)->camera.primary = false;
                 ed_mark_edited();
             }
+            begin_row("Follow");
+            {
+                if (ImGui::BeginCombo("##follow", c.follow[0] ? c.follow : "(none)")) {
+                    if (ImGui::Selectable("(none)")) { c.follow[0] = 0; ed_mark_edited(); }
+                    Z_SCENE_FOREACH(&ed.scene, fe)
+                        if (fe != ed.selected && ImGui::Selectable(z_entity_get(&ed.scene, fe)->name, !strcmp(c.follow, z_entity_get(&ed.scene, fe)->name))) {
+                            snprintf(c.follow, sizeof c.follow, "%s", z_entity_get(&ed.scene, fe)->name);
+                            ed_mark_edited();
+                        }
+                    ImGui::EndCombo();
+                }
+            }
+            if (c.follow[0]) {
+                if (vec2_row("Follow Offset", &c.follow_offset.x, 0.02f, 0)) ed_mark_edited();
+                begin_row("Follow Speed");
+                if (ImGui::DragFloat("##fsp", &c.follow_speed, 0.05f, 0, 100, c.follow_speed > 0 ? "%.1f /s" : "snap")) ed_mark_edited();
+                if (vec2_row("Dead Zone", &c.dead_zone.x, 0.02f, 0)) ed_mark_edited();
+            }
+            begin_row("Limit To Bounds");
+            if (ImGui::Checkbox("##ub", &c.use_bounds)) ed_mark_edited();
+            if (c.use_bounds) {
+                begin_row("Bounds Origin");
+                if (ImGui::DragFloat2("##bo", &c.bounds.x, 0.1f)) ed_mark_edited();
+                begin_row("Bounds Size");
+                if (ImGui::DragFloat2("##bs", &c.bounds.w, 0.1f, 0.1f, 10000)) ed_mark_edited();
+            }
+            begin_row("Zoom Speed");
+            if (ImGui::DragFloat("##zs", &c.zoom_speed, 0.05f, 0, 100, "%.1f /s")) ed_mark_edited();
+            begin_row("Shake Strength");
+            if (ImGui::DragFloat("##sm", &c.shake_max, 0.01f, 0, 10, "%.2f units")) ed_mark_edited();
+            begin_row("Shake Decay");
+            if (ImGui::DragFloat("##sd", &c.shake_decay, 0.02f, 0.05f, 20, "%.2f /s")) ed_mark_edited();
+            begin_row("Test Shake");
+            if (ImGui::Button("Shake", ImVec2(-FLT_MIN, 0))) z_camera_shake(&ed.scene, ed.selected, 0.8f);
             ImGui::EndTable();
         }
     }
-    bool remove_ui = false, remove_particles = false, remove_tilemap = false, remove_timeline = false;
+    bool remove_ui = false, remove_particles = false, remove_tilemap = false, remove_timeline = false, remove_light = false;
     bool remove_body = false, remove_collider = false, remove_script = false, remove_audio = false, remove_anim = false;
     if (d->mask & Z_COMP_RIGIDBODY) {
         if (component_header("Rigidbody 2D", &remove_body, Icon::Body, Z_COMP_RIGIDBODY) && begin_props("##body")) {
@@ -272,6 +308,8 @@ void panel_inspector() {
                 if (ImGui::DragFloat("##r", &c.radius, 0.01f, 0.01f, 1000, "%.3f")) ed_mark_edited();
             }
             if (vec2_row("Offset", &c.offset.x, 0.02f, 0)) ed_mark_edited();
+            begin_row("Casts Shadow");
+            if (ImGui::Checkbox("##cshadow", &c.casts_shadow)) ed_mark_edited();
             begin_row("Is Trigger");
             if (ImGui::Checkbox("##trig", &c.is_trigger)) ed_mark_edited();
             begin_row("Friction");
@@ -425,6 +463,8 @@ void panel_inspector() {
             if (ImGui::DragInt("##tl", &tm.layer, 0.2f, -1000, 1000)) ed_mark_edited();
             begin_row("Collide");
             if (ImGui::Checkbox("##tc", &tm.collide)) ed_mark_edited();
+            begin_row("Casts Shadows");
+            if (ImGui::Checkbox("##tsh", &tm.casts_shadow)) ed_mark_edited();
             ImGui::EndTable();
 
             // palette
@@ -566,6 +606,8 @@ void panel_inspector() {
             if (ImGui::ColorEdit4("##c1", &ps.color_end.r, ImGuiColorEditFlags_AlphaBar)) ed_mark_edited();
             begin_row("Spin (deg/s)");
             if (ImGui::DragFloat("##rs", &ps.rot_speed, 0.5f, -2000, 2000, "%.0f")) ed_mark_edited();
+            begin_row("Unlit (glows)");
+            if (ImGui::Checkbox("##pun", &ps.unlit)) ed_mark_edited();
             begin_row("Additive Blend");
             if (ImGui::Checkbox("##ad", &ps.additive)) ed_mark_edited();
             begin_row("World Space");
@@ -594,6 +636,37 @@ void panel_inspector() {
                 }
             }
             ImGui::EndTable();
+        }
+    }
+    if (d->mask & Z_COMP_LIGHT) {
+        if (component_header("Light 2D", &remove_light, Icon::Light, Z_COMP_LIGHT) && begin_props("##light")) {
+            ZLight &l = d->light;
+            begin_row("Type");
+            const char *types[] = {"Point", "Spot", "Global (ambient)"};
+            if (ImGui::Combo("##ltype", &l.type, types, 3)) ed_mark_edited();
+            begin_row("Color");
+            if (ImGui::ColorEdit3("##lcol", &l.color.r)) ed_mark_edited();
+            begin_row("Intensity");
+            if (ImGui::DragFloat("##lint", &l.intensity, 0.02f, 0, 20, "%.2f")) ed_mark_edited();
+            if (l.type != Z_LIGHT_GLOBAL) {
+                begin_row("Radius");
+                if (ImGui::DragFloat("##lrad", &l.radius, 0.05f, 0.1f, 200, "%.2f")) ed_mark_edited();
+                begin_row("Falloff");
+                if (ImGui::DragFloat("##lfo", &l.falloff, 0.02f, 0.1f, 8, "%.2f")) ed_mark_edited();
+                if (l.type == Z_LIGHT_SPOT) {
+                    begin_row("Direction");
+                    if (ImGui::DragFloat("##lang", &l.angle, 0.5f, -360, 360, "%.0f deg")) ed_mark_edited();
+                    begin_row("Cone Angle");
+                    if (ImGui::DragFloat("##lcone", &l.cone, 0.5f, 1, 360, "%.0f deg")) ed_mark_edited();
+                    begin_row("Cone Softness");
+                    if (ImGui::DragFloat("##lsoft", &l.cone_soft, 0.5f, 0, 90, "%.0f deg")) ed_mark_edited();
+                }
+                begin_row("Casts Shadows");
+                if (ImGui::Checkbox("##lsh", &l.shadows)) ed_mark_edited();
+            }
+            ImGui::EndTable();
+            if (l.type == Z_LIGHT_GLOBAL) ImGui::TextDisabled("Global lights add up to the ambient colour of the scene.");
+            else if (l.shadows) ImGui::TextDisabled("Shadows come from colliders and tilemaps with 'Casts Shadow'.");
         }
     }
     if (d->mask & Z_COMP_TIMELINE) {
@@ -714,6 +787,7 @@ void panel_inspector() {
             ImGui::EndTable();
         }
     }
+    if (remove_light) { d->mask &= ~Z_COMP_LIGHT; ed_mark_edited(); }
     if (remove_timeline) { d->mask &= ~Z_COMP_TIMELINE; ed_mark_edited(); }
     if (remove_particles) { d->mask &= ~Z_COMP_PARTICLES; ed_mark_edited(); }
     if (remove_tilemap) { z_entity_remove_tilemap(d); ed_mark_edited(); }
@@ -754,6 +828,12 @@ void panel_inspector() {
             ed_mark_edited();
         }
         if (ImGui::MenuItem("Script (Visual)", nullptr, false, !(d->mask & Z_COMP_SCRIPT))) { d->mask |= Z_COMP_SCRIPT; d->script.graph[0] = 0; ed_mark_edited(); }
+        if (ImGui::BeginMenu("Light 2D", !(d->mask & Z_COMP_LIGHT))) {
+            if (ImGui::MenuItem("Point")) { z_entity_add_light(d, Z_LIGHT_POINT); ed_mark_edited(); }
+            if (ImGui::MenuItem("Spot")) { z_entity_add_light(d, Z_LIGHT_SPOT); ed_mark_edited(); }
+            if (ImGui::MenuItem("Global (ambient)")) { z_entity_add_light(d, Z_LIGHT_GLOBAL); ed_mark_edited(); }
+            ImGui::EndMenu();
+        }
         if (ImGui::MenuItem("Timeline Player", nullptr, false, !(d->mask & Z_COMP_TIMELINE))) { z_entity_add_timeline(d); ed_mark_edited(); }
         if (ImGui::MenuItem("Tilemap", nullptr, false, !(d->mask & Z_COMP_TILEMAP))) {
             z_entity_add_tilemap(d, 20, 12);

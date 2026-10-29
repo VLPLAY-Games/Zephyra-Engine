@@ -65,6 +65,9 @@ typedef void GLvoid;
 #define GL_COLOR_ATTACHMENT0 0x8CE0
 #define GL_FRAMEBUFFER_COMPLETE 0x8CD5
 #define GL_VIEWPORT 0x0BA2
+#define GL_FRAMEBUFFER_BINDING 0x8CA6
+#define GL_TRIANGLE_STRIP 0x0005
+#define GL_DST_COLOR 0x0306
 #define GL_VERSION 0x1F02
 #define GL_RENDERER 0x1F01
 #define GL_VENDOR 0x1F00
@@ -109,6 +112,9 @@ typedef void GLvoid;
     X(void, glDeleteProgram, (GLuint)) \
     X(GLint, glGetUniformLocation, (GLuint, const GLchar *)) \
     X(void, glUniform1i, (GLint, GLint)) \
+    X(void, glUniform1f, (GLint, GLfloat)) \
+    X(void, glUniform2f, (GLint, GLfloat, GLfloat)) \
+    X(void, glUniform4f, (GLint, GLfloat, GLfloat, GLfloat, GLfloat)) \
     X(void, glUniformMatrix4fv, (GLint, GLsizei, GLboolean, const GLfloat *)) \
     X(void, glGenBuffers, (GLsizei, GLuint *)) \
     X(void, glDeleteBuffers, (GLsizei, const GLuint *)) \

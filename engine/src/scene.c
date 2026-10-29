@@ -151,6 +151,7 @@ ZEntity z_entity_copy_tree(ZScene *dst, const ZScene *src, ZEntity src_root, ZEn
     memcpy(d->prefab, copy.prefab, sizeof d->prefab);
     d->override_mask = copy.override_mask;
     d->particles = copy.particles; d->particles.pending_burst = 0;
+    d->light = copy.light;
     d->timeline = copy.timeline; d->timeline.started = d->timeline.playing = false; d->timeline.time = 0;
     d->tilemap = copy.tilemap;
     d->tilemap.tiles = NULL;
@@ -234,7 +235,7 @@ void z_entity_add_rigidbody(ZEntityData *d) {
 
 void z_entity_add_collider(ZEntityData *d) {
     d->mask |= Z_COMP_COLLIDER;
-    d->collider = (ZCollider){Z_SHAPE_BOX, {1, 1}, 0.5f, {0, 0}, false, 0.4f, 0.0f};
+    d->collider = (ZCollider){Z_SHAPE_BOX, {1, 1}, 0.5f, {0, 0}, false, 0.4f, 0.0f, false};
 }
 
 void z_entity_add_audio(ZEntityData *d) {
@@ -275,6 +276,12 @@ void z_entity_add_timeline(ZEntityData *d) {
     memset(&d->timeline, 0, sizeof d->timeline);
     d->timeline.speed = 1.0f;
     d->timeline.play_on_start = true;
+}
+
+void z_entity_add_light(ZEntityData *d, ZLightType type) {
+    d->mask |= Z_COMP_LIGHT;
+    d->light = (ZLight){type, {1, 0.95f, 0.8f, 1}, 1.0f, 5.0f, 1.4f, 0, 70, 12, false};
+    if (type == Z_LIGHT_GLOBAL) { d->light.color = (ZColor){0.32f, 0.36f, 0.5f, 1}; d->light.radius = 0; }
 }
 
 void z_entity_add_particles(ZEntityData *d) {
@@ -361,11 +368,15 @@ static DrawItem *gather(const ZScene *s, int *out_n, bool sprites_only) {
     return items;
 }
 
-void z_scene_render(const ZScene *s) {
+void z_scene_render(const ZScene *s) { z_scene_render_pass(s, Z_PASS_ALL); }
+
+void z_scene_render_pass(const ZScene *s, int pass) {
     int n;
     DrawItem *items = gather(s, &n, false);
     for (int i = 0; i < n; i++) {
         const ZEntityData *d = z_entity_get_const(s, items[i].e);
+        bool unlit = items[i].kind == DRAW_SPRITE ? d->sprite.unlit : items[i].kind == DRAW_PARTICLES ? d->particles.unlit : false;
+        if ((pass == Z_PASS_LIT && unlit) || (pass == Z_PASS_UNLIT && !unlit)) continue;
         if (items[i].kind == DRAW_TILEMAP) { z_tilemap_render(s, items[i].e); continue; }
         if (items[i].kind == DRAW_PARTICLES) { z_particles_render(s, items[i].e); continue; }
         SpriteView v = sprite_view(d);
@@ -406,11 +417,20 @@ ZEntity z_scene_primary_camera(const ZScene *s) {
     return first;
 }
 
+void z_camera_defaults(ZCamera *c) {
+    c->follow_speed = 6.0f;
+    c->shake_max = 0.35f;
+    c->shake_decay = 1.6f;
+    c->zoom_speed = 4.0f;
+}
+
 ZMat4 z_camera_view_proj(const ZScene *s, ZEntity cam, float aspect) {
     const ZEntityData *d = z_entity_get_const(s, cam);
     float h = d ? d->camera.ortho_size : 5.0f, w = h * aspect;
     ZMat4 proj = z_mat4_ortho(-w, w, -h, h, -1, 1);
-    ZMat4 view = z_mat4_inverse_affine(z_entity_world_matrix(s, cam));
+    ZMat4 world = z_entity_world_matrix(s, cam);
+    if (d) { world.m[12] += d->camera.shake_x; world.m[13] += d->camera.shake_y; }
+    ZMat4 view = z_mat4_inverse_affine(world);
     return z_mat4_mul(proj, view);
 }
 
@@ -450,30 +470,33 @@ static void out_printf(Out *o, const char *fmt, ...) {
 static void write_comps(Out *o, const ZEntityData *d, uint32_t only) {
     if ((d->mask & Z_COMP_SPRITE) && (!only || only == Z_COMP_SPRITE)) {
         const ZSprite *sp = &d->sprite;
-        out_printf(o, "sprite %g %g %g %g %g %g %g %d %d %d \"%s\"\n", sp->color.r, sp->color.g, sp->color.b, sp->color.a,
-                sp->size.x, sp->size.y, sp->pixels_per_unit, sp->layer, sp->flip_x, sp->flip_y, sp->texture);
+        out_printf(o, "sprite %g %g %g %g %g %g %g %d %d %d %d \"%s\"\n", sp->color.r, sp->color.g, sp->color.b, sp->color.a,
+                sp->size.x, sp->size.y, sp->pixels_per_unit, sp->layer, sp->flip_x, sp->flip_y, sp->unlit, sp->texture);
     }
-    if ((d->mask & Z_COMP_CAMERA) && (!only || only == Z_COMP_CAMERA))
-        out_printf(o, "camera %g %g %g %g %g %d\n", d->camera.ortho_size, d->camera.clear_color.r, d->camera.clear_color.g,
-                d->camera.clear_color.b, d->camera.clear_color.a, d->camera.primary);
+    if ((d->mask & Z_COMP_CAMERA) && (!only || only == Z_COMP_CAMERA)) {
+        const ZCamera *c = &d->camera;
+        out_printf(o, "camera %g %g %g %g %g %d\n", c->ortho_size, c->clear_color.r, c->clear_color.g, c->clear_color.b, c->clear_color.a, c->primary);
+        out_printf(o, "camrig %g %g %g %g %g %d %g %g %g %g %g %g %g \"%s\"\n", c->follow_offset.x, c->follow_offset.y, c->follow_speed, c->dead_zone.x,
+                   c->dead_zone.y, c->use_bounds, c->bounds.x, c->bounds.y, c->bounds.w, c->bounds.h, c->zoom_speed, c->shake_max, c->shake_decay, c->follow);
+    }
     if ((d->mask & Z_COMP_RIGIDBODY) && (!only || only == Z_COMP_RIGIDBODY))
         out_printf(o, "rigidbody %d %g %g %g %g %d\n", d->body.type, d->body.mass, d->body.gravity_scale, d->body.linear_drag,
                 d->body.angular_drag, d->body.fixed_rotation);
     if ((d->mask & Z_COMP_COLLIDER) && (!only || only == Z_COMP_COLLIDER))
-        out_printf(o, "collider %d %g %g %g %g %g %d %g %g\n", d->collider.shape, d->collider.size.x, d->collider.size.y,
+        out_printf(o, "collider %d %g %g %g %g %g %d %g %g %d\n", d->collider.shape, d->collider.size.x, d->collider.size.y,
                 d->collider.radius, d->collider.offset.x, d->collider.offset.y, d->collider.is_trigger,
-                d->collider.friction, d->collider.restitution);
+                d->collider.friction, d->collider.restitution, d->collider.casts_shadow);
     if ((d->mask & Z_COMP_PARTICLES) && (!only || only == Z_COMP_PARTICLES)) {
         const ZParticles *q = &d->particles;
         out_printf(o, "particles %d %d %d %d %d %d %g %d %g %g %g %g %g %g %g %g %g %g %g %g %g %g %g %g %g %g %g %g %g %g %g %g %d \"%s\"\n",
                 q->playing, q->loop, q->world_space, q->additive, q->auto_destroy, q->max_particles, q->rate, q->burst, q->duration,
                 q->life_min, q->life_max, q->speed_min, q->speed_max, q->angle, q->spread, q->radius, q->gravity.x, q->gravity.y,
                 q->size_start, q->size_end, q->color_start.r, q->color_start.g, q->color_start.b, q->color_start.a, q->color_end.r,
-                q->color_end.g, q->color_end.b, q->color_end.a, q->rot_speed, 0.0f, 0.0f, 0.0f, q->layer, q->texture);
+                q->color_end.g, q->color_end.b, q->color_end.a, q->rot_speed, q->unlit ? 1.0f : 0.0f, 0.0f, 0.0f, q->layer, q->texture);
     }
     if ((d->mask & Z_COMP_TILEMAP) && (!only || only == Z_COMP_TILEMAP) && d->tilemap.tiles) {
         const ZTilemap *t = &d->tilemap;
-        out_printf(o, "tilemap %d %d %g %d %d %d %d \"%s\"\n", t->width, t->height, t->cell_size, t->tile_w, t->tile_h, t->collide, t->layer, t->tileset);
+        out_printf(o, "tilemap %d %d %g %d %d %d %d %d \"%s\"\n", t->width, t->height, t->cell_size, t->tile_w, t->tile_h, t->collide, t->layer, t->casts_shadow, t->tileset);
         for (int k = 0; k < Z_TERRAIN_COUNT; k++) {
             if (!t->terrains[k].enabled) continue;
             out_printf(o, "terrain %d \"%s\"", k, t->terrains[k].name);
@@ -489,6 +512,9 @@ static void write_comps(Out *o, const ZEntityData *d, uint32_t only) {
             out_printf(o, "\n");
         }
     }
+    if ((d->mask & Z_COMP_LIGHT) && (!only || only == Z_COMP_LIGHT))
+        out_printf(o, "light %d %g %g %g %g %g %g %g %g %g %g %d\n", d->light.type, d->light.color.r, d->light.color.g, d->light.color.b, d->light.color.a,
+                   d->light.intensity, d->light.radius, d->light.falloff, d->light.angle, d->light.cone, d->light.cone_soft, d->light.shadows);
     if ((d->mask & Z_COMP_TIMELINE) && (!only || only == Z_COMP_TIMELINE)) out_printf(o, "timeline %g %d \"%s\"\n", d->timeline.speed, d->timeline.play_on_start, d->timeline.asset);
     if ((d->mask & Z_COMP_UI) && (!only || only == Z_COMP_UI)) {
         const ZUI *u = &d->ui;
@@ -603,10 +629,10 @@ bool z_scene_load(ZScene *s, const char *path) {
                        &d->transform.rotation, &d->transform.scale.x, &d->transform.scale.y);
             } else if (strncmp(line, "sprite ", 7) == 0) {
                 ZSprite *sp = &d->sprite;
-                int fx = 0, fy = 0;
-                sscanf(line + 7, "%f %f %f %f %f %f %f %d %d %d", &sp->color.r, &sp->color.g, &sp->color.b, &sp->color.a,
-                       &sp->size.x, &sp->size.y, &sp->pixels_per_unit, &sp->layer, &fx, &fy);
-                sp->flip_x = fx; sp->flip_y = fy;
+                int fx = 0, fy = 0, ul = 0;
+                sscanf(line + 7, "%f %f %f %f %f %f %f %d %d %d %d", &sp->color.r, &sp->color.g, &sp->color.b, &sp->color.a,
+                       &sp->size.x, &sp->size.y, &sp->pixels_per_unit, &sp->layer, &fx, &fy, &ul);
+                sp->flip_x = fx; sp->flip_y = fy; sp->unlit = ul != 0;
                 sp->texture[0] = 0;
                 read_quoted(line, sp->texture, sizeof sp->texture);
                 d->mask |= Z_COMP_SPRITE;
@@ -617,11 +643,11 @@ bool z_scene_load(ZScene *s, const char *path) {
                        &d->body.angular_drag, &fixed);
                 d->body.type = (ZBodyType)type; d->body.fixed_rotation = fixed != 0;
             } else if (strncmp(line, "collider ", 9) == 0) {
-                int shape = 0, trig = 0;
+                int shape = 0, trig = 0, sh = 0;
                 z_entity_add_collider(d);
-                sscanf(line + 9, "%d %f %f %f %f %f %d %f %f", &shape, &d->collider.size.x, &d->collider.size.y, &d->collider.radius,
-                       &d->collider.offset.x, &d->collider.offset.y, &trig, &d->collider.friction, &d->collider.restitution);
-                d->collider.shape = (ZShapeType)shape; d->collider.is_trigger = trig != 0;
+                sscanf(line + 9, "%d %f %f %f %f %f %d %f %f %d", &shape, &d->collider.size.x, &d->collider.size.y, &d->collider.radius,
+                       &d->collider.offset.x, &d->collider.offset.y, &trig, &d->collider.friction, &d->collider.restitution, &sh);
+                d->collider.shape = (ZShapeType)shape; d->collider.is_trigger = trig != 0; d->collider.casts_shadow = sh != 0;
             } else if (strncmp(line, "particles ", 10) == 0) {
                 ZParticles *q = &d->particles;
                 int pl, lp, ws, ad, ac, mp, bu, lay;
@@ -634,18 +660,18 @@ bool z_scene_load(ZScene *s, const char *path) {
                                  &q->color_end.b, &q->color_end.a, &q->rot_speed, &dummy[0], &dummy[1], &dummy[2], &lay);
                 if (got >= 33) {
                     q->playing = pl; q->loop = lp; q->world_space = ws; q->additive = ad; q->auto_destroy = ac;
-                    q->max_particles = mp; q->burst = bu; q->layer = lay;
+                    q->max_particles = mp; q->burst = bu; q->layer = lay; q->unlit = dummy[0] != 0.0f;
                 }
                 read_quoted(line, q->texture, sizeof q->texture);
             } else if (strncmp(line, "tilemap ", 8) == 0) {
-                int w = 1, h = 1, collide = 0;
+                int w = 1, h = 1, collide = 0, shadow = 0;
                 float cs = 1;
                 ZTilemap *t = &d->tilemap;
                 z_entity_add_tilemap(d, 1, 1);
-                sscanf(line + 8, "%d %d %f %d %d %d %d", &w, &h, &cs, &t->tile_w, &t->tile_h, &collide, &t->layer);
+                sscanf(line + 8, "%d %d %f %d %d %d %d %d", &w, &h, &cs, &t->tile_w, &t->tile_h, &collide, &t->layer, &shadow);
                 if (w < 1 || h < 1 || w > 1024 || h > 1024) { w = 1; h = 1; }
                 z_tilemap_init(t, w, h);
-                t->cell_size = cs; t->collide = collide != 0;
+                t->cell_size = cs; t->collide = collide != 0; t->casts_shadow = shadow != 0;
                 read_quoted(line, t->tileset, sizeof t->tileset);
                 tile_row = h - 1;
             } else if (strncmp(line, "terrain ", 8) == 0) {
@@ -666,6 +692,20 @@ bool z_scene_load(ZScene *s, const char *path) {
                 int v, used, x = 0;
                 while (tile_row >= 0 && sscanf(p, "%d%n", &v, &used) == 1) { z_tilemap_set(&d->tilemap, x++, tile_row, v); p += used; }
                 tile_row--;
+            } else if (strncmp(line, "light ", 6) == 0) {
+                ZLight *l = &d->light;
+                int type = 0, sh = 0;
+                z_entity_add_light(d, Z_LIGHT_POINT);
+                sscanf(line + 6, "%d %f %f %f %f %f %f %f %f %f %f %d", &type, &l->color.r, &l->color.g, &l->color.b, &l->color.a, &l->intensity,
+                       &l->radius, &l->falloff, &l->angle, &l->cone, &l->cone_soft, &sh);
+                l->type = type; l->shadows = sh != 0;
+            } else if (strncmp(line, "camrig ", 7) == 0) {
+                ZCamera *c = &d->camera;
+                int ub = 0;
+                sscanf(line + 7, "%f %f %f %f %f %d %f %f %f %f %f %f %f", &c->follow_offset.x, &c->follow_offset.y, &c->follow_speed, &c->dead_zone.x,
+                       &c->dead_zone.y, &ub, &c->bounds.x, &c->bounds.y, &c->bounds.w, &c->bounds.h, &c->zoom_speed, &c->shake_max, &c->shake_decay);
+                c->use_bounds = ub != 0;
+                read_quoted(line, c->follow, sizeof c->follow);
             } else if (strncmp(line, "timeline ", 9) == 0) {
                 int pos = 1;
                 z_entity_add_timeline(d);
@@ -717,6 +757,7 @@ bool z_scene_load(ZScene *s, const char *path) {
                        &d->camera.clear_color.b, &d->camera.clear_color.a, &primary);
                 d->camera.primary = primary != 0;
                 d->mask |= Z_COMP_CAMERA;
+                z_camera_defaults(&d->camera);
             }
         }
     }
@@ -770,4 +811,60 @@ static PrefabCache *prefab_get(const char *path) {
 const ZScene *z_prefab_scene(const char *path) {
     PrefabCache *c = prefab_get(path);
     return c && c->ok ? &c->scene : NULL;
+}
+
+
+/* ------------------------------------------------------------------ cameras */
+
+static ZEntity find_named(const ZScene *s, const char *name) {
+    for (int i = 0; i < s->count; i++)
+        if (s->slots[i].alive && !strcmp(s->slots[i].name, name)) return z_entity_handle(&s->slots[i], i);
+    return Z_NULL_ENTITY;
+}
+
+void z_camera_shake(ZScene *s, ZEntity cam, float amount) {
+    ZEntityData *d = z_entity_get(s, cam);
+    if (d && (d->mask & Z_COMP_CAMERA)) d->camera.trauma = z_clamp(d->camera.trauma + amount, 0, 1);
+}
+
+void z_cameras_update(ZScene *s, float dt, float aspect) {
+    for (int i = 0; i < s->count; i++) {
+        ZEntityData *d = &s->slots[i];
+        if (!d->alive || !(d->mask & Z_COMP_CAMERA)) continue;
+        ZEntity e = z_entity_handle(d, i);
+        ZCamera *c = &d->camera;
+        ZMat4 m = z_entity_world_matrix(s, e);
+        ZVec2 pos = z_v2(m.m[12], m.m[13]);
+
+        if (c->zoom_target > 0.01f) {
+            float k = c->zoom_speed > 0 ? 1.0f - expf(-c->zoom_speed * dt) : 1.0f;
+            c->ortho_size += (c->zoom_target - c->ortho_size) * k;
+            if (fabsf(c->zoom_target - c->ortho_size) < 0.001f) { c->ortho_size = c->zoom_target; c->zoom_target = 0; }
+        }
+        if (c->follow[0]) {
+            ZEntity t = find_named(s, c->follow);
+            if (t) {
+                ZMat4 tm = z_entity_world_matrix(s, t);
+                ZVec2 want = z_v2(tm.m[12] + c->follow_offset.x, tm.m[13] + c->follow_offset.y);
+                float dx = want.x - pos.x, dy = want.y - pos.y;
+                dx = fabsf(dx) <= c->dead_zone.x ? 0 : dx - (dx > 0 ? c->dead_zone.x : -c->dead_zone.x);
+                dy = fabsf(dy) <= c->dead_zone.y ? 0 : dy - (dy > 0 ? c->dead_zone.y : -c->dead_zone.y);
+                float k = c->follow_speed > 0 ? 1.0f - expf(-c->follow_speed * dt) : 1.0f;
+                pos.x += dx * k;
+                pos.y += dy * k;
+            }
+        }
+        if (c->use_bounds && c->bounds.w > 0 && c->bounds.h > 0) {   /* keep the whole view inside the rectangle */
+            float hh = c->ortho_size, hw = hh * aspect;
+            pos.x = c->bounds.w <= 2 * hw ? c->bounds.x + c->bounds.w * 0.5f : z_clamp(pos.x, c->bounds.x + hw, c->bounds.x + c->bounds.w - hw);
+            pos.y = c->bounds.h <= 2 * hh ? c->bounds.y + c->bounds.h * 0.5f : z_clamp(pos.y, c->bounds.y + hh, c->bounds.y + c->bounds.h - hh);
+        }
+        if (pos.x != m.m[12] || pos.y != m.m[13]) z_entity_set_world_position(s, e, pos);
+
+        c->trauma = fmaxf(0.0f, c->trauma - c->shake_decay * dt);
+        c->shake_clock += dt;
+        float amt = c->trauma * c->trauma * c->shake_max;
+        c->shake_x = amt * sinf(c->shake_clock * 53.1f) * cosf(c->shake_clock * 31.7f);
+        c->shake_y = amt * sinf(c->shake_clock * 47.3f + 1.3f) * cosf(c->shake_clock * 29.9f);
+    }
 }

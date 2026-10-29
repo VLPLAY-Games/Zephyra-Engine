@@ -86,6 +86,13 @@ void draw_icon(ImDrawList *dl, Icon icon, ImVec2 c, float size, ImU32 col) {
     case Icon::Entity:
         dl->AddRect(ImVec2(c.x - h * 0.6f, c.y - h * 0.6f), ImVec2(c.x + h * 0.6f, c.y + h * 0.6f), col, 2, th, ImDrawFlags_None);
         break;
+    case Icon::Light:
+        dl->AddCircleFilled(c, h * 0.38f, col);
+        for (int i = 0; i < 8; i++) {
+            float a = (float)i * Z_PI / 4;
+            dl->AddLine(ImVec2(c.x + cosf(a) * h * 0.6f, c.y + sinf(a) * h * 0.6f), ImVec2(c.x + cosf(a) * h * 0.95f, c.y + sinf(a) * h * 0.95f), col, th);
+        }
+        break;
     case Icon::Timeline:
         dl->AddLine(ImVec2(c.x - h * 0.9f, c.y + h * 0.6f), ImVec2(c.x + h * 0.9f, c.y + h * 0.6f), col, th);
         for (int i = 0; i < 3; i++) {

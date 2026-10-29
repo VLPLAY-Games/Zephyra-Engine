@@ -142,6 +142,20 @@ void z_sapi_stop_timeline(ZGraphCtx *c, const char *target) {
     if (d && (d->mask & Z_COMP_TIMELINE)) d->timeline.playing = false;
 }
 
+void z_sapi_camera_shake(ZGraphCtx *c, float amount) { z_camera_shake(c->scene, z_scene_primary_camera(c->scene), amount); }
+void z_sapi_set_camera_zoom(ZGraphCtx *c, float size) {
+    ZEntityData *d = z_entity_get(c->scene, z_scene_primary_camera(c->scene));
+    if (d && size > 0.05f) d->camera.zoom_target = size;
+}
+void z_sapi_set_camera_target(ZGraphCtx *c, const char *name) {
+    ZEntityData *d = z_entity_get(c->scene, z_scene_primary_camera(c->scene));
+    if (d) snprintf(d->camera.follow, sizeof d->camera.follow, "%s", name);
+}
+void z_sapi_set_light_intensity(ZGraphCtx *c, const char *target, float v) {
+    ZEntityData *d = z_entity_get(c->scene, target_or_self(c, target));
+    if (d && (d->mask & Z_COMP_LIGHT)) d->light.intensity = v < 0 ? 0 : v;
+}
+
 float z_sapi_key_down(ZGraphCtx *c, int key) {
     return c->rt->input && key > 0 && key < Z_KEY_COUNT && c->rt->input->key_down[key] ? 1.0f : 0.0f;
 }
@@ -278,6 +292,10 @@ static void exec_node(Interp *I, int id, int depth) {
     case ZN_CANCEL_DELAYS: z_sapi_cancel_delays(c); break;
     case ZN_PLAY_TIMELINE: z_sapi_play_timeline(c, n->text); break;
     case ZN_STOP_TIMELINE: z_sapi_stop_timeline(c, n->text); break;
+    case ZN_CAMERA_SHAKE: z_sapi_camera_shake(c, IN(1)); break;
+    case ZN_SET_CAMERA_ZOOM: z_sapi_set_camera_zoom(c, IN(1)); break;
+    case ZN_SET_CAMERA_TARGET: z_sapi_set_camera_target(c, n->text); break;
+    case ZN_SET_LIGHT_INTENSITY: z_sapi_set_light_intensity(c, n->text, IN(1)); break;
     case ZN_PRINT: z_sapi_print(c, n->text, IN(1)); break;
     default: break;
     }
@@ -464,6 +482,7 @@ void z_runtime_update(ZRuntime *rt, float dt) {
         for (int i = 0; i < n; i++) dispatch(rt, clicked[i], EV_UI_CLICK, Z_NULL_ENTITY, 0);
     }
     run_timers(rt, dt);
+    z_cameras_update(s, dt, rt->view_h > 0 ? (float)rt->view_w / (float)rt->view_h : 16.0f / 9.0f);
     z_timelines_update(s, dt);
     flush_destroys(rt);
     z_animators_update(s, dt);

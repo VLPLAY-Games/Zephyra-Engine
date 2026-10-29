@@ -118,6 +118,11 @@ int main(int argc, char **argv) {
         if (autotest && frame_no == 30) {
             if (!strcmp(autotest, "graph")) ed_open_graph("Assets/Scripts/PlayerController.zgraph");
             else if (!strcmp(autotest, "play")) ed_play();
+            else if (!strcmp(autotest, "light") || !strcmp(autotest, "camera")) {
+                Z_SCENE_FOREACH(&ed.scene, e)
+                    if (!strcmp(z_entity_get(&ed.scene, e)->name, !strcmp(autotest, "light") ? "Campfire Light" : "Main Camera")) ed.selected = e;
+                ed.focus_scene_tab = true;
+            }
             else if (!strcmp(autotest, "paint") || !strcmp(autotest, "fire")) {
                 Z_SCENE_FOREACH(&ed.scene, e)
                     if (!strcmp(z_entity_get(&ed.scene, e)->name, !strcmp(autotest, "paint") ? "Level" : "Campfire")) ed.selected = e;
@@ -204,6 +209,7 @@ int main(int argc, char **argv) {
     ImGui::DestroyContext();
     z_rt_destroy(&ed.scene_rt);
     z_rt_destroy(&ed.game_rt);
+    z_lighting_shutdown();
     z_renderer_shutdown();
     z_window_destroy(ed.window);
 #ifndef _WIN32

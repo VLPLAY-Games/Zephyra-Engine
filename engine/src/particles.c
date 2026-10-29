@@ -74,7 +74,7 @@ void z_particles_apply_preset(ZParticles *ps, ZParticlePreset preset) {
     ps->angle = 90; ps->spread = 30;
     switch (preset) {
     case Z_PARTICLES_FIRE:
-        ps->additive = true; ps->rate = 60; ps->life_min = 0.5f; ps->life_max = 1.0f; ps->speed_min = 0.8f; ps->speed_max = 1.8f;
+        ps->additive = true; ps->unlit = true; ps->rate = 60; ps->life_min = 0.5f; ps->life_max = 1.0f; ps->speed_min = 0.8f; ps->speed_max = 1.8f;
         ps->spread = 25; ps->radius = 0.15f; ps->gravity = (ZVec2){0, 1.2f}; ps->size_start = 0.35f; ps->size_end = 0.05f;
         ps->color_start = (ZColor){1.0f, 0.65f, 0.15f, 0.9f}; ps->color_end = (ZColor){0.9f, 0.1f, 0.0f, 0.0f};
         break;
@@ -84,12 +84,12 @@ void z_particles_apply_preset(ZParticles *ps, ZParticlePreset preset) {
         ps->color_start = (ZColor){0.5f, 0.5f, 0.5f, 0.55f}; ps->color_end = (ZColor){0.2f, 0.2f, 0.2f, 0};
         break;
     case Z_PARTICLES_SPARKS:
-        ps->additive = true; ps->rate = 40; ps->life_min = 0.3f; ps->life_max = 0.8f; ps->speed_min = 2; ps->speed_max = 5; ps->spread = 70;
+        ps->additive = true; ps->unlit = true; ps->rate = 40; ps->life_min = 0.3f; ps->life_max = 0.8f; ps->speed_min = 2; ps->speed_max = 5; ps->spread = 70;
         ps->gravity = (ZVec2){0, -6}; ps->size_start = 0.09f; ps->size_end = 0.02f;
         ps->color_start = (ZColor){1, 0.9f, 0.5f, 1}; ps->color_end = (ZColor){1, 0.4f, 0.1f, 0};
         break;
     case Z_PARTICLES_EXPLOSION:
-        ps->additive = true; ps->loop = false; ps->auto_destroy = false; ps->rate = 0; ps->burst = 80; ps->duration = 0.1f;
+        ps->additive = true; ps->unlit = true; ps->loop = false; ps->auto_destroy = false; ps->rate = 0; ps->burst = 80; ps->duration = 0.1f;
         ps->life_min = 0.4f; ps->life_max = 0.9f; ps->speed_min = 2; ps->speed_max = 7; ps->spread = 360; ps->gravity = (ZVec2){0, -2};
         ps->size_start = 0.3f; ps->size_end = 0.02f;
         ps->color_start = (ZColor){1, 0.8f, 0.3f, 1}; ps->color_end = (ZColor){0.8f, 0.1f, 0, 0};
@@ -100,7 +100,7 @@ void z_particles_apply_preset(ZParticles *ps, ZParticlePreset preset) {
         ps->color_start = (ZColor){1, 1, 1, 0.9f}; ps->color_end = (ZColor){1, 1, 1, 0.2f};
         break;
     default:
-        ps->additive = true; ps->rate = 30; ps->life_min = 0.8f; ps->life_max = 1.6f; ps->speed_min = 0.3f; ps->speed_max = 1.0f; ps->spread = 360;
+        ps->additive = true; ps->unlit = true; ps->rate = 30; ps->life_min = 0.8f; ps->life_max = 1.6f; ps->speed_min = 0.3f; ps->speed_max = 1.0f; ps->spread = 360;
         ps->radius = 0.4f; ps->gravity = (ZVec2){0, 0.5f}; ps->size_start = 0.12f; ps->size_end = 0.0f;
         ps->color_start = (ZColor){0.5f, 0.8f, 1, 1}; ps->color_end = (ZColor){0.7f, 0.3f, 1, 0};
         break;

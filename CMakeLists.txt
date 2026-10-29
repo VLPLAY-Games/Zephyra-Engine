@@ -37,3 +37,6 @@ add_test(NAME timeline COMMAND timeline_test WORKING_DIRECTORY ${CMAKE_BINARY_DI
 add_executable(prefab_override_test tests/prefab_override_test.c)
 target_link_libraries(prefab_override_test PRIVATE zephyra)
 add_test(NAME prefab_overrides COMMAND prefab_override_test WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+add_executable(camera_light_test tests/camera_light_test.c)
+target_link_libraries(camera_light_test PRIVATE zephyra)
+add_test(NAME camera_light COMMAND camera_light_test WORKING_DIRECTORY ${CMAKE_BINARY_DIR})

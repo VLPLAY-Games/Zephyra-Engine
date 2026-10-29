@@ -229,8 +229,13 @@ static void flush(void) {
     glUniform1i(R.u_tex, 0);
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, R.bound_tex);
-    if (R.blend == Z_BLEND_ADDITIVE) glBlendFunc(GL_SRC_ALPHA, GL_ONE);
-    else glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
+    switch (R.blend) {
+    case Z_BLEND_ADDITIVE: glBlendFunc(GL_SRC_ALPHA, GL_ONE); break;
+    case Z_BLEND_MULTIPLY: glBlendFunc(GL_DST_COLOR, GL_ZERO); break;
+    case Z_BLEND_SHADOW: glBlendFunc(GL_ZERO, GL_ONE_MINUS_SRC_ALPHA); break;
+    case Z_BLEND_ADD: glBlendFunc(GL_ONE, GL_ONE); break;
+    default: glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA); break;
+    }
     glBindVertexArray(R.vao);
     glBindBuffer(GL_ARRAY_BUFFER, R.vbo);
     glBufferSubData(GL_ARRAY_BUFFER, 0, (GLsizeiptr)(sizeof(Vertex) * (size_t)R.count), R.verts);
@@ -322,6 +327,13 @@ void z_draw_sprite(const ZTexture *tex, ZMat4 model, ZVec2 size, ZColor c, ZRect
         /* image row 0 is the top, world +Y is up, so flip V by default */
         v[i] = (Vertex){p.x, p.y, uv.x + u * uv.w, uv.y + (1 - t) * uv.h, c.r, c.g, c.b, c.a};
     }
+    R.stats.quads++;
+}
+
+void z_draw_quad_points(const ZTexture *tex, const ZVec2 p[4], ZColor c) {
+    Vertex *v = reserve(MODE_QUADS, tex ? tex->id : R.white.id, 4);
+    static const float u[4] = {0, 1, 1, 0}, t[4] = {0, 0, 1, 1};
+    for (int i = 0; i < 4; i++) v[i] = (Vertex){p[i].x, p[i].y, u[i], t[i], c.r, c.g, c.b, c.a};
     R.stats.quads++;
 }
 

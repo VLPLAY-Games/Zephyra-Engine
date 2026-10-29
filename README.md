@@ -90,12 +90,27 @@ keyframed position / rotation / scale / colour / active tracks and event tracks 
 (step / linear / smooth). Attach one with the *Timeline Player* component or the *Play Timeline* node; scrub in the editor and
 press Reset to roll the scene back.
 
+## Lighting
+
+`Light 2D` component: **Global** lights add up to the ambient colour, **Point** and **Spot** lights have colour, intensity,
+radius, falloff exponent and (spot) direction / cone / edge softness. A scene is lit as soon as it contains any light.
+Lights with *Casts Shadows* are blocked by colliders and tilemaps marked *Casts Shadow* (hard shadows from shadow volumes,
+one scratch target per shadowed light, max 32 lights). Sprites and particles can be *Unlit* so they glow instead of being
+darkened (they always draw on top of the lit picture). Toggle the preview with the sun button in the toolbar. Node
+*Set Light Intensity*.
+
+## Camera
+
+The `Camera` component can **follow** an entity by name with smoothing, offset and a dead zone, stay inside **world bounds**,
+ease its **zoom** and **shake** (trauma model with decay). Bounds and dead zone are drawn when the camera is selected; the
+runtime applies the rig during play. Nodes: *Camera Shake*, *Set Camera Zoom*, *Set Camera Target*.
+
 ## Tests
 
 ```bash
-ctest --test-dir build --output-on-failure   # physics, interpreter-vs-generated-C (all node types), audio, animation, UI layout/scroll/clicks, prefabs (nesting, overrides), tilemaps (auto-tiling), particles, timelines, delays
+ctest --test-dir build --output-on-failure   # physics, interpreter-vs-generated-C (all node types), audio, animation, UI layout/scroll/clicks, prefabs (nesting, overrides), tilemaps (auto-tiling), particles, timelines, delays, camera rig, shadow geometry
 ```
 
 ## Roadmap
 
-Sprite culling, per-property (finer than per-component) prefab overrides, particle sub-emitters and collisions, timeline curves and camera tracks, UI animation and text wrapping, MP3 import, positional audio, asset import settings, Windows build verification.
+Normal-mapped lights, soft shadows, camera cinematics on timelines, sprite culling, per-property (finer than per-component) prefab overrides, particle sub-emitters and collisions, timeline curves and camera tracks, UI animation and text wrapping, MP3 import, positional audio, asset import settings, Windows build verification.

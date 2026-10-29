@@ -94,6 +94,10 @@ static const ZNodeDef g_defs[ZN_COUNT] = {
     [ZN_CANCEL_DELAYS]  = {"cancel_delays", "Cancel Delays", "Flow", 1, 1, {{"", E, 0}}, {{"", E, 0}}, 0},
     [ZN_PLAY_TIMELINE]  = {"play_timeline", "Play Timeline", "Timeline", 1, 1, {{"", E, 0}}, {{"", E, 0}}, ZP_TEXT},
     [ZN_STOP_TIMELINE]  = {"stop_timeline", "Stop Timeline", "Timeline", 1, 1, {{"", E, 0}}, {{"", E, 0}}, ZP_TEXT},
+    [ZN_CAMERA_SHAKE]      = {"camera_shake", "Camera Shake", "Camera", 2, 1, {{"", E, 0}, {"Amount", F, 0.6f}}, {{"", E, 0}}, 0},
+    [ZN_SET_CAMERA_ZOOM]   = {"set_camera_zoom", "Set Camera Zoom", "Camera", 2, 1, {{"", E, 0}, {"Size", F, 5}}, {{"", E, 0}}, 0},
+    [ZN_SET_CAMERA_TARGET] = {"set_camera_target", "Set Camera Target", "Camera", 1, 1, {{"", E, 0}}, {{"", E, 0}}, ZP_TEXT},
+    [ZN_SET_LIGHT_INTENSITY] = {"set_light_intensity", "Set Light Intensity", "Light", 2, 1, {{"", E, 0}, {"Intensity", F, 1}}, {{"", E, 0}}, ZP_TEXT},
     [ZN_SET_FLIP_X]     = {"set_flip_x", "Set Flip X", "Sprite", 2, 1, {{"", E, 0}, {"Flip", B, 0}}, {{"", E, 0}}, 0},
 };
 
@@ -513,6 +517,20 @@ static void emit_chain(const ZGraph *g, SB *sb, int node_id, int ind, int depth)
         break;
     }
     case ZN_STOP_SOUNDS: emit_call(g, sb, n, "stop_sounds", 0, ind, depth); break;
+    case ZN_CAMERA_SHAKE: emit_call(g, sb, n, "camera_shake", 1, ind, depth); break;
+    case ZN_SET_CAMERA_ZOOM: emit_call(g, sb, n, "set_camera_zoom", 1, ind, depth); break;
+    case ZN_SET_CAMERA_TARGET: {
+        char *t = cstr(n->text);
+        sb_add(sb, "%*sz_sapi_set_camera_target(c, %s);\n", ind, "", t);
+        z_free(t);
+        break;
+    }
+    case ZN_SET_LIGHT_INTENSITY: {
+        char *t = cstr(n->text), *v = expr_in(g, n, 1, depth);
+        sb_add(sb, "%*sz_sapi_set_light_intensity(c, %s, %s);\n", ind, "", t, v);
+        z_free(t); z_free(v);
+        break;
+    }
     case ZN_DELAY: {   /* the nodes after a delay run later, from a generated continuation function */
         char *v = expr_in(g, n, 1, depth);
         sb_add(sb, "%*sz_sapi_delay(c, %s, %d);\n", ind, "", v, n->id);

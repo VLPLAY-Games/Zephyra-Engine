@@ -117,6 +117,10 @@ void  z_sapi_delay(ZGraphCtx *c, float seconds, int node_id);
 void  z_sapi_cancel_delays(ZGraphCtx *c);
 void  z_sapi_play_timeline(ZGraphCtx *c, const char *target);
 void  z_sapi_stop_timeline(ZGraphCtx *c, const char *target);
+void  z_sapi_camera_shake(ZGraphCtx *c, float amount);
+void  z_sapi_set_camera_zoom(ZGraphCtx *c, float size);
+void  z_sapi_set_camera_target(ZGraphCtx *c, const char *name);
+void  z_sapi_set_light_intensity(ZGraphCtx *c, const char *target, float intensity);
 void  z_sapi_print(ZGraphCtx *c, const char *label, float value);
 
 #ifdef __cplusplus

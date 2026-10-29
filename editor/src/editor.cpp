@@ -88,7 +88,10 @@ static void generate_player_graph(const char *path) {
     z_graph_connect(&g, br, 0, setsc, 0);
     z_graph_connect(&g, getsc, 0, add1, 0);
     z_graph_connect(&g, add1, 0, setsc, 1);
+    int shake = z_graph_add_node(&g, ZN_CAMERA_SHAKE, 1300, 660);
+    z_graph_find_node(&g, shake)->defaults[1] = 0.2f;
     z_graph_connect(&g, setsc, 0, settext, 0);
+    z_graph_connect(&g, settext, 0, shake, 0);
     z_graph_connect(&g, getsc2, 0, settext, 1);
 
     /* E drops a crate above the player (runtime prefab spawn) */
@@ -173,7 +176,16 @@ void ed_init() {
         ed.scene_path = "Assets/Scenes/Main.zscene";
         snprintf(ed.scene.name, sizeof ed.scene.name, "Main");
         // Demo content so the first launch is not an empty void.
-        z_entity_get(&ed.scene, z_scene_primary_camera(&ed.scene))->camera.clear_color = {0.10f, 0.12f, 0.17f, 1};
+        {
+            ZCamera &cam = z_entity_get(&ed.scene, z_scene_primary_camera(&ed.scene))->camera;
+            cam.clear_color = {0.10f, 0.12f, 0.17f, 1};
+            cam.ortho_size = 3.8f;   // closer than the whole level: the camera follows the player
+            if (ed.project_template == "sandbox") {
+                snprintf(cam.follow, sizeof cam.follow, "Player");
+                cam.follow_offset = {0, 0.6f}; cam.follow_speed = 5; cam.dead_zone = {0.8f, 0.4f};
+                cam.use_bounds = true; cam.bounds = {-9, -5, 18, 10};
+            }
+        }
         if (ed.project_template == "sandbox") {
         ZEntity bg = ed_create_sprite("Background", "Assets/Sprites/checker.png");
         auto *b = z_entity_get(&ed.scene, bg);
@@ -200,6 +212,7 @@ void ed_init() {
             for (int x = 13; x <= 14; x++) z_tilemap_paint_terrain(&tm, x, 4, 0);
             for (int x = 4; x <= 6; x++) { z_tilemap_erase_terrain(&tm, x, 2); z_tilemap_set(&tm, x, 2, 7); }   // water: decoration, not solid
             z_tilemap_refresh_terrains(&tm);
+            tm.casts_shadow = true;
         }
         ZEntity player = ed_create_sprite("Player", "Assets/Sprites/circle.png");
         auto *p = z_entity_get(&ed.scene, player);
@@ -222,6 +235,7 @@ void ed_init() {
             z_entity_add_rigidbody(d);
             d->body.type = type;
             if (circle) { d->collider.shape = Z_SHAPE_CIRCLE; d->collider.radius = 0.5f; }
+            else d->collider.casts_shadow = true;
         };
         phys(player, Z_BODY_DYNAMIC, true);
         auto *pb = z_entity_get(&ed.scene, player);
@@ -242,6 +256,7 @@ void ed_init() {
             snprintf(cd->animator.clip, sizeof cd->animator.clip, "Assets/Animations/CoinSpin.zanim");
             cd->transform.scale = {0.7f, 0.7f};
             cd->sprite.layer = 4;
+            cd->sprite.unlit = true;   // coins glow
             z_entity_add_collider(cd);
             cd->collider.shape = Z_SHAPE_CIRCLE; cd->collider.radius = 0.5f; cd->collider.is_trigger = true;
             cd->mask |= Z_COMP_SCRIPT;
@@ -343,6 +358,20 @@ void ed_init() {
             z_entity_add_timeline(z_entity_get(&ed.scene, dir));
             snprintf(z_entity_get(&ed.scene, dir)->timeline.asset, 256, "Assets/Timelines/Intro.ztimeline");
         }
+        {   // lighting: cool ambient, a warm shadow-casting campfire, a lantern on the player
+            ZEntity amb = ed_create_light(Z_LIGHT_GLOBAL);
+            snprintf(z_entity_get(&ed.scene, amb)->name, 64, "Ambient");
+            z_entity_get(&ed.scene, amb)->light.color = {0.30f, 0.34f, 0.52f, 1};
+            ZEntity fl = ed_create_light(Z_LIGHT_POINT);
+            auto *fd = z_entity_get(&ed.scene, fl);
+            snprintf(fd->name, 64, "Campfire Light");
+            fd->transform.position = {4.0f, -2.3f};
+            fd->light = {Z_LIGHT_POINT, {1.0f, 0.62f, 0.28f, 1}, 1.4f, 7.0f, 1.3f, 0, 70, 12, true};
+            ZEntity lantern = ed_create_light(Z_LIGHT_POINT, player);
+            auto *ld2 = z_entity_get(&ed.scene, lantern);
+            snprintf(ld2->name, 64, "Lantern");
+            ld2->light = {Z_LIGHT_POINT, {1.0f, 0.92f, 0.75f, 1}, 0.9f, 4.5f, 1.4f, 0, 70, 12, false};
+        }
         {   // atmosphere: campfire with smoke, drifting fireflies
             ZEntity fire = ed_create_particles(Z_PARTICLES_FIRE);
             z_entity_get(&ed.scene, fire)->transform.position = {4.0f, -2.75f};
@@ -441,6 +470,7 @@ ZEntity ed_create_camera(ZEntity parent) {
     auto *d = z_entity_get(&ed.scene, e);
     d->mask |= Z_COMP_CAMERA;
     d->camera = {5.0f, {0.1f, 0.1f, 0.12f, 1}, first};
+    z_camera_defaults(&d->camera);
     if (d->camera.primary) snprintf(d->name, sizeof d->name, "Main Camera");
     return e;
 }
@@ -551,6 +581,13 @@ ZEntity ed_create_particles(ZParticlePreset preset, ZEntity parent) {
     snprintf(d->particles.texture, sizeof d->particles.texture, "Assets/Sprites/particle.png");
     z_particles_apply_preset(&d->particles, preset);
     d->particles.layer = 5;
+    return e;
+}
+
+ZEntity ed_create_light(ZLightType type, ZEntity parent) {
+    static const char *names[] = {"Point Light", "Spot Light", "Global Light"};
+    ZEntity e = z_entity_create(&ed.scene, names[type], parent);
+    z_entity_add_light(z_entity_get(&ed.scene, e), type);
     return e;
 }
 
@@ -1025,6 +1062,12 @@ static void create_menu_items(ZEntity parent) {
     if (ImGui::MenuItem("Animated Sprite")) { ed.selected = ed_create_animated_sprite(parent); ed_mark_edited(); }
     if (ImGui::MenuItem("Audio Source")) { ed.selected = ed_create_audio_source(parent); ed_mark_edited(); }
     if (ImGui::MenuItem("Tilemap")) { ed.selected = ed_create_tilemap(parent); ed.tool = Tool::Paint; ed_mark_edited(); }
+    if (ImGui::BeginMenu("Light")) {
+        if (ImGui::MenuItem("Global Light (ambient)")) { ed.selected = ed_create_light(Z_LIGHT_GLOBAL, parent); ed_mark_edited(); }
+        if (ImGui::MenuItem("Point Light")) { ed.selected = ed_create_light(Z_LIGHT_POINT, parent); ed_mark_edited(); }
+        if (ImGui::MenuItem("Spot Light")) { ed.selected = ed_create_light(Z_LIGHT_SPOT, parent); ed_mark_edited(); }
+        ImGui::EndMenu();
+    }
     if (ImGui::MenuItem("Timeline Player")) {
         ed.selected = z_entity_create(&ed.scene, "Director", parent);
         z_entity_add_timeline(z_entity_get(&ed.scene, ed.selected));
@@ -1233,10 +1276,12 @@ void ed_draw_toolbar(float height) {
         if (icon_button("##step", Icon::Step, false, ImVec2(34, 28), 0, "Step one frame") && ed.play == PlayState::Paused) ed.step_requested = true;
 
         // Right-aligned view toggles.
-        float right_w = 3 * 30 + 2 * 3 + 130;
+        float right_w = 4 * 30 + 3 * 3 + 130;
         ImGui::SameLine();
         ImGui::SetCursorPosX(ImGui::GetWindowWidth() - right_w - 10);
         if (icon_button("##grid", Icon::Grid, ed.show_grid, sz, accent, "Toggle grid")) ed.show_grid = !ed.show_grid;
+        ImGui::SameLine(0, 3);
+        if (icon_button("##light", Icon::Light, ed.show_lighting, sz, accent, "Toggle lighting preview")) ed.show_lighting = !ed.show_lighting;
         ImGui::SameLine(0, 3);
         if (icon_button("##gizmos", Icon::Eye, ed.show_gizmos, sz, accent, "Toggle gizmos")) ed.show_gizmos = !ed.show_gizmos;
         ImGui::SameLine(0, 3);

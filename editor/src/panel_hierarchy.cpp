@@ -50,6 +50,7 @@ static bool matches_filter(const ZEntityData *d) {
 static Icon entity_icon(const ZEntityData *d) {
     if (d->mask & Z_COMP_CAMERA) return Icon::Camera;
     if (d->mask & Z_COMP_UI) return Icon::UIElement;
+    if (d->mask & Z_COMP_LIGHT) return Icon::Light;
     if (d->mask & Z_COMP_TILEMAP) return Icon::Tilemap;
     if (d->mask & Z_COMP_TIMELINE) return Icon::Timeline;
     if (d->mask & Z_COMP_PARTICLES) return Icon::Particles;

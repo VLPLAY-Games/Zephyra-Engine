@@ -14,4 +14,5 @@
 #include "zephyra/tilemap.h"
 #include "zephyra/particles.h"
 #include "zephyra/timeline.h"
+#include "zephyra/lighting.h"
 #endif

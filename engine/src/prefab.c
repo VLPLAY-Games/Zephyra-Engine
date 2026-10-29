@@ -10,10 +10,10 @@
 static int g_depth;
 
 static const uint32_t k_groups[] = {Z_COMP_SPRITE, Z_COMP_CAMERA, Z_COMP_RIGIDBODY, Z_COMP_COLLIDER, Z_COMP_SCRIPT, Z_COMP_AUDIO,
-                                    Z_COMP_ANIMATOR, Z_COMP_UI, Z_COMP_PARTICLES, Z_COMP_TILEMAP, Z_COMP_TIMELINE};
+                                    Z_COMP_ANIMATOR, Z_COMP_UI, Z_COMP_PARTICLES, Z_COMP_TILEMAP, Z_COMP_TIMELINE, Z_COMP_LIGHT};
 #define N_GROUPS ((int)(sizeof k_groups / sizeof k_groups[0]))
 static const uint32_t k_all = Z_OVR_TRANSFORM | Z_OVR_NAME | Z_OVR_ACTIVE | Z_COMP_SPRITE | Z_COMP_CAMERA | Z_COMP_RIGIDBODY | Z_COMP_COLLIDER |
-                              Z_COMP_SCRIPT | Z_COMP_AUDIO | Z_COMP_ANIMATOR | Z_COMP_UI | Z_COMP_PARTICLES | Z_COMP_TILEMAP | Z_COMP_TIMELINE;
+                              Z_COMP_SCRIPT | Z_COMP_AUDIO | Z_COMP_ANIMATOR | Z_COMP_UI | Z_COMP_PARTICLES | Z_COMP_TILEMAP | Z_COMP_TIMELINE | Z_COMP_LIGHT;
 
 ZEntity z_prefab_root_of(const ZScene *s, ZEntity e) {
     for (ZEntity c = e; c; ) {
@@ -106,6 +106,7 @@ static void copy_part(ZEntityData *dst, const ZEntityData *src, uint32_t bit) {
     case Z_COMP_ANIMATOR: dst->animator = src->animator; break;
     case Z_COMP_UI: dst->ui = src->ui; dst->ui.hovered = dst->ui.pressed = false; break;
     case Z_COMP_PARTICLES: dst->particles = src->particles; dst->particles.pending_burst = 0; break;
+    case Z_COMP_LIGHT: dst->light = src->light; break;
     case Z_COMP_TIMELINE: dst->timeline = src->timeline; dst->timeline.started = dst->timeline.playing = false; break;
     case Z_COMP_TILEMAP: {
         z_tilemap_free(&dst->tilemap);
@@ -184,7 +185,7 @@ static void merge(ZScene *s, ZEntity old, ZEntity nw, bool keep, bool is_root) {
     ZEntityData *nd = z_entity_get(s, nw);
     if (is_root) nd->transform = od.transform;
     if (keep) {
-        uint32_t bits[3 + 11] = {Z_OVR_TRANSFORM, Z_OVR_NAME, Z_OVR_ACTIVE};
+        uint32_t bits[3 + 12] = {Z_OVR_TRANSFORM, Z_OVR_NAME, Z_OVR_ACTIVE};
         for (int i = 0; i < N_GROUPS; i++) bits[3 + i] = k_groups[i];
         for (int i = 0; i < 3 + N_GROUPS; i++)
             if ((m & bits[i]) && !(is_root && bits[i] == Z_OVR_TRANSFORM)) copy_part(nd, &od, bits[i]);

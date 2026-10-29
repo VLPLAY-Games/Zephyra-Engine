@@ -289,6 +289,30 @@ void draw_world_overlays() {
             }
             if (d->particles.radius > 0) z_draw_circle_outline(o, d->particles.radius, (ZColor){1, 0.7f, 0.2f, 0.6f}, 24);
         }
+        if ((d->mask & Z_COMP_LIGHT) && sel && d->light.type != Z_LIGHT_GLOBAL) {
+            ZMat4 w = z_entity_world_matrix(&ed.scene, e);
+            ZVec2 o = z_v2(w.m[12], w.m[13]);
+            float sc = fmaxf(hypotf(w.m[0], w.m[1]), hypotf(w.m[4], w.m[5])), r = d->light.radius * sc;
+            ZColor c = {d->light.color.r, d->light.color.g, d->light.color.b, 0.9f};
+            z_draw_circle_outline(o, r, c, 48);
+            if (d->light.type == Z_LIGHT_SPOT) {
+                float base = atan2f(w.m[1], w.m[0]) + d->light.angle * Z_DEG2RAD, half = d->light.cone * 0.5f * Z_DEG2RAD;
+                z_draw_line(o, z_v2_add(o, z_v2(cosf(base - half) * r, sinf(base - half) * r)), c);
+                z_draw_line(o, z_v2_add(o, z_v2(cosf(base + half) * r, sinf(base + half) * r)), c);
+                z_draw_line(o, z_v2_add(o, z_v2(cosf(base) * r * 0.6f, sinf(base) * r * 0.6f)), (ZColor){c.r, c.g, c.b, 0.5f});
+            }
+        }
+        if ((d->mask & Z_COMP_CAMERA) && sel) {
+            const ZCamera &cam = d->camera;
+            if (cam.use_bounds) {
+                ZMat4 bm = z_mat4_trs(z_v2(cam.bounds.x + cam.bounds.w * 0.5f, cam.bounds.y + cam.bounds.h * 0.5f), 0, z_v2(1, 1));
+                z_draw_rect_outline(bm, z_v2(cam.bounds.w, cam.bounds.h), (ZColor){0.4f, 0.8f, 1, 0.9f});
+            }
+            if (cam.dead_zone.x > 0 || cam.dead_zone.y > 0) {
+                ZMat4 dm = z_entity_world_matrix(&ed.scene, e);
+                z_draw_rect_outline(dm, z_v2(cam.dead_zone.x * 2, cam.dead_zone.y * 2), (ZColor){1, 0.8f, 0.3f, 0.8f});
+            }
+        }
         if (sel && (d->mask & Z_COMP_SPRITE))
             z_draw_rect_outline(z_entity_world_matrix(&ed.scene, e), z_entity_sprite_size(&ed.scene, e), (ZColor){1, 0.78f, 0.2f, 1});
     }
@@ -299,9 +323,13 @@ void render_scene_target(int w, int h) {
     z_rt_bind(&ed.scene_rt, w, h);
     z_renderer_clear({0.125f, 0.13f, 0.145f, 1});
     float hw = w / (2 * ed.cam_zoom), hh = h / (2 * ed.cam_zoom);
-    z_renderer_begin(z_mat4_ortho(ed.cam_pos.x - hw, ed.cam_pos.x + hw, ed.cam_pos.y - hh, ed.cam_pos.y + hh, -1, 1));
-    if (ed.show_grid) draw_grid(w, h);
-    z_scene_render(&ed.scene);
+    ZMat4 vp = z_mat4_ortho(ed.cam_pos.x - hw, ed.cam_pos.x + hw, ed.cam_pos.y - hh, ed.cam_pos.y + hh, -1, 1);
+    if (ed.show_grid) { z_renderer_begin(vp); draw_grid(w, h); z_renderer_end(); }
+    if (ed.show_lighting) z_scene_render_lit(&ed.scene, vp, w, h);
+    else { z_renderer_begin(vp); z_scene_render(&ed.scene); z_renderer_end(); }
+    z_renderer_begin(vp);
+    ZRenderStats scene_pass = z_renderer_stats();
+    (void)scene_pass;
     if (ed.show_gizmos) draw_world_overlays();
     z_renderer_end();
     ed.scene_stats = z_renderer_stats();
@@ -495,9 +523,7 @@ void panel_game_view() {
     ZEntity cam = z_scene_primary_camera(&ed.scene);
     if (cam) {
         z_renderer_clear(z_entity_get(&ed.scene, cam)->camera.clear_color);
-        z_renderer_begin(z_camera_view_proj(&ed.scene, cam, (float)w / (float)h));
-        z_scene_render(&ed.scene);
-        z_renderer_end();
+        z_scene_render_lit(&ed.scene, z_camera_view_proj(&ed.scene, cam, (float)w / (float)h), w, h);
     } else {
         z_renderer_clear({0, 0, 0, 1});
     }

@@ -34,7 +34,12 @@ bool z_renderer_view_bounds(ZRect *out);
 /* Clips drawing to a pixel rectangle of the current target (origin bottom-left, like OpenGL). Flushes first. */
 void z_draw_set_scissor(bool enable, int x, int y, int w, int h);
 
-typedef enum ZBlendMode { Z_BLEND_ALPHA, Z_BLEND_ADDITIVE } ZBlendMode;
+typedef enum ZBlendMode {
+    Z_BLEND_ALPHA, Z_BLEND_ADDITIVE,
+    Z_BLEND_MULTIPLY,   /* dst *= src (applying a light map) */
+    Z_BLEND_SHADOW,     /* dst *= 1 - src.a (cuts light out, used for shadow volumes) */
+    Z_BLEND_ADD         /* dst += src */
+} ZBlendMode;
 /* Flushes pending geometry when the mode changes. Reset to alpha by z_renderer_begin. */
 void z_draw_set_blend(ZBlendMode mode);
 
@@ -49,6 +54,8 @@ ZRenderStats z_renderer_stats(void);   /* stats of the last begin/end pair */
 
 /* model maps the unit quad [-0.5,0.5]^2 scaled by `size` into world space. */
 void z_draw_sprite(const ZTexture *tex, ZMat4 model, ZVec2 size, ZColor color, ZRect uv, bool flip_x, bool flip_y);
+/* Filled quad with explicit corners (any shape), flat colour or textured with uv 0..1 over the corners. */
+void z_draw_quad_points(const ZTexture *tex, const ZVec2 p[4], ZColor color);
 void z_draw_line(ZVec2 a, ZVec2 b, ZColor color);
 void z_draw_rect_outline(ZMat4 model, ZVec2 size, ZColor color);
 void z_draw_circle_outline(ZVec2 center, float radius, ZColor color, int segments);
