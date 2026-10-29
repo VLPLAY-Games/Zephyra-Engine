@@ -128,6 +128,40 @@ save-on-quit. Play mode applies the physics settings; **Build** names the execut
 `Build/game.zproject`, and the built game applies window, physics and save settings from it (Alt+Enter toggles fullscreen,
 Shift+Esc quits). **Build and Run** builds and starts the game. Nodes: *Set Fullscreen*, *Set Master Volume*.
 
+## Physics extras
+
+Dynamic bodies at rest for half a second **fall asleep** (not simulated, woken by a moving contact, a script velocity or when their
+support disappears); *Can Sleep* / *Continuous Collision* are on the Rigidbody (continuous bodies stop at the first solid thing on
+their path instead of tunnelling). Pin joints have an angular **motor** and **angle limits**.
+
+## Script extras
+
+**Functions**: a *Function* node (name) holds a chain, *Call Function* runs it (interpreter and generated C; recursion is capped).
+**Text variables**: named strings per script instance (*Set Text Variable*, *Text Variable From/To UI*, *To/From Save*,
+*Text Equals*, *Text Length*). **Debugger**: during Play, nodes that just ran glow green in the Visual Script panel; **F9**
+toggles a breakpoint on the selected node (red dot) and pauses play after the frame that hit it (interpreted graphs).
+
+## Tools
+
+**Profiler** (Window > Profiler): frame-time history and nested CPU scopes (`Z_PROF("name") { ... }` in your own C code too).
+**Hot reload**: images, import settings, animation clips / controllers, graphs, sounds, prefabs, fonts, string tables and the
+input map reload when their files change on disk, in the editor.
+
+## Isometric and hex tilemaps
+
+Tilemap *Projection*: orthogonal, isometric (2:1 diamonds, drawn far to near) or hexagonal (pointy-top, odd rows shifted).
+Painting, picking and collision boxes follow the projection (`z_tilemap_cell_center`, `z_tilemap_local_to_cell`).
+
+## Lighting extras
+
+**Soft shadows**: *Shadow Softness* on a light samples the shadow from points on a disc around it. **Normal maps**: give a
+sprite a *Normal Map*; lights shade the surface (rotation of the sprite is ignored).
+
+## Particle extras
+
+A *Sub-Emitter On Death* names another emitter that emits a burst at every dying particle's position; *Floor Bounce* makes
+particles bounce off a horizontal line.
+
 ## Joints
 
 `Joint 2D` component: **Distance / Spring** (rigid rod, or a spring with frequency and damping), **Rope** (maximum distance, pulls
@@ -154,7 +188,7 @@ directions (Linux joystick API, Xbox-style layout, dead zone). Edit them in **Pr
 
 ## UI widgets
 
-Besides panels, text, images, buttons and scroll views: **Slider** (drag), **Toggle**, **Progress Bar**, text **word wrap** and
+Besides panels, text, images, buttons and scroll views: **Text Input** (click to focus, typing incl. non-Latin, Backspace, Enter submits; node *Save UI Text*), **Slider** (drag), **Toggle**, **Progress Bar**, text **word wrap** and
 **9-slice** images / buttons (set an image and a border). Nodes: *Set UI Value*, *Get UI Value*. `On UI Click` also fires for
 toggles and sliders. UI text that starts with `#` is a localization key.
 
@@ -195,6 +229,8 @@ ctest --test-dir build --output-on-failure   # physics (+ layers, one-way, rayca
 
 ## Roadmap
 
-Not done yet: Windows build verification (the Win32 code is untested), sleeping bodies and hinge limits / motors, continuous collision, text input
-widgets, typed script variables (vectors, strings, arrays) and script debugging, normal-mapped lights and soft shadows, particle sub-emitters and collisions, 2D skeletal animation, isometric / hex tilemaps, MP3, sparse component storage (an entity is ~4 KB today), per-property prefab overrides, profiler and hot reload,
-installers and icon embedding, web / mobile export, networking, ready-made dialogue / inventory / quest systems.
+Not done yet: Windows build verification (the Win32 window, audio and gamepad code is untested), mesh-deforming skeletal animation
+(cutout-style rigs work through entity hierarchies animated by timelines), vector and array script variables, a script debugger
+for compiled builds, pathfinding on isometric / hex grids, particle collisions with scene colliders, installers and icon embedding,
+web / mobile export, networking, ready-made dialogue / inventory / quest systems. An entity is ~5 KB (copying 10 000 takes ~22 ms),
+so a sparse component store is not a priority.
