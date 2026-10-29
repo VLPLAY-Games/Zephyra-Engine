@@ -107,6 +107,8 @@ static void generate_player_graph(const char *path) {
     z_graph_free(&g);
 }
 
+static void add_key(ZTrack *tr, ZKeyframe k) { z_timeline_add_key(tr, &k); }
+
 static void generate_reset_graph(const char *path) {
     if (z_file_exists(path)) return;
     ZGraph g;
@@ -151,12 +153,14 @@ void ed_init() {
     z_scene_init(&ed.scene, "Main");
     z_scene_init(&ed.baseline, "Main");
     z_scene_init(&ed.play_backup, "Backup");
+    z_scene_init(&ed.timeline_backup, "TimelineBackup");
     std::error_code ec;
     fs::create_directories("Assets/Scenes", ec);
     fs::create_directories("Assets/Sprites", ec);
     fs::create_directories("Assets/Scripts", ec);
     fs::create_directories("Assets/Audio", ec);
     fs::create_directories("Assets/Prefabs", ec);
+    fs::create_directories("Assets/Timelines", ec);
     fs::create_directories("Assets/Fonts", ec);
     fs::create_directories("Assets/Animations", ec);
     if (ed.project_template == "sandbox") { generate_player_graph("Assets/Scripts/PlayerController.zgraph"); generate_coin_graph("Assets/Scripts/CoinPickup.zgraph"); generate_reset_graph("Assets/Scripts/ResetButton.zgraph"); }
@@ -303,6 +307,27 @@ void ed_init() {
                 id->ui.color = {0.85f, 0.9f, 1, 1};
             }
         }
+        {   // intro: fade the HUD in, puff the fireflies and chime
+            ZTimeline *tl = (ZTimeline *)z_alloc(sizeof(ZTimeline));
+            z_timeline_init(tl);
+            tl->duration = 2.0f;
+            tl->track_count = 4;
+            tl->tracks[0].type = Z_TRACK_COLOR; snprintf(tl->tracks[0].target, 64, "ScoreText");
+            add_key(&tl->tracks[0], {0.0f, Z_INTERP_SMOOTH, {1, 1, 1, 0}, ""});
+            add_key(&tl->tracks[0], {0.8f, Z_INTERP_LINEAR, {1, 1, 1, 1}, ""});
+            tl->tracks[1].type = Z_TRACK_COLOR; snprintf(tl->tracks[1].target, 64, "Hint");
+            add_key(&tl->tracks[1], {0.3f, Z_INTERP_SMOOTH, {0.8f, 0.86f, 1.0f, 0}, ""});
+            add_key(&tl->tracks[1], {1.5f, Z_INTERP_LINEAR, {0.8f, 0.86f, 1.0f, 0.85f}, ""});
+            tl->tracks[2].type = Z_TRACK_BURST; snprintf(tl->tracks[2].target, 64, "Fireflies");
+            add_key(&tl->tracks[2], {0.2f, Z_INTERP_LINEAR, {30, 0, 0, 0}, ""});
+            tl->tracks[3].type = Z_TRACK_SOUND;
+            add_key(&tl->tracks[3], {0.1f, Z_INTERP_LINEAR, {0.5f, 0, 0, 0}, "Assets/Audio/coin.wav"});
+            z_timeline_save(tl, "Assets/Timelines/Intro.ztimeline");
+            z_free(tl);
+            ZEntity dir = z_entity_create(&ed.scene, "Director", Z_NULL_ENTITY);
+            z_entity_add_timeline(z_entity_get(&ed.scene, dir));
+            snprintf(z_entity_get(&ed.scene, dir)->timeline.asset, 256, "Assets/Timelines/Intro.ztimeline");
+        }
         {   // atmosphere: campfire with smoke, drifting fireflies
             ZEntity fire = ed_create_particles(Z_PARTICLES_FIRE);
             z_entity_get(&ed.scene, fire)->transform.position = {4.0f, -2.75f};
@@ -327,6 +352,9 @@ void ed_init() {
 }
 
 void ed_shutdown() {
+    ed_timeline_preview_end();
+    z_free(ed.timeline);
+    z_scene_free(&ed.timeline_backup);
     z_font_cache_clear();
     z_audio_shutdown();
     if (ed.rt_active) z_runtime_free(&ed.rt);
@@ -341,6 +369,7 @@ void ed_shutdown() {
 /* ------------------------------------------------------------------- undo */
 
 void ed_mark_edited() {
+    if (ed.timeline_preview) return;   // the scene is a throw-away preview
     if (ed.play != PlayState::Edit) return;  // play-mode changes are discarded on stop
     ed.edit_pending = true;
 }
@@ -358,6 +387,7 @@ void ed_commit_if_idle() {
 }
 
 void ed_undo() {
+    ed_timeline_preview_end();
     if (ed.undo.empty() || ed.play != PlayState::Edit) return;
     ZScene cur{};
     z_scene_copy(&cur, &ed.scene);
@@ -371,6 +401,7 @@ void ed_undo() {
 }
 
 void ed_redo() {
+    ed_timeline_preview_end();
     if (ed.redo.empty() || ed.play != PlayState::Edit) return;
     ZScene cur{};
     z_scene_copy(&cur, &ed.scene);
@@ -556,6 +587,7 @@ bool ed_open_scene(const std::string &path) {
 }
 
 bool ed_save_scene(const std::string &path) {
+    ed_timeline_preview_end();
     std::error_code ec;
     fs::create_directories(fs::path(path).parent_path(), ec);
     if (!z_scene_save(&ed.scene, path.c_str())) return false;
@@ -626,6 +658,54 @@ bool ed_create_graph(const std::string &path) {
     return ok;
 }
 
+/* ----------------------------------------------------------------- timelines */
+
+bool ed_save_timeline() {
+    if (!ed.timeline_open || !ed.timeline->path[0]) return false;
+    if (!z_timeline_save(ed.timeline, ed.timeline->path)) return false;
+    ed.timeline_dirty = false;
+    z_timeline_cache_clear();
+    Z_INFO("Saved timeline %s", ed.timeline->path);
+    return true;
+}
+
+bool ed_open_timeline(const std::string &path) {
+    if (ed.timeline_open && ed.timeline_dirty) ed_save_timeline();
+    ed_timeline_preview_end();
+    if (!ed.timeline) ed.timeline = (ZTimeline *)z_alloc(sizeof(ZTimeline));
+    ZTimeline *t = (ZTimeline *)z_alloc(sizeof(ZTimeline));
+    if (!z_timeline_load(t, path.c_str())) { Z_ERROR("Cannot open timeline %s", path.c_str()); z_free(t); return false; }
+    *ed.timeline = *t;
+    z_free(t);
+    ed.timeline_open = true;
+    ed.timeline_dirty = false;
+    ed.tl_time = 0; ed.tl_playing = false; ed.tl_track = ed.tl_key = -1;
+    ed.show_timeline = true;
+    ed.focus_timeline_tab = true;
+    return true;
+}
+
+bool ed_create_timeline(const std::string &path) {
+    ZTimeline *t = (ZTimeline *)z_alloc(sizeof(ZTimeline));
+    z_timeline_init(t);
+    bool ok = z_timeline_save(t, path.c_str());
+    z_free(t);
+    if (ok) { Z_INFO("Created %s", path.c_str()); ed_rescan_assets(true); }
+    return ok;
+}
+
+void ed_timeline_preview_end() {
+    if (!ed.timeline_preview) return;
+    ed.timeline_preview = false;
+    ed.tl_playing = false;
+    z_scene_free(&ed.scene);
+    z_scene_copy(&ed.scene, &ed.timeline_backup);
+    z_scene_free(&ed.timeline_backup);
+    z_scene_init(&ed.timeline_backup, "backup");
+    ed.tl_time = 0;
+    z_particles_reset();
+}
+
 /* ---------------------------------------------------------- animation clips */
 
 bool ed_save_clip() {
@@ -663,11 +743,13 @@ bool ed_create_clip(const std::string &path) {
 
 void ed_play() {
     if (ed.play != PlayState::Edit) return;
+    ed_timeline_preview_end();
     ed_commit_if_idle();
     if (ed.graph_open && ed.graph_dirty) ed_save_graph();
     if (ed.clip_open && ed.clip_dirty) ed_save_clip();
     z_script_cache_clear();   // re-read graphs from disk so the latest edits run
     z_anim_cache_clear();
+    z_timeline_cache_clear();
     z_scene_copy(&ed.play_backup, &ed.scene);
     z_particles_reset();
     z_runtime_init(&ed.rt, &ed.scene, &ed.game_input);
@@ -723,7 +805,7 @@ void ed_tick(float dt) {
                 z_script_cache_clear();
                 z_scene_free(&ed.scene);
                 ed.scene = next;
-                z_physics_reset(&ed.rt.physics);
+                z_runtime_scene_changed(&ed.rt);
                 ed.selected = Z_NULL_ENTITY;
                 Z_INFO("Play mode loaded scene %s", path.c_str());
             } else {
@@ -751,6 +833,7 @@ void ed_rescan_assets(bool force) {
     ed.audio_assets.clear();
     ed.anim_assets.clear();
     ed.prefab_assets.clear();
+    ed.timeline_assets.clear();
     ed.scene_assets.clear();
     std::error_code ec;
     for (fs::recursive_directory_iterator it("Assets", ec), end; !ec && it != end; it.increment(ec)) {
@@ -762,6 +845,7 @@ void ed_rescan_assets(bool force) {
         else if (ic == Icon::Audio) ed.audio_assets.push_back(p);
         else if (ic == Icon::Animation) ed.anim_assets.push_back(p);
         else if (ic == Icon::Prefab) ed.prefab_assets.push_back(p);
+        else if (ic == Icon::Timeline) ed.timeline_assets.push_back(p);
         else if (ic == Icon::Scene) ed.scene_assets.push_back(p);
     }
     std::sort(ed.image_assets.begin(), ed.image_assets.end());
@@ -923,6 +1007,11 @@ static void create_menu_items(ZEntity parent) {
     if (ImGui::MenuItem("Animated Sprite")) { ed.selected = ed_create_animated_sprite(parent); ed_mark_edited(); }
     if (ImGui::MenuItem("Audio Source")) { ed.selected = ed_create_audio_source(parent); ed_mark_edited(); }
     if (ImGui::MenuItem("Tilemap")) { ed.selected = ed_create_tilemap(parent); ed.tool = Tool::Paint; ed_mark_edited(); }
+    if (ImGui::MenuItem("Timeline Player")) {
+        ed.selected = z_entity_create(&ed.scene, "Director", parent);
+        z_entity_add_timeline(z_entity_get(&ed.scene, ed.selected));
+        ed_mark_edited();
+    }
     if (ImGui::BeginMenu("Particle System")) {
         for (int i = 0; i < Z_PARTICLES_PRESET_COUNT; i++)
             if (ImGui::MenuItem(z_particles_preset_name((ZParticlePreset)i))) { ed.selected = ed_create_particles((ZParticlePreset)i, parent); ed_mark_edited(); }
@@ -1007,6 +1096,7 @@ void ed_draw_menu_bar() {
             ImGui::MenuItem("Console", nullptr, &ed.show_console);
             ImGui::MenuItem("Visual Script", nullptr, &ed.show_graph);
             ImGui::MenuItem("Animation Clip", nullptr, &ed.show_anim);
+            ImGui::MenuItem("Timeline", nullptr, &ed.show_timeline);
             ImGui::MenuItem("Statistics", nullptr, &ed.show_stats);
             ImGui::Separator();
             if (ImGui::MenuItem("Reset Layout")) ed.reset_layout = true;

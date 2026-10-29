@@ -218,7 +218,7 @@ void panel_inspector() {
             ImGui::EndTable();
         }
     }
-    bool remove_ui = false, remove_particles = false, remove_tilemap = false;
+    bool remove_ui = false, remove_particles = false, remove_tilemap = false, remove_timeline = false;
     bool remove_body = false, remove_collider = false, remove_script = false, remove_audio = false, remove_anim = false;
     if (d->mask & Z_COMP_RIGIDBODY) {
         if (component_header("Rigidbody 2D", &remove_body, Icon::Body) && begin_props("##body")) {
@@ -584,6 +584,36 @@ void panel_inspector() {
             ImGui::EndTable();
         }
     }
+    if (d->mask & Z_COMP_TIMELINE) {
+        if (component_header("Timeline Player", &remove_timeline, Icon::Timeline) && begin_props("##timeline")) {
+            ZTimelinePlayer &tp = d->timeline;
+            begin_row("Timeline");
+            std::string nm = tp.asset[0] ? std::filesystem::path(tp.asset).filename().string() : "None";
+            if (ImGui::Button(nm.c_str(), ImVec2(ImGui::GetContentRegionAvail().x - 52, 0))) ImGui::OpenPopup("##pickTl");
+            if (ImGui::BeginDragDropTarget()) {
+                if (const ImGuiPayload *pl = ImGui::AcceptDragDropPayload("ASSET_PATH")) {
+                    const char *path = (const char *)pl->Data;
+                    if (icon_for_path(path, false) == Icon::Timeline) { snprintf(tp.asset, sizeof tp.asset, "%s", path); ed_mark_edited(); }
+                }
+                ImGui::EndDragDropTarget();
+            }
+            ImGui::SameLine();
+            if (ImGui::Button("Edit") && tp.asset[0]) ed_open_timeline(tp.asset);
+            ed_rescan_assets(false);
+            if (ImGui::BeginPopup("##pickTl")) {
+                if (ImGui::Selectable("None")) { tp.asset[0] = 0; ed_mark_edited(); }
+                for (auto &a : ed.timeline_assets)
+                    if (ImGui::Selectable(a.c_str(), a == tp.asset)) { snprintf(tp.asset, sizeof tp.asset, "%s", a.c_str()); ed_mark_edited(); }
+                if (ed.timeline_assets.empty()) ImGui::TextDisabled("No timelines yet: Content Browser > + Add > Timeline");
+                ImGui::EndPopup();
+            }
+            begin_row("Speed");
+            if (ImGui::DragFloat("##tls", &tp.speed, 0.02f, -10, 10, "%.2f")) ed_mark_edited();
+            begin_row("Play On Start");
+            if (ImGui::Checkbox("##tlp", &tp.play_on_start)) ed_mark_edited();
+            ImGui::EndTable();
+        }
+    }
     if (d->mask & Z_COMP_ANIMATOR) {
         if (component_header("Animator", &remove_anim, Icon::Animation) && begin_props("##animator")) {
             ZAnimator &an = d->animator;
@@ -672,6 +702,7 @@ void panel_inspector() {
             ImGui::EndTable();
         }
     }
+    if (remove_timeline) { d->mask &= ~Z_COMP_TIMELINE; ed_mark_edited(); }
     if (remove_particles) { d->mask &= ~Z_COMP_PARTICLES; ed_mark_edited(); }
     if (remove_tilemap) { z_entity_remove_tilemap(d); ed_mark_edited(); }
     if (remove_ui) { d->mask &= ~Z_COMP_UI; ed_mark_edited(); }
@@ -711,6 +742,7 @@ void panel_inspector() {
             ed_mark_edited();
         }
         if (ImGui::MenuItem("Script (Visual)", nullptr, false, !(d->mask & Z_COMP_SCRIPT))) { d->mask |= Z_COMP_SCRIPT; d->script.graph[0] = 0; ed_mark_edited(); }
+        if (ImGui::MenuItem("Timeline Player", nullptr, false, !(d->mask & Z_COMP_TIMELINE))) { z_entity_add_timeline(d); ed_mark_edited(); }
         if (ImGui::MenuItem("Tilemap", nullptr, false, !(d->mask & Z_COMP_TILEMAP))) {
             z_entity_add_tilemap(d, 20, 12);
             snprintf(d->tilemap.tileset, sizeof d->tilemap.tileset, "Assets/Sprites/tileset.png");

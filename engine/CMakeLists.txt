@@ -14,6 +14,7 @@ add_library(zephyra STATIC
   src/ui.c
   src/tilemap.c
   src/particles.c
+  src/timeline.c
   src/platform_win32.c
   src/renderer.c
   src/scene.c)

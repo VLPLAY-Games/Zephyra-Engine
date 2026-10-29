@@ -55,7 +55,7 @@ int main(void) {
             if (z_scene_load(&next, rt.pending_scene)) {
                 z_scene_free(&scene);
                 scene = next;
-                z_physics_reset(&rt.physics);
+                z_runtime_scene_changed(&rt);
             } else {
                 z_scene_free(&next);
             }

@@ -148,6 +148,7 @@ ZEntity z_entity_copy_tree(ZScene *dst, const ZScene *src, ZEntity src_root, ZEn
     d->animator = copy.animator; d->ui = copy.ui; d->ui.hovered = d->ui.pressed = false;
     memcpy(d->prefab, copy.prefab, sizeof d->prefab);
     d->particles = copy.particles; d->particles.pending_burst = 0;
+    d->timeline = copy.timeline; d->timeline.started = d->timeline.playing = false; d->timeline.time = 0;
     d->tilemap = copy.tilemap;
     d->tilemap.tiles = NULL;
     if (copy.tilemap.tiles) {
@@ -264,6 +265,13 @@ void z_entity_add_ui(ZEntityData *d, ZUIType type) {
         u.color = (ZColor){0.08f, 0.1f, 0.14f, 0.85f};
     }
     d->ui = u;
+}
+
+void z_entity_add_timeline(ZEntityData *d) {
+    d->mask |= Z_COMP_TIMELINE;
+    memset(&d->timeline, 0, sizeof d->timeline);
+    d->timeline.speed = 1.0f;
+    d->timeline.play_on_start = true;
 }
 
 void z_entity_add_particles(ZEntityData *d) {
@@ -462,6 +470,7 @@ static void write_entity(FILE *f, const ZScene *s, ZEntity e, int parent_id, int
             fprintf(f, "\n");
         }
     }
+    if (d->mask & Z_COMP_TIMELINE) fprintf(f, "timeline %g %d \"%s\"\n", d->timeline.speed, d->timeline.play_on_start, d->timeline.asset);
     if (d->prefab[0]) fprintf(f, "prefab \"%s\"\n", d->prefab);
     if (d->mask & Z_COMP_UI) {
         const ZUI *u = &d->ui;
@@ -619,6 +628,12 @@ bool z_scene_load(ZScene *s, const char *path) {
                 int v, used, x = 0;
                 while (tile_row >= 0 && sscanf(p, "%d%n", &v, &used) == 1) { z_tilemap_set(&d->tilemap, x++, tile_row, v); p += used; }
                 tile_row--;
+            } else if (strncmp(line, "timeline ", 9) == 0) {
+                int pos = 1;
+                z_entity_add_timeline(d);
+                sscanf(line + 9, "%f %d", &d->timeline.speed, &pos);
+                d->timeline.play_on_start = pos != 0;
+                read_quoted(line, d->timeline.asset, sizeof d->timeline.asset);
             } else if (strncmp(line, "prefab ", 7) == 0) {
                 read_quoted(line, d->prefab, sizeof d->prefab);
             } else if (strncmp(line, "ui ", 3) == 0) {

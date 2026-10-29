@@ -3,6 +3,7 @@
 #include "zephyra/animation.h"
 #include "zephyra/ui.h"
 #include "zephyra/particles.h"
+#include "zephyra/timeline.h"
 #include "zephyra/tilemap.h"
 
 #include <stdio.h>
@@ -116,6 +117,29 @@ void z_sapi_set_tile(ZGraphCtx *c, const char *target, float x, float y, float t
 float z_sapi_get_tile(ZGraphCtx *c, const char *target, float x, float y) {
     const ZEntityData *d = z_entity_get_const(c->scene, target_or_self(c, target));
     return d && (d->mask & Z_COMP_TILEMAP) ? (float)z_tilemap_get(&d->tilemap, (int)floorf(x), (int)floorf(y)) : -1.0f;
+}
+
+void z_sapi_delay(ZGraphCtx *c, float seconds, int node_id) {
+    ZRuntime *rt = c->rt;
+    if (rt->timer_count == rt->timer_cap) {
+        rt->timer_cap = rt->timer_cap ? rt->timer_cap * 2 : 16;
+        rt->timers = z_realloc(rt->timers, sizeof(ZTimer) * (size_t)rt->timer_cap);
+    }
+    rt->timers[rt->timer_count++] = (ZTimer){c->self, node_id, seconds > 0 ? seconds : 0};
+}
+void z_sapi_cancel_delays(ZGraphCtx *c) {
+    ZRuntime *rt = c->rt;
+    int k = 0;
+    for (int i = 0; i < rt->timer_count; i++) if (rt->timers[i].e != c->self) rt->timers[k++] = rt->timers[i];
+    rt->timer_count = k;
+}
+void z_sapi_play_timeline(ZGraphCtx *c, const char *target) {
+    ZEntityData *d = z_entity_get(c->scene, target_or_self(c, target));
+    if (d && (d->mask & Z_COMP_TIMELINE)) { d->timeline.time = 0; d->timeline.playing = true; d->timeline.started = true; }
+}
+void z_sapi_stop_timeline(ZGraphCtx *c, const char *target) {
+    ZEntityData *d = z_entity_get(c->scene, target_or_self(c, target));
+    if (d && (d->mask & Z_COMP_TIMELINE)) d->timeline.playing = false;
 }
 
 float z_sapi_key_down(ZGraphCtx *c, int key) {
@@ -250,6 +274,10 @@ static void exec_node(Interp *I, int id, int depth) {
     case ZN_STOP_PARTICLES: z_sapi_stop_particles(c, n->text); break;
     case ZN_EMIT_BURST: z_sapi_emit_burst(c, n->text, IN(1)); break;
     case ZN_SET_TILE: z_sapi_set_tile(c, n->text, IN(1), IN(2), IN(3)); break;
+    case ZN_DELAY: z_sapi_delay(c, IN(1), n->id); return;
+    case ZN_CANCEL_DELAYS: z_sapi_cancel_delays(c); break;
+    case ZN_PLAY_TIMELINE: z_sapi_play_timeline(c, n->text); break;
+    case ZN_STOP_TIMELINE: z_sapi_stop_timeline(c, n->text); break;
     case ZN_PRINT: z_sapi_print(c, n->text, IN(1)); break;
     default: break;
     }
@@ -257,7 +285,16 @@ static void exec_node(Interp *I, int id, int depth) {
 #undef IN
 }
 
-typedef enum Event { EV_START, EV_UPDATE, EV_COLLISION_ENTER, EV_COLLISION_EXIT, EV_TRIGGER_ENTER, EV_KEY, EV_UI_CLICK } Event;
+typedef enum Event { EV_START, EV_UPDATE, EV_COLLISION_ENTER, EV_COLLISION_EXIT, EV_TRIGGER_ENTER, EV_KEY, EV_UI_CLICK, EV_TIMER } Event;
+
+static void interpret_timer(const ZGraph *g, ZGraphCtx *c, int node_id) {
+    const ZGraphNode *n = z_graph_find_node(g, node_id);
+    if (!n) return;
+    Interp *I = z_alloc(sizeof *I);
+    I->g = g; I->c = c;
+    run_from(I, n, 0, 0);
+    z_free(I);
+}
 
 static void interpret(const ZGraph *g, ZGraphCtx *c, Event ev, int key) {
     static const ZNodeType type_of[] = {ZN_ON_START, ZN_ON_UPDATE, ZN_ON_COLLISION_ENTER, ZN_ON_COLLISION_EXIT, ZN_ON_TRIGGER_ENTER, ZN_ON_KEY_PRESSED, ZN_ON_UI_CLICK};
@@ -322,11 +359,13 @@ static void dispatch(ZRuntime *rt, ZEntity e, Event ev, ZEntity other, int key) 
         case EV_TRIGGER_ENTER: if (vt->on_trigger_enter) vt->on_trigger_enter(&c); break;
         case EV_KEY: if (vt->on_key_pressed) vt->on_key_pressed(&c, key); break;
         case EV_UI_CLICK: if (vt->on_ui_click) vt->on_ui_click(&c); break;
+        case EV_TIMER: if (vt->on_timer) vt->on_timer(&c, key); break;
         }
         return;
     }
     const ZGraph *g = find_graph(d->script.graph);
-    if (g) interpret(g, &c, ev, key);
+    if (!g) return;
+    if (ev == EV_TIMER) interpret_timer(g, &c, key); else interpret(g, &c, ev, key);
 }
 
 static void init_script(ZRuntime *rt, ZEntityData *d) {
@@ -352,6 +391,7 @@ void z_runtime_free(ZRuntime *rt) {
     z_physics_free(&rt->physics);
     z_free(rt->destroy_list);
     z_free(rt->spawn_list);
+    z_free(rt->timers);
     memset(rt, 0, sizeof *rt);
 }
 
@@ -364,6 +404,26 @@ static void flush_destroys(ZRuntime *rt) {
         if (e) z_entity_set_world_position(rt->scene, e, rt->spawn_list[i].pos);
     }
     rt->spawn_count = 0;
+}
+
+void z_runtime_scene_changed(ZRuntime *rt) {
+    rt->timer_count = 0;
+    rt->destroy_count = 0;
+    rt->spawn_count = 0;
+    z_physics_reset(&rt->physics);
+    z_particles_reset();
+}
+
+static void run_timers(ZRuntime *rt, float dt) {
+    ZTimer due[64];
+    int nd = 0, k = 0;
+    for (int i = 0; i < rt->timer_count; i++) {
+        ZTimer t = rt->timers[i];
+        t.remaining -= dt;
+        if (t.remaining <= 0 && nd < 64) due[nd++] = t; else rt->timers[k++] = t;
+    }
+    rt->timer_count = k;
+    for (int i = 0; i < nd; i++) dispatch(rt, due[i].e, EV_TIMER, Z_NULL_ENTITY, due[i].id);   /* may schedule new timers */
 }
 
 void z_runtime_update(ZRuntime *rt, float dt) {
@@ -403,6 +463,8 @@ void z_runtime_update(ZRuntime *rt, float dt) {
         int n = z_ui_update(s, rt->view_w, rt->view_h, rt->mouse, rt->mouse_down, clicked, 16);
         for (int i = 0; i < n; i++) dispatch(rt, clicked[i], EV_UI_CLICK, Z_NULL_ENTITY, 0);
     }
+    run_timers(rt, dt);
+    z_timelines_update(s, dt);
     flush_destroys(rt);
     z_animators_update(s, dt);
     z_particles_update(s, dt, true);

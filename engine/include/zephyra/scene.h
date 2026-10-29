@@ -22,7 +22,8 @@ typedef enum ZComponentBit {
     Z_COMP_ANIMATOR = 1u << 6,
     Z_COMP_UI = 1u << 7,
     Z_COMP_PARTICLES = 1u << 8,
-    Z_COMP_TILEMAP = 1u << 9
+    Z_COMP_TILEMAP = 1u << 9,
+    Z_COMP_TIMELINE = 1u << 10
 } ZComponentBit;
 
 typedef struct ZTransform {
@@ -176,6 +177,15 @@ typedef struct ZTilemap {
     int16_t *tiles;             /* width*height, owned by the scene; Z_TILE_EMPTY for none */
 } ZTilemap;
 
+/* Plays a .ztimeline asset: keyframed tracks that drive other entities by name. */
+typedef struct ZTimelinePlayer {
+    char asset[256];
+    float speed;
+    bool play_on_start;
+    bool playing, started;      /* runtime */
+    float time;                 /* runtime */
+} ZTimelinePlayer;
+
 typedef struct ZEntityData {
     uint32_t gen;       /* current generation of this slot */
     bool alive;
@@ -195,6 +205,7 @@ typedef struct ZEntityData {
     char prefab[256];       /* set on the root of a prefab instance: source .zprefab */
     ZParticles particles;
     ZTilemap tilemap;
+    ZTimelinePlayer timeline;
 } ZEntityData;
 
 typedef struct ZScene {
@@ -257,6 +268,7 @@ void z_entity_add_audio(ZEntityData *d);
 void z_entity_add_animator(ZEntityData *d);
 void z_entity_add_ui(ZEntityData *d, ZUIType type);
 void z_entity_add_particles(ZEntityData *d);
+void z_entity_add_timeline(ZEntityData *d);
 void z_entity_add_tilemap(ZEntityData *d, int width, int height);
 void z_entity_remove_tilemap(ZEntityData *d);   /* frees the tile buffer */
 

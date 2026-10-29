@@ -86,6 +86,13 @@ void draw_icon(ImDrawList *dl, Icon icon, ImVec2 c, float size, ImU32 col) {
     case Icon::Entity:
         dl->AddRect(ImVec2(c.x - h * 0.6f, c.y - h * 0.6f), ImVec2(c.x + h * 0.6f, c.y + h * 0.6f), col, 2, th, ImDrawFlags_None);
         break;
+    case Icon::Timeline:
+        dl->AddLine(ImVec2(c.x - h * 0.9f, c.y + h * 0.6f), ImVec2(c.x + h * 0.9f, c.y + h * 0.6f), col, th);
+        for (int i = 0; i < 3; i++) {
+            float x = c.x - h * 0.6f + (float)i * h * 0.6f, y = c.y - h * 0.5f + (float)(i % 2) * h * 0.5f;
+            dl->AddQuadFilled(ImVec2(x, y - h * 0.22f), ImVec2(x + h * 0.22f, y), ImVec2(x, y + h * 0.22f), ImVec2(x - h * 0.22f, y), col);
+        }
+        break;
     case Icon::Brush:
         dl->AddLine(ImVec2(c.x + h * 0.8f, c.y - h * 0.8f), ImVec2(c.x - h * 0.1f, c.y + h * 0.1f), col, th * 1.6f);
         dl->AddCircleFilled(ImVec2(c.x - h * 0.4f, c.y + h * 0.45f), h * 0.42f, col);
@@ -165,6 +172,7 @@ Icon icon_for_path(const std::string &path, bool is_dir) {
     if (ends(".zscene")) return Icon::Scene;
     if (ends(".zgraph")) return Icon::Graph;
     if (ends(".zprefab")) return Icon::Prefab;
+    if (ends(".ztimeline")) return Icon::Timeline;
     if (ends(".wav") || ends(".ogg")) return Icon::Audio;
     if (ends(".zanim")) return Icon::Animation;
     return Icon::File;

@@ -76,6 +76,16 @@ struct Editor {
     bool clip_open = false, clip_dirty = false, show_anim = true, focus_anim_tab = false;
     float clip_preview_time = 0;
 
+    // Timeline editor
+    ZTimeline *timeline = nullptr;                  // heap: it is large
+    bool timeline_open = false, timeline_dirty = false, show_timeline = true, focus_timeline_tab = false;
+    float tl_time = 0;
+    bool tl_playing = false;
+    int tl_track = -1, tl_key = -1;
+    ZScene timeline_backup{};                       // scene as it was before previewing
+    bool timeline_preview = false;
+    std::vector<std::string> timeline_assets;
+
     // Build
     std::atomic<bool> build_running{false};
     std::vector<std::string> pending_logs;   // lines from the build thread, flushed on the UI thread
@@ -164,6 +174,11 @@ void panel_content();
 void panel_console();
 void panel_graph();
 void panel_animation();
+void panel_timeline();
+bool ed_open_timeline(const std::string &path);
+bool ed_save_timeline();
+bool ed_create_timeline(const std::string &path);
+void ed_timeline_preview_end();      // restores the scene that was captured when previewing began
 bool ed_open_clip(const std::string &path);
 bool ed_save_clip();
 bool ed_create_clip(const std::string &path);
@@ -180,7 +195,7 @@ void apply_theme();
 void load_fonts(const std::string &exe_dir);
 
 // icons.cpp - vector icons drawn with ImDrawList (font independent)
-enum class Icon { Brush, Particles, Tilemap, Prefab, UIElement, Audio, Animation, Graph, Body, Collider, Play, Pause, Step, Stop, Hand, Move, Rotate, Scale, Folder, File, Image, Scene, Plus, Eye, Camera, Sprite, Entity, Grid };
+enum class Icon { Timeline, Brush, Particles, Tilemap, Prefab, UIElement, Audio, Animation, Graph, Body, Collider, Play, Pause, Step, Stop, Hand, Move, Rotate, Scale, Folder, File, Image, Scene, Plus, Eye, Camera, Sprite, Entity, Grid };
 void draw_icon(ImDrawList *dl, Icon icon, ImVec2 center, float size, ImU32 color);
 bool icon_button(const char *id, Icon icon, bool active, ImVec2 size, ImU32 active_color = 0, const char *tooltip = nullptr);
 Icon icon_for_path(const std::string &path, bool is_dir);

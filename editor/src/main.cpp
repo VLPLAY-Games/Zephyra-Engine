@@ -45,6 +45,7 @@ static void build_default_layout(ImGuiID dock) {
     ImGui::DockBuilderDockWindow("Console", bottom);
     ImGui::DockBuilderDockWindow("Visual Script", center);
     ImGui::DockBuilderDockWindow("Animation Clip", center);
+    ImGui::DockBuilderDockWindow("Timeline", center);
     ImGui::DockBuilderFinish(dock);
 }
 
@@ -123,6 +124,7 @@ int main(int argc, char **argv) {
                 if (!strcmp(autotest, "paint")) ed.tool = Tool::Paint;
                 ed.focus_scene_tab = true;
             }
+            else if (!strcmp(autotest, "timeline")) { ed_open_timeline("Assets/Timelines/Intro.ztimeline"); ed.tl_track = 0; ed.tl_key = 1; }
             else if (!strcmp(autotest, "anim")) ed_open_clip("Assets/Animations/CoinSpin.zanim");
         }
         if (autotest && !strcmp(autotest, "play") && frame_no > 60 && frame_no < 140) ed.game_input.key_down[Z_KEY_RIGHT] = true;
@@ -168,6 +170,7 @@ int main(int argc, char **argv) {
         panel_console();
         panel_graph();
         panel_animation();
+        panel_timeline();
         if (ed.show_demo) ImGui::ShowDemoWindow(&ed.show_demo);
 
         ed_draw_status_bar(status_h);

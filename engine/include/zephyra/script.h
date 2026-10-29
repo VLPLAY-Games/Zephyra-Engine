@@ -26,11 +26,15 @@ typedef struct ZRuntime {
     int view_w, view_h;
     ZVec2 mouse;
     bool mouse_down;
+    struct ZTimer *timers;   /* pending Delay nodes */
+    int timer_count, timer_cap;
     float mouse_wheel;      /* wheel steps this frame (positive = up) */
     /* runtime -> host */
     char pending_scene[256];
     bool quit_requested;
 } ZRuntime;
+
+typedef struct ZTimer { ZEntity e; int id; float remaining; } ZTimer;
 
 typedef struct ZSpawnRequest { char path[256]; ZVec2 pos; } ZSpawnRequest;
 
@@ -55,6 +59,7 @@ typedef struct ZScriptVTable {
     void (*on_trigger_enter)(ZGraphCtx *);
     void (*on_key_pressed)(ZGraphCtx *, int key);
     void (*on_ui_click)(ZGraphCtx *);
+    void (*on_timer)(ZGraphCtx *, int id);
 } ZScriptVTable;
 
 /* Compiled scripts take priority over interpreting the .zgraph file. */
@@ -63,7 +68,9 @@ void z_script_cache_clear(void);   /* drop cached interpreted graphs (after edit
 
 void z_runtime_init(ZRuntime *rt, ZScene *scene, const ZInput *input);
 void z_runtime_free(ZRuntime *rt);
-void z_runtime_update(ZRuntime *rt, float dt);   /* scripts -> physics -> contact events */
+void z_runtime_update(ZRuntime *rt, float dt);
+/* Call after the host swapped the scene contents (load scene): drops timers, spawns, contacts, particles. */
+void z_runtime_scene_changed(ZRuntime *rt);   /* scripts -> physics -> contact events */
 
 /* ---- script API (used by interpreter and generated code) ---- */
 float z_sapi_pos_x(ZGraphCtx *c);
@@ -106,6 +113,10 @@ void  z_sapi_stop_particles(ZGraphCtx *c, const char *target);
 void  z_sapi_emit_burst(ZGraphCtx *c, const char *target, float count);
 void  z_sapi_set_tile(ZGraphCtx *c, const char *target, float x, float y, float tile);
 float z_sapi_get_tile(ZGraphCtx *c, const char *target, float x, float y);
+void  z_sapi_delay(ZGraphCtx *c, float seconds, int node_id);
+void  z_sapi_cancel_delays(ZGraphCtx *c);
+void  z_sapi_play_timeline(ZGraphCtx *c, const char *target);
+void  z_sapi_stop_timeline(ZGraphCtx *c, const char *target);
 void  z_sapi_print(ZGraphCtx *c, const char *label, float value);
 
 #ifdef __cplusplus

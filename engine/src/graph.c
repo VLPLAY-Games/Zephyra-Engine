@@ -90,6 +90,10 @@ static const ZNodeDef g_defs[ZN_COUNT] = {
     [ZN_EMIT_BURST]     = {"emit_burst", "Emit Burst", "Particles", 2, 1, {{"", E, 0}, {"Count", F, 20}}, {{"", E, 0}}, ZP_TEXT},
     [ZN_SET_TILE]       = {"set_tile", "Set Tile", "Tilemap", 4, 1, {{"", E, 0}, {"X", F, 0}, {"Y", F, 0}, {"Tile", F, 0}}, {{"", E, 0}}, ZP_TEXT},
     [ZN_GET_TILE]       = {"get_tile", "Get Tile", "Tilemap", 2, 1, {{"X", F, 0}, {"Y", F, 0}}, {{"Tile", F, 0}}, ZP_TEXT},
+    [ZN_DELAY]          = {"delay", "Delay", "Flow", 2, 1, {{"", E, 0}, {"Seconds", F, 1}}, {{"Then", E, 0}}, 0},
+    [ZN_CANCEL_DELAYS]  = {"cancel_delays", "Cancel Delays", "Flow", 1, 1, {{"", E, 0}}, {{"", E, 0}}, 0},
+    [ZN_PLAY_TIMELINE]  = {"play_timeline", "Play Timeline", "Timeline", 1, 1, {{"", E, 0}}, {{"", E, 0}}, ZP_TEXT},
+    [ZN_STOP_TIMELINE]  = {"stop_timeline", "Stop Timeline", "Timeline", 1, 1, {{"", E, 0}}, {{"", E, 0}}, ZP_TEXT},
     [ZN_SET_FLIP_X]     = {"set_flip_x", "Set Flip X", "Sprite", 2, 1, {{"", E, 0}, {"Flip", B, 0}}, {{"", E, 0}}, 0},
 };
 
@@ -509,6 +513,19 @@ static void emit_chain(const ZGraph *g, SB *sb, int node_id, int ind, int depth)
         break;
     }
     case ZN_STOP_SOUNDS: emit_call(g, sb, n, "stop_sounds", 0, ind, depth); break;
+    case ZN_DELAY: {   /* the nodes after a delay run later, from a generated continuation function */
+        char *v = expr_in(g, n, 1, depth);
+        sb_add(sb, "%*sz_sapi_delay(c, %s, %d);\n", ind, "", v, n->id);
+        z_free(v);
+        return;
+    }
+    case ZN_CANCEL_DELAYS: emit_call(g, sb, n, "cancel_delays", 0, ind, depth); break;
+    case ZN_PLAY_TIMELINE: case ZN_STOP_TIMELINE: {
+        char *t = cstr(n->text);
+        sb_add(sb, "%*sz_sapi_%s_timeline(c, %s);\n", ind, "", n->type == ZN_PLAY_TIMELINE ? "play" : "stop", t);
+        z_free(t);
+        break;
+    }
     case ZN_PLAY_PARTICLES: case ZN_STOP_PARTICLES: {
         char *t = cstr(n->text);
         sb_add(sb, "%*sz_sapi_%s_particles(c, %s);\n", ind, "", n->type == ZN_PLAY_PARTICLES ? "play" : "stop", t);
@@ -609,6 +626,25 @@ char *z_graph_to_c(const ZGraph *g, const char *ident) {
     emit_event_fn(g, &sb, ident, "on_key_pressed", ZN_ON_KEY_PRESSED, true);
     emit_event_fn(g, &sb, ident, "on_ui_click", ZN_ON_UI_CLICK, false);
 
+    /* continuations of Delay nodes */
+    int delays = 0;
+    for (int i = 0; i < g->node_count; i++) if (g->nodes[i].type == ZN_DELAY) delays++;
+    if (delays) {
+        for (int i = 0; i < g->node_count; i++) {
+            const ZGraphNode *dn = &g->nodes[i];
+            if (dn->type != ZN_DELAY) continue;
+            sb_add(&sb, "static void zg_%s_delay_%d(ZGraphCtx *c) {\n    (void)c;\n", ident, dn->id);
+            for (int k = 0; k < g->node_count; k++)
+                if (g->nodes[k].type == ZN_REPEAT) sb_add(&sb, "    int loop_%d = 0; (void)loop_%d;   /* loop indices do not survive a delay */\n", g->nodes[k].id, g->nodes[k].id);
+            const ZGraphLink *l = z_graph_link_from(g, dn->id, 0);
+            if (l) emit_chain(g, &sb, l->to_node, 4, 0);
+            sb_add(&sb, "}\n\n");
+        }
+        sb_add(&sb, "static void zg_%s_on_timer(ZGraphCtx *c, int id) {\n    (void)c;\n    switch (id) {\n", ident);
+        for (int i = 0; i < g->node_count; i++)
+            if (g->nodes[i].type == ZN_DELAY) sb_add(&sb, "    case %d: zg_%s_delay_%d(c); break;\n", g->nodes[i].id, ident, g->nodes[i].id);
+        sb_add(&sb, "    default: break;\n    }\n}\n\n");
+    }
     static const struct { const char *fn; ZNodeType t; } evs[] = {
         {"on_start", ZN_ON_START}, {"on_update", ZN_ON_UPDATE}, {"on_collision_enter", ZN_ON_COLLISION_ENTER},
         {"on_collision_exit", ZN_ON_COLLISION_EXIT}, {"on_trigger_enter", ZN_ON_TRIGGER_ENTER}, {"on_key_pressed", ZN_ON_KEY_PRESSED},
@@ -619,6 +655,7 @@ char *z_graph_to_c(const ZGraph *g, const char *ident) {
         for (int k = 0; k < g->node_count; k++) if (g->nodes[k].type == evs[i].t && z_graph_link_from(g, g->nodes[k].id, 0)) used = true;
         if (used) sb_add(&sb, "    zg_%s_%s,\n", ident, evs[i].fn); else sb_add(&sb, "    0,\n");
     }
+    if (delays) sb_add(&sb, "    zg_%s_on_timer,\n", ident); else sb_add(&sb, "    0,\n");
     sb_add(&sb, "};\n");
     return sb.s;
 }

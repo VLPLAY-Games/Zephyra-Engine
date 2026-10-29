@@ -31,3 +31,6 @@ add_test(NAME ui_prefab COMMAND ui_prefab_test ${CMAKE_SOURCE_DIR}/editor/assets
 add_executable(tilemap_particles_test tests/tilemap_particles_test.c)
 target_link_libraries(tilemap_particles_test PRIVATE zephyra)
 add_test(NAME tilemap_particles COMMAND tilemap_particles_test WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+add_executable(timeline_test tests/timeline_test.c)
+target_link_libraries(timeline_test PRIVATE zephyra)
+add_test(NAME timeline COMMAND timeline_test WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
