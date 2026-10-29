@@ -13,6 +13,7 @@
 
 #include "imgui.h"
 #include "zephyra/zephyra.h"
+#include "zephyra/project.h"
 
 enum class Tool { Hand, Move, Rotate, Scale, Paint };
 enum class TileTool { Paint, Erase, Fill, Pick, Terrain };
@@ -28,6 +29,11 @@ struct Editor {
     ZWindow *window = nullptr;
     std::string exe_dir;
     std::string project_name = "Project", project_template = "sandbox";
+    ZProjectSettings settings{};
+    std::string settings_path;
+    bool settings_dirty = false, show_settings = false, focus_settings = false;
+    int saves_view_slot = 1;
+    bool run_after_build = false;
     bool relaunch = false;   // restart into the project hub
 
     // Document
@@ -156,9 +162,13 @@ bool ed_open_graph(const std::string &path);
 bool ed_save_graph();
 bool ed_create_graph(const std::string &path);
 // build (build.cpp)
-void ed_start_build();
+void ed_start_build(bool run);
+void ed_load_settings();
+bool ed_save_settings();
+std::string ed_game_exe_name();     // file name of the built game, from the product name
+void panel_settings();
 void ed_flush_build_logs();     // call from the UI thread
-bool build_project(const std::string &start_scene, void (*log)(const char *line, void *user), void *user);
+bool build_project(const std::string &start_scene_override, void (*log)(const char *line, void *user), void *user);
 void ed_generate_default_assets();
 void ed_tick(float dt);
 void ed_update_game_input();

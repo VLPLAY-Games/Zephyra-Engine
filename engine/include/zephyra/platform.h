@@ -72,6 +72,10 @@ void     z_window_size(ZWindow *w, int *width, int *height);
 void     z_window_swap(ZWindow *w);
 void     z_window_set_vsync(ZWindow *w, bool on);
 void     z_window_set_cursor(ZWindow *w, ZCursor c);
+void     z_window_set_fullscreen(ZWindow *w, bool on);
+bool     z_window_is_fullscreen(const ZWindow *w);
+void     z_window_set_resizable(ZWindow *w, bool on);
+void     z_window_set_icon(ZWindow *w, const unsigned char *rgba, int width, int height);   /* 8-bit RGBA, top row first */
 void     z_window_new_frame(ZWindow *w);
 bool     z_window_poll(ZWindow *w, ZEvent *out); /* false when the queue is empty */
 const ZInput *z_window_input(const ZWindow *w);

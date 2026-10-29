@@ -29,7 +29,26 @@ static bool run_command(const std::string &cmd, LogFn log, void *user) {
     return pclose(p) == 0;
 }
 
-bool build_project(const std::string &start_scene, LogFn log, void *user) {
+static std::string find_zproject() {
+    std::error_code ec;
+    for (fs::directory_iterator it(".", ec), end; !ec && it != end; it.increment(ec))
+        if (it->is_regular_file() && it->path().extension() == ".zproject") return it->path().generic_string();
+    return "";
+}
+
+static std::string exe_name_for(const ZProjectSettings &st) {
+    std::string n;
+    for (char c : std::string(st.product[0] ? st.product : "game")) n += (isalnum((unsigned char)c) || c == '-' || c == '_') ? c : '_';
+    return n.empty() ? "game" : n;
+}
+
+bool build_project(const std::string &start_override, LogFn log, void *user) {
+    ZProjectSettings st;
+    z_project_settings_default(&st);
+    std::string zproj = find_zproject();
+    if (!zproj.empty()) z_project_settings_load(&st, zproj.c_str());
+    std::string start_scene = start_override.empty() ? st.start_scene : start_override;
+    std::string exe = exe_name_for(st);
     std::error_code ec;
     fs::path build = "Build", gen = build / "generated";
     if (!fs::exists("Assets")) { log("No Assets folder in the current project", user); return false; }
@@ -72,12 +91,17 @@ bool build_project(const std::string &start_scene, LogFn log, void *user) {
     cm += "add_subdirectory(\"" + src + "/engine\" zephyra_engine)\n";
     cm += "file(GLOB GENERATED generated/*.c)\n";
     cm += "add_executable(game \"" + src + "/runtime/player_main.c\" ${GENERATED})\n";
+    cm += "set_target_properties(game PROPERTIES OUTPUT_NAME \"" + exe + "\")\n";
     cm += "target_link_libraries(game PRIVATE zephyra)\n";
     cm += "target_compile_definitions(game PRIVATE ZG_START_SCENE=\"" + start_scene + "\")\n";
     cm += "set_target_properties(game PROPERTIES RUNTIME_OUTPUT_DIRECTORY \"${CMAKE_CURRENT_SOURCE_DIR}\"\n";
     cm += "  RUNTIME_OUTPUT_DIRECTORY_RELEASE \"${CMAKE_CURRENT_SOURCE_DIR}\" RUNTIME_OUTPUT_DIRECTORY_DEBUG \"${CMAKE_CURRENT_SOURCE_DIR}\")\n";
     z_write_file((build / "CMakeLists.txt").string().c_str(), cm.c_str(), cm.size());
 
+    if (!zproj.empty()) {   // the game reads its window / physics / save settings from this copy
+        std::error_code cec;
+        fs::copy_file(zproj, build / "game.zproject", fs::copy_options::overwrite_existing, cec);
+    }
     log("== Build: compiling ==", user);
 #ifdef _WIN32
     const char *prefix = "";
@@ -89,11 +113,13 @@ bool build_project(const std::string &start_scene, LogFn log, void *user) {
     std::string bld = std::string(prefix) + "cmake --build Build/_cmake --config Release";
     if (!run_command(bld, log, user)) { log("Compilation failed", user); return false; }
 
-    log("== Build succeeded: Build/game (run it from inside the Build folder) ==", user);
+    log(("== Build succeeded: Build/" + exe + " (run it from inside the Build folder) ==").c_str(), user);
     return true;
 }
 
 static std::mutex g_mutex;
+
+std::string ed_game_exe_name() { return exe_name_for(ed.settings); }
 
 void ed_flush_build_logs() {
     std::vector<std::string> lines;
@@ -104,17 +130,29 @@ void ed_flush_build_logs() {
     for (auto &l : lines) Z_INFO("%s", l.c_str());
 }
 
-void ed_start_build() {
+void ed_start_build(bool run) {
     if (ed.build_running) return;
+    ed_save_settings();
+    ed.run_after_build = run;
     if (ed.dirty) ed_save_scene(ed.scene_path);
     if (ed.graph_open && ed.graph_dirty) ed_save_graph();
     ed.build_running = true;
-    std::string scene = ed.scene_path;
-    std::thread([scene]() {
-        build_project(scene, [](const char *line, void *) {
+    std::thread([]() {
+        bool ok = build_project("", [](const char *line, void *) {
             std::lock_guard<std::mutex> lock(g_mutex);
             ed.pending_logs.push_back(line);
         }, nullptr);
+        bool run = ok && ed.run_after_build;
+        std::string exe = ed_game_exe_name();
         ed.build_running = false;
+        if (run) {   // the game runs from inside Build/ so it finds its Assets folder
+#ifdef _WIN32
+            std::string cmd = "cd Build && " + exe + ".exe";
+#else
+            std::string cmd = "cd Build && ./" + exe;
+#endif
+            int rc = std::system(cmd.c_str());
+            (void)rc;
+        }
     }).detach();
 }

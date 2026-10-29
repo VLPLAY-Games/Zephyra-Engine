@@ -31,7 +31,9 @@ struct ZWindow {
     int width, height;
     HCURSOR cursors[8];
     ZCursor cursor;
-    bool tracking;
+    bool tracking, fullscreen;
+    LONG saved_style;
+    RECT saved_rect;
     wchar_t high_surrogate;
     char *clip;
     ZEventQueue queue;
@@ -244,6 +246,44 @@ void z_window_set_vsync(ZWindow *w, bool on) {
     (void)w;
     PFNWGLSWAPINTERVALEXT f = (PFNWGLSWAPINTERVALEXT)wglGetProcAddress("wglSwapIntervalEXT");
     if (f) f(on ? 1 : 0);
+}
+
+void z_window_set_fullscreen(ZWindow *w, bool on) {
+    if (w->fullscreen == on) return;
+    w->fullscreen = on;
+    if (on) {
+        w->saved_style = GetWindowLong(w->hwnd, GWL_STYLE);
+        GetWindowRect(w->hwnd, &w->saved_rect);
+        MONITORINFO mi = {sizeof mi};
+        GetMonitorInfo(MonitorFromWindow(w->hwnd, MONITOR_DEFAULTTONEAREST), &mi);
+        SetWindowLong(w->hwnd, GWL_STYLE, (w->saved_style & ~WS_OVERLAPPEDWINDOW) | WS_POPUP);
+        SetWindowPos(w->hwnd, HWND_TOP, mi.rcMonitor.left, mi.rcMonitor.top, mi.rcMonitor.right - mi.rcMonitor.left,
+                     mi.rcMonitor.bottom - mi.rcMonitor.top, SWP_FRAMECHANGED | SWP_SHOWWINDOW);
+    } else {
+        SetWindowLong(w->hwnd, GWL_STYLE, w->saved_style);
+        SetWindowPos(w->hwnd, NULL, w->saved_rect.left, w->saved_rect.top, w->saved_rect.right - w->saved_rect.left,
+                     w->saved_rect.bottom - w->saved_rect.top, SWP_FRAMECHANGED | SWP_NOZORDER | SWP_SHOWWINDOW);
+    }
+}
+
+bool z_window_is_fullscreen(const ZWindow *w) { return w->fullscreen; }
+
+void z_window_set_resizable(ZWindow *w, bool on) {
+    LONG style = GetWindowLong(w->hwnd, GWL_STYLE);
+    if (on) style |= WS_THICKFRAME | WS_MAXIMIZEBOX; else style &= ~(WS_THICKFRAME | WS_MAXIMIZEBOX);
+    SetWindowLong(w->hwnd, GWL_STYLE, style);
+    SetWindowPos(w->hwnd, NULL, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED);
+}
+
+void z_window_set_icon(ZWindow *w, const unsigned char *rgba, int width, int height) {
+    if (!rgba || width <= 0 || height <= 0) return;
+    size_t n = (size_t)width * (size_t)height;
+    unsigned char *bgra = z_alloc(n * 4), *mask = z_alloc(((size_t)width + 7) / 8 * (size_t)height);
+    for (size_t i = 0; i < n; i++) { bgra[i * 4] = rgba[i * 4 + 2]; bgra[i * 4 + 1] = rgba[i * 4 + 1]; bgra[i * 4 + 2] = rgba[i * 4]; bgra[i * 4 + 3] = rgba[i * 4 + 3]; }
+    HICON icon = CreateIcon(GetModuleHandleW(NULL), width, height, 1, 32, mask, bgra);
+    if (icon) { SendMessageW(w->hwnd, WM_SETICON, ICON_BIG, (LPARAM)icon); SendMessageW(w->hwnd, WM_SETICON, ICON_SMALL, (LPARAM)icon); }
+    z_free(bgra);
+    z_free(mask);
 }
 
 void z_window_set_cursor(ZWindow *w, ZCursor c) { w->cursor = c; SetCursor(w->cursors[c]); }

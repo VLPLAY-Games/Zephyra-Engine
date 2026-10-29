@@ -4,6 +4,8 @@
 #include "zephyra/ui.h"
 #include "zephyra/particles.h"
 #include "zephyra/timeline.h"
+#include "zephyra/save.h"
+#include "zephyra/project.h"
 #include "zephyra/tilemap.h"
 
 #include <stdio.h>
@@ -156,6 +158,15 @@ void z_sapi_set_light_intensity(ZGraphCtx *c, const char *target, float v) {
     if (d && (d->mask & Z_COMP_LIGHT)) d->light.intensity = v < 0 ? 0 : v;
 }
 
+void z_sapi_set_saved(ZGraphCtx *c, const char *key, float v) { (void)c; z_save_set_float(key, v); }
+float z_sapi_get_saved(ZGraphCtx *c, const char *key, float fallback) { (void)c; return z_save_get_float(key, fallback); }
+float z_sapi_has_saved(ZGraphCtx *c, const char *key) { (void)c; return z_save_has(key) ? 1.0f : 0.0f; }
+void z_sapi_save_to_disk(ZGraphCtx *c) { (void)c; z_save_flush(); }
+void z_sapi_load_slot(ZGraphCtx *c, float slot) { (void)c; z_save_select_slot((int)slot); }
+void z_sapi_delete_save(ZGraphCtx *c, float slot) { (void)c; z_save_delete_slot((int)slot); }
+void z_sapi_set_fullscreen(ZGraphCtx *c, float on) { c->rt->fullscreen_request = on != 0.0f ? 1 : 0; }
+void z_sapi_set_volume(ZGraphCtx *c, float v) { (void)c; z_audio_set_master_volume(v); }
+
 float z_sapi_key_down(ZGraphCtx *c, int key) {
     return c->rt->input && key > 0 && key < Z_KEY_COUNT && c->rt->input->key_down[key] ? 1.0f : 0.0f;
 }
@@ -232,6 +243,8 @@ static float eval_out(Interp *I, const ZGraphNode *n, int pin, int depth) {
     case ZN_GET_VEL_X: return z_sapi_vel_x(c);
     case ZN_GET_VEL_Y: return z_sapi_vel_y(c);
     case ZN_OTHER_NAME_IS: return z_sapi_other_name_is(c, n->text);
+    case ZN_GET_SAVED: return z_sapi_get_saved(c, n->text, IN(0));
+    case ZN_HAS_SAVED: return z_sapi_has_saved(c, n->text);
     case ZN_GET_TILE: return z_sapi_get_tile(c, n->text, IN(0), IN(1));
     default: (void)pin; return 0.0f;
     }
@@ -296,6 +309,12 @@ static void exec_node(Interp *I, int id, int depth) {
     case ZN_SET_CAMERA_ZOOM: z_sapi_set_camera_zoom(c, IN(1)); break;
     case ZN_SET_CAMERA_TARGET: z_sapi_set_camera_target(c, n->text); break;
     case ZN_SET_LIGHT_INTENSITY: z_sapi_set_light_intensity(c, n->text, IN(1)); break;
+    case ZN_SET_SAVED: z_sapi_set_saved(c, n->text, IN(1)); break;
+    case ZN_SAVE_TO_DISK: z_sapi_save_to_disk(c); break;
+    case ZN_LOAD_SLOT: z_sapi_load_slot(c, IN(1)); break;
+    case ZN_DELETE_SAVE: z_sapi_delete_save(c, IN(1)); break;
+    case ZN_SET_FULLSCREEN: z_sapi_set_fullscreen(c, IN(1)); break;
+    case ZN_SET_VOLUME: z_sapi_set_volume(c, IN(1)); break;
     case ZN_PRINT: z_sapi_print(c, n->text, IN(1)); break;
     default: break;
     }
@@ -400,7 +419,14 @@ void z_runtime_init(ZRuntime *rt, ZScene *scene, const ZInput *input) {
     rt->scene = scene;
     rt->input = input;
     rt->rng = 0x2545F491u;
+    rt->fullscreen_request = -1;
     z_physics_init(&rt->physics);
+}
+
+void z_runtime_apply_settings(ZRuntime *rt, const ZProjectSettings *st) {
+    rt->physics.gravity = st->gravity;
+    rt->physics.iterations = st->physics_iterations;
+    rt->physics.fixed_dt = st->physics_step > 0.001f ? st->physics_step : 1.0f / 60.0f;
 }
 
 void z_runtime_free(ZRuntime *rt) {

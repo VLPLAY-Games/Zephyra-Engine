@@ -85,6 +85,16 @@ double z_time_now(void) {
 #endif
 }
 
+void z_sleep_ms(int ms) {
+    if (ms <= 0) return;
+#ifdef _WIN32
+    Sleep((DWORD)ms);
+#else
+    struct timespec ts = {ms / 1000, (long)(ms % 1000) * 1000000L};
+    nanosleep(&ts, NULL);
+#endif
+}
+
 /* --------------------------------------------------------------------- math */
 
 ZMat4 z_mat4_identity(void) {

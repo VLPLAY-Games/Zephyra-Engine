@@ -49,6 +49,7 @@ ImU32 category_color(const char *c) {
     if (!strcmp(c, "Tilemap")) return IM_COL32(120, 110, 60, 255);
     if (!strcmp(c, "Timeline")) return IM_COL32(170, 130, 50, 255);
     if (!strcmp(c, "Camera")) return IM_COL32(60, 130, 160, 255);
+    if (!strcmp(c, "Save")) return IM_COL32(120, 90, 160, 255);
     if (!strcmp(c, "Light")) return IM_COL32(190, 170, 60, 255);
     return IM_COL32(90, 90, 100, 255);
 }
@@ -125,7 +126,7 @@ void draw_add_menu() {
     ImGui::SetNextItemWidth(220);
     ImGui::InputTextWithHint("##search", "Search nodes...", g_search, sizeof g_search);
     ImGui::Separator();
-    static const char *cats[] = {"Events", "Flow", "Variables", "Math", "Logic", "Input", "Time", "Transform", "Physics", "Sprite", "Audio", "Animation", "UI", "Prefab", "Particles", "Tilemap", "Timeline", "Camera", "Light", "Game", "Debug"};
+    static const char *cats[] = {"Events", "Flow", "Variables", "Math", "Logic", "Input", "Time", "Transform", "Physics", "Sprite", "Audio", "Animation", "UI", "Prefab", "Particles", "Tilemap", "Timeline", "Camera", "Light", "Save", "Game", "Debug"};
     if (g_search[0]) {
         for (int t = 0; t < ZN_COUNT; t++) {
             const ZNodeDef *d = z_node_def((ZNodeType)t);
@@ -196,7 +197,7 @@ void draw_node_widgets(ZGraph &g, ZGraphNode &n, const NodeBox &b, const ZNodeDe
             bool two = (d->params & ZP_TEXT2) != 0;
             float cw = two ? (w - 6) / 2 : w;
             ImGui::SetNextItemWidth(cw);
-            const char *hint = n.type == ZN_OTHER_NAME_IS ? "entity name" : n.type == ZN_SET_UI_TEXT ? "UI element name" : n.type == ZN_SET_ACTIVE_BY_NAME ? "entity name" : (d->category[0] == 'P' || d->category[0] == 'T') && ((n.type >= ZN_PLAY_PARTICLES && n.type <= ZN_GET_TILE) || n.type == ZN_PLAY_TIMELINE || n.type == ZN_STOP_TIMELINE || n.type == ZN_SET_LIGHT_INTENSITY) ? "target name (empty = self)" : n.type == ZN_SET_CAMERA_TARGET ? "entity to follow" : "label";
+            const char *hint = n.type == ZN_OTHER_NAME_IS ? "entity name" : n.type == ZN_SET_UI_TEXT ? "UI element name" : n.type == ZN_SET_ACTIVE_BY_NAME ? "entity name" : (d->category[0] == 'P' || d->category[0] == 'T') && ((n.type >= ZN_PLAY_PARTICLES && n.type <= ZN_GET_TILE) || n.type == ZN_PLAY_TIMELINE || n.type == ZN_STOP_TIMELINE || n.type == ZN_SET_LIGHT_INTENSITY) ? "target name (empty = self)" : n.type == ZN_SET_CAMERA_TARGET ? "entity to follow" : (n.type == ZN_SET_SAVED || n.type == ZN_GET_SAVED || n.type == ZN_HAS_SAVED) ? "save key" : "label";
             if (ImGui::InputTextWithHint("##text", hint, n.text, sizeof n.text)) mark();
             if (two) {
                 ImGui::SameLine(0, 6);

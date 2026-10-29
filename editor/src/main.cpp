@@ -57,7 +57,7 @@ int main(int argc, char **argv) {
         std::error_code bec;
         fs::current_path(argv[2], bec);
         if (bec) { fprintf(stderr, "Cannot open project '%s'\n", argv[2]); return 1; }
-        std::string scene = argc > 3 ? argv[3] : "Assets/Scenes/Main.zscene";
+        std::string scene = argc > 3 ? argv[3] : "";
         return build_project(scene, [](const char *line, void *) { printf("%s\n", line); fflush(stdout); }, nullptr) ? 0 : 1;
     }
 
@@ -118,6 +118,7 @@ int main(int argc, char **argv) {
         if (autotest && frame_no == 30) {
             if (!strcmp(autotest, "graph")) ed_open_graph("Assets/Scripts/PlayerController.zgraph");
             else if (!strcmp(autotest, "play")) ed_play();
+            else if (!strcmp(autotest, "settings")) { ed.show_settings = true; ed.focus_settings = true; z_save_set_float("best", 12); z_save_set_string("player", "Ada"); }
             else if (!strcmp(autotest, "light") || !strcmp(autotest, "camera")) {
                 Z_SCENE_FOREACH(&ed.scene, e)
                     if (!strcmp(z_entity_get(&ed.scene, e)->name, !strcmp(autotest, "light") ? "Campfire Light" : "Main Camera")) ed.selected = e;
@@ -185,6 +186,7 @@ int main(int argc, char **argv) {
         panel_graph();
         panel_animation();
         panel_timeline();
+        panel_settings();
         if (ed.show_demo) ImGui::ShowDemoWindow(&ed.show_demo);
 
         ed_draw_status_bar(status_h);

@@ -31,7 +31,7 @@ struct ZWindow {
     XIC ic;
     Atom wm_delete, net_wm_name, utf8, clipboard, targets, sel_prop;
     int width, height;
-    bool focused;
+    bool focused, fullscreen, resizable;
     char *clip_out;   /* text we own for CLIPBOARD */
     char *clip_in;    /* last text fetched */
     Cursor cursors[8];
@@ -186,6 +186,7 @@ ZWindow *z_window_create(const char *title, int width, int height) {
     XGetWindowAttributes(w->dpy, w->win, &attr);
     w->width = attr.width; w->height = attr.height;
     w->focused = true;
+    w->resizable = true;
     return w;
 }
 
@@ -229,6 +230,53 @@ void z_window_set_vsync(ZWindow *w, bool on) {
 
 void z_window_set_cursor(ZWindow *w, ZCursor c) {
     XDefineCursor(w->dpy, w->win, w->cursors[c]);
+}
+
+void z_window_set_fullscreen(ZWindow *w, bool on) {
+    if (w->fullscreen == on) return;
+    w->fullscreen = on;
+    Atom state = XInternAtom(w->dpy, "_NET_WM_STATE", False), fs = XInternAtom(w->dpy, "_NET_WM_STATE_FULLSCREEN", False);
+    XEvent ev = {0};
+    ev.xclient.type = ClientMessage;
+    ev.xclient.window = w->win;
+    ev.xclient.message_type = state;
+    ev.xclient.format = 32;
+    ev.xclient.data.l[0] = on ? 1 : 0;   /* _NET_WM_STATE_ADD / REMOVE */
+    ev.xclient.data.l[1] = (long)fs;
+    ev.xclient.data.l[3] = 1;
+    XSendEvent(w->dpy, DefaultRootWindow(w->dpy), False, SubstructureNotifyMask | SubstructureRedirectMask, &ev);
+    XFlush(w->dpy);
+}
+
+bool z_window_is_fullscreen(const ZWindow *w) { return w->fullscreen; }
+
+void z_window_set_resizable(ZWindow *w, bool on) {
+    w->resizable = on;
+    XSizeHints *h = XAllocSizeHints();
+    h->flags = PWinGravity;
+    h->win_gravity = NorthWestGravity;
+    if (!on) {   /* a fixed min = max size keeps window managers from resizing it */
+        h->flags |= PMinSize | PMaxSize;
+        h->min_width = h->max_width = w->width;
+        h->min_height = h->max_height = w->height;
+    }
+    XSetWMNormalHints(w->dpy, w->win, h);
+    XFree(h);
+}
+
+void z_window_set_icon(ZWindow *w, const unsigned char *rgba, int width, int height) {
+    if (!rgba || width <= 0 || height <= 0) return;
+    size_t n = (size_t)width * (size_t)height;
+    long *data = z_alloc(sizeof(long) * (n + 2));
+    data[0] = width;
+    data[1] = height;
+    for (size_t i = 0; i < n; i++) {
+        const unsigned char *p = rgba + i * 4;
+        data[2 + i] = ((long)p[3] << 24) | ((long)p[0] << 16) | ((long)p[1] << 8) | (long)p[2];   /* ARGB */
+    }
+    Atom icon = XInternAtom(w->dpy, "_NET_WM_ICON", False);
+    XChangeProperty(w->dpy, w->win, icon, XA_CARDINAL, 32, PropModeReplace, (unsigned char *)data, (int)(n + 2));
+    z_free(data);
 }
 
 void z_window_new_frame(ZWindow *w) { z_input_new_frame(&w->input); }

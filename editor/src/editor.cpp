@@ -92,6 +92,23 @@ static void generate_player_graph(const char *path) {
     z_graph_find_node(&g, shake)->defaults[1] = 0.2f;
     z_graph_connect(&g, setsc, 0, settext, 0);
     z_graph_connect(&g, settext, 0, shake, 0);
+    /* remember the best score across runs (and show it on start) */
+    int ssaved = z_graph_add_node(&g, ZN_SET_SAVED, 1560, 660), todisk = z_graph_add_node(&g, ZN_SAVE_TO_DISK, 1820, 660);
+    int maxn = z_graph_add_node(&g, ZN_MAX, 1300, 800), gsc3 = z_graph_add_node(&g, ZN_GET_VAR, 1040, 800), gbest = z_graph_add_node(&g, ZN_GET_SAVED, 1040, 880);
+    snprintf(z_graph_find_node(&g, ssaved)->text, 128, "best");
+    snprintf(z_graph_find_node(&g, gbest)->text, 128, "best");
+    z_graph_find_node(&g, gsc3)->ivalue = 2;
+    z_graph_connect(&g, shake, 0, ssaved, 0);
+    z_graph_connect(&g, ssaved, 0, todisk, 0);
+    z_graph_connect(&g, gsc3, 0, maxn, 0);
+    z_graph_connect(&g, gbest, 0, maxn, 1);
+    z_graph_connect(&g, maxn, 0, ssaved, 1);
+    int st0 = z_graph_add_node(&g, ZN_ON_START, 40, 1200), setbest = z_graph_add_node(&g, ZN_SET_UI_TEXT, 300, 1200), gbest2 = z_graph_add_node(&g, ZN_GET_SAVED, 40, 1300);
+    snprintf(z_graph_find_node(&g, setbest)->text, 128, "BestText");
+    snprintf(z_graph_find_node(&g, setbest)->text2, 128, "Best: ");
+    snprintf(z_graph_find_node(&g, gbest2)->text, 128, "best");
+    z_graph_connect(&g, st0, 0, setbest, 0);
+    z_graph_connect(&g, gbest2, 0, setbest, 1);
     z_graph_connect(&g, getsc2, 0, settext, 1);
 
     /* E drops a crate above the player (runtime prefab spawn) */
@@ -151,9 +168,40 @@ static void generate_coin_graph(const char *path) {
     z_graph_free(&g);
 }
 
+/* ---------------------------------------------------------- project settings */
+
+void ed_load_settings() {
+    std::error_code ec;
+    ed.settings_path.clear();
+    for (fs::directory_iterator it(".", ec), end; !ec && it != end; it.increment(ec))
+        if (it->is_regular_file() && it->path().extension() == ".zproject") { ed.settings_path = it->path().generic_string(); break; }
+    z_project_settings_default(&ed.settings);
+    if (!ed.settings_path.empty()) z_project_settings_load(&ed.settings, ed.settings_path.c_str());
+    else {   // an older project folder without a project file: create one
+        snprintf(ed.settings.name, sizeof ed.settings.name, "%s", ed.project_name.c_str());
+        snprintf(ed.settings.product, sizeof ed.settings.product, "%s", ed.project_name.c_str());
+        snprintf(ed.settings.template_id, sizeof ed.settings.template_id, "%s", ed.project_template.c_str());
+        ed.settings_path = ed.project_name + ".zproject";
+        z_project_settings_save(&ed.settings, ed.settings_path.c_str());
+    }
+    if (!ed.settings.icon[0] && z_file_exists("Assets/Sprites/icon.png")) snprintf(ed.settings.icon, sizeof ed.settings.icon, "Assets/Sprites/icon.png");
+    ed.settings_dirty = false;
+}
+
+bool ed_save_settings() {
+    if (ed.settings_path.empty()) return false;
+    if (!z_project_settings_save(&ed.settings, ed.settings_path.c_str())) { Z_ERROR("Cannot write %s", ed.settings_path.c_str()); return false; }
+    ed.settings_dirty = false;
+    return true;
+}
+
 void ed_init() {
     z_log_set_callback(on_log, nullptr);
+    ed_load_settings();
     z_audio_init();
+    std::error_code sec;
+    fs::create_directories("Saves", sec);
+    z_save_init("Saves", ed.settings.default_slot);   // editor play sessions keep their save data inside the project
     z_scene_init(&ed.scene, "Main");
     z_scene_init(&ed.baseline, "Main");
     z_scene_init(&ed.play_backup, "Backup");
@@ -169,6 +217,7 @@ void ed_init() {
     fs::create_directories("Assets/Animations", ec);
     if (ed.project_template == "sandbox") { generate_player_graph("Assets/Scripts/PlayerController.zgraph"); generate_coin_graph("Assets/Scripts/CoinPickup.zgraph"); generate_reset_graph("Assets/Scripts/ResetButton.zgraph"); }
     ed_generate_default_assets();
+    if (!ed.settings.icon[0] && z_file_exists("Assets/Sprites/icon.png")) { snprintf(ed.settings.icon, sizeof ed.settings.icon, "Assets/Sprites/icon.png"); ed_save_settings(); }
     if (z_file_exists(ed.scene_path.c_str())) {
         ed_open_scene(ed.scene_path);
     } else {
@@ -307,6 +356,12 @@ void ed_init() {
             snprintf(z_entity_get(&ed.scene, score)->name, 64, "ScoreText");
             snprintf(u.text, sizeof u.text, "Score: 0");
             u.anchor = Z_ANCHOR_TOP_LEFT; u.pivot = {0, 0}; u.offset = {20, 14}; u.size = {320, 44}; u.font_size = 32; u.align = 0;
+            ZEntity best = ed_create_ui(Z_UI_TEXT);
+            ZUI &bu = z_entity_get(&ed.scene, best)->ui;
+            snprintf(z_entity_get(&ed.scene, best)->name, 64, "BestText");
+            snprintf(bu.text, sizeof bu.text, "Best: 0");
+            bu.anchor = Z_ANCHOR_TOP_LEFT; bu.pivot = {0, 0}; bu.offset = {22, 52}; bu.size = {320, 28}; bu.font_size = 20; bu.align = 0;
+            bu.color = {1.0f, 0.85f, 0.4f, 1};
             ZEntity hint = ed_create_ui(Z_UI_TEXT);
             ZUI &h = z_entity_get(&ed.scene, hint)->ui;
             snprintf(z_entity_get(&ed.scene, hint)->name, 64, "Hint");
@@ -325,7 +380,7 @@ void ed_init() {
             ZEntity qv = ed_create_ui(Z_UI_SCROLL);
             auto *qd = z_entity_get(&ed.scene, qv);
             snprintf(qd->name, 64, "Quests");
-            qd->ui.anchor = Z_ANCHOR_TOP_LEFT; qd->ui.pivot = {0, 0}; qd->ui.offset = {20, 66}; qd->ui.size = {270, 150};
+            qd->ui.anchor = Z_ANCHOR_TOP_LEFT; qd->ui.pivot = {0, 0}; qd->ui.offset = {20, 96}; qd->ui.size = {270, 150};
             static const char *lines[] = {"Collect all 3 coins", "Jump on the staircase", "Drop a crate with E", "Warm up at the campfire", "Cross the pond",
                                           "Push a crate off the step", "Find the firefly swarm", "Press Restart to try again"};
             for (const char *ln : lines) {
@@ -397,6 +452,8 @@ void ed_init() {
 }
 
 void ed_shutdown() {
+    if (ed.settings_dirty) ed_save_settings();
+    z_save_shutdown();
     ed_timeline_preview_end();
     z_free(ed.timeline);
     z_scene_free(&ed.timeline_backup);
@@ -808,6 +865,8 @@ void ed_play() {
     z_scene_copy(&ed.play_backup, &ed.scene);
     z_particles_reset();
     z_runtime_init(&ed.rt, &ed.scene, &ed.game_input);
+    z_runtime_apply_settings(&ed.rt, &ed.settings);
+    z_save_select_slot(ed.settings.default_slot);      // reload from disk: a fresh session
     ed.rt_active = true;
     ed.play = PlayState::Playing;
     ed.play_time = 0;
@@ -818,6 +877,7 @@ void ed_play() {
 void ed_stop() {
     if (ed.play == PlayState::Edit) return;
     if (ed.rt_active) { z_runtime_free(&ed.rt); ed.rt_active = false; }
+    if (ed.settings.autosave_on_quit && z_save_dirty()) z_save_flush();
     z_particles_reset();
     z_scene_free(&ed.scene);
     z_scene_copy(&ed.scene, &ed.play_backup);
@@ -1005,6 +1065,23 @@ static void write_tileset(const char *path) {
     stbi_write_png(path, w, h, 4, px.data(), w * 4);
 }
 
+static void write_icon(const char *path) {
+    if (z_file_exists(path)) return;
+    const int n = 64;
+    std::vector<unsigned char> px((size_t)n * n * 4, 0);
+    for (int y = 0; y < n; y++)
+        for (int x = 0; x < n; x++) {
+            float cx = fminf((float)x + 0.5f, (float)n - (float)x - 0.5f), cy = fminf((float)y + 0.5f, (float)n - (float)y - 0.5f);
+            float rr = 12.0f, d = (cx >= rr || cy >= rr) ? 1.0f : z_clamp(rr - hypotf(rr - cx, rr - cy) + 0.5f, 0, 1);
+            float t = (float)y / (float)n;
+            unsigned char *p = &px[((size_t)y * n + x) * 4];
+            p[0] = (unsigned char)(60 + 60 * t); p[1] = (unsigned char)(120 + 40 * (1 - t)); p[2] = 255; p[3] = (unsigned char)(255 * d);
+            bool z = (x > 18 && x < 46 && (y < 24 || y > 40) && y > 16 && y < 48) || (x + y > 62 && x + y < 74 && y > 16 && y < 48 && x > 18 && x < 46);   // a "Z"
+            if (z && d > 0.5f) { p[0] = p[1] = p[2] = 255; }
+        }
+    stbi_write_png(path, n, n, 4, px.data(), n * 4);
+}
+
 static void write_particle(const char *path) {
     if (z_file_exists(path)) return;
     const int n = 32;
@@ -1023,6 +1100,7 @@ void ed_generate_default_assets() {
     ensure_default_font();
     write_tileset("Assets/Sprites/tileset.png");
     write_particle("Assets/Sprites/particle.png");
+    write_icon("Assets/Sprites/icon.png");
     write_sound("Assets/Audio/jump.wav", 0.18f, [](float t, float d) { float f = 300 + 500 * t / d; return sinf(2 * Z_PI * f * t) * (1 - t / d) * 0.8f; });
     write_sound("Assets/Audio/hit.wav", 0.14f, [](float t, float d) { float n = sinf(t * 91237.0f) * sinf(t * 7919.0f); return (n * 0.6f + sinf(2 * Z_PI * 120 * t) * 0.5f) * (1 - t / d); });
     write_sound("Assets/Audio/coin.wav", 0.22f, [](float t, float d) { float f = t < 0.08f ? 988 : 1319; return sinf(2 * Z_PI * f * t) * (1 - t / d) * 0.7f; });
@@ -1151,8 +1229,11 @@ void ed_draw_menu_bar() {
             ImGui::EndMenu();
         }
         if (ImGui::BeginMenu("Build")) {
-            if (ImGui::MenuItem("Build Game (generate C + compile)", nullptr, false, !ed.build_running)) ed_start_build();
-            ImGui::TextDisabled("Output: Build/game");
+            if (ImGui::MenuItem("Build Game (generate C + compile)", nullptr, false, !ed.build_running)) ed_start_build(false);
+            if (ImGui::MenuItem("Build and Run", nullptr, false, !ed.build_running)) ed_start_build(true);
+            ImGui::Separator();
+            if (ImGui::MenuItem("Project Settings...")) { ed.show_settings = true; ed.focus_settings = true; }
+            ImGui::TextDisabled("Output: Build/%s", ed_game_exe_name().c_str());
             ImGui::EndMenu();
         }
         if (ImGui::BeginMenu("Window")) {
@@ -1165,6 +1246,7 @@ void ed_draw_menu_bar() {
             ImGui::MenuItem("Visual Script", nullptr, &ed.show_graph);
             ImGui::MenuItem("Animation Clip", nullptr, &ed.show_anim);
             ImGui::MenuItem("Timeline", nullptr, &ed.show_timeline);
+            if (ImGui::MenuItem("Project Settings", nullptr, &ed.show_settings)) ed.focus_settings = ed.show_settings;
             ImGui::MenuItem("Statistics", nullptr, &ed.show_stats);
             ImGui::Separator();
             if (ImGui::MenuItem("Reset Layout")) ed.reset_layout = true;

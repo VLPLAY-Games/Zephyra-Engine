@@ -105,10 +105,26 @@ The `Camera` component can **follow** an entity by name with smoothing, offset a
 ease its **zoom** and **shake** (trauma model with decay). Bounds and dead zone are drawn when the camera is selected; the
 runtime applies the rig during play. Nodes: *Camera Shake*, *Set Camera Zoom*, *Set Camera Target*.
 
+## Saves
+
+A key/value store with numbered save slots (`z_save_*`, C API) persists game data as text (`save_<slot>.zsave`). Built games save
+to the per-user data folder (`~/.local/share/<Product>` or `%APPDATA%\<Product>`); editor play sessions save to
+`<project>/Saves`. Script nodes: *Set Saved Value*, *Get Saved Value* (with default), *Has Saved Value*, *Save To Disk*,
+*Load Save Slot*, *Delete Save Slot*. *Save On Quit* writes automatically when the game (or a play session) ends. The
+Project Settings panel lists the current slot's keys.
+
+## Project settings
+
+**Build > Project Settings** edits `<project>/<name>.zproject`: product / company / version, window icon, start scene, window
+size, fullscreen, resizable, VSync, FPS cap, physics gravity / solver iterations / simulation rate, default save slot and
+save-on-quit. Play mode applies the physics settings; **Build** names the executable after the product, copies the file to
+`Build/game.zproject`, and the built game applies window, physics and save settings from it (Alt+Enter toggles fullscreen,
+Shift+Esc quits). **Build and Run** builds and starts the game. Nodes: *Set Fullscreen*, *Set Master Volume*.
+
 ## Tests
 
 ```bash
-ctest --test-dir build --output-on-failure   # physics, interpreter-vs-generated-C (all node types), audio, animation, UI layout/scroll/clicks, prefabs (nesting, overrides), tilemaps (auto-tiling), particles, timelines, delays, camera rig, shadow geometry
+ctest --test-dir build --output-on-failure   # physics, interpreter-vs-generated-C (all node types), audio, animation, UI layout/scroll/clicks, prefabs (nesting, overrides), tilemaps (auto-tiling), particles, timelines, delays, camera rig, shadow geometry, save slots, project settings
 ```
 
 ## Roadmap

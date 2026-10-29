@@ -40,3 +40,6 @@ add_test(NAME prefab_overrides COMMAND prefab_override_test WORKING_DIRECTORY ${
 add_executable(camera_light_test tests/camera_light_test.c)
 target_link_libraries(camera_light_test PRIVATE zephyra)
 add_test(NAME camera_light COMMAND camera_light_test WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+add_executable(save_settings_test tests/save_settings_test.c)
+target_link_libraries(save_settings_test PRIVATE zephyra)
+add_test(NAME saves_settings COMMAND save_settings_test WORKING_DIRECTORY ${CMAKE_BINARY_DIR})

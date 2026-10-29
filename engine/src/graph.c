@@ -98,6 +98,14 @@ static const ZNodeDef g_defs[ZN_COUNT] = {
     [ZN_SET_CAMERA_ZOOM]   = {"set_camera_zoom", "Set Camera Zoom", "Camera", 2, 1, {{"", E, 0}, {"Size", F, 5}}, {{"", E, 0}}, 0},
     [ZN_SET_CAMERA_TARGET] = {"set_camera_target", "Set Camera Target", "Camera", 1, 1, {{"", E, 0}}, {{"", E, 0}}, ZP_TEXT},
     [ZN_SET_LIGHT_INTENSITY] = {"set_light_intensity", "Set Light Intensity", "Light", 2, 1, {{"", E, 0}, {"Intensity", F, 1}}, {{"", E, 0}}, ZP_TEXT},
+    [ZN_SET_SAVED]      = {"set_saved", "Set Saved Value", "Save", 2, 1, {{"", E, 0}, {"Value", F, 0}}, {{"", E, 0}}, ZP_TEXT},
+    [ZN_GET_SAVED]      = {"get_saved", "Get Saved Value", "Save", 1, 1, {{"Default", F, 0}}, {{"Value", F, 0}}, ZP_TEXT},
+    [ZN_HAS_SAVED]      = {"has_saved", "Has Saved Value", "Save", 0, 1, {{0}}, {{"Exists", B, 0}}, ZP_TEXT},
+    [ZN_SAVE_TO_DISK]   = {"save_to_disk", "Save To Disk", "Save", 1, 1, {{"", E, 0}}, {{"", E, 0}}, 0},
+    [ZN_LOAD_SLOT]      = {"load_slot", "Load Save Slot", "Save", 2, 1, {{"", E, 0}, {"Slot", F, 1}}, {{"", E, 0}}, 0},
+    [ZN_DELETE_SAVE]    = {"delete_save", "Delete Save Slot", "Save", 2, 1, {{"", E, 0}, {"Slot", F, 1}}, {{"", E, 0}}, 0},
+    [ZN_SET_FULLSCREEN] = {"set_fullscreen", "Set Fullscreen", "Game", 2, 1, {{"", E, 0}, {"On", B, 1}}, {{"", E, 0}}, 0},
+    [ZN_SET_VOLUME]     = {"set_volume", "Set Master Volume", "Audio", 2, 1, {{"", E, 0}, {"Volume", F, 1}}, {{"", E, 0}}, 0},
     [ZN_SET_FLIP_X]     = {"set_flip_x", "Set Flip X", "Sprite", 2, 1, {{"", E, 0}, {"Flip", B, 0}}, {{"", E, 0}}, 0},
 };
 
@@ -433,6 +441,8 @@ static char *expr_out(const ZGraph *g, const ZGraphNode *n, int pin, int depth) 
         z_free(t); z_free(x); z_free(y);
         break;
     }
+    case ZN_GET_SAVED: { char *t = cstr(n->text), *d = expr_in(g, n, 0, depth); r = dupf("z_sapi_get_saved(c, %s, %s)", t, d); z_free(t); z_free(d); break; }
+    case ZN_HAS_SAVED: { char *t = cstr(n->text); r = dupf("z_sapi_has_saved(c, %s)", t); z_free(t); break; }
     case ZN_OTHER_NAME_IS: { char *s = cstr(n->text); r = dupf("z_sapi_other_name_is(c, %s)", s); z_free(s); break; }
     default: r = lit(0); break;
     }
@@ -517,6 +527,17 @@ static void emit_chain(const ZGraph *g, SB *sb, int node_id, int ind, int depth)
         break;
     }
     case ZN_STOP_SOUNDS: emit_call(g, sb, n, "stop_sounds", 0, ind, depth); break;
+    case ZN_SET_SAVED: {
+        char *t = cstr(n->text), *v = expr_in(g, n, 1, depth);
+        sb_add(sb, "%*sz_sapi_set_saved(c, %s, %s);\n", ind, "", t, v);
+        z_free(t); z_free(v);
+        break;
+    }
+    case ZN_SAVE_TO_DISK: emit_call(g, sb, n, "save_to_disk", 0, ind, depth); break;
+    case ZN_LOAD_SLOT: emit_call(g, sb, n, "load_slot", 1, ind, depth); break;
+    case ZN_DELETE_SAVE: emit_call(g, sb, n, "delete_save", 1, ind, depth); break;
+    case ZN_SET_FULLSCREEN: emit_call(g, sb, n, "set_fullscreen", 1, ind, depth); break;
+    case ZN_SET_VOLUME: emit_call(g, sb, n, "set_volume", 1, ind, depth); break;
     case ZN_CAMERA_SHAKE: emit_call(g, sb, n, "camera_shake", 1, ind, depth); break;
     case ZN_SET_CAMERA_ZOOM: emit_call(g, sb, n, "set_camera_zoom", 1, ind, depth); break;
     case ZN_SET_CAMERA_TARGET: {

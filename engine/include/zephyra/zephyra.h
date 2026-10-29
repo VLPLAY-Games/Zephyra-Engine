@@ -15,4 +15,6 @@
 #include "zephyra/particles.h"
 #include "zephyra/timeline.h"
 #include "zephyra/lighting.h"
+#include "zephyra/save.h"
+#include "zephyra/project.h"
 #endif

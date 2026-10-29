@@ -10,6 +10,10 @@ extern "C" {
 
 typedef struct ZTexture { uint32_t id; int width, height; } ZTexture;
 
+/* Decodes an image file to 8-bit RGBA (top row first); free with z_image_free. NULL on failure. */
+unsigned char *z_image_load_rgba(const char *path, int *width, int *height);
+void z_image_free(unsigned char *pixels);
+
 ZTexture z_texture_create(const void *rgba, int width, int height, bool filter);
 ZTexture z_texture_load(const char *path, bool filter); /* id == 0 on failure */
 void     z_texture_destroy(ZTexture *t);

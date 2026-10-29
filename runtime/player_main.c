@@ -1,5 +1,6 @@
-/* Zephyra standalone player: runs ZG_START_SCENE with compiled scripts.
- * Built by the editor's "Build Game" command together with generated/registry.c. */
+/* Zephyra standalone player: runs the start scene with compiled scripts.
+ * Built by the editor's "Build Game" command together with generated/registry.c.
+ * Window, physics and save settings come from game.zproject next to the executable. */
 #include "zephyra/zephyra.h"
 
 #ifndef ZG_START_SCENE
@@ -9,19 +10,36 @@
 extern void zg_register_all(void);
 
 int main(void) {
-    ZWindow *win = z_window_create("Zephyra Game", 1280, 720);
+    ZProjectSettings st;
+    z_project_settings_default(&st);
+    if (!z_project_settings_load(&st, "game.zproject")) snprintf(st.start_scene, sizeof st.start_scene, "%s", ZG_START_SCENE);
+    if (!st.start_scene[0]) snprintf(st.start_scene, sizeof st.start_scene, "%s", ZG_START_SCENE);
+
+    ZWindow *win = z_window_create(st.product[0] ? st.product : "Zephyra Game", st.width, st.height);
     if (!win) return 1;
-    z_window_set_vsync(win, true);
+    z_window_set_resizable(win, st.resizable);
+    if (st.fullscreen) z_window_set_fullscreen(win, true);
+    if (st.icon[0]) {
+        int iw, ih;
+        unsigned char *px = z_image_load_rgba(st.icon, &iw, &ih);
+        if (px) { z_window_set_icon(win, px, iw, ih); z_image_free(px); }
+    }
+    z_window_set_vsync(win, st.vsync);
     if (!z_renderer_init()) return 1;
     z_audio_init();
     zg_register_all();
 
+    char save_dir[512];
+    z_user_data_dir(st.product[0] ? st.product : "ZephyraGame", save_dir, sizeof save_dir);
+    z_save_init(save_dir, st.default_slot);
+
     ZScene scene;
     z_scene_init(&scene, "Game");
-    if (!z_scene_load(&scene, ZG_START_SCENE)) { Z_ERROR("Cannot load start scene %s", ZG_START_SCENE); return 1; }
+    if (!z_scene_load(&scene, st.start_scene)) { Z_ERROR("Cannot load start scene %s", st.start_scene); return 1; }
 
     ZRuntime rt;
     z_runtime_init(&rt, &scene, z_window_input(win));
+    z_runtime_apply_settings(&rt, &st);
 
     bool running = true;
     double last = z_time_now();
@@ -36,6 +54,8 @@ int main(void) {
         while (z_window_poll(win, &ev)) {
             if (ev.type == Z_EVENT_CLOSE) running = false;
             if (ev.type == Z_EVENT_KEY && ev.down && ev.key == Z_KEY_ESCAPE && (ev.mods & Z_MOD_SHIFT)) running = false;
+            if (ev.type == Z_EVENT_KEY && ev.down && !ev.repeat && ev.key == Z_KEY_ENTER && (ev.mods & Z_MOD_ALT))
+                z_window_set_fullscreen(win, !z_window_is_fullscreen(win));
         }
 
         {
@@ -49,6 +69,7 @@ int main(void) {
         }
         z_runtime_update(&rt, dt);
         if (rt.quit_requested) running = false;
+        if (rt.fullscreen_request >= 0) { z_window_set_fullscreen(win, rt.fullscreen_request != 0); rt.fullscreen_request = -1; }
         if (rt.pending_scene[0]) {
             ZScene next;
             z_scene_init(&next, "Game");
@@ -74,8 +95,15 @@ int main(void) {
         }
         z_ui_render(&scene, w, h);
         z_window_swap(win);
+
+        if (st.fps_cap > 0) {   /* frame limiter on top of (or instead of) vsync */
+            double spent = z_time_now() - now, target = 1.0 / (double)st.fps_cap;
+            if (spent < target) z_sleep_ms((int)((target - spent) * 1000.0));
+        }
     }
 
+    if (st.autosave_on_quit && z_save_dirty()) z_save_flush();
+    z_save_shutdown();
     z_runtime_free(&rt);
     z_scene_free(&scene);
     z_lighting_shutdown();

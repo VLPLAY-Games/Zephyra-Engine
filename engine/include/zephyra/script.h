@@ -32,6 +32,7 @@ typedef struct ZRuntime {
     /* runtime -> host */
     char pending_scene[256];
     bool quit_requested;
+    int fullscreen_request;     /* -1 none, 0 windowed, 1 fullscreen */
 } ZRuntime;
 
 typedef struct ZTimer { ZEntity e; int id; float remaining; } ZTimer;
@@ -67,6 +68,8 @@ void z_script_register(const ZScriptVTable *vt);
 void z_script_cache_clear(void);   /* drop cached interpreted graphs (after editing) */
 
 void z_runtime_init(ZRuntime *rt, ZScene *scene, const ZInput *input);
+struct ZProjectSettings;
+void z_runtime_apply_settings(ZRuntime *rt, const struct ZProjectSettings *settings);   /* gravity, solver, step */
 void z_runtime_free(ZRuntime *rt);
 void z_runtime_update(ZRuntime *rt, float dt);
 /* Call after the host swapped the scene contents (load scene): drops timers, spawns, contacts, particles. */
@@ -121,6 +124,14 @@ void  z_sapi_camera_shake(ZGraphCtx *c, float amount);
 void  z_sapi_set_camera_zoom(ZGraphCtx *c, float size);
 void  z_sapi_set_camera_target(ZGraphCtx *c, const char *name);
 void  z_sapi_set_light_intensity(ZGraphCtx *c, const char *target, float intensity);
+void  z_sapi_set_saved(ZGraphCtx *c, const char *key, float value);
+float z_sapi_get_saved(ZGraphCtx *c, const char *key, float fallback);
+float z_sapi_has_saved(ZGraphCtx *c, const char *key);
+void  z_sapi_save_to_disk(ZGraphCtx *c);
+void  z_sapi_load_slot(ZGraphCtx *c, float slot);
+void  z_sapi_delete_save(ZGraphCtx *c, float slot);
+void  z_sapi_set_fullscreen(ZGraphCtx *c, float on);
+void  z_sapi_set_volume(ZGraphCtx *c, float volume);
 void  z_sapi_print(ZGraphCtx *c, const char *label, float value);
 
 #ifdef __cplusplus

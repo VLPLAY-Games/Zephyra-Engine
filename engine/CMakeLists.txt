@@ -16,6 +16,8 @@ add_library(zephyra STATIC
   src/particles.c
   src/timeline.c
   src/lighting.c
+  src/save.c
+  src/project.c
   src/platform_win32.c
   src/renderer.c
   src/scene.c

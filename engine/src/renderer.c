@@ -58,6 +58,13 @@ static GLuint compile(GLenum type, const char *src) {
 
 /* ------------------------------------------------------------------ textures */
 
+unsigned char *z_image_load_rgba(const char *path, int *w, int *h) {
+    int n;
+    return stbi_load(path, w, h, &n, 4);
+}
+
+void z_image_free(unsigned char *pixels) { stbi_image_free(pixels); }
+
 ZTexture z_texture_create(const void *rgba, int w, int h, bool filter) {
     ZTexture t = {0, w, h};
     glGenTextures(1, &t.id);

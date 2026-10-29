@@ -49,6 +49,7 @@ bool  z_file_exists(const char *path);
 /* ------------------------------------------------------------------- timing */
 
 double z_time_now(void); /* seconds, monotonic */
+void   z_sleep_ms(int ms);
 
 /* --------------------------------------------------------------------- math */
 
