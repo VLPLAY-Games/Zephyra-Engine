@@ -235,6 +235,7 @@ void ed_init() {
     z_save_init("Saves", ed.settings.default_slot);   // editor play sessions keep their save data inside the project
     z_scene_init(&ed.scene, "Main");
     z_scene_init(&ed.baseline, "Main");
+    z_scene_init(&ed.clipboard, "Clipboard");
     z_scene_init(&ed.play_backup, "Backup");
     z_scene_init(&ed.timeline_backup, "TimelineBackup");
     std::error_code ec;
@@ -552,7 +553,82 @@ void ed_redo() {
 
 /* ------------------------------------------------------------- scene ops */
 
-void ed_select(ZEntity e) { ed.selected = z_entity_valid(&ed.scene, e) ? e : Z_NULL_ENTITY; }
+void ed_select(ZEntity e) {
+    ed.selected = z_entity_valid(&ed.scene, e) ? e : Z_NULL_ENTITY;
+    ed.multi.clear();
+}
+
+bool ed_is_selected(ZEntity e) {
+    if (!e) return false;
+    if (e == ed.selected) return true;
+    return ed.multi_for == ed.selected && std::find(ed.multi.begin(), ed.multi.end(), e) != ed.multi.end();
+}
+
+std::vector<ZEntity> ed_selection() {
+    std::vector<ZEntity> out;
+    if (z_entity_valid(&ed.scene, ed.selected)) out.push_back(ed.selected);
+    if (ed.multi_for == ed.selected)
+        for (ZEntity e : ed.multi) if (e != ed.selected && z_entity_valid(&ed.scene, e)) out.push_back(e);
+    return out;
+}
+
+std::vector<ZEntity> ed_selection_roots() {
+    std::vector<ZEntity> all = ed_selection(), out;
+    for (ZEntity e : all) {
+        bool nested = false;
+        for (ZEntity o : all) nested |= o != e && z_entity_is_descendant(&ed.scene, e, o);
+        if (!nested) out.push_back(e);
+    }
+    return out;
+}
+
+void ed_toggle_select(ZEntity e) {
+    if (!z_entity_valid(&ed.scene, e)) return;
+    std::vector<ZEntity> s = ed_selection();
+    auto it = std::find(s.begin(), s.end(), e);
+    ZEntity primary;
+    if (it != s.end()) { s.erase(it); primary = s.empty() ? Z_NULL_ENTITY : s.back(); }
+    else { s.push_back(e); primary = e; }
+    ed.selected = primary;
+    ed.multi.clear();
+    for (ZEntity o : s) if (o != primary) ed.multi.push_back(o);
+    ed.multi_for = primary;
+}
+
+void ed_select_all() {
+    ed.multi.clear();
+    ed.selected = Z_NULL_ENTITY;
+    Z_SCENE_FOREACH(&ed.scene, e) {
+        if (!ed.selected) ed.selected = e; else ed.multi.push_back(e);
+    }
+    ed.multi_for = ed.selected;
+}
+
+void ed_copy_selected() {
+    std::vector<ZEntity> roots = ed_selection_roots();
+    if (roots.empty()) return;
+    z_scene_free(&ed.clipboard);
+    z_scene_init(&ed.clipboard, "Clipboard");
+    for (ZEntity e : roots) z_entity_copy_tree(&ed.clipboard, &ed.scene, e, Z_NULL_ENTITY);
+}
+
+void ed_cut_selected() { ed_copy_selected(); ed_delete_selected(); }
+
+void ed_paste() {
+    if (!ed.clipboard.root_first) return;
+    ZEntity parent = z_entity_valid(&ed.scene, ed.selected) ? z_entity_get(&ed.scene, ed.selected)->parent : Z_NULL_ENTITY;
+    std::vector<ZEntity> made;
+    for (ZEntity r = ed.clipboard.root_first; r; r = z_entity_get_const(&ed.clipboard, r)->next_sibling) {
+        ZEntity n = z_entity_copy_tree(&ed.scene, &ed.clipboard, r, parent);
+        if (ZEntityData *nd = z_entity_get(&ed.scene, n)) { nd->transform.position.x += 0.5f; nd->transform.position.y -= 0.5f; }
+        made.push_back(n);
+    }
+    if (made.empty()) return;
+    ed.selected = made.back();
+    ed.multi.assign(made.begin(), made.end() - 1);
+    ed.multi_for = ed.selected;
+    ed_mark_edited();
+}
 
 ZEntity ed_create_camera(ZEntity parent) {
     bool first = !z_scene_primary_camera(&ed.scene);
@@ -744,15 +820,22 @@ bool ed_save_scene(const std::string &path) {
 }
 
 void ed_delete_selected() {
-    if (!z_entity_valid(&ed.scene, ed.selected)) return;
-    z_entity_destroy(&ed.scene, ed.selected);
+    std::vector<ZEntity> roots = ed_selection_roots();
+    if (roots.empty()) return;
+    for (ZEntity e : roots) z_entity_destroy(&ed.scene, e);
     ed.selected = Z_NULL_ENTITY;
+    ed.multi.clear();
     ed_mark_edited();
 }
 
 void ed_duplicate_selected() {
-    if (!z_entity_valid(&ed.scene, ed.selected)) return;
-    ed.selected = z_entity_duplicate(&ed.scene, ed.selected);
+    std::vector<ZEntity> roots = ed_selection_roots();
+    if (roots.empty()) return;
+    std::vector<ZEntity> made;
+    for (ZEntity e : roots) made.push_back(z_entity_duplicate(&ed.scene, e));
+    ed.selected = made.back();
+    ed.multi.assign(made.begin(), made.end() - 1);
+    ed.multi_for = ed.selected;
     ed_mark_edited();
 }
 
@@ -971,6 +1054,8 @@ void ed_update_game_input() {
 
 void ed_tick(float dt) {
     if (!z_entity_valid(&ed.scene, ed.selected)) ed.selected = Z_NULL_ENTITY;
+    if (ed.multi_for != ed.selected) ed.multi.clear();
+    ed.multi.erase(std::remove_if(ed.multi.begin(), ed.multi.end(), [](ZEntity e) { return !z_entity_valid(&ed.scene, e); }), ed.multi.end());
     ed_flush_build_logs();
     bool run = ed.play == PlayState::Playing || (ed.play == PlayState::Paused && ed.step_requested);
     if (run && ed.rt_active) {
@@ -1280,6 +1365,10 @@ void ed_draw_menu_bar() {
             if (ImGui::MenuItem("Redo", "Ctrl+Y", false, !ed.redo.empty())) ed_redo();
             ImGui::Separator();
             bool has = z_entity_valid(&ed.scene, ed.selected);
+            if (ImGui::MenuItem("Cut", "Ctrl+X", false, has)) ed_cut_selected();
+            if (ImGui::MenuItem("Copy", "Ctrl+C", false, has)) ed_copy_selected();
+            if (ImGui::MenuItem("Paste", "Ctrl+V", false, ed.clipboard.root_first != Z_NULL_ENTITY)) ed_paste();
+            if (ImGui::MenuItem("Select All", "Ctrl+A")) ed_select_all();
             if (ImGui::MenuItem("Duplicate", "Ctrl+D", false, has)) ed_duplicate_selected();
             if (ImGui::MenuItem("Delete", "Del", false, has)) ed_delete_selected();
             if (ImGui::MenuItem("Rename", "F2", false, has)) ed_begin_rename(ed.selected);
@@ -1292,7 +1381,7 @@ void ed_draw_menu_bar() {
                 ed_mark_edited();
             }
             ImGui::Separator();
-            if (ImGui::MenuItem("Deselect All")) ed.selected = Z_NULL_ENTITY;
+            if (ImGui::MenuItem("Deselect All")) { ed.selected = Z_NULL_ENTITY; ed.multi.clear(); }
             ImGui::EndMenu();
         }
         if (ImGui::BeginMenu("Entity")) {
@@ -1494,6 +1583,10 @@ void ed_handle_shortcuts() {
     if (ctrl && ImGui::IsKeyPressed(ImGuiKey_Z, true)) { if (shift) ed_redo(); else ed_undo(); }
     if (ctrl && ImGui::IsKeyPressed(ImGuiKey_Y, true)) ed_redo();
     if (ctrl && ImGui::IsKeyPressed(ImGuiKey_D, false)) ed_duplicate_selected();
+    if (ctrl && ImGui::IsKeyPressed(ImGuiKey_C, false)) ed_copy_selected();
+    if (ctrl && ImGui::IsKeyPressed(ImGuiKey_X, false)) ed_cut_selected();
+    if (ctrl && ImGui::IsKeyPressed(ImGuiKey_V, false)) ed_paste();
+    if (ctrl && ImGui::IsKeyPressed(ImGuiKey_A, false)) ed_select_all();
     if (ctrl && ImGui::IsKeyPressed(ImGuiKey_P, false)) { if (ed.play == PlayState::Edit) ed_play(); else ed_stop(); }
     if (!ctrl && ImGui::IsKeyPressed(ImGuiKey_Delete, false)) ed_delete_selected();
     if (!ctrl && ImGui::IsKeyPressed(ImGuiKey_F2, false) && ed.selected) ed_begin_rename(ed.selected);

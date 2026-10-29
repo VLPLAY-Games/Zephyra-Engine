@@ -22,6 +22,7 @@ struct Drag {
     ImVec2 press_screen{};
     bool moved = false;
     bool pick_pending = false;
+    std::vector<std::pair<ZEntity, ZVec2>> others;   // other selected roots and their start world positions (move tool)
 } g_drag;
 
 struct View {
@@ -162,6 +163,11 @@ void begin_drag(const View &v, const GizmoFrame &g, Handle h, ImVec2 mouse) {
     g_drag.axis_x = g.ax;
     g_drag.axis_y = g.ay;
     g_drag.press_screen = mouse;
+    for (ZEntity o : ed_selection_roots()) {
+        if (o == ed.selected) continue;
+        ZMat4 om = z_entity_world_matrix(&ed.scene, o);
+        g_drag.others.push_back({o, z_v2(om.m[12], om.m[13])});
+    }
 }
 
 void update_drag(const View &v, ImVec2 mouse, bool ctrl) {
@@ -179,6 +185,7 @@ void update_drag(const View &v, ImVec2 mouse, bool ctrl) {
             if (g_drag.handle != Handle::MoveX) p.y = snap_to(p.y, ed.snap_move);
         }
         z_entity_set_world_position(&ed.scene, ed.selected, p);
+        for (auto &o : g_drag.others) z_entity_set_world_position(&ed.scene, o.first, z_v2_add(o.second, z_v2_sub(p, g_drag.start_pos)));
         break;
     }
     case Handle::Rotate: {
@@ -230,7 +237,7 @@ void draw_world_overlays() {
     Z_SCENE_FOREACH(&ed.scene, e) {
         const ZEntityData *d = z_entity_get_const(&ed.scene, e);
         if (!z_entity_active_in_hierarchy(&ed.scene, e)) continue;
-        bool sel = e == ed.selected;
+        bool sel = ed_is_selected(e);
         if (d->mask & Z_COMP_CAMERA) {
             ZVec2 size = z_v2(d->camera.ortho_size * 2 * aspect, d->camera.ortho_size * 2);
             z_draw_rect_outline(z_entity_world_matrix(&ed.scene, e), size, sel ? (ZColor){1, 0.85f, 0.3f, 1} : (ZColor){0.8f, 0.8f, 0.85f, 0.45f});
@@ -429,8 +436,10 @@ void panel_scene_view() {
     }
     if (g_drag.pick_pending && !io.MouseDown[0]) {
         g_drag.pick_pending = false;
-        if (hypotf(mouse.x - g_drag.press_screen.x, mouse.y - g_drag.press_screen.y) < 4.0f)
-            ed_select(z_scene_pick(&ed.scene, v.screen_to_world(g_drag.press_screen)));
+        if (hypotf(mouse.x - g_drag.press_screen.x, mouse.y - g_drag.press_screen.y) < 4.0f) {
+            ZEntity hit = z_scene_pick(&ed.scene, v.screen_to_world(g_drag.press_screen));
+            if (io.KeyShift && hit) ed_toggle_select(hit); else ed_select(hit);
+        }
     }
 
     // Keyboard: focus selected.

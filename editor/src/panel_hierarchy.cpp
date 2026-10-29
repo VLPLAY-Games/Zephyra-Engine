@@ -80,7 +80,7 @@ static void draw_node(ZEntity e, bool flat) {
     ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_OpenOnArrow | ImGuiTreeNodeFlags_SpanAvailWidth | ImGuiTreeNodeFlags_DefaultOpen |
                                ImGuiTreeNodeFlags_FramePadding;
     if (flat || !d->first_child) flags |= ImGuiTreeNodeFlags_Leaf;
-    if (e == ed.selected) flags |= ImGuiTreeNodeFlags_Selected;
+    if (ed_is_selected(e)) flags |= ImGuiTreeNodeFlags_Selected;
     bool dim = !z_entity_active_in_hierarchy(&ed.scene, e);
     if (dim) ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
     else if (d->prefab[0]) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.45f, 0.7f, 1.0f, 1));
@@ -98,12 +98,14 @@ static void draw_node(ZEntity e, bool flat) {
     ImU32 icol = (d->mask & Z_COMP_CAMERA) ? IM_COL32(120, 200, 255, 255) : (d->mask & Z_COMP_SPRITE) ? IM_COL32(150, 220, 150, 255) : IM_COL32(180, 180, 190, 255);
     draw_icon(ImGui::GetWindowDrawList(), entity_icon(d), ImVec2(mn.x + ImGui::GetTreeNodeToLabelSpacing() * (flat ? 0.4f : 1.0f) + 3, (mn.y + mx.y) * 0.5f), 12, icol);
 
-    if (ImGui::IsItemClicked(0) && !ImGui::IsItemToggledOpen()) ed_select(e);
+    if (ImGui::IsItemClicked(0) && !ImGui::IsItemToggledOpen()) {
+        if (ImGui::GetIO().KeyCtrl || ImGui::GetIO().KeyShift) ed_toggle_select(e); else ed_select(e);
+    }
     if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(0)) {
         ZMat4 w = z_entity_world_matrix(&ed.scene, e);
         ed.cam_pos = {w.m[12], w.m[13]};
     }
-    if (ImGui::BeginPopupContextItem("##ctx")) { ed_select(e); context_menu(e); ImGui::EndPopup(); }
+    if (ImGui::BeginPopupContextItem("##ctx")) { if (!ed_is_selected(e)) ed_select(e); context_menu(e); ImGui::EndPopup(); }
 
     if (ImGui::BeginDragDropSource()) {
         ImGui::SetDragDropPayload("ENTITY", &e, sizeof e);
@@ -167,7 +169,7 @@ void panel_hierarchy() {
     ImVec2 rest = ImGui::GetContentRegionAvail();
     if (rest.y < 24) rest.y = 24;
     ImGui::InvisibleButton("##empty", rest);
-    if (ImGui::IsItemClicked(0)) ed.selected = Z_NULL_ENTITY;
+    if (ImGui::IsItemClicked(0)) ed_select(Z_NULL_ENTITY);
     if (ImGui::BeginDragDropTarget()) {
         accept_entity_drop(Z_NULL_ENTITY, Z_NULL_ENTITY);
         ImGui::EndDragDropTarget();

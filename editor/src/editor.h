@@ -31,6 +31,9 @@ struct Editor {
     std::string project_name = "Project", project_template = "sandbox";
     ZProjectSettings settings{};
     std::string settings_path;
+    std::vector<ZEntity> multi;     // extra selected entities besides `selected` (valid while multi_for == selected)
+    ZEntity multi_for = Z_NULL_ENTITY;
+    ZScene clipboard{};             // copied entity trees
     ZInputMap actions{};            // Assets/input.zinput
     bool actions_dirty = false;
     bool settings_dirty = false, show_settings = false, focus_settings = false;
@@ -168,6 +171,14 @@ bool ed_save_graph();
 bool ed_create_graph(const std::string &path);
 // build (build.cpp)
 void ed_start_build(bool run);
+bool ed_is_selected(ZEntity e);
+std::vector<ZEntity> ed_selection();              // primary first
+std::vector<ZEntity> ed_selection_roots();        // selection without entities whose ancestor is selected too
+void ed_toggle_select(ZEntity e);
+void ed_select_all();
+void ed_copy_selected();
+void ed_cut_selected();
+void ed_paste();
 void ed_load_actions();
 bool ed_save_actions();
 void ed_load_settings();

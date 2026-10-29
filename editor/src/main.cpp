@@ -155,6 +155,13 @@ int main(int argc, char **argv) {
                 ed_rescan_assets(true);
                 ed_open_ctrl("Assets/Animations/Hero.zctrl");
             }
+            else if (!strcmp(autotest, "multi")) {
+                Z_SCENE_FOREACH(&ed.scene, e)
+                    if (!strncmp(z_entity_get(&ed.scene, e)->name, "Crate ", 6) || !strcmp(z_entity_get(&ed.scene, e)->name, "Player")) { if (!ed.selected) ed_select(e); else ed_toggle_select(e); }
+                ed_copy_selected();
+                ed_paste();
+                ed.focus_scene_tab = true;
+            }
             else if (!strcmp(autotest, "widgets")) {
                 ZEntity panel = ed_create_ui(Z_UI_PANEL);
                 auto *pd = z_entity_get(&ed.scene, panel);
