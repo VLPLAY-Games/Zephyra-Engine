@@ -24,7 +24,8 @@ typedef enum ZComponentBit {
     Z_COMP_PARTICLES = 1u << 8,
     Z_COMP_TILEMAP = 1u << 9,
     Z_COMP_TIMELINE = 1u << 10,
-    Z_COMP_LIGHT = 1u << 11
+    Z_COMP_LIGHT = 1u << 11,
+    Z_COMP_JOINT = 1u << 12
 } ZComponentBit;
 
 typedef struct ZTransform {
@@ -255,6 +256,24 @@ typedef struct ZLight {
     bool shadows;               /* occluded by shadow-casting colliders / tilemaps */
 } ZLight;
 
+typedef enum ZJointType {
+    Z_JOINT_DISTANCE,   /* keeps a distance (rigid rod, or spring when frequency > 0) */
+    Z_JOINT_ROPE,       /* only limits the maximum distance */
+    Z_JOINT_PIN         /* the two anchor points stay together (hinge) */
+} ZJointType;
+
+/* Connects this entity's body to another entity (by name). A target without a body is a fixed point in the world. */
+typedef struct ZJoint {
+    int type;                   /* ZJointType */
+    char target[64];            /* entity name; empty = a fixed world point at target_anchor */
+    ZVec2 anchor;               /* on this body, local units */
+    ZVec2 target_anchor;        /* on the target, local units (or the world point when there is no target) */
+    float length;               /* distance / rope */
+    float frequency;            /* distance: spring Hz, 0 = rigid */
+    float damping;              /* spring damping ratio, 0..1 */
+    bool collide_connected;     /* the two bodies may still collide with each other */
+} ZJoint;
+
 typedef struct ZEntityData {
     uint32_t gen;       /* current generation of this slot */
     bool alive;
@@ -278,6 +297,7 @@ typedef struct ZEntityData {
     ZTimelinePlayer timeline;
     uint32_t override_mask; /* prefab instance parts that differ from the prefab */
     ZLight light;
+    ZJoint joint;
 } ZEntityData;
 
 typedef struct ZScene {
@@ -352,6 +372,7 @@ void z_entity_add_audio(ZEntityData *d);
 void z_entity_add_animator(ZEntityData *d);
 void z_entity_add_ui(ZEntityData *d, ZUIType type);
 void z_entity_add_particles(ZEntityData *d);
+void z_entity_add_joint(ZEntityData *d, ZJointType type);
 void z_entity_add_light(ZEntityData *d, ZLightType type);
 void z_entity_add_timeline(ZEntityData *d);
 void z_entity_add_tilemap(ZEntityData *d, int width, int height);

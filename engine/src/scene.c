@@ -153,6 +153,7 @@ ZEntity z_entity_copy_tree(ZScene *dst, const ZScene *src, ZEntity src_root, ZEn
     d->override_mask = copy.override_mask;
     d->particles = copy.particles; d->particles.pending_burst = 0;
     d->light = copy.light;
+    d->joint = copy.joint;
     d->timeline = copy.timeline; d->timeline.started = d->timeline.playing = false; d->timeline.time = 0;
     d->tilemap = copy.tilemap;
     d->tilemap.tiles = NULL;
@@ -253,6 +254,14 @@ void z_entity_add_rigidbody(ZEntityData *d) {
 void z_entity_add_collider(ZEntityData *d) {
     d->mask |= Z_COMP_COLLIDER;
     d->collider = (ZCollider){Z_SHAPE_BOX, {1, 1}, 0.5f, {0, 0}, false, 0.4f, 0.0f, false, 0, 0xFFFFFFFFu, false};
+}
+
+void z_entity_add_joint(ZEntityData *d, ZJointType type) {
+    d->mask |= Z_COMP_JOINT;
+    memset(&d->joint, 0, sizeof d->joint);
+    d->joint.type = type;
+    d->joint.length = type == Z_JOINT_PIN ? 0.0f : 2.0f;
+    d->joint.damping = 0.3f;
 }
 
 void z_entity_add_audio(ZEntityData *d) {
@@ -575,6 +584,9 @@ static void write_comps(Out *o, const ZEntityData *d, uint32_t only) {
     if ((d->mask & Z_COMP_LIGHT) && (!only || only == Z_COMP_LIGHT))
         out_printf(o, "light %d %g %g %g %g %g %g %g %g %g %g %d\n", d->light.type, d->light.color.r, d->light.color.g, d->light.color.b, d->light.color.a,
                    d->light.intensity, d->light.radius, d->light.falloff, d->light.angle, d->light.cone, d->light.cone_soft, d->light.shadows);
+    if ((d->mask & Z_COMP_JOINT) && (!only || only == Z_COMP_JOINT))
+        out_printf(o, "joint %d %g %g %g %g %g %g %g %d \"%s\"\n", d->joint.type, d->joint.anchor.x, d->joint.anchor.y, d->joint.target_anchor.x,
+                   d->joint.target_anchor.y, d->joint.length, d->joint.frequency, d->joint.damping, d->joint.collide_connected, d->joint.target);
     if ((d->mask & Z_COMP_TIMELINE) && (!only || only == Z_COMP_TIMELINE)) out_printf(o, "timeline %g %d \"%s\"\n", d->timeline.speed, d->timeline.play_on_start, d->timeline.asset);
     if ((d->mask & Z_COMP_UI) && (!only || only == Z_COMP_UI)) {
         const ZUI *u = &d->ui;
@@ -713,6 +725,14 @@ bool z_scene_load(ZScene *s, const char *path) {
                 sscanf(line + 9, "%d %f %f %f %f %f %d %f %f %d", &shape, &d->collider.size.x, &d->collider.size.y, &d->collider.radius,
                        &d->collider.offset.x, &d->collider.offset.y, &trig, &d->collider.friction, &d->collider.restitution, &sh);
                 d->collider.shape = (ZShapeType)shape; d->collider.is_trigger = trig != 0; d->collider.casts_shadow = sh != 0;
+            } else if (strncmp(line, "joint ", 6) == 0) {
+                int type = 0, cc = 0;
+                z_entity_add_joint(d, Z_JOINT_DISTANCE);
+                ZJoint *j = &d->joint;
+                sscanf(line + 6, "%d %f %f %f %f %f %f %f %d", &type, &j->anchor.x, &j->anchor.y, &j->target_anchor.x, &j->target_anchor.y, &j->length,
+                       &j->frequency, &j->damping, &cc);
+                j->type = type; j->collide_connected = cc != 0;
+                read_quoted(line, j->target, sizeof j->target);
             } else if (strncmp(line, "collayer ", 9) == 0) {
                 int ow = 0;
                 sscanf(line + 9, "%d %u %d", &d->collider.layer, &d->collider.mask, &ow);

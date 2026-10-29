@@ -10,10 +10,10 @@
 static int g_depth;
 
 static const uint32_t k_groups[] = {Z_COMP_SPRITE, Z_COMP_CAMERA, Z_COMP_RIGIDBODY, Z_COMP_COLLIDER, Z_COMP_SCRIPT, Z_COMP_AUDIO,
-                                    Z_COMP_ANIMATOR, Z_COMP_UI, Z_COMP_PARTICLES, Z_COMP_TILEMAP, Z_COMP_TIMELINE, Z_COMP_LIGHT};
+                                    Z_COMP_ANIMATOR, Z_COMP_UI, Z_COMP_PARTICLES, Z_COMP_TILEMAP, Z_COMP_TIMELINE, Z_COMP_LIGHT, Z_COMP_JOINT};
 #define N_GROUPS ((int)(sizeof k_groups / sizeof k_groups[0]))
 static const uint32_t k_all = Z_OVR_TRANSFORM | Z_OVR_NAME | Z_OVR_ACTIVE | Z_COMP_SPRITE | Z_COMP_CAMERA | Z_COMP_RIGIDBODY | Z_COMP_COLLIDER |
-                              Z_COMP_SCRIPT | Z_COMP_AUDIO | Z_COMP_ANIMATOR | Z_COMP_UI | Z_COMP_PARTICLES | Z_COMP_TILEMAP | Z_COMP_TIMELINE | Z_COMP_LIGHT;
+                              Z_COMP_SCRIPT | Z_COMP_AUDIO | Z_COMP_ANIMATOR | Z_COMP_UI | Z_COMP_PARTICLES | Z_COMP_TILEMAP | Z_COMP_TIMELINE | Z_COMP_LIGHT | Z_COMP_JOINT;
 
 ZEntity z_prefab_root_of(const ZScene *s, ZEntity e) {
     for (ZEntity c = e; c; ) {
@@ -107,6 +107,7 @@ static void copy_part(ZEntityData *dst, const ZEntityData *src, uint32_t bit) {
     case Z_COMP_UI: dst->ui = src->ui; dst->ui.hovered = dst->ui.pressed = false; break;
     case Z_COMP_PARTICLES: dst->particles = src->particles; dst->particles.pending_burst = 0; break;
     case Z_COMP_LIGHT: dst->light = src->light; break;
+    case Z_COMP_JOINT: dst->joint = src->joint; break;
     case Z_COMP_TIMELINE: dst->timeline = src->timeline; dst->timeline.started = dst->timeline.playing = false; break;
     case Z_COMP_TILEMAP: {
         z_tilemap_free(&dst->tilemap);

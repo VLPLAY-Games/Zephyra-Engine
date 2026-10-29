@@ -296,6 +296,18 @@ void draw_world_overlays() {
             }
             if (d->particles.radius > 0) z_draw_circle_outline(o, d->particles.radius, (ZColor){1, 0.7f, 0.2f, 0.6f}, 24);
         }
+        if ((d->mask & Z_COMP_JOINT) && sel) {
+            ZMat4 w = z_entity_world_matrix(&ed.scene, e);
+            ZVec2 a = z_mat4_point(w, d->joint.anchor), t = d->joint.target_anchor;
+            if (d->joint.target[0]) {
+                ZEntity te = z_scene_find_name(&ed.scene, d->joint.target);
+                if (te) t = z_mat4_point(z_entity_world_matrix(&ed.scene, te), d->joint.target_anchor);
+            }
+            ZColor jc = {0.95f, 0.6f, 0.2f, 1};
+            z_draw_line(a, t, jc);
+            z_draw_circle_outline(a, 6.0f / ed.cam_zoom, jc, 12);
+            z_draw_circle_outline(t, 6.0f / ed.cam_zoom, jc, 12);
+        }
         if ((d->mask & Z_COMP_LIGHT) && sel && d->light.type != Z_LIGHT_GLOBAL) {
             ZMat4 w = z_entity_world_matrix(&ed.scene, e);
             ZVec2 o = z_v2(w.m[12], w.m[13]);

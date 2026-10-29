@@ -25,7 +25,19 @@ typedef struct Body {
     uint32_t mask;
     bool one_way;
     ZVec2 center;            /* shape center in world space */
+    bool main_body;          /* the entity's own body (not a tile) */
 } Body;
+
+typedef struct JointC {
+    int a, b;                /* body indices; b < 0: fixed world point */
+    int type;
+    ZVec2 la, lb;            /* local anchors; with b < 0 lb is the world point */
+    float length, freq, damping;
+    bool collide;
+    float impulse;           /* accumulated along the constraint axis (distance / rope) */
+    ZVec2 ra, rb, pa, pb;    /* per step */
+    float gamma, beta;
+} JointC;
 
 typedef struct Contact {
     int a, b;
@@ -231,7 +243,7 @@ static void gather(ZScene *scene, Body **out, int *count) {
     int n = 0;
     for (int i = 0; i < scene->count; i++) {
         ZEntityData *d = &scene->slots[i];
-        if (!d->alive || !(d->mask & (Z_COMP_RIGIDBODY | Z_COMP_COLLIDER | Z_COMP_TILEMAP))) continue;
+        if (!d->alive || !(d->mask & (Z_COMP_RIGIDBODY | Z_COMP_COLLIDER | Z_COMP_TILEMAP | Z_COMP_JOINT))) continue;
         ZEntity e = z_entity_handle(d, i);
         if (!z_entity_active_in_hierarchy(scene, e)) continue;
         if ((d->mask & Z_COMP_TILEMAP) && d->tilemap.collide && d->tilemap.tiles) {
@@ -254,10 +266,10 @@ static void gather(ZScene *scene, Body **out, int *count) {
             }
             z_free(rects);
         }
-        if (!(d->mask & (Z_COMP_RIGIDBODY | Z_COMP_COLLIDER))) continue;
+        if (!(d->mask & (Z_COMP_RIGIDBODY | Z_COMP_COLLIDER | Z_COMP_JOINT))) continue;
         Body *b = &bodies[n++];
         memset(b, 0, sizeof *b);
-        b->e = e; b->d = d; b->mask = 0xFFFFFFFFu;
+        b->e = e; b->d = d; b->mask = 0xFFFFFFFFu; b->main_body = true;
         ZMat4 m = z_entity_world_matrix(scene, e);
         ZVec2 sc = v2(hypotf(m.m[0], m.m[1]), hypotf(m.m[4], m.m[5]));
         b->pos = v2(m.m[12], m.m[13]);
@@ -305,6 +317,119 @@ static int cmp_sweep(const void *x, const void *y) {
     return a->index - b->index;
 }
 
+static int body_of_entity(const Body *bodies, int n, ZEntity e) {
+    for (int i = 0; i < n; i++) if (bodies[i].main_body && bodies[i].e == e) return i;
+    return -1;
+}
+
+static int build_joints(const ZScene *scene, const Body *bodies, int n, JointC **out) {
+    int cnt = 0;
+    JointC *js = NULL;
+    for (int i = 0; i < n; i++) {
+        const Body *A = &bodies[i];
+        if (!A->main_body || !(A->d->mask & Z_COMP_JOINT)) continue;
+        const ZJoint *j = &A->d->joint;
+        if (!A->simulated) continue;   /* joints are driven from the moving body's side */
+        js = z_realloc(js, sizeof(JointC) * (size_t)(cnt + 1));
+        JointC *c = &js[cnt++];
+        memset(c, 0, sizeof *c);
+        c->a = i; c->type = j->type; c->la = j->anchor; c->length = j->length; c->freq = j->frequency; c->damping = j->damping; c->collide = j->collide_connected;
+        ZEntity te = j->target[0] ? z_scene_find_name(scene, j->target) : Z_NULL_ENTITY;
+        c->b = te ? body_of_entity(bodies, n, te) : -1;
+        if (c->b >= 0) c->lb = j->target_anchor;
+        else if (te) {   /* target without a body: a fixed point at its anchor */
+            ZMat4 m = z_entity_world_matrix(scene, te);
+            c->lb = z_mat4_point(m, j->target_anchor);
+        } else c->lb = j->target_anchor;
+    }
+    *out = js;
+    return cnt;
+}
+
+static void joint_prepare(JointC *c, Body *bodies, float dt) {
+    Body *A = &bodies[c->a];
+    c->ra = rot(cosf(A->angle), sinf(A->angle), c->la);
+    c->pa = add(A->pos, c->ra);
+    if (c->b >= 0) {
+        Body *B = &bodies[c->b];
+        c->rb = rot(cosf(B->angle), sinf(B->angle), c->lb);
+        c->pb = add(B->pos, c->rb);
+    } else {
+        c->rb = v2(0, 0);
+        c->pb = c->lb;
+    }
+    c->gamma = c->beta = 0;
+    if (c->type == Z_JOINT_DISTANCE && c->freq > 0) {   /* soft constraint (Box2D style) */
+        float inv_m = A->inv_m + (c->b >= 0 ? bodies[c->b].inv_m : 0);
+        float m = inv_m > 0 ? 1.0f / inv_m : 0, omega = 2.0f * Z_PI * c->freq;
+        float d = 2.0f * m * c->damping * omega, k = m * omega * omega;
+        float denom = dt * (d + dt * k);
+        c->gamma = denom > 0 ? 1.0f / denom : 0;
+        c->beta = dt * k * c->gamma;
+    }
+}
+
+static void joint_apply(JointC *c, Body *bodies, ZVec2 P) {
+    Body *A = &bodies[c->a];
+    A->v = sub(A->v, mul(P, A->inv_m)); A->w -= A->inv_i * cross(c->ra, P);
+    if (c->b >= 0) {
+        Body *B = &bodies[c->b];
+        B->v = add(B->v, mul(P, B->inv_m)); B->w += B->inv_i * cross(c->rb, P);
+    }
+}
+
+static float joint_rel_vel(const JointC *c, const Body *bodies, ZVec2 n) {
+    const Body *A = &bodies[c->a];
+    ZVec2 va = add(A->v, cross_sv(A->w, c->ra)), vb = v2(0, 0);
+    if (c->b >= 0) vb = add(bodies[c->b].v, cross_sv(bodies[c->b].w, c->rb));
+    return dot(sub(vb, va), n);
+}
+
+static float joint_eff_mass(const JointC *c, const Body *bodies, ZVec2 n) {
+    const Body *A = &bodies[c->a];
+    float rna = cross(c->ra, n), k = A->inv_m + A->inv_i * rna * rna;
+    if (c->b >= 0) { const Body *B = &bodies[c->b]; float rnb = cross(c->rb, n); k += B->inv_m + B->inv_i * rnb * rnb; }
+    return k;
+}
+
+static void joint_solve(JointC *c, Body *bodies, float dt) {
+    if (c->type == Z_JOINT_PIN) {
+        for (int axis = 0; axis < 2; axis++) {
+            ZVec2 n = axis ? v2(0, 1) : v2(1, 0);
+            float k = joint_eff_mass(c, bodies, n);
+            if (k <= 0) continue;
+            float C = dot(sub(c->pb, c->pa), n);
+            float lambda = -(joint_rel_vel(c, bodies, n) + 0.2f * C / dt) / k;
+            joint_apply(c, bodies, mul(n, lambda));
+        }
+        return;
+    }
+    ZVec2 d = sub(c->pb, c->pa);
+    float len = sqrtf(dot(d, d));
+    if (len < 1e-5f) return;
+    ZVec2 n = mul(d, 1.0f / len);
+    float C = len - c->length;
+    if (c->type == Z_JOINT_ROPE && C <= 0) return;   /* slack rope: no force */
+    float k = joint_eff_mass(c, bodies, n) + c->gamma;
+    if (k <= 0) return;
+    float bias = c->gamma > 0 ? C * c->beta / dt : 0.2f * C / dt;
+    float lambda = -(joint_rel_vel(c, bodies, n) + bias + c->gamma * c->impulse) / k;
+    if (c->type == Z_JOINT_ROPE) {   /* a rope can only pull */
+        float old = c->impulse;
+        c->impulse = fminf(old + lambda, 0.0f);
+        lambda = c->impulse - old;
+    } else {
+        c->impulse += lambda;
+    }
+    joint_apply(c, bodies, mul(n, lambda));
+}
+
+static bool joint_blocks_contact(const JointC *js, int jn, int a, int b) {
+    for (int i = 0; i < jn; i++)
+        if (!js[i].collide && ((js[i].a == a && js[i].b == b) || (js[i].a == b && js[i].b == a))) return true;
+    return false;
+}
+
 static void step(ZPhysicsWorld *w, const ZScene *scene, Body *bodies, int n, float dt) {
     /* 1. integrate forces */
     for (int i = 0; i < n; i++) {
@@ -316,6 +441,9 @@ static void step(ZPhysicsWorld *w, const ZScene *scene, Body *bodies, int n, flo
         }
         update_center(b);
     }
+
+    JointC *joints = NULL;
+    int jn = build_joints(scene, bodies, n, &joints);
 
     /* 2. contacts: sweep and prune along x on bounding circles */
     Contact *contacts = NULL;
@@ -334,6 +462,7 @@ static void step(ZPhysicsWorld *w, const ZScene *scene, Body *bodies, int n, flo
             int j = sweep[si].index < sweep[sj].index ? sweep[sj].index : sweep[si].index;
             Body *A = &bodies[i], *B = &bodies[j];
             if (!A->simulated && !B->simulated) continue;
+            if (jn && joint_blocks_contact(joints, jn, i, j)) continue;
             if (!((A->mask >> B->layer) & 1u) || !((B->mask >> A->layer) & 1u)) continue;
             ZVec2 d = sub(B->center, A->center);
             float r = aabb_radius(A) + aabb_radius(B);
@@ -378,8 +507,10 @@ static void step(ZPhysicsWorld *w, const ZScene *scene, Body *bodies, int n, flo
         }
     }
 
+    for (int k = 0; k < jn; k++) joint_prepare(&joints[k], bodies, dt);
     /* 3. sequential impulses */
     for (int it = 0; it < w->iterations; it++) {
+        for (int k = 0; k < jn; k++) joint_solve(&joints[k], bodies, dt);
         for (int k = 0; k < ccount; k++) {
             Contact *c = &contacts[k];
             Body *A = &bodies[c->a], *B = &bodies[c->b];
@@ -406,6 +537,7 @@ static void step(ZPhysicsWorld *w, const ZScene *scene, Body *bodies, int n, flo
         }
     }
     z_free(contacts);
+    z_free(joints);
     z_free(sweep);
 
     /* 4. integrate positions */

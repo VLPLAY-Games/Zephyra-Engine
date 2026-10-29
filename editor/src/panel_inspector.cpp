@@ -299,7 +299,7 @@ void panel_inspector() {
         }
     }
     bool remove_ui = false, remove_particles = false, remove_tilemap = false, remove_timeline = false, remove_light = false;
-    bool remove_body = false, remove_collider = false, remove_script = false, remove_audio = false, remove_anim = false;
+    bool remove_joint = false, remove_body = false, remove_collider = false, remove_script = false, remove_audio = false, remove_anim = false;
     if (d->mask & Z_COMP_RIGIDBODY) {
         if (component_header("Rigidbody 2D", &remove_body, Icon::Body, Z_COMP_RIGIDBODY) && begin_props("##body")) {
             ZRigidbody &b = d->body;
@@ -688,6 +688,40 @@ void panel_inspector() {
             ImGui::EndTable();
         }
     }
+    if (d->mask & Z_COMP_JOINT) {
+        if (component_header("Joint 2D", &remove_joint, Icon::Body, Z_COMP_JOINT) && begin_props("##joint")) {
+            ZJoint &j = d->joint;
+            begin_row("Type");
+            const char *types[] = {"Distance / Spring", "Rope", "Pin (hinge)"};
+            if (ImGui::Combo("##jt", &j.type, types, 3)) ed_mark_edited();
+            begin_row("Connected To");
+            if (ImGui::BeginCombo("##jtarget", j.target[0] ? j.target : "World point")) {
+                if (ImGui::Selectable("World point", !j.target[0])) { j.target[0] = 0; ed_mark_edited(); }
+                Z_SCENE_FOREACH(&ed.scene, te) {
+                    const ZEntityData *td = z_entity_get_const(&ed.scene, te);
+                    if (te != ed.selected && ImGui::Selectable(td->name, !strcmp(td->name, j.target))) { snprintf(j.target, sizeof j.target, "%s", td->name); ed_mark_edited(); }
+                }
+                ImGui::EndCombo();
+            }
+            begin_row("Anchor (this)");
+            if (ImGui::DragFloat2("##ja", &j.anchor.x, 0.01f)) ed_mark_edited();
+            begin_row(j.target[0] ? "Anchor (target)" : "World Point");
+            if (ImGui::DragFloat2("##jb", &j.target_anchor.x, 0.01f)) ed_mark_edited();
+            if (j.type != Z_JOINT_PIN) {
+                begin_row("Length");
+                if (ImGui::DragFloat("##jl", &j.length, 0.02f, 0, 1000)) ed_mark_edited();
+            }
+            if (j.type == Z_JOINT_DISTANCE) {
+                begin_row("Spring Frequency");
+                if (ImGui::DragFloat("##jf", &j.frequency, 0.05f, 0, 60, "%.2f Hz")) ed_mark_edited();
+                begin_row("Damping");
+                if (ImGui::SliderFloat("##jd", &j.damping, 0, 1)) ed_mark_edited();
+            }
+            begin_row("Collide Connected");
+            if (ImGui::Checkbox("##jc", &j.collide_connected)) ed_mark_edited();
+            ImGui::EndTable();
+        }
+    }
     if (d->mask & Z_COMP_LIGHT) {
         if (component_header("Light 2D", &remove_light, Icon::Light, Z_COMP_LIGHT) && begin_props("##light")) {
             ZLight &l = d->light;
@@ -869,6 +903,7 @@ void panel_inspector() {
             ImGui::EndTable();
         }
     }
+    if (remove_joint) { d->mask &= ~Z_COMP_JOINT; ed_mark_edited(); }
     if (remove_light) { d->mask &= ~Z_COMP_LIGHT; ed_mark_edited(); }
     if (remove_timeline) { d->mask &= ~Z_COMP_TIMELINE; ed_mark_edited(); }
     if (remove_particles) { d->mask &= ~Z_COMP_PARTICLES; ed_mark_edited(); }
@@ -911,6 +946,12 @@ void panel_inspector() {
             ed_mark_edited();
         }
         if (ImGui::MenuItem("Script (Visual)", nullptr, false, !(d->mask & Z_COMP_SCRIPT))) { d->mask |= Z_COMP_SCRIPT; d->script.graph[0] = 0; ed_mark_edited(); }
+        if (ImGui::BeginMenu("Joint 2D", !(d->mask & Z_COMP_JOINT))) {
+            if (ImGui::MenuItem("Distance / Spring")) { z_entity_add_joint(d, Z_JOINT_DISTANCE); ed_mark_edited(); }
+            if (ImGui::MenuItem("Rope")) { z_entity_add_joint(d, Z_JOINT_ROPE); ed_mark_edited(); }
+            if (ImGui::MenuItem("Pin (hinge)")) { z_entity_add_joint(d, Z_JOINT_PIN); ed_mark_edited(); }
+            ImGui::EndMenu();
+        }
         if (ImGui::BeginMenu("Light 2D", !(d->mask & Z_COMP_LIGHT))) {
             if (ImGui::MenuItem("Point")) { z_entity_add_light(d, Z_LIGHT_POINT); ed_mark_edited(); }
             if (ImGui::MenuItem("Spot")) { z_entity_add_light(d, Z_LIGHT_SPOT); ed_mark_edited(); }
