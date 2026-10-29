@@ -594,6 +594,8 @@ static void write_comps(Out *o, const ZEntityData *d, uint32_t only) {
             out_printf(o, "\n");
         }
     }
+    if ((d->mask & Z_COMP_PARTICLES) && (!only || only == Z_COMP_PARTICLES) && (d->particles.sub_emitter[0] || d->particles.floor_enabled))
+        out_printf(o, "particlesx %d %g %g %d \"%s\"\n", d->particles.floor_enabled, d->particles.floor_y, d->particles.bounce, d->particles.sub_count, d->particles.sub_emitter);
     if ((d->mask & Z_COMP_LIGHT) && (!only || only == Z_COMP_LIGHT))
         out_printf(o, "light %d %g %g %g %g %g %g %g %g %g %g %d %g\n", d->light.type, d->light.color.r, d->light.color.g, d->light.color.b, d->light.color.a,
                    d->light.intensity, d->light.radius, d->light.falloff, d->light.angle, d->light.cone, d->light.cone_soft, d->light.shadows, d->light.softness);
@@ -760,6 +762,11 @@ bool z_scene_load(ZScene *s, const char *path) {
                 d->collider.one_way = ow != 0;
             } else if (strncmp(line, "tag ", 4) == 0) {
                 read_quoted(line, d->tag, sizeof d->tag);
+            } else if (strncmp(line, "particlesx ", 11) == 0) {
+                int fe = 0;
+                sscanf(line + 11, "%d %f %f %d", &fe, &d->particles.floor_y, &d->particles.bounce, &d->particles.sub_count);
+                d->particles.floor_enabled = fe != 0;
+                read_quoted(line, d->particles.sub_emitter, sizeof d->particles.sub_emitter);
             } else if (strncmp(line, "particles ", 10) == 0) {
                 ZParticles *q = &d->particles;
                 int pl, lp, ws, ad, ac, mp, bu, lay;

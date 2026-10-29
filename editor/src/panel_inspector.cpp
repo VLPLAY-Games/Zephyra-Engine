@@ -657,6 +657,26 @@ void panel_inspector() {
             if (ImGui::DragFloat("##ra", &ps.rate, 0.5f, 0, 5000, "%.1f")) ed_mark_edited();
             begin_row("Burst Count");
             if (ImGui::DragInt("##bu", &ps.burst, 0.5f, 0, 5000)) ed_mark_edited();
+            begin_row("Sub-Emitter On Death");
+            if (ImGui::BeginCombo("##psub", ps.sub_emitter[0] ? ps.sub_emitter : "None")) {
+                if (ImGui::Selectable("None", !ps.sub_emitter[0])) { ps.sub_emitter[0] = 0; ed_mark_edited(); }
+                Z_SCENE_FOREACH(&ed.scene, se) {
+                    const ZEntityData *sd = z_entity_get_const(&ed.scene, se);
+                    if ((sd->mask & Z_COMP_PARTICLES) && se != ed.selected && ImGui::Selectable(sd->name, !strcmp(sd->name, ps.sub_emitter))) { snprintf(ps.sub_emitter, sizeof ps.sub_emitter, "%s", sd->name); ed_mark_edited(); }
+                }
+                ImGui::EndCombo();
+            }
+            if (ps.sub_emitter[0]) {
+                begin_row("  Particles Per Death");
+                if (ImGui::DragInt("##psubn", &ps.sub_count, 0.2f, 1, 100)) ed_mark_edited();
+            }
+            begin_row("Floor Bounce");
+            if (ImGui::Checkbox("##pfl", &ps.floor_enabled)) ed_mark_edited();
+            if (ps.floor_enabled) {
+                begin_row("  Floor Y / Bounce");
+                float fb[2] = {ps.floor_y, ps.bounce};
+                if (ImGui::DragFloat2("##pfy", fb, 0.02f)) { ps.floor_y = fb[0]; ps.bounce = fb[1]; ed_mark_edited(); }
+            }
             begin_row("Max Particles");
             if (ImGui::DragInt("##mp", &ps.max_particles, 1, 1, 5000)) ed_mark_edited();
             begin_row("Lifetime");

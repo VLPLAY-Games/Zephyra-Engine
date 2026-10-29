@@ -20,6 +20,7 @@ void z_particles_burst(ZScene *scene, ZEntity e, int count);
 void z_particles_restart(ZScene *scene, ZEntity e);   /* clears live particles, resets the emitter clock, plays */
 void z_particles_reset(void);                         /* drops all runtime particle state */
 int  z_particles_count(ZEntity e);                    /* live particles of an emitter */
+bool z_particles_position(ZEntity e, int index, ZVec2 *out);   /* world position of a live particle (world-space emitters) */
 void z_particles_render(const ZScene *scene, ZEntity e);
 
 #ifdef __cplusplus

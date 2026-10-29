@@ -211,6 +211,13 @@ typedef struct ZParticles {
     float rot_speed;            /* degrees / second */
     int layer;
     bool unlit;                 /* not darkened by lighting (glowing effects) */
+    /* sub-emitter: when a particle dies, `sub_count` particles are emitted by the emitter entity called `sub_emitter`
+     * (give that emitter Playing off, rate 0, burst 0) from the particle's position */
+    char sub_emitter[64];
+    int sub_count;
+    /* floor: particles bounce off a horizontal world line */
+    bool floor_enabled;
+    float floor_y, bounce;
     int pending_burst;          /* runtime */
     float time;                 /* runtime: emitter clock */
 } ZParticles;

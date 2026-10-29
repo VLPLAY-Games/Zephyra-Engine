@@ -135,13 +135,26 @@ static void spawn(State *s, const ZParticles *ps, ZMat4 world, int count) {
     }
 }
 
-static void step_state(State *s, const ZParticles *ps, float dt) {
+#define MAX_DEATHS 256
+typedef struct Deaths { ZVec2 pos[MAX_DEATHS]; int count; } Deaths;
+
+static void step_state(State *s, const ZParticles *ps, float dt, ZMat4 world, Deaths *deaths) {
     for (int i = 0; i < s->count;) {
         Particle *p = &s->p[i];
         p->age += dt;
-        if (p->age >= p->life) { *p = s->p[--s->count]; continue; }
+        if (p->age >= p->life) {
+            if (deaths && ps->sub_emitter[0] && deaths->count < MAX_DEATHS)
+                deaths->pos[deaths->count++] = ps->world_space ? p->pos : z_mat4_point(world, p->pos);
+            *p = s->p[--s->count];
+            continue;
+        }
         p->vel = z_v2_add(p->vel, z_v2_mul(ps->gravity, dt));
         p->pos = z_v2_add(p->pos, z_v2_mul(p->vel, dt));
+        if (ps->floor_enabled && ps->world_space && p->pos.y < ps->floor_y && p->vel.y < 0) {
+            p->pos.y = ps->floor_y;
+            p->vel.y = -p->vel.y * z_clamp(ps->bounce, 0, 1);
+            p->vel.x *= 0.8f;
+        }
         p->rot += p->rot_vel * dt;
         i++;
     }
@@ -190,12 +203,36 @@ void z_particles_update(ZScene *scene, float dt, bool allow_destroy) {
             }
             if (ps->pending_burst > 0) { spawn(s, ps, world, ps->pending_burst); ps->pending_burst = 0; }
         }
-        step_state(s, ps, dt);
+        Deaths deaths = {{{0}}, 0};
+        step_state(s, ps, dt, world, &deaths);
+        if (deaths.count > 0) {
+            ZEntity sub = z_scene_find_name(scene, ps->sub_emitter);
+            ZEntityData *sd = z_entity_get(scene, sub);
+            if (sd && (sd->mask & Z_COMP_PARTICLES) && sub != e) {
+                State *ss = state_get(sub, true);
+                ZMat4 sw = z_entity_world_matrix(scene, sub);
+                int per = ps->sub_count > 0 ? ps->sub_count : 5;
+                for (int k = 0; k < deaths.count; k++) {
+                    ZMat4 at = sw;
+                    at.m[12] = deaths.pos[k].x; at.m[13] = deaths.pos[k].y;
+                    ss = state_get(sub, true);
+                    spawn(ss, &sd->particles, at, per);
+                    ss->started = true;
+                }
+            }
+        }
         if (allow_destroy && ps->auto_destroy && !ps->playing && s->count == 0 && s->started && ndead < 64) dead[ndead++] = e;
     }
     for (int i = 0; i < ndead; i++) z_entity_destroy(scene, dead[i]);
     for (int i = g_state_count - 1; i >= 0; i--)   /* drop state of vanished entities */
         if (!z_entity_valid(scene, g_states[i].e)) state_free(i);
+}
+
+bool z_particles_position(ZEntity e, int index, ZVec2 *out) {
+    State *s = state_get(e, false);
+    if (!s || index < 0 || index >= s->count) return false;
+    *out = s->p[index].pos;
+    return true;
 }
 
 void z_particles_render(const ZScene *scene, ZEntity e) {
