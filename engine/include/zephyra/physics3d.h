@@ -30,6 +30,13 @@ bool z_physics3d_raycast(ZScene *scene, ZVec3 origin, ZVec3 dir, float max_dist,
 int  z_physics3d_overlap_sphere(ZScene *scene, ZVec3 center, float radius, uint32_t layer_mask, ZEntity *out, int max);
 int  z_physics3d_overlap_box(ZScene *scene, ZVec3 center, ZVec3 half_extents, uint32_t layer_mask, ZEntity *out, int max);   /* axis-aligned */
 
+/* Many queries against one frozen copy of the scene's colliders (navigation baking, AI sensing). */
+typedef struct ZPhysics3DSnapshot ZPhysics3DSnapshot;
+ZPhysics3DSnapshot *z_physics3d_snapshot(ZScene *scene);
+void z_physics3d_snapshot_free(ZPhysics3DSnapshot *s);
+bool z_physics3d_snapshot_raycast(const ZPhysics3DSnapshot *s, ZVec3 origin, ZVec3 dir, float max_dist, uint32_t layer_mask, ZEntity ignore, ZRayHit3D *hit);
+int  z_physics3d_snapshot_overlap_sphere(const ZPhysics3DSnapshot *s, ZVec3 center, float radius, uint32_t layer_mask, ZEntity *out, int max);
+
 #ifdef __cplusplus
 }
 #endif

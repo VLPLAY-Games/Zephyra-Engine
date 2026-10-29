@@ -20,6 +20,7 @@
 #include "zephyra/mesh.h"
 #include "zephyra/render3d.h"
 #include "zephyra/model.h"
+#include "zephyra/nav.h"
 #include "zephyra/physics3d.h"
 #include "zephyra/terrain.h"
 #include "zephyra/profiler.h"

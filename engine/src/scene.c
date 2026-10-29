@@ -158,6 +158,7 @@ ZEntity z_entity_copy_tree(ZScene *dst, const ZScene *src, ZEntity src_root, ZEn
     d->collider3d = copy.collider3d;
     d->body3d = copy.body3d;
     d->terrain = copy.terrain;
+    d->navmesh = copy.navmesh;
     d->timeline = copy.timeline; d->timeline.started = d->timeline.playing = false; d->timeline.time = 0;
     d->tilemap = copy.tilemap;
     d->tilemap.tiles = NULL;
@@ -286,6 +287,11 @@ void z_entity_add_collider3d(ZEntityData *d, ZShape3D shape) {
     d->collider3d.radius = 0.5f; d->collider3d.height = shape == Z_SHAPE3_CAPSULE ? 2.0f : 1.0f;
     d->collider3d.friction = 0.5f; d->collider3d.restitution = 0.0f;
     d->collider3d.mask = 0xFFFFFFFFu;
+}
+
+void z_entity_add_navmesh(ZEntityData *d) {
+    d->mask |= Z_COMP_NAVMESH;
+    d->navmesh = (ZNavMeshSettings){{40, 12, 40}, 0.5f, 0.4f, 1.8f, 45.0f, 0.45f};
 }
 
 void z_entity_add_terrain(ZEntityData *d) {
@@ -681,8 +687,8 @@ static void write_comps(Out *o, const ZEntityData *d, uint32_t only) {
             out_printf(o, "\n");
         }
     }
-    if ((d->mask & Z_COMP_PARTICLES) && (!only || only == Z_COMP_PARTICLES) && (d->particles.sub_emitter[0] || d->particles.floor_enabled))
-        out_printf(o, "particlesx %d %g %g %d \"%s\"\n", d->particles.floor_enabled, d->particles.floor_y, d->particles.bounce, d->particles.sub_count, d->particles.sub_emitter);
+    if ((d->mask & Z_COMP_PARTICLES) && (!only || only == Z_COMP_PARTICLES) && (d->particles.sub_emitter[0] || d->particles.floor_enabled || d->particles.mode3d))
+        out_printf(o, "particlesx %d %g %g %d %d %g \"%s\"\n", d->particles.floor_enabled, d->particles.floor_y, d->particles.bounce, d->particles.sub_count, d->particles.mode3d, d->particles.gravity_z, d->particles.sub_emitter);
     if ((d->mask & Z_COMP_LIGHT) && (!only || only == Z_COMP_LIGHT))
         out_printf(o, "light %d %g %g %g %g %g %g %g %g %g %g %d %g\n", d->light.type, d->light.color.r, d->light.color.g, d->light.color.b, d->light.color.a,
                    d->light.intensity, d->light.radius, d->light.falloff, d->light.angle, d->light.cone, d->light.cone_soft, d->light.shadows, d->light.softness);
@@ -698,6 +704,9 @@ static void write_comps(Out *o, const ZEntityData *d, uint32_t only) {
                    t->color_grass.r, t->color_grass.g, t->color_grass.b, t->color_rock.r, t->color_rock.g, t->color_rock.b, t->color_snow.r, t->color_snow.g, t->color_snow.b, 1.0f, 1.0f, 1.0f,
                    t->heightmap, t->texture);
     }
+    if ((d->mask & Z_COMP_NAVMESH) && (!only || only == Z_COMP_NAVMESH))
+        out_printf(o, "navmesh %g %g %g %g %g %g %g %g\n", d->navmesh.size.x, d->navmesh.size.y, d->navmesh.size.z, d->navmesh.cell, d->navmesh.agent_radius,
+                   d->navmesh.agent_height, d->navmesh.max_slope, d->navmesh.step_height);
     if ((d->mask & Z_COMP_BODY3D) && (!only || only == Z_COMP_BODY3D)) {
         const ZBody3D *b = &d->body3d;
         out_printf(o, "body3d %d %g %g %g %g %d %d %d\n", b->type, b->mass, b->gravity_scale, b->linear_drag, b->angular_drag, b->freeze_rot[0], b->freeze_rot[1], b->freeze_rot[2]);
@@ -886,6 +895,10 @@ bool z_scene_load(ZScene *s, const char *path) {
                        &dummy[0], &dummy[1], &dummy[2]);
                 read_quoted_n(line, 0, t->heightmap, sizeof t->heightmap);
                 read_quoted_n(line, 1, t->texture, sizeof t->texture);
+            } else if (strncmp(line, "navmesh ", 8) == 0) {
+                ZNavMeshSettings *nm = &d->navmesh;
+                z_entity_add_navmesh(d);
+                sscanf(line + 8, "%f %f %f %f %f %f %f %f", &nm->size.x, &nm->size.y, &nm->size.z, &nm->cell, &nm->agent_radius, &nm->agent_height, &nm->max_slope, &nm->step_height);
             } else if (strncmp(line, "body3d ", 7) == 0) {
                 ZBody3D *b = &d->body3d;
                 int t = 1, f0 = 0, f1 = 0, f2 = 0;
@@ -917,9 +930,9 @@ bool z_scene_load(ZScene *s, const char *path) {
             } else if (strncmp(line, "tag ", 4) == 0) {
                 read_quoted(line, d->tag, sizeof d->tag);
             } else if (strncmp(line, "particlesx ", 11) == 0) {
-                int fe = 0;
-                sscanf(line + 11, "%d %f %f %d", &fe, &d->particles.floor_y, &d->particles.bounce, &d->particles.sub_count);
-                d->particles.floor_enabled = fe != 0;
+                int fe = 0, m3 = 0;
+                sscanf(line + 11, "%d %f %f %d %d %f", &fe, &d->particles.floor_y, &d->particles.bounce, &d->particles.sub_count, &m3, &d->particles.gravity_z);
+                d->particles.floor_enabled = fe != 0; d->particles.mode3d = m3 != 0;
                 read_quoted(line, d->particles.sub_emitter, sizeof d->particles.sub_emitter);
             } else if (strncmp(line, "particles ", 10) == 0) {
                 ZParticles *q = &d->particles;

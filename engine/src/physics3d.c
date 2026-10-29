@@ -597,36 +597,39 @@ static bool ray_body(const Body *b, V3 o, V3 d, float max_dist, float *t_out, V3
     return true;
 }
 
-bool z_physics3d_raycast(ZScene *scene, ZVec3 origin, ZVec3 dir, float max_dist, uint32_t layer_mask, ZEntity ignore, ZRayHit3D *hit) {
+struct ZPhysics3DSnapshot { Body *bodies; int n; };
+
+ZPhysics3DSnapshot *z_physics3d_snapshot(ZScene *scene) {
+    ZPhysics3DSnapshot *sn = z_alloc(sizeof *sn);
+    gather(scene, &sn->bodies, &sn->n);
+    return sn;
+}
+
+void z_physics3d_snapshot_free(ZPhysics3DSnapshot *s) { if (s) { z_free(s->bodies); z_free(s); } }
+
+bool z_physics3d_snapshot_raycast(const ZPhysics3DSnapshot *sn, ZVec3 origin, ZVec3 dir, float max_dist, uint32_t layer_mask, ZEntity ignore, ZRayHit3D *hit) {
     float l = len(dir);
     if (l < 1e-8f) return false;
     dir = mul(dir, 1.0f / l);
-    Body *bodies;
-    int n;
-    gather(scene, &bodies, &n);
     float best = max_dist;
     int found = -1;
     V3 bn = v3(0, 1, 0);
-    for (int i = 0; i < n; i++) {
-        Body *b = &bodies[i];
+    for (int i = 0; i < sn->n; i++) {
+        const Body *b = &sn->bodies[i];
         if (b->trigger || b->e == ignore || !((layer_mask >> b->layer) & 1u)) continue;
         float t;
         V3 nrm;
         if (ray_body(b, origin, dir, best, &t, &nrm) && t <= best) { best = t; found = i; bn = nrm; }
     }
-    if (found >= 0 && hit) *hit = (ZRayHit3D){bodies[found].e, add(origin, mul(dir, best)), bn, best};
-    z_free(bodies);
+    if (found >= 0 && hit) *hit = (ZRayHit3D){sn->bodies[found].e, add(origin, mul(dir, best)), bn, best};
     return found >= 0;
 }
 
-static int overlap(ZScene *scene, Body *probe, uint32_t mask, ZEntity *out, int max) {
-    Body *bodies;
-    int n;
-    gather(scene, &bodies, &n);
+static int overlap_snap(const ZPhysics3DSnapshot *sn, Body *probe, uint32_t mask, ZEntity *out, int max) {
     probe->center = probe->pos;
     int cnt = 0;
-    for (int i = 0; i < n; i++) {
-        Body *b = &bodies[i];
+    for (int i = 0; i < sn->n; i++) {
+        const Body *b = &sn->bodies[i];
         if (!((mask >> b->layer) & 1u)) continue;
         Manifold m;
         if (b->terrain) collide_terrain(b, probe, &m);
@@ -635,20 +638,42 @@ static int overlap(ZScene *scene, Body *probe, uint32_t mask, ZEntity *out, int 
         if (cnt < max) out[cnt] = b->e;
         cnt++;
     }
-    z_free(bodies);
     return cnt;
 }
 
-int z_physics3d_overlap_sphere(ZScene *scene, ZVec3 c, float r, uint32_t mask, ZEntity *out, int max) {
+static Body make_probe(int shape) {
     Body probe;
     memset(&probe, 0, sizeof probe);
-    probe.shape = Z_SHAPE3_SPHERE; probe.radius = r; probe.pos = c; probe.R.c[0] = v3(1, 0, 0); probe.R.c[1] = v3(0, 1, 0); probe.R.c[2] = v3(0, 0, 1);
-    return overlap(scene, &probe, mask, out, max);
+    probe.shape = shape;
+    probe.R.c[0] = v3(1, 0, 0); probe.R.c[1] = v3(0, 1, 0); probe.R.c[2] = v3(0, 0, 1);
+    return probe;
+}
+
+int z_physics3d_snapshot_overlap_sphere(const ZPhysics3DSnapshot *sn, ZVec3 c, float r, uint32_t mask, ZEntity *out, int max) {
+    Body probe = make_probe(Z_SHAPE3_SPHERE);
+    probe.radius = r; probe.pos = c;
+    return overlap_snap(sn, &probe, mask, out, max);
+}
+
+bool z_physics3d_raycast(ZScene *scene, ZVec3 origin, ZVec3 dir, float max_dist, uint32_t layer_mask, ZEntity ignore, ZRayHit3D *hit) {
+    ZPhysics3DSnapshot *sn = z_physics3d_snapshot(scene);
+    bool r = z_physics3d_snapshot_raycast(sn, origin, dir, max_dist, layer_mask, ignore, hit);
+    z_physics3d_snapshot_free(sn);
+    return r;
+}
+
+int z_physics3d_overlap_sphere(ZScene *scene, ZVec3 c, float r, uint32_t mask, ZEntity *out, int max) {
+    ZPhysics3DSnapshot *sn = z_physics3d_snapshot(scene);
+    int n = z_physics3d_snapshot_overlap_sphere(sn, c, r, mask, out, max);
+    z_physics3d_snapshot_free(sn);
+    return n;
 }
 
 int z_physics3d_overlap_box(ZScene *scene, ZVec3 c, ZVec3 half, uint32_t mask, ZEntity *out, int max) {
-    Body probe;
-    memset(&probe, 0, sizeof probe);
-    probe.shape = Z_SHAPE3_BOX; probe.half = half; probe.pos = c; probe.R.c[0] = v3(1, 0, 0); probe.R.c[1] = v3(0, 1, 0); probe.R.c[2] = v3(0, 0, 1);
-    return overlap(scene, &probe, mask, out, max);
+    ZPhysics3DSnapshot *sn = z_physics3d_snapshot(scene);
+    Body probe = make_probe(Z_SHAPE3_BOX);
+    probe.half = half; probe.pos = c;
+    int n = overlap_snap(sn, &probe, mask, out, max);
+    z_physics3d_snapshot_free(sn);
+    return n;
 }

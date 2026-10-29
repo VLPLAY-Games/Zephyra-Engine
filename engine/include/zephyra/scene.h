@@ -232,6 +232,9 @@ typedef struct ZParticles {
      * (give that emitter Playing off, rate 0, burst 0) from the particle's position */
     char sub_emitter[64];
     int sub_count;
+    /* 3D: billboards in world space; emit in a cone around the entity's local +Y axis (spread = full cone angle) with a spherical spawn radius */
+    bool mode3d;
+    float gravity_z;
     /* floor: particles bounce off a horizontal world line */
     bool floor_enabled;
     float floor_y, bounce;
@@ -352,6 +355,12 @@ typedef struct ZTerrain3D {
     float roughness;
 } ZTerrain3D;
 
+/* Navigation Mesh component: the box (centred on the entity) in which walkable ground is baked, plus the agent shape. */
+typedef struct ZNavMeshSettings {
+    ZVec3 size;
+    float cell, agent_radius, agent_height, max_slope, step_height;
+} ZNavMeshSettings;
+
 typedef enum ZShape3D { Z_SHAPE3_BOX, Z_SHAPE3_SPHERE, Z_SHAPE3_CAPSULE } ZShape3D;
 
 /* 3D collider: box (size = full extents), sphere (radius) or capsule (radius, total height along local Y). Sizes are scaled by the transform. */
@@ -403,6 +412,7 @@ typedef struct ZEntityData {
     ZCollider3D collider3d;
     ZBody3D body3d;
     ZTerrain3D terrain;
+    ZNavMeshSettings navmesh;
 } ZEntityData;
 
 typedef struct ZScene {
@@ -482,6 +492,7 @@ void z_entity_add_animator(ZEntityData *d);
 void z_entity_add_ui(ZEntityData *d, ZUIType type);
 void z_entity_add_particles(ZEntityData *d);
 void z_entity_add_collider3d(ZEntityData *d, ZShape3D shape);
+void z_entity_add_navmesh(ZEntityData *d);
 void z_entity_add_terrain(ZEntityData *d);
 void z_entity_add_body3d(ZEntityData *d);
 void z_entity_add_mesh(ZEntityData *d, const char *mesh);   /* default white material */

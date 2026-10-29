@@ -103,6 +103,7 @@ void  z_sapi_set_vel_y(ZGraphCtx *c, float y);
 void  z_sapi_add_impulse(ZGraphCtx *c, float x, float y);
 void  z_sapi_set_color(ZGraphCtx *c, float r, float g, float b, float a);
 float z_sapi_key_down(ZGraphCtx *c, int key);
+void  z_sapi_nav_move3(ZGraphCtx *c, float x, float y, float z, float speed);   /* body velocity along the path on the first Navigation Mesh */
 void  z_sapi_play_model_anim(ZGraphCtx *c, const char *clip_name, float speed);   /* glTF animation of this entity's mesh, looping */
 float z_sapi_pos_z(ZGraphCtx *c);
 void  z_sapi_set_position3(ZGraphCtx *c, float x, float y, float z);

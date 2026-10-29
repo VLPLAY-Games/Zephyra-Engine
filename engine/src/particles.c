@@ -5,6 +5,7 @@
 typedef struct Particle {
     ZVec2 pos, vel;
     float age, life, rot, rot_vel;
+    float z, vz;
 } Particle;
 
 typedef struct State {
@@ -119,6 +120,24 @@ static void spawn(State *s, const ZParticles *ps, ZMat4 world, int count) {
             s->p = z_realloc(s->p, sizeof(Particle) * (size_t)s->cap);
         }
         Particle *p = &s->p[s->count++];
+        if (ps->mode3d) {   /* cone around the local +Y axis, spherical spawn volume, everything in world space */
+            float half = ps->spread * 0.5f * Z_DEG2RAD;
+            float cz = 1.0f - rnd(s) * (1.0f - cosf(half)), sz = sqrtf(fmaxf(0.0f, 1.0f - cz * cz)), ph = rnd(s) * 2 * Z_PI;
+            ZVec3 dl = z_v3(sz * cosf(ph), cz, sz * sinf(ph));
+            ZVec3 dw = z_v3_norm(z_mat4_dir3(world, dl));
+            float speed3 = rnd_range(s, ps->speed_min, ps->speed_max);
+            float u = rnd(s) * 2 - 1, th = rnd(s) * 2 * Z_PI, rr = ps->radius * cbrtf(rnd(s)), sq = sqrtf(fmaxf(0.0f, 1 - u * u));
+            p->pos = z_v2(world.m[12] + rr * sq * cosf(th), world.m[13] + rr * u);
+            p->z = world.m[14] + rr * sq * sinf(th);
+            p->vel = z_v2(dw.x * speed3, dw.y * speed3);
+            p->vz = dw.z * speed3;
+            p->age = 0;
+            p->life = rnd_range(s, ps->life_min, ps->life_max);
+            if (p->life < 0.01f) p->life = 0.01f;
+            p->rot = rnd(s) * 360.0f; p->rot_vel = ps->rot_speed;
+            continue;
+        }
+        p->z = p->vz = 0;
         float a = (ps->angle + base_rot + (rnd(s) - 0.5f) * ps->spread) * Z_DEG2RAD;
         float speed = rnd_range(s, ps->speed_min, ps->speed_max);
         float ra = rnd(s) * 2 * Z_PI, rr = ps->radius * sqrtf(rnd(s));
@@ -149,6 +168,8 @@ static void step_state(State *s, const ZParticles *ps, float dt, ZMat4 world, De
             continue;
         }
         p->vel = z_v2_add(p->vel, z_v2_mul(ps->gravity, dt));
+        p->vz += ps->gravity_z * dt;
+        p->z += p->vz * dt;
         p->pos = z_v2_add(p->pos, z_v2_mul(p->vel, dt));
         if (ps->floor_enabled && ps->world_space && p->pos.y < ps->floor_y && p->vel.y < 0) {
             p->pos.y = ps->floor_y;
@@ -235,10 +256,29 @@ bool z_particles_position(ZEntity e, int index, ZVec2 *out) {
     return true;
 }
 
+int z_particles_quads3d(const ZScene *scene, ZEntity e, ZParticleQuad **out) {
+    const ZEntityData *d = z_entity_get_const(scene, e);
+    State *s = state_get(e, false);
+    *out = NULL;
+    if (!d || !s || !s->count || !d->particles.mode3d) return 0;
+    const ZParticles *ps = &d->particles;
+    ZParticleQuad *q = z_alloc(sizeof(ZParticleQuad) * (size_t)s->count);
+    for (int i = 0; i < s->count; i++) {
+        const Particle *p = &s->p[i];
+        float t = p->age / p->life;
+        q[i].pos = z_v3(p->pos.x, p->pos.y, p->z);
+        q[i].size = z_lerp(ps->size_start, ps->size_end, t);
+        q[i].rot = p->rot * Z_DEG2RAD;
+        q[i].color = (ZColor){z_lerp(ps->color_start.r, ps->color_end.r, t), z_lerp(ps->color_start.g, ps->color_end.g, t), z_lerp(ps->color_start.b, ps->color_end.b, t), z_lerp(ps->color_start.a, ps->color_end.a, t)};
+    }
+    *out = q;
+    return s->count;
+}
+
 void z_particles_render(const ZScene *scene, ZEntity e) {
     const ZEntityData *d = z_entity_get_const(scene, e);
     State *s = state_get(e, false);
-    if (!d || !s || !s->count) return;
+    if (!d || !s || !s->count || d->particles.mode3d) return;
     const ZParticles *ps = &d->particles;
     const ZTexture *tex = ps->texture[0] ? z_texture_cache_get(ps->texture) : NULL;
     ZMat4 world = z_entity_world_matrix(scene, e);

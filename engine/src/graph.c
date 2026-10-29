@@ -112,6 +112,7 @@ static const ZNodeDef g_defs[ZN_COUNT] = {
     [ZN_TEXT_FROM_SAVE] = {"text_from_save", "Text Variable From Save", "Text", 1, 1, {{"", E, 0}}, {{"", E, 0}}, ZP_TEXT | ZP_TEXT2},
     [ZN_TEXT_EQUALS]    = {"text_equals", "Text Equals", "Text", 0, 1, {{0}}, {{"Equal", B, 0}}, ZP_TEXT | ZP_TEXT2},
     [ZN_TEXT_LENGTH]    = {"text_length", "Text Length", "Text", 0, 1, {{0}}, {{"Length", F, 0}}, ZP_TEXT},
+    [ZN_NAV_MOVE3] = {"nav_move3", "Move Along Nav Mesh 3D", "3D Physics", 5, 1, {{"", E, 0}, {"Target X", F, 0}, {"Target Y", F, 0}, {"Target Z", F, 0}, {"Speed", F, 3}}, {{"", E, 0}}, 0},
     [ZN_PLAY_MODEL_ANIM] = {"play_model_anim", "Play Model Animation", "3D", 2, 1, {{"", E, 0}, {"Speed", F, 1}}, {{"", E, 0}}, ZP_TEXT},
     [ZN_SET_VELOCITY3]  = {"set_velocity3", "Set Velocity 3D", "3D Physics", 4, 1, {{"", E, 0}, {"X", F, 0}, {"Y", F, 0}, {"Z", F, 0}}, {{"", E, 0}}, 0},
     [ZN_MOVE3]          = {"move3", "Move 3D (keep Y)", "3D Physics", 3, 1, {{"", E, 0}, {"X", F, 0}, {"Z", F, 0}}, {{"", E, 0}}, 0},
@@ -568,6 +569,7 @@ static void emit_chain(const ZGraph *g, SB *sb, int node_id, int ind, int depth)
         z_free(v);
         break;
     }
+    case ZN_NAV_MOVE3: emit_call(g, sb, n, "nav_move3", 4, ind, depth); break;
     case ZN_PLAY_MODEL_ANIM: {
         char *t = cstr(n->text), *v = expr_in(g, n, 1, depth);
         sb_add(sb, "%*sz_sapi_play_model_anim(c, %s, %s);\n", ind, "", t, v);

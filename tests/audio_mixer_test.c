@@ -72,6 +72,20 @@ int main(void) {
         z_audio_spatial((ZVec2){0, 0}, (ZVec2){0, 30}, 2, 12, &vol, &pan);
         CHECK(vol == 0.0f && pan == 0.0f, "beyond the max distance");
     }
+    { /* 3D positional sound */
+        float vol, pan;
+        ZVec3 right = z_v3(1, 0, 0);
+        z_audio_spatial3(z_v3(0, 0, 0), right, z_v3(5, 0, 0), 2, 12, &vol, &pan);
+        CHECK(fabsf(vol - 0.7f) < 1e-4f && pan > 0.99f, "to the right: vol %f pan %f", vol, pan);
+        z_audio_spatial3(z_v3(0, 0, 0), right, z_v3(0, 0, -6), 2, 12, &vol, &pan);
+        CHECK(fabsf(pan) < 1e-4f && fabsf(vol - 0.6f) < 1e-4f, "straight ahead pans to the centre: %f", pan);
+        z_audio_spatial3(z_v3(0, 0, 0), right, z_v3(0, 8, 0), 2, 12, &vol, &pan);
+        CHECK(fabsf(pan) < 1e-4f && fabsf(vol - 0.4f) < 1e-4f, "above: distance counts in 3D: vol %f", vol);
+        z_audio_spatial3(z_v3(0, 0, 0), right, z_v3(-0.5f, 0, 0), 2, 12, &vol, &pan);
+        CHECK(vol == 1.0f && pan < 0 && pan > -1.0f, "inside the minimum distance the pan is softened: %f", pan);
+        z_audio_spatial3(z_v3(0, 0, 0), right, z_v3(30, 0, 0), 2, 12, &vol, &pan);
+        CHECK(vol == 0.0f, "out of range");
+    }
     { /* component: round trip and runtime following the listener */
         ZScene s; z_scene_init(&s, "t");
         ZEntity cam = z_entity_create(&s, "cam", 0);

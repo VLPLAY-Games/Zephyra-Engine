@@ -6,6 +6,7 @@
 #include "zephyra/mesh.h"
 #include "zephyra/terrain.h"
 #include "zephyra/model.h"
+#include "zephyra/particles.h"
 
 #define MAX_LIGHTS 8
 #define SHADOW_SIZE 2048
@@ -91,6 +92,14 @@ static const char *VS_PSHADOW =
 static const char *FS_PSHADOW =
     "#version 330 core\nin vec3 vW; uniform vec3 uLight; uniform float uRange; out vec4 oCol;\nvoid main(){ oCol = vec4(length(vW - uLight) / uRange, 0.0, 0.0, 1.0); }\n";
 
+static const char *VS_BILL =
+    "#version 330 core\nlayout(location=0) in vec3 aPos; layout(location=1) in vec2 aUV; layout(location=2) in vec4 aCol;\n"
+    "uniform mat4 uVP; out vec2 vUV; out vec4 vCol;\nvoid main(){ vUV = aUV; vCol = aCol; gl_Position = uVP * vec4(aPos, 1.0); }\n";
+static const char *FS_BILL =
+    "#version 330 core\nin vec2 vUV; in vec4 vCol; uniform sampler2D uTex; uniform int uHasTex; out vec4 oCol;\n"
+    "void main(){ float soft = 1.0 - smoothstep(0.35, 0.5, length(vUV - 0.5)); vec4 t = uHasTex == 1 ? texture(uTex, vUV) : vec4(1.0, 1.0, 1.0, soft);\n"
+    "  oCol = t * vCol; if (oCol.a < 0.003) discard; }\n";
+
 static const char *VS_SKY =
     "#version 330 core\nout vec2 vP;\n"
     "void main(){ vec2 p = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2)); vP = p * 2.0 - 1.0; gl_Position = vec4(vP, 1.0, 1.0); }\n";
@@ -121,7 +130,7 @@ static GLuint program(const char *vs, const char *fs) {
 
 static struct {
     bool ready;
-    GLuint mesh, depth, sky, vao, pshadow;
+    GLuint mesh, depth, sky, vao, pshadow, bill, bill_vao, bill_vbo;
     ZRenderTarget shadow;
     GLuint pcube, pdepth, pfbo;
     struct { char path[256]; ZTexture tex; } *tex;
@@ -136,6 +145,15 @@ static void ensure(void) {
     R3.depth = program(VS_DEPTH, FS_DEPTH);
     R3.sky = program(VS_SKY, FS_SKY);
     R3.pshadow = program(VS_PSHADOW, FS_PSHADOW);
+    R3.bill = program(VS_BILL, FS_BILL);
+    glGenVertexArrays(1, &R3.bill_vao);
+    glGenBuffers(1, &R3.bill_vbo);
+    glBindVertexArray(R3.bill_vao);
+    glBindBuffer(GL_ARRAY_BUFFER, R3.bill_vbo);
+    glEnableVertexAttribArray(0); glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(float) * 9, (const void *)0);
+    glEnableVertexAttribArray(1); glVertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, sizeof(float) * 9, (const void *)(sizeof(float) * 3));
+    glEnableVertexAttribArray(2); glVertexAttribPointer(2, 4, GL_FLOAT, GL_FALSE, sizeof(float) * 9, (const void *)(sizeof(float) * 5));
+    glBindVertexArray(0);
     glGenVertexArrays(1, &R3.vao);
     R3.ready = true;
 }
@@ -161,7 +179,7 @@ void z_render3d_shutdown(void) {
     for (int i = 0; i < R3.tex_count; i++) z_texture_destroy(&R3.tex[i].tex);
     z_free(R3.tex);
     z_rt_destroy(&R3.shadow);
-    glDeleteProgram(R3.mesh); glDeleteProgram(R3.depth); glDeleteProgram(R3.sky); glDeleteProgram(R3.pshadow);
+    glDeleteProgram(R3.mesh); glDeleteProgram(R3.depth); glDeleteProgram(R3.sky); glDeleteProgram(R3.pshadow); glDeleteProgram(R3.bill); glDeleteVertexArrays(1, &R3.bill_vao); glDeleteBuffers(1, &R3.bill_vbo);
     if (R3.pcube) { glDeleteTextures(1, &R3.pcube); glDeleteTextures(1, &R3.pdepth); glDeleteFramebuffers(1, &R3.pfbo); }
     glDeleteVertexArrays(1, &R3.vao);
     z_mesh_cache_clear();
@@ -506,6 +524,49 @@ void z_render3d_scene(const ZScene *s, const ZRenderView3D *v, int w, int h) {
         } else {
             for (int i = 0; i < n; i++) if (items[i].mr.color.a >= 0.99f) draw_item(&items[i], P);
         }
+    }
+    {   /* 3D particles: camera-facing quads, depth tested, no depth writes */
+        ZVec3 right = z_v3_norm(z_v3(v->view.m[0], v->view.m[4], v->view.m[8])), up = z_v3_norm(z_v3(v->view.m[1], v->view.m[5], v->view.m[9]));
+        glUseProgram(R3.bill);
+        set_mat(R3.bill, "uVP", z_mat4_mul(v->proj, v->view));
+        glUniform1i(U(R3.bill, "uTex"), 0);
+        glEnable(GL_BLEND);
+        glDepthMask(GL_FALSE);
+        glDisable(GL_CULL_FACE);
+        for (int i = 0; i < s->count; i++) {
+            const ZEntityData *d = &s->slots[i];
+            if (!d->alive || !(d->mask & Z_COMP_PARTICLES) || !d->particles.mode3d) continue;
+            ZEntity e = z_entity_handle(d, i);
+            if (!z_entity_active_in_hierarchy(s, e)) continue;
+            ZParticleQuad *q;
+            int qn = z_particles_quads3d(s, e, &q);
+            if (!qn) continue;
+            float *vb = z_alloc(sizeof(float) * 9 * 6 * (size_t)qn);
+            static const float cx[4] = {-1, 1, 1, -1}, cy[4] = {-1, -1, 1, 1};
+            static const int tri[6] = {0, 1, 2, 0, 2, 3};
+            for (int k = 0; k < qn; k++)
+                for (int t = 0; t < 6; t++) {
+                    int c = tri[t];
+                    float cs = cosf(q[k].rot), sn = sinf(q[k].rot), rx = cx[c] * cs - cy[c] * sn, ry = cx[c] * sn + cy[c] * cs, h = q[k].size * 0.5f;
+                    float *o = vb + ((size_t)k * 6 + (size_t)t) * 9;
+                    o[0] = q[k].pos.x + (right.x * rx + up.x * ry) * h; o[1] = q[k].pos.y + (right.y * rx + up.y * ry) * h; o[2] = q[k].pos.z + (right.z * rx + up.z * ry) * h;
+                    o[3] = (cx[c] + 1) * 0.5f; o[4] = 1.0f - (cy[c] + 1) * 0.5f;
+                    o[5] = q[k].color.r; o[6] = q[k].color.g; o[7] = q[k].color.b; o[8] = q[k].color.a;
+                }
+            const ZTexture *pt = get_tex(d->particles.texture);
+            glActiveTexture(GL_TEXTURE0);
+            glBindTexture(GL_TEXTURE_2D, pt ? pt->id : 0);
+            glUniform1i(U(R3.bill, "uHasTex"), pt != NULL);
+            glBlendFunc(GL_SRC_ALPHA, d->particles.additive ? GL_ONE : GL_ONE_MINUS_SRC_ALPHA);
+            glBindVertexArray(R3.bill_vao);
+            glBindBuffer(GL_ARRAY_BUFFER, R3.bill_vbo);
+            glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)(sizeof(float) * 9 * 6 * (size_t)qn), vb, GL_STREAM_DRAW);
+            glDrawArrays(GL_TRIANGLES, 0, qn * 6);
+            glBindVertexArray(0);
+            z_free(vb); z_free(q);
+        }
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+        glDepthMask(GL_TRUE);
     }
     for (int i = 0; i < n; i++) {   /* skin matrix arrays are shared between the parts of one entity */
         if (!items[i].bones) continue;

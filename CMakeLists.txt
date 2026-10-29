@@ -88,3 +88,6 @@ add_test(NAME physics3d COMMAND physics3d_test WORKING_DIRECTORY ${CMAKE_BINARY_
 add_executable(gltf_test tests/gltf_test.c)
 target_link_libraries(gltf_test PRIVATE zephyra)
 add_test(NAME gltf WORKING_DIRECTORY ${CMAKE_BINARY_DIR} COMMAND gltf_test)
+add_executable(nav_test tests/nav_test.c)
+target_link_libraries(nav_test PRIVATE zephyra)
+add_test(NAME navigation COMMAND nav_test WORKING_DIRECTORY ${CMAKE_BINARY_DIR})

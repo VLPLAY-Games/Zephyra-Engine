@@ -2,6 +2,7 @@
 #include "zephyra/audio.h"
 #include "zephyra/animation.h"
 #include "zephyra/model.h"
+#include "zephyra/nav.h"
 #include "zephyra/profiler.h"
 #include "zephyra/localization.h"
 #include "zephyra/pathfinding.h"
@@ -56,6 +57,18 @@ float z_sapi_is_grounded3(ZGraphCtx *c) {
     (void)sy;
     ZRayHit3D h;
     return ray3(c, 0, -1, 0, half + 0.08f, &h) && h.normal.y > 0.5f ? 1.0f : 0.0f;
+}
+void z_sapi_nav_move3(ZGraphCtx *c, float tx, float ty, float tz, float speed) {
+    ZBody3D *b = body3_of(c);
+    if (!b) return;
+    const ZNavMesh *nav = z_navmesh_for(c->scene, z_navmesh_first_entity(c->scene));
+    ZVec3 pos = z_entity_world_position3(c->scene, c->self), pts[48];
+    int n = nav ? z_navmesh_find_path(nav, pos, z_v3(tx, ty, tz), pts, 48) : 0;
+    ZVec3 aim = n >= 2 ? pts[1] : z_v3(tx, ty, tz);
+    ZVec3 d = z_v3(aim.x - pos.x, 0, aim.z - pos.z);
+    float l = z_v3_len(d);
+    if (n == 0 || l < 0.1f) { b->velocity.x = b->velocity.z = 0; return; }
+    b->velocity.x = d.x / l * speed; b->velocity.z = d.z / l * speed;
 }
 void z_sapi_play_model_anim(ZGraphCtx *c, const char *name, float speed) {
     ZEntityData *d = self_data(c);
@@ -427,6 +440,7 @@ static void exec_node(Interp *I, int id, int depth) {
     case ZN_SET_VELOCITY3: z_sapi_set_velocity3(c, IN(1), IN(2), IN(3)); break;
     case ZN_MOVE3: z_sapi_move3(c, IN(1), IN(2)); break;
     case ZN_ADD_IMPULSE3: z_sapi_add_impulse3(c, IN(1), IN(2), IN(3)); break;
+    case ZN_NAV_MOVE3: z_sapi_nav_move3(c, IN(1), IN(2), IN(3), IN(4)); break;
     case ZN_PLAY_MODEL_ANIM: z_sapi_play_model_anim(c, n->text, IN(1)); break;
     case ZN_SET_POSITION3: z_sapi_set_position3(c, IN(1), IN(2), IN(3)); break;
     case ZN_TRANSLATE3: z_sapi_translate3(c, IN(1), IN(2), IN(3)); break;
@@ -668,12 +682,15 @@ void z_runtime_update(ZRuntime *rt, float dt) {
         ZEntity cam = z_scene_primary_camera(s);
         if (cam) {
             ZMat4 cm = z_entity_world_matrix(s, cam);
+            bool three_d = z_scene_is_3d(s);
+            ZVec3 lpos = z_v3(cm.m[12], cm.m[13], cm.m[14]), lright = z_v3_norm(z_mat4_dir3(cm, z_v3(1, 0, 0)));
             for (int i = 0; i < s->count; i++) {
                 ZEntityData *d = &s->slots[i];
                 if (!d->alive || !(d->mask & Z_COMP_AUDIO) || !d->audio.spatial || !d->audio.voice) continue;
                 ZMat4 sm = z_entity_world_matrix(s, z_entity_handle(d, i));
                 float vol, pan;
-                z_audio_spatial(z_v2(cm.m[12], cm.m[13]), z_v2(sm.m[12], sm.m[13]), d->audio.min_dist, d->audio.max_dist, &vol, &pan);
+                if (three_d) z_audio_spatial3(lpos, lright, z_v3(sm.m[12], sm.m[13], sm.m[14]), d->audio.min_dist, d->audio.max_dist, &vol, &pan);
+                else z_audio_spatial(z_v2(cm.m[12], cm.m[13]), z_v2(sm.m[12], sm.m[13]), d->audio.min_dist, d->audio.max_dist, &vol, &pan);
                 z_audio_voice_set_volume(d->audio.voice, d->audio.volume * vol);
                 z_audio_voice_set_pan(d->audio.voice, pan);
             }

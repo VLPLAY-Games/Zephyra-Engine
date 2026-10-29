@@ -114,6 +114,14 @@ static bool decode_ogg(const unsigned char *d, size_t n, float **out, int *frame
     return true;
 }
 
+void z_audio_spatial3(ZVec3 l, ZVec3 right, ZVec3 src, float min_dist, float max_dist, float *volume, float *pan) {
+    ZVec3 d = z_v3_sub(src, l);
+    float dist = z_v3_len(d);
+    if (max_dist <= min_dist) max_dist = min_dist + 0.001f;
+    if (volume) *volume = dist <= min_dist ? 1.0f : dist >= max_dist ? 0.0f : 1.0f - (dist - min_dist) / (max_dist - min_dist);
+    if (pan) *pan = dist > 1e-4f ? z_clamp(z_v3_dot(z_v3_mul(d, 1.0f / dist), right) * fminf(1.0f, dist / fmaxf(min_dist, 0.5f)), -1, 1) : 0.0f;
+}
+
 bool z_decode_mp3(const unsigned char *d, size_t n, float **out, int *frames, int *rate);   /* audio_mp3.c */
 
 bool z_audio_decode_file(const char *path, float **out, int *frames, int *rate) {

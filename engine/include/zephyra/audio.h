@@ -67,6 +67,10 @@ void z_audio_music_stop(float fade_seconds);
  * horizontal offset. */
 void z_audio_spatial(ZVec2 listener, ZVec2 source, float min_dist, float max_dist, float *volume, float *pan);
 
+/* 3D version: distance in 3D, pan from the direction to the source relative to the listener's right axis (front / back sources
+ * pan to the centre, a source at the listener's side pans fully). */
+void z_audio_spatial3(ZVec3 listener, ZVec3 listener_right, ZVec3 source, float min_dist, float max_dist, float *volume, float *pan);
+
 /* Renders `frames` stereo frames of the current mix (used by the device thread). */
 void z_audio_mix(float *out_stereo, int frames);
 
