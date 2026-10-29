@@ -338,6 +338,7 @@ void draw_world_overlays() {
 }
 
 void render_scene_target(int w, int h) {
+    z_rt_set_depth(&ed.scene_rt, true);
     z_rt_resize(&ed.scene_rt, w, h);
     z_rt_bind(&ed.scene_rt, w, h);
     z_renderer_clear({0.125f, 0.13f, 0.145f, 1});
@@ -539,6 +540,7 @@ void panel_game_view() {
     int w = (int)avail.x, h = (int)avail.y;
     if (w < 8 || h < 8) { ImGui::End(); return; }
 
+    z_rt_set_depth(&ed.game_rt, true);
     z_rt_resize(&ed.game_rt, w, h);
     z_rt_bind(&ed.game_rt, w, h);
     ZEntity cam = z_scene_primary_camera(&ed.scene);

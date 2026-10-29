@@ -79,3 +79,6 @@ add_test(NAME tilemap_projections COMMAND tilemap_proj_test WORKING_DIRECTORY ${
 add_executable(particles_sub_test tests/particles_sub_test.c)
 target_link_libraries(particles_sub_test PRIVATE zephyra)
 add_test(NAME particles_sub COMMAND particles_sub_test WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+add_executable(render3d_test tests/render3d_test.c)
+target_link_libraries(render3d_test PRIVATE zephyra)
+add_test(NAME render3d_data COMMAND render3d_test WORKING_DIRECTORY ${CMAKE_BINARY_DIR})

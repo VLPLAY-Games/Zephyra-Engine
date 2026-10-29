@@ -134,7 +134,9 @@ static void fullscreen(void) { glBindVertexArray(P.vao); glDrawArrays(GL_TRIANGL
 void z_scene_render_final(const ZScene *s, ZEntity cam, int w, int h) {
     const ZEntityData *cd = z_entity_get_const(s, cam);
     ZMat4 vp = z_camera_view_proj(s, cam, h > 0 ? (float)w / (float)h : 1.0f);
+    bool three_d = cd && cd->camera.perspective;
     if (!cd || !cd->camera.fx.enabled || w < 2 || h < 2) {
+        if (three_d) { z_scene_render_3d(s, cam, w, h); return; }
         if (cd) z_renderer_clear(cd->camera.clear_color);
         z_scene_render_lit(s, vp, w, h);
         return;
@@ -145,10 +147,14 @@ void z_scene_render_final(const ZScene *s, ZEntity cam, int w, int h) {
     glGetIntegerv(GL_FRAMEBUFFER_BINDING, &fbo);
     glGetIntegerv(GL_VIEWPORT, vpt);
 
+    z_rt_set_depth(&P.scene, three_d);
     z_rt_resize(&P.scene, w, h);                 /* 1. the scene, lit, into our own target */
     z_rt_bind(&P.scene, w, h);
-    z_renderer_clear(cd->camera.clear_color);
-    z_scene_render_lit(s, vp, w, h);
+    if (three_d) z_scene_render_3d(s, cam, w, h);
+    else {
+        z_renderer_clear(cd->camera.clear_color);
+        z_scene_render_lit(s, vp, w, h);
+    }
 
     bool bloom = fx->bloom && fx->bloom_intensity > 0;
     glDisable(GL_BLEND);
@@ -220,6 +226,7 @@ static void draw_view(const ZScene *s, ZEntity cam, int slot, int w, int h) {
     GLint fbo = 0, vpt[4];
     glGetIntegerv(GL_FRAMEBUFFER_BINDING, &fbo);
     glGetIntegerv(GL_VIEWPORT, vpt);
+    z_rt_set_depth(&g_view_rt[slot], true);
     z_rt_resize(&g_view_rt[slot], rw, rh);
     z_rt_bind(&g_view_rt[slot], rw, rh);
     z_scene_render_final(s, cam, rw, rh);

@@ -128,7 +128,7 @@ ZWindow *z_window_create(const char *title, int width, int height) {
     static const int fb_attribs[] = {
         GLX_X_RENDERABLE, True, GLX_DRAWABLE_TYPE, GLX_WINDOW_BIT, GLX_RENDER_TYPE, GLX_RGBA_BIT,
         GLX_X_VISUAL_TYPE, GLX_TRUE_COLOR, GLX_RED_SIZE, 8, GLX_GREEN_SIZE, 8, GLX_BLUE_SIZE, 8,
-        GLX_ALPHA_SIZE, 8, GLX_DOUBLEBUFFER, True, None};
+        GLX_ALPHA_SIZE, 8, GLX_DEPTH_SIZE, 24, GLX_DOUBLEBUFFER, True, None};
     int count = 0;
     GLXFBConfig *fbs = glXChooseFBConfig(w->dpy, screen, fb_attribs, &count);
     if (!fbs || !count) { Z_ERROR("GLX: no suitable framebuffer config"); XCloseDisplay(w->dpy); z_free(w); return NULL; }

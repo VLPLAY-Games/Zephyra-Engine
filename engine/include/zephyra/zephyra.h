@@ -17,6 +17,8 @@
 #include "zephyra/timeline.h"
 #include "zephyra/lighting.h"
 #include "zephyra/postfx.h"
+#include "zephyra/mesh.h"
+#include "zephyra/render3d.h"
 #include "zephyra/profiler.h"
 #include "zephyra/pathfinding.h"
 #include "zephyra/localization.h"

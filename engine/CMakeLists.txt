@@ -18,6 +18,8 @@ add_library(zephyra STATIC
   src/particles.c
   src/timeline.c
   src/lighting.c
+  src/mesh.c
+  src/render3d.c
   src/profiler.c
   src/pathfinding.c
   src/localization.c

@@ -32,6 +32,20 @@ typedef void GLvoid;
 #define GL_SCISSOR_TEST 0x0C11
 #define GL_DEPTH_TEST 0x0B71
 #define GL_CULL_FACE 0x0B44
+#define GL_LESS 0x0201
+#define GL_LEQUAL 0x0203
+#define GL_BACK 0x0405
+#define GL_FRONT 0x0404
+#define GL_CCW 0x0901
+#define GL_CW 0x0900
+#define GL_NONE 0
+#define GL_DEPTH_COMPONENT 0x1902
+#define GL_DEPTH_COMPONENT24 0x81A6
+#define GL_DEPTH_ATTACHMENT 0x8D00
+#define GL_CLAMP_TO_BORDER 0x812D
+#define GL_TEXTURE_BORDER_COLOR 0x1004
+#define GL_FRONT_AND_BACK 0x0408
+#define GL_POLYGON_OFFSET_FILL 0x8037
 #define GL_SRC_ALPHA 0x0302
 #define GL_ONE_MINUS_SRC_ALPHA 0x0303
 #define GL_ONE 1
@@ -116,6 +130,17 @@ typedef void GLvoid;
     X(void, glUniform1f, (GLint, GLfloat)) \
     X(void, glUniform2f, (GLint, GLfloat, GLfloat)) \
     X(void, glUniform4f, (GLint, GLfloat, GLfloat, GLfloat, GLfloat)) \
+    X(void, glUniform3f, (GLint, GLfloat, GLfloat, GLfloat)) \
+    X(void, glUniform4fv, (GLint, GLsizei, const GLfloat *)) \
+    X(void, glUniform1iv, (GLint, GLsizei, const GLint *)) \
+    X(void, glDepthMask, (GLboolean)) \
+    X(void, glDepthFunc, (GLenum)) \
+    X(void, glCullFace, (GLenum)) \
+    X(void, glFrontFace, (GLenum)) \
+    X(void, glDrawBuffer, (GLenum)) \
+    X(void, glReadBuffer, (GLenum)) \
+    X(void, glPolygonOffset, (GLfloat, GLfloat)) \
+    X(void, glTexParameterfv, (GLenum, GLenum, const GLfloat *)) \
     X(void, glUniformMatrix4fv, (GLint, GLsizei, GLboolean, const GLfloat *)) \
     X(void, glGenBuffers, (GLsizei, GLuint *)) \
     X(void, glDeleteBuffers, (GLsizei, const GLuint *)) \

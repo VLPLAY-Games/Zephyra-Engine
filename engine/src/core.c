@@ -276,15 +276,100 @@ ZMat4 z_mat4_trs(ZVec2 pos, float rot, ZVec2 scale) {
 }
 
 ZMat4 z_mat4_inverse_affine(ZMat4 m) {
-    float a = m.m[0], b = m.m[4], c = m.m[1], d = m.m[5];
-    float det = a * d - b * c;
+    /* inverse of the 3x3 part (cofactors) plus translation; identical to the 2D formula for 2D matrices */
+    float a = m.m[0], b = m.m[4], c = m.m[8], d = m.m[1], e = m.m[5], f = m.m[9], g = m.m[2], h = m.m[6], i = m.m[10];
+    float A = e * i - f * h, B = -(d * i - f * g), C = d * h - e * g;
+    float det = a * A + b * B + c * C;
     float id = det != 0.0f ? 1.0f / det : 0.0f;
     ZMat4 r = z_mat4_identity();
-    r.m[0] = d * id;  r.m[4] = -b * id;
-    r.m[1] = -c * id; r.m[5] = a * id;
-    r.m[12] = -(r.m[0] * m.m[12] + r.m[4] * m.m[13]);
-    r.m[13] = -(r.m[1] * m.m[12] + r.m[5] * m.m[13]);
+    r.m[0] = A * id;                    r.m[4] = -(b * i - c * h) * id;   r.m[8] = (b * f - c * e) * id;
+    r.m[1] = B * id;                    r.m[5] = (a * i - c * g) * id;    r.m[9] = -(a * f - c * d) * id;
+    r.m[2] = C * id;                    r.m[6] = -(a * h - b * g) * id;   r.m[10] = (a * e - b * d) * id;
+    r.m[12] = -(r.m[0] * m.m[12] + r.m[4] * m.m[13] + r.m[8] * m.m[14]);
+    r.m[13] = -(r.m[1] * m.m[12] + r.m[5] * m.m[13] + r.m[9] * m.m[14]);
+    r.m[14] = -(r.m[2] * m.m[12] + r.m[6] * m.m[13] + r.m[10] * m.m[14]);
     return r;
+}
+
+ZMat4 z_mat4_trs3(ZVec3 p, ZVec3 eul, ZVec3 s) {
+    float cx = cosf(eul.x * Z_DEG2RAD), sx = sinf(eul.x * Z_DEG2RAD), cy = cosf(eul.y * Z_DEG2RAD), sy = sinf(eul.y * Z_DEG2RAD);
+    float cz = cosf(eul.z * Z_DEG2RAD), sz = sinf(eul.z * Z_DEG2RAD);
+    ZMat4 m = z_mat4_identity();
+    m.m[0] = cz * cy * s.x;                m.m[1] = sz * cy * s.x;                m.m[2] = -sy * s.x;
+    m.m[4] = (cz * sy * sx - sz * cx) * s.y; m.m[5] = (sz * sy * sx + cz * cx) * s.y; m.m[6] = cy * sx * s.y;
+    m.m[8] = (cz * sy * cx + sz * sx) * s.z; m.m[9] = (sz * sy * cx - cz * sx) * s.z; m.m[10] = cy * cx * s.z;
+    m.m[12] = p.x; m.m[13] = p.y; m.m[14] = p.z;
+    return m;
+}
+
+void z_mat4_decompose(ZMat4 m, ZVec3 *pos, ZVec3 *eul, ZVec3 *scale) {
+    ZVec3 c0 = {m.m[0], m.m[1], m.m[2]}, c1 = {m.m[4], m.m[5], m.m[6]}, c2 = {m.m[8], m.m[9], m.m[10]};
+    ZVec3 s = {z_v3_len(c0), z_v3_len(c1), z_v3_len(c2)};
+    if (pos) *pos = (ZVec3){m.m[12], m.m[13], m.m[14]};
+    if (scale) *scale = s;
+    if (!eul) return;
+    float r00 = s.x > 1e-9f ? c0.x / s.x : 1, r10 = s.x > 1e-9f ? c0.y / s.x : 0, r20 = s.x > 1e-9f ? c0.z / s.x : 0;
+    float r11 = s.y > 1e-9f ? c1.y / s.y : 1, r12 = s.z > 1e-9f ? c2.y / s.z : 0, r21 = s.y > 1e-9f ? c1.z / s.y : 0, r22 = s.z > 1e-9f ? c2.z / s.z : 1;
+    float ry = -asinf(z_clamp(r20, -1, 1)), rx, rz;
+    if (fabsf(r20) < 0.99999f) { rx = atan2f(r21, r22); rz = atan2f(r10, r00); }
+    else { rx = atan2f(-r12, r11); rz = 0; }
+    *eul = (ZVec3){rx * Z_RAD2DEG, ry * Z_RAD2DEG, rz * Z_RAD2DEG};
+}
+
+ZMat4 z_mat4_perspective(float fov, float aspect, float n, float f) {
+    float t = tanf(fov * 0.5f);
+    ZMat4 m = {{0}};
+    m.m[0] = 1.0f / (aspect * t);
+    m.m[5] = 1.0f / t;
+    m.m[10] = -(f + n) / (f - n);
+    m.m[11] = -1.0f;
+    m.m[14] = -2.0f * f * n / (f - n);
+    return m;
+}
+
+ZMat4 z_mat4_look_at(ZVec3 eye, ZVec3 target, ZVec3 up) {
+    ZVec3 f = z_v3_norm(z_v3_sub(target, eye)), s = z_v3_norm(z_v3_cross(f, up)), u = z_v3_cross(s, f);
+    ZMat4 m = z_mat4_identity();
+    m.m[0] = s.x; m.m[4] = s.y; m.m[8] = s.z;
+    m.m[1] = u.x; m.m[5] = u.y; m.m[9] = u.z;
+    m.m[2] = -f.x; m.m[6] = -f.y; m.m[10] = -f.z;
+    m.m[12] = -z_v3_dot(s, eye); m.m[13] = -z_v3_dot(u, eye); m.m[14] = z_v3_dot(f, eye);
+    return m;
+}
+
+ZMat4 z_mat4_inverse(ZMat4 mm) {
+    const float *m = mm.m;
+    float inv[16];
+    inv[0] = m[5] * m[10] * m[15] - m[5] * m[11] * m[14] - m[9] * m[6] * m[15] + m[9] * m[7] * m[14] + m[13] * m[6] * m[11] - m[13] * m[7] * m[10];
+    inv[4] = -m[4] * m[10] * m[15] + m[4] * m[11] * m[14] + m[8] * m[6] * m[15] - m[8] * m[7] * m[14] - m[12] * m[6] * m[11] + m[12] * m[7] * m[10];
+    inv[8] = m[4] * m[9] * m[15] - m[4] * m[11] * m[13] - m[8] * m[5] * m[15] + m[8] * m[7] * m[13] + m[12] * m[5] * m[11] - m[12] * m[7] * m[9];
+    inv[12] = -m[4] * m[9] * m[14] + m[4] * m[10] * m[13] + m[8] * m[5] * m[14] - m[8] * m[6] * m[13] - m[12] * m[5] * m[10] + m[12] * m[6] * m[9];
+    inv[1] = -m[1] * m[10] * m[15] + m[1] * m[11] * m[14] + m[9] * m[2] * m[15] - m[9] * m[3] * m[14] - m[13] * m[2] * m[11] + m[13] * m[3] * m[10];
+    inv[5] = m[0] * m[10] * m[15] - m[0] * m[11] * m[14] - m[8] * m[2] * m[15] + m[8] * m[3] * m[14] + m[12] * m[2] * m[11] - m[12] * m[3] * m[10];
+    inv[9] = -m[0] * m[9] * m[15] + m[0] * m[11] * m[13] + m[8] * m[1] * m[15] - m[8] * m[3] * m[13] - m[12] * m[1] * m[11] + m[12] * m[3] * m[9];
+    inv[13] = m[0] * m[9] * m[14] - m[0] * m[10] * m[13] - m[8] * m[1] * m[14] + m[8] * m[2] * m[13] + m[12] * m[1] * m[10] - m[12] * m[2] * m[9];
+    inv[2] = m[1] * m[6] * m[15] - m[1] * m[7] * m[14] - m[5] * m[2] * m[15] + m[5] * m[3] * m[14] + m[13] * m[2] * m[7] - m[13] * m[3] * m[6];
+    inv[6] = -m[0] * m[6] * m[15] + m[0] * m[7] * m[14] + m[4] * m[2] * m[15] - m[4] * m[3] * m[14] - m[12] * m[2] * m[7] + m[12] * m[3] * m[6];
+    inv[10] = m[0] * m[5] * m[15] - m[0] * m[7] * m[13] - m[4] * m[1] * m[15] + m[4] * m[3] * m[13] + m[12] * m[1] * m[7] - m[12] * m[3] * m[5];
+    inv[14] = -m[0] * m[5] * m[14] + m[0] * m[6] * m[13] + m[4] * m[1] * m[14] - m[4] * m[2] * m[13] - m[12] * m[1] * m[6] + m[12] * m[2] * m[5];
+    inv[3] = -m[1] * m[6] * m[11] + m[1] * m[7] * m[10] + m[5] * m[2] * m[11] - m[5] * m[3] * m[10] - m[9] * m[2] * m[7] + m[9] * m[3] * m[6];
+    inv[7] = m[0] * m[6] * m[11] - m[0] * m[7] * m[10] - m[4] * m[2] * m[11] + m[4] * m[3] * m[10] + m[8] * m[2] * m[7] - m[8] * m[3] * m[6];
+    inv[11] = -m[0] * m[5] * m[11] + m[0] * m[7] * m[9] + m[4] * m[1] * m[11] - m[4] * m[3] * m[9] - m[8] * m[1] * m[7] + m[8] * m[3] * m[5];
+    inv[15] = m[0] * m[5] * m[10] - m[0] * m[6] * m[9] - m[4] * m[1] * m[10] + m[4] * m[2] * m[9] + m[8] * m[1] * m[6] - m[8] * m[2] * m[5];
+    float det = m[0] * inv[0] + m[1] * inv[4] + m[2] * inv[8] + m[3] * inv[12];
+    if (fabsf(det) < 1e-20f) return z_mat4_identity();
+    ZMat4 r;
+    for (int i = 0; i < 16; i++) r.m[i] = inv[i] / det;
+    return r;
+}
+
+ZVec3 z_mat4_point3(ZMat4 m, ZVec3 p) {
+    return (ZVec3){m.m[0] * p.x + m.m[4] * p.y + m.m[8] * p.z + m.m[12], m.m[1] * p.x + m.m[5] * p.y + m.m[9] * p.z + m.m[13],
+                   m.m[2] * p.x + m.m[6] * p.y + m.m[10] * p.z + m.m[14]};
+}
+
+ZVec3 z_mat4_dir3(ZMat4 m, ZVec3 d) {
+    return (ZVec3){m.m[0] * d.x + m.m[4] * d.y + m.m[8] * d.z, m.m[1] * d.x + m.m[5] * d.y + m.m[9] * d.z, m.m[2] * d.x + m.m[6] * d.y + m.m[10] * d.z};
 }
 
 ZVec2 z_mat4_point(ZMat4 m, ZVec2 p) {

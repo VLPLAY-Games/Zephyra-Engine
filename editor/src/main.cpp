@@ -300,6 +300,7 @@ int main(int argc, char **argv) {
     z_rt_destroy(&ed.game_rt);
     z_lighting_shutdown();
     z_postfx_shutdown();
+    z_render3d_shutdown();
     z_renderer_shutdown();
     z_window_destroy(ed.window);
 #ifndef _WIN32

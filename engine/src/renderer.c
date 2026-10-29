@@ -191,13 +191,23 @@ void z_texture_cache_clear(void) {
 /* ------------------------------------------------------------ render targets */
 
 bool z_rt_create(ZRenderTarget *rt, int w, int h) {
+    bool want_depth = rt->has_depth;
     memset(rt, 0, sizeof *rt);
+    rt->has_depth = want_depth;
     if (w < 1) w = 1;
     if (h < 1) h = 1;
     rt->color = z_texture_create(NULL, w, h, true);
     glGenFramebuffers(1, &rt->fbo);
     glBindFramebuffer(GL_FRAMEBUFFER, rt->fbo);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, rt->color.id, 0);
+    if (want_depth) {
+        glGenTextures(1, &rt->depth);
+        glBindTexture(GL_TEXTURE_2D, rt->depth);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, w, h, 0, GL_DEPTH_COMPONENT, GL_FLOAT, NULL);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, rt->depth, 0);
+    }
     bool ok = glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE;
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     if (!ok) Z_ERROR("Framebuffer incomplete");
@@ -206,15 +216,28 @@ bool z_rt_create(ZRenderTarget *rt, int w, int h) {
 
 void z_rt_destroy(ZRenderTarget *rt) {
     if (rt->fbo) glDeleteFramebuffers(1, &rt->fbo);
+    if (rt->depth) glDeleteTextures(1, &rt->depth);
     z_texture_destroy(&rt->color);
     rt->fbo = 0;
+    rt->depth = 0;
+}
+
+void z_rt_set_depth(ZRenderTarget *rt, bool on) {
+    if (rt->has_depth == on) return;
+    int w = rt->color.width, h = rt->color.height;
+    bool live = rt->fbo != 0;
+    if (live) z_rt_destroy(rt);
+    rt->has_depth = on;
+    if (live) z_rt_create(rt, w, h);
 }
 
 void z_rt_resize(ZRenderTarget *rt, int w, int h) {
     if (w < 1) w = 1;
     if (h < 1) h = 1;
     if (rt->fbo && rt->color.width == w && rt->color.height == h) return;
+    bool dp = rt->has_depth;
     z_rt_destroy(rt);
+    rt->has_depth = dp;
     z_rt_create(rt, w, h);
 }
 

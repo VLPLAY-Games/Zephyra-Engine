@@ -85,6 +85,25 @@ static inline ZVec2 z_v2_rotate(ZVec2 a, float rad) {
 static inline float z_clamp(float v, float lo, float hi) { return v < lo ? lo : (v > hi ? hi : v); }
 static inline float z_lerp(float a, float b, float t) { return a + (b - a) * t; }
 
+/* ---- 3D ---- (right-handed, Y up, cameras and lights look down -Z) */
+typedef struct ZVec3 { float x, y, z; } ZVec3;
+static inline ZVec3 z_v3(float x, float y, float z) { return (ZVec3){x, y, z}; }
+static inline ZVec3 z_v3_add(ZVec3 a, ZVec3 b) { return (ZVec3){a.x + b.x, a.y + b.y, a.z + b.z}; }
+static inline ZVec3 z_v3_sub(ZVec3 a, ZVec3 b) { return (ZVec3){a.x - b.x, a.y - b.y, a.z - b.z}; }
+static inline ZVec3 z_v3_mul(ZVec3 a, float s) { return (ZVec3){a.x * s, a.y * s, a.z * s}; }
+static inline float z_v3_dot(ZVec3 a, ZVec3 b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+static inline ZVec3 z_v3_cross(ZVec3 a, ZVec3 b) { return (ZVec3){a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x}; }
+static inline float z_v3_len(ZVec3 a) { return sqrtf(z_v3_dot(a, a)); }
+static inline ZVec3 z_v3_norm(ZVec3 a) { float l = z_v3_len(a); return l > 1e-12f ? z_v3_mul(a, 1.0f / l) : (ZVec3){0, 0, 0}; }
+
+ZMat4 z_mat4_trs3(ZVec3 pos, ZVec3 euler_deg, ZVec3 scale);   /* T * Rz * Ry * Rx * S */
+ZMat4 z_mat4_perspective(float fov_y_rad, float aspect, float near_z, float far_z);
+ZMat4 z_mat4_look_at(ZVec3 eye, ZVec3 target, ZVec3 up);
+ZMat4 z_mat4_inverse(ZMat4 m);                                /* general 4x4 (identity when singular) */
+ZVec3 z_mat4_point3(ZMat4 m, ZVec3 p);
+ZVec3 z_mat4_dir3(ZMat4 m, ZVec3 d);                          /* rotation + scale only */
+void  z_mat4_decompose(ZMat4 m, ZVec3 *pos, ZVec3 *euler_deg, ZVec3 *scale);
+
 ZMat4 z_mat4_identity(void);
 ZMat4 z_mat4_mul(ZMat4 a, ZMat4 b);
 ZMat4 z_mat4_ortho(float l, float r, float b, float t, float n, float f);

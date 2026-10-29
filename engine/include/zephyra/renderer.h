@@ -30,11 +30,13 @@ const ZTexture *z_texture_cache_get(const char *path);
 void z_texture_cache_invalidate(const char *path); /* reload on next get */
 void z_texture_cache_clear(void);
 
-typedef struct ZRenderTarget { uint32_t fbo; ZTexture color; } ZRenderTarget;
+typedef struct ZRenderTarget { uint32_t fbo; ZTexture color; uint32_t depth; bool has_depth; } ZRenderTarget;
 
 bool z_rt_create(ZRenderTarget *rt, int width, int height);
 void z_rt_resize(ZRenderTarget *rt, int width, int height); /* no-op if unchanged */
 void z_rt_destroy(ZRenderTarget *rt);
+/* Gives the target a 24-bit depth buffer (needed by 3D rendering); recreates it if it already exists. */
+void z_rt_set_depth(ZRenderTarget *rt, bool on);
 /* Binds rt (or the default framebuffer when NULL) and sets the viewport. */
 void z_rt_bind(const ZRenderTarget *rt, int fallback_width, int fallback_height);
 

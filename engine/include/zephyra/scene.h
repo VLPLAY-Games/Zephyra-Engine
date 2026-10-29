@@ -25,13 +25,19 @@ typedef enum ZComponentBit {
     Z_COMP_TILEMAP = 1u << 9,
     Z_COMP_TIMELINE = 1u << 10,
     Z_COMP_LIGHT = 1u << 11,
-    Z_COMP_JOINT = 1u << 12
+    Z_COMP_JOINT = 1u << 12,
+    Z_COMP_MESH = 1u << 13
 } ZComponentBit;
 
+/* Position / rotation / scale. 2D scenes only use the first three fields. In 3D, `rotation` is the rotation around Z and
+ * rot_x / rot_y complete the Euler angles (matrix = T * Rz * Ry * Rx * S); z and scale_z are the third axis. */
 typedef struct ZTransform {
     ZVec2 position;
     float rotation; /* degrees, counter-clockwise */
     ZVec2 scale;
+    float z;
+    float rot_x, rot_y;
+    float scale_z;
 } ZTransform;
 
 typedef struct ZSprite {
@@ -76,6 +82,10 @@ typedef struct ZCamera {
     float shake_decay;          /* trauma lost per second */
     float trauma, shake_clock, shake_x, shake_y;   /* runtime */
     ZPostFX fx;                 /* post-processing, see z_scene_render_final */
+    /* 3D: a perspective camera makes the scene render as 3D (see render3d.h) */
+    bool perspective;
+    float fov;                  /* vertical field of view, degrees */
+    float near_clip, far_clip;
     /* extra views (minimap, split-screen): see z_scene_render_cameras */
     bool viewport_enabled;
     ZRect viewport;             /* normalised screen rectangle, origin bottom-left */
@@ -264,7 +274,8 @@ typedef struct ZTimelinePlayer {
 /* Prefab override bits: a Z_COMP_* bit means "this component differs from the prefab, keep it on refresh". */
 enum { Z_OVR_TRANSFORM = 1u << 20, Z_OVR_NAME = 1u << 21, Z_OVR_ACTIVE = 1u << 22 };
 
-typedef enum ZLightType { Z_LIGHT_POINT, Z_LIGHT_SPOT, Z_LIGHT_GLOBAL } ZLightType;
+/* 3D scenes: Global = ambient colour, Directional shines along its -Z axis (like cameras), Point / Spot use `radius` as range. */
+typedef enum ZLightType { Z_LIGHT_POINT, Z_LIGHT_SPOT, Z_LIGHT_GLOBAL, Z_LIGHT_DIRECTIONAL } ZLightType;
 
 /* 2D light. Lighting is on as soon as a scene contains any Light; Global lights provide the ambient colour. */
 typedef struct ZLight {
@@ -304,6 +315,18 @@ typedef struct ZJoint {
     float lower, upper;         /* degrees */
 } ZJoint;
 
+/* A mesh with a PBR (metallic / roughness) material. `mesh` is a model file (.obj) or "primitive:cube|sphere|plane|quad|cylinder|capsule|cone". */
+typedef struct ZMeshRenderer {
+    char mesh[256];
+    char texture[256];          /* albedo, multiplied by `color`; empty = white */
+    char normal_map[256];       /* tangent-space normal map, optional */
+    ZColor color;
+    float metallic, roughness;
+    ZColor emissive;
+    ZVec2 uv_scale;
+    bool cast_shadow, receive_shadow, double_sided, unlit;
+} ZMeshRenderer;
+
 typedef struct ZEntityData {
     uint32_t gen;       /* current generation of this slot */
     bool alive;
@@ -328,6 +351,7 @@ typedef struct ZEntityData {
     uint32_t override_mask; /* prefab instance parts that differ from the prefab */
     ZLight light;
     ZJoint joint;
+    ZMeshRenderer mesh;
 } ZEntityData;
 
 typedef struct ZScene {
@@ -363,6 +387,9 @@ ZMat4   z_entity_local_matrix(const ZScene *s, ZEntity e);
 ZMat4   z_entity_world_matrix(const ZScene *s, ZEntity e);
 bool    z_entity_active_in_hierarchy(const ZScene *s, ZEntity e);
 void    z_entity_set_world_position(ZScene *s, ZEntity e, ZVec2 world_pos);
+ZVec3   z_entity_world_position3(const ZScene *s, ZEntity e);
+void    z_entity_set_world_position3(ZScene *s, ZEntity e, ZVec3 world_pos);
+bool    z_scene_is_3d(const ZScene *s);   /* the primary camera is a perspective camera */
 
 /* Iteration over all live entities in creation order. */
 #define Z_SCENE_FOREACH(scene, ent)                                                         \
@@ -403,6 +430,7 @@ void z_entity_add_audio(ZEntityData *d);
 void z_entity_add_animator(ZEntityData *d);
 void z_entity_add_ui(ZEntityData *d, ZUIType type);
 void z_entity_add_particles(ZEntityData *d);
+void z_entity_add_mesh(ZEntityData *d, const char *mesh);   /* default white material */
 void z_entity_add_joint(ZEntityData *d, ZJointType type);
 void z_entity_add_light(ZEntityData *d, ZLightType type);
 void z_entity_add_timeline(ZEntityData *d);

@@ -112,6 +112,7 @@ int main(void) {
     z_scene_free(&scene);
     z_lighting_shutdown();
     z_postfx_shutdown();
+    z_render3d_shutdown();
     z_font_cache_clear();
     z_audio_shutdown();
     z_renderer_shutdown();

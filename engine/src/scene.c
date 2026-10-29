@@ -107,7 +107,7 @@ ZEntity z_entity_create(ZScene *s, const char *name, ZEntity parent) {
     d->gen = gen;
     d->alive = d->active = true;
     snprintf(d->name, sizeof d->name, "%s", name ? name : "Entity");
-    d->transform = (ZTransform){{0, 0}, 0, {1, 1}};
+    d->transform = (ZTransform){{0, 0}, 0, {1, 1}, 0, 0, 0, 1};
     ZEntity e = z_entity_handle(d, idx);
     link_before(s, e, z_entity_valid(s, parent) ? parent : Z_NULL_ENTITY, Z_NULL_ENTITY);
     return e;
@@ -154,6 +154,7 @@ ZEntity z_entity_copy_tree(ZScene *dst, const ZScene *src, ZEntity src_root, ZEn
     d->particles = copy.particles; d->particles.pending_burst = 0;
     d->light = copy.light;
     d->joint = copy.joint;
+    d->mesh = copy.mesh;
     d->timeline = copy.timeline; d->timeline.started = d->timeline.playing = false; d->timeline.time = 0;
     d->tilemap = copy.tilemap;
     d->tilemap.tiles = NULL;
@@ -210,24 +211,32 @@ bool z_entity_set_parent(ZScene *s, ZEntity e, ZEntity parent, ZEntity before, b
         ZMat4 pw = parent ? z_entity_world_matrix(s, parent) : z_mat4_identity();
         ZMat4 local = z_mat4_mul(z_mat4_inverse_affine(pw), world);
         ZTransform *t = &z_entity_get(s, e)->transform;
-        t->position = z_v2(local.m[12], local.m[13]);
-        t->scale = z_v2(hypotf(local.m[0], local.m[1]), hypotf(local.m[4], local.m[5]));
-        t->rotation = atan2f(local.m[1], local.m[0]) * Z_RAD2DEG;
+        ZVec3 pos, eul, sc;
+        z_mat4_decompose(local, &pos, &eul, &sc);
+        t->position = z_v2(pos.x, pos.y); t->z = pos.z;
+        t->scale = z_v2(sc.x, sc.y); t->scale_z = sc.z;
+        t->rot_x = eul.x; t->rot_y = eul.y; t->rotation = eul.z;
     }
     return true;
+}
+
+static ZMat4 local_trs(const ZTransform *t) {
+    if (t->z == 0 && t->rot_x == 0 && t->rot_y == 0 && (t->scale_z == 1 || t->scale_z == 0))
+        return z_mat4_trs(t->position, t->rotation * Z_DEG2RAD, t->scale);   /* plain 2D, exactly as before */
+    return z_mat4_trs3(z_v3(t->position.x, t->position.y, t->z), z_v3(t->rot_x, t->rot_y, t->rotation), z_v3(t->scale.x, t->scale.y, t->scale_z));
 }
 
 ZMat4 z_entity_local_matrix(const ZScene *s, ZEntity e) {
     const ZEntityData *d = z_entity_get_const(s, e);
     if (!d) return z_mat4_identity();
-    return z_mat4_trs(d->transform.position, d->transform.rotation * Z_DEG2RAD, d->transform.scale);
+    return local_trs(&d->transform);
 }
 
 ZMat4 z_entity_world_matrix(const ZScene *s, ZEntity e) {
     ZMat4 m = z_mat4_identity();
     int guard = 0;
     for (const ZEntityData *d = z_entity_get_const(s, e); d && guard < 256; guard++) {
-        m = z_mat4_mul(z_mat4_trs(d->transform.position, d->transform.rotation * Z_DEG2RAD, d->transform.scale), m);
+        m = z_mat4_mul(local_trs(&d->transform), m);
         d = z_entity_get_const(s, d->parent);
     }
     return m;
@@ -244,6 +253,36 @@ void z_entity_set_world_position(ZScene *s, ZEntity e, ZVec2 wp) {
     if (!d) return;
     ZMat4 pw = d->parent ? z_entity_world_matrix(s, d->parent) : z_mat4_identity();
     d->transform.position = z_mat4_point(z_mat4_inverse_affine(pw), wp);
+}
+
+ZVec3 z_entity_world_position3(const ZScene *s, ZEntity e) {
+    ZMat4 m = z_entity_world_matrix(s, e);
+    return z_v3(m.m[12], m.m[13], m.m[14]);
+}
+
+void z_entity_set_world_position3(ZScene *s, ZEntity e, ZVec3 wp) {
+    ZEntityData *d = z_entity_get(s, e);
+    if (!d) return;
+    ZMat4 pw = d->parent ? z_entity_world_matrix(s, d->parent) : z_mat4_identity();
+    ZVec3 l = z_mat4_point3(z_mat4_inverse_affine(pw), wp);
+    d->transform.position = z_v2(l.x, l.y);
+    d->transform.z = l.z;
+}
+
+bool z_scene_is_3d(const ZScene *s) {
+    ZEntity cam = z_scene_primary_camera(s);
+    const ZEntityData *d = z_entity_get_const(s, cam);
+    return d && d->camera.perspective;
+}
+
+void z_entity_add_mesh(ZEntityData *d, const char *mesh) {
+    d->mask |= Z_COMP_MESH;
+    memset(&d->mesh, 0, sizeof d->mesh);
+    snprintf(d->mesh.mesh, sizeof d->mesh.mesh, "%s", mesh ? mesh : "primitive:cube");
+    d->mesh.color = Z_COLOR_WHITE;
+    d->mesh.metallic = 0.0f; d->mesh.roughness = 0.6f;
+    d->mesh.uv_scale = (ZVec2){1, 1};
+    d->mesh.cast_shadow = d->mesh.receive_shadow = true;
 }
 
 void z_entity_add_rigidbody(ZEntityData *d) {
@@ -496,6 +535,7 @@ void z_postfx_defaults(ZPostFX *f) {
 }
 
 void z_camera_defaults(ZCamera *c) {
+    c->fov = 60; c->near_clip = 0.1f; c->far_clip = 500;
     z_postfx_defaults(&c->fx);
     c->viewport = (ZRect){0, 0, 1, 1};
     c->follow_speed = 6.0f;
@@ -506,6 +546,11 @@ void z_camera_defaults(ZCamera *c) {
 
 ZMat4 z_camera_view_proj(const ZScene *s, ZEntity cam, float aspect) {
     const ZEntityData *d = z_entity_get_const(s, cam);
+    if (d && d->camera.perspective) {
+        const ZCamera *c = &d->camera;
+        ZMat4 proj = z_mat4_perspective(z_clamp(c->fov, 5, 170) * Z_DEG2RAD, aspect, c->near_clip > 0 ? c->near_clip : 0.1f, c->far_clip > c->near_clip ? c->far_clip : 500.0f);
+        return z_mat4_mul(proj, z_mat4_inverse_affine(z_entity_world_matrix(s, cam)));
+    }
     float h = d ? d->camera.ortho_size : 5.0f, w = h * aspect;
     ZMat4 proj = z_mat4_ortho(-w, w, -h, h, -1, 1);
     ZMat4 world = z_entity_world_matrix(s, cam);
@@ -557,6 +602,7 @@ static void write_comps(Out *o, const ZEntityData *d, uint32_t only) {
     if ((d->mask & Z_COMP_CAMERA) && (!only || only == Z_COMP_CAMERA)) {
         const ZCamera *c = &d->camera;
         out_printf(o, "camera %g %g %g %g %g %d\n", c->ortho_size, c->clear_color.r, c->clear_color.g, c->clear_color.b, c->clear_color.a, c->primary);
+        if (c->perspective) out_printf(o, "cam3d %g %g %g\n", c->fov, c->near_clip, c->far_clip);
         if (c->fx.enabled || c->fx.bloom)
             out_printf(o, "postfx %d %d %g %g %g %g %g %g %g %g %g %g %g %g %g\n", c->fx.enabled, c->fx.bloom, c->fx.bloom_threshold, c->fx.bloom_intensity,
                        c->fx.vignette, c->fx.saturation, c->fx.contrast, c->fx.brightness, c->fx.tint.r, c->fx.tint.g, c->fx.tint.b, c->fx.tint.a,
@@ -608,6 +654,12 @@ static void write_comps(Out *o, const ZEntityData *d, uint32_t only) {
     if ((d->mask & Z_COMP_LIGHT) && (!only || only == Z_COMP_LIGHT))
         out_printf(o, "light %d %g %g %g %g %g %g %g %g %g %g %d %g\n", d->light.type, d->light.color.r, d->light.color.g, d->light.color.b, d->light.color.a,
                    d->light.intensity, d->light.radius, d->light.falloff, d->light.angle, d->light.cone, d->light.cone_soft, d->light.shadows, d->light.softness);
+    if ((d->mask & Z_COMP_MESH) && (!only || only == Z_COMP_MESH)) {
+        const ZMeshRenderer *m = &d->mesh;
+        out_printf(o, "mesh %g %g %g %g %g %g %g %g %g %g %g %g %d %d %d %d \"%s\" \"%s\" \"%s\"\n", m->color.r, m->color.g, m->color.b, m->color.a,
+                   m->metallic, m->roughness, m->emissive.r, m->emissive.g, m->emissive.b, m->uv_scale.x, m->uv_scale.y, m->emissive.a,
+                   m->cast_shadow, m->receive_shadow, m->double_sided, m->unlit, m->mesh, m->texture, m->normal_map);
+    }
     if ((d->mask & Z_COMP_JOINT) && (!only || only == Z_COMP_JOINT))
         out_printf(o, "joint %d %g %g %g %g %g %g %g %d %d %g %g %d %g %g \"%s\"\n", d->joint.type, d->joint.anchor.x, d->joint.anchor.y, d->joint.target_anchor.x,
                    d->joint.target_anchor.y, d->joint.length, d->joint.frequency, d->joint.damping, d->joint.collide_connected, d->joint.motor,
@@ -648,6 +700,8 @@ static void write_entity(Out *o, const ZScene *s, ZEntity e, int parent_id, int 
     int id = (*next_id)++;
     out_printf(o, "entity %d %d %d \"%s\"\n", id, parent_id, d->active, d->name);
     if (d->tag[0]) out_printf(o, "tag \"%s\"\n", d->tag);
+    if (d->transform.z != 0 || d->transform.rot_x != 0 || d->transform.rot_y != 0 || (d->transform.scale_z != 1 && d->transform.scale_z != 0))
+        out_printf(o, "transform3 %g %g %g %g\n", d->transform.z, d->transform.rot_x, d->transform.rot_y, d->transform.scale_z);
     out_printf(o, "transform %g %g %g %g %g\n", d->transform.position.x, d->transform.position.y,
                d->transform.rotation, d->transform.scale.x, d->transform.scale.y);
     write_comps(o, d, 0);
@@ -732,7 +786,9 @@ bool z_scene_load(ZScene *s, const char *path) {
             if (id >= ids) ids = id + 1;
         } else if (cur) {
             ZEntityData *d = z_entity_get(&fresh, cur);
-            if (strncmp(line, "transform ", 10) == 0) {
+            if (strncmp(line, "transform3 ", 11) == 0) {
+                sscanf(line + 11, "%f %f %f %f", &d->transform.z, &d->transform.rot_x, &d->transform.rot_y, &d->transform.scale_z);
+            } else if (strncmp(line, "transform ", 10) == 0) {
                 sscanf(line + 10, "%f %f %f %f %f", &d->transform.position.x, &d->transform.position.y,
                        &d->transform.rotation, &d->transform.scale.x, &d->transform.scale.y);
             } else if (strncmp(line, "sprite ", 7) == 0) {
@@ -759,6 +815,16 @@ bool z_scene_load(ZScene *s, const char *path) {
                 sscanf(line + 9, "%d %f %f %f %f %f %d %f %f %d", &shape, &d->collider.size.x, &d->collider.size.y, &d->collider.radius,
                        &d->collider.offset.x, &d->collider.offset.y, &trig, &d->collider.friction, &d->collider.restitution, &sh);
                 d->collider.shape = (ZShapeType)shape; d->collider.is_trigger = trig != 0; d->collider.casts_shadow = sh != 0;
+            } else if (strncmp(line, "mesh ", 5) == 0) {
+                ZMeshRenderer *m = &d->mesh;
+                int cs = 1, rs = 1, ds = 0, ul = 0;
+                z_entity_add_mesh(d, "primitive:cube");
+                sscanf(line + 5, "%f %f %f %f %f %f %f %f %f %f %f %f %d %d %d %d", &m->color.r, &m->color.g, &m->color.b, &m->color.a, &m->metallic,
+                       &m->roughness, &m->emissive.r, &m->emissive.g, &m->emissive.b, &m->uv_scale.x, &m->uv_scale.y, &m->emissive.a, &cs, &rs, &ds, &ul);
+                m->cast_shadow = cs != 0; m->receive_shadow = rs != 0; m->double_sided = ds != 0; m->unlit = ul != 0;
+                read_quoted_n(line, 0, m->mesh, sizeof m->mesh);
+                read_quoted_n(line, 1, m->texture, sizeof m->texture);
+                read_quoted_n(line, 2, m->normal_map, sizeof m->normal_map);
             } else if (strncmp(line, "joint ", 6) == 0) {
                 int type = 0, cc = 0, mo = 0, li = 0;
                 z_entity_add_joint(d, Z_JOINT_DISTANCE);
@@ -837,6 +903,9 @@ bool z_scene_load(ZScene *s, const char *path) {
                 sscanf(line + 7, "%d %d %f %f %f %f %f %f %f %f %f %f %f %f %f", &en, &bl, &f->bloom_threshold, &f->bloom_intensity, &f->vignette,
                        &f->saturation, &f->contrast, &f->brightness, &f->tint.r, &f->tint.g, &f->tint.b, &f->tint.a, &f->scanlines, &f->aberration, &f->pixelate);
                 f->enabled = en != 0; f->bloom = bl != 0;
+            } else if (strncmp(line, "cam3d ", 6) == 0) {
+                d->camera.perspective = true;
+                sscanf(line + 6, "%f %f %f", &d->camera.fov, &d->camera.near_clip, &d->camera.far_clip);
             } else if (strncmp(line, "camview ", 8) == 0) {
                 ZCamera *c = &d->camera;
                 int bd = 0;
