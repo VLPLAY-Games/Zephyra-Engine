@@ -1,0 +1,145 @@
+#include "zephyra/tilemap.h"
+
+#include <stdio.h>
+
+void z_tilemap_init(ZTilemap *t, int w, int h) {
+    z_free(t->tiles);
+    if (w < 1) w = 1;
+    if (h < 1) h = 1;
+    t->width = w; t->height = h;
+    t->tiles = z_alloc(sizeof(int16_t) * (size_t)w * (size_t)h);
+    for (int i = 0; i < w * h; i++) t->tiles[i] = Z_TILE_EMPTY;
+}
+
+void z_tilemap_free(ZTilemap *t) {
+    z_free(t->tiles);
+    t->tiles = NULL;
+}
+
+void z_tilemap_resize(ZTilemap *t, int w, int h) {
+    if (w < 1) w = 1;
+    if (h < 1) h = 1;
+    if (w > 1024) w = 1024;
+    if (h > 1024) h = 1024;
+    int16_t *old = t->tiles;
+    int ow = t->width, oh = t->height;
+    t->tiles = NULL;
+    z_tilemap_init(t, w, h);
+    for (int y = 0; y < h && y < oh; y++)
+        for (int x = 0; x < w && x < ow; x++) t->tiles[y * w + x] = old ? old[y * ow + x] : Z_TILE_EMPTY;
+    z_free(old);
+}
+
+int z_tilemap_get(const ZTilemap *t, int x, int y) {
+    if (!t->tiles || x < 0 || y < 0 || x >= t->width || y >= t->height) return Z_TILE_EMPTY;
+    return t->tiles[y * t->width + x];
+}
+
+bool z_tilemap_set(ZTilemap *t, int x, int y, int tile) {
+    if (!t->tiles || x < 0 || y < 0 || x >= t->width || y >= t->height) return false;
+    t->tiles[y * t->width + x] = (int16_t)(tile < 0 ? Z_TILE_EMPTY : tile);
+    return true;
+}
+
+int z_tilemap_flood_fill(ZTilemap *t, int x, int y, int tile) {
+    if (!t->tiles || x < 0 || y < 0 || x >= t->width || y >= t->height) return 0;
+    int16_t target = t->tiles[y * t->width + x], value = (int16_t)(tile < 0 ? Z_TILE_EMPTY : tile);
+    if (target == value) return 0;
+    int cap = t->width * t->height, *stack = z_alloc(sizeof(int) * (size_t)cap), sp = 0, changed = 0;
+    stack[sp++] = y * t->width + x;
+    t->tiles[y * t->width + x] = value;
+    while (sp) {
+        int i = stack[--sp], cx = i % t->width, cy = i / t->width;
+        changed++;
+        static const int dx[4] = {1, -1, 0, 0}, dy[4] = {0, 0, 1, -1};
+        for (int k = 0; k < 4; k++) {
+            int nx = cx + dx[k], ny = cy + dy[k];
+            if (nx < 0 || ny < 0 || nx >= t->width || ny >= t->height || t->tiles[ny * t->width + nx] != target) continue;
+            t->tiles[ny * t->width + nx] = value;
+            stack[sp++] = ny * t->width + nx;
+        }
+    }
+    z_free(stack);
+    return changed;
+}
+
+bool z_tilemap_is_solid(const ZTilemap *t, int tile) {
+    if (tile < 0 || tile >= Z_TILE_SOLID_BYTES * 8) return false;
+    return (t->solid[tile >> 3] >> (tile & 7)) & 1;
+}
+
+void z_tilemap_set_solid(ZTilemap *t, int tile, bool solid) {
+    if (tile < 0 || tile >= Z_TILE_SOLID_BYTES * 8) return;
+    if (solid) t->solid[tile >> 3] |= (unsigned char)(1u << (tile & 7));
+    else t->solid[tile >> 3] &= (unsigned char)~(1u << (tile & 7));
+}
+
+int z_tilemap_tileset_cols(const ZTilemap *t) {
+    const ZTexture *tex = z_texture_cache_get(t->tileset);
+    return tex && t->tile_w > 0 ? tex->width / t->tile_w : 1;
+}
+
+int z_tilemap_tileset_rows(const ZTilemap *t) {
+    const ZTexture *tex = z_texture_cache_get(t->tileset);
+    return tex && t->tile_h > 0 ? tex->height / t->tile_h : 1;
+}
+
+bool z_tilemap_cell_at(const ZScene *s, ZEntity e, ZVec2 world, int *x, int *y) {
+    const ZEntityData *d = z_entity_get_const(s, e);
+    if (!d || !(d->mask & Z_COMP_TILEMAP) || !d->tilemap.tiles || d->tilemap.cell_size <= 0) return false;
+    ZVec2 l = z_mat4_point(z_mat4_inverse_affine(z_entity_world_matrix(s, e)), world);
+    int cx = (int)floorf(l.x / d->tilemap.cell_size), cy = (int)floorf(l.y / d->tilemap.cell_size);
+    if (cx < 0 || cy < 0 || cx >= d->tilemap.width || cy >= d->tilemap.height) return false;
+    if (x) *x = cx;
+    if (y) *y = cy;
+    return true;
+}
+
+/* Horizontal runs of solid cells, then runs with identical extent in consecutive rows are stacked. */
+int z_tilemap_collision_rects(const ZTilemap *t, ZRect *out, int max) {
+    if (!t->tiles) return 0;
+    int w = t->width, h = t->height, n = 0;
+    ZRect *runs = z_alloc(sizeof(ZRect) * (size_t)(w * h / 2 + 2));
+    int nr = 0;
+    for (int y = 0; y < h; y++)
+        for (int x = 0; x < w;) {
+            if (!z_tilemap_is_solid(t, z_tilemap_get(t, x, y))) { x++; continue; }
+            int x0 = x;
+            while (x < w && z_tilemap_is_solid(t, z_tilemap_get(t, x, y))) x++;
+            runs[nr++] = (ZRect){(float)x0, (float)y, (float)(x - x0), 1};
+        }
+    bool *used = z_alloc(sizeof(bool) * (size_t)(nr + 1));
+    for (int i = 0; i < nr; i++) {
+        if (used[i]) continue;
+        ZRect r = runs[i];
+        for (int j = i + 1; j < nr; j++)
+            if (!used[j] && runs[j].x == r.x && runs[j].w == r.w && runs[j].y == r.y + r.h) { r.h += 1; used[j] = true; }
+        if (out && n < max) out[n] = r;
+        n++;
+    }
+    z_free(used);
+    z_free(runs);
+    return n;
+}
+
+void z_tilemap_render(const ZScene *s, ZEntity e) {
+    const ZEntityData *d = z_entity_get_const(s, e);
+    const ZTilemap *t = &d->tilemap;
+    const ZTexture *tex = z_texture_cache_get(t->tileset);
+    if (!t->tiles || !tex || t->tile_w <= 0 || t->tile_h <= 0) return;
+    int cols = tex->width / t->tile_w, rows = tex->height / t->tile_h;
+    if (cols < 1 || rows < 1) return;
+    float cs = t->cell_size > 0 ? t->cell_size : 1.0f;
+    float iw = 0.25f / (float)tex->width, ih = 0.25f / (float)tex->height;   /* tiny inset avoids bleeding */
+    float uw = (float)t->tile_w / (float)tex->width, uh = (float)t->tile_h / (float)tex->height;
+    ZMat4 world = z_entity_world_matrix(s, e);
+    for (int y = 0; y < t->height; y++)
+        for (int x = 0; x < t->width; x++) {
+            int tile = t->tiles[y * t->width + x];
+            if (tile < 0) continue;
+            int c = tile % cols, r = (tile / cols) % rows;
+            ZMat4 m = z_mat4_mul(world, z_mat4_trs(z_v2(((float)x + 0.5f) * cs, ((float)y + 0.5f) * cs), 0, z_v2(1, 1)));
+            z_draw_sprite(tex, m, z_v2(cs, cs), Z_COLOR_WHITE,
+                          (ZRect){(float)c * uw + iw, (float)r * uh + ih, uw - 2 * iw, uh - 2 * ih}, false, false);
+        }
+}

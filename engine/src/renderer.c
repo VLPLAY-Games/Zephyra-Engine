@@ -26,6 +26,7 @@ static struct {
     GLuint bound_tex;
     ZMat4 vp;
     ZRenderStats stats;
+    ZBlendMode blend;
     bool ready;
 } R;
 
@@ -226,6 +227,8 @@ static void flush(void) {
     glUniform1i(R.u_tex, 0);
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, R.bound_tex);
+    if (R.blend == Z_BLEND_ADDITIVE) glBlendFunc(GL_SRC_ALPHA, GL_ONE);
+    else glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
     glBindVertexArray(R.vao);
     glBindBuffer(GL_ARRAY_BUFFER, R.vbo);
     glBufferSubData(GL_ARRAY_BUFFER, 0, (GLsizeiptr)(sizeof(Vertex) * (size_t)R.count), R.verts);
@@ -238,7 +241,14 @@ static void flush(void) {
     R.count = 0;
 }
 
+void z_draw_set_blend(ZBlendMode m) {
+    if (m == R.blend) return;
+    flush();
+    R.blend = m;
+}
+
 void z_renderer_begin(ZMat4 vp) {
+    R.blend = Z_BLEND_ALPHA;
     R.vp = vp;
     R.count = 0;
     R.mode = MODE_NONE;

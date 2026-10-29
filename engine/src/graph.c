@@ -85,6 +85,11 @@ static const ZNodeDef g_defs[ZN_COUNT] = {
     [ZN_SPAWN_PREFAB]      = {"spawn_prefab", "Spawn Prefab", "Prefab", 3, 1, {{"", E, 0}, {"X", F, 0}, {"Y", F, 0}}, {{"", E, 0}}, ZP_PREFAB},
     [ZN_LOAD_SCENE]        = {"load_scene", "Load Scene", "Game", 1, 0, {{"", E, 0}}, {{0}}, ZP_SCENE},
     [ZN_QUIT_GAME]         = {"quit_game", "Quit Game", "Game", 1, 0, {{"", E, 0}}, {{0}}, 0},
+    [ZN_PLAY_PARTICLES] = {"play_particles", "Play Particles", "Particles", 1, 1, {{"", E, 0}}, {{"", E, 0}}, ZP_TEXT},
+    [ZN_STOP_PARTICLES] = {"stop_particles", "Stop Particles", "Particles", 1, 1, {{"", E, 0}}, {{"", E, 0}}, ZP_TEXT},
+    [ZN_EMIT_BURST]     = {"emit_burst", "Emit Burst", "Particles", 2, 1, {{"", E, 0}, {"Count", F, 20}}, {{"", E, 0}}, ZP_TEXT},
+    [ZN_SET_TILE]       = {"set_tile", "Set Tile", "Tilemap", 4, 1, {{"", E, 0}, {"X", F, 0}, {"Y", F, 0}, {"Tile", F, 0}}, {{"", E, 0}}, ZP_TEXT},
+    [ZN_GET_TILE]       = {"get_tile", "Get Tile", "Tilemap", 2, 1, {{"X", F, 0}, {"Y", F, 0}}, {{"Tile", F, 0}}, ZP_TEXT},
     [ZN_SET_FLIP_X]     = {"set_flip_x", "Set Flip X", "Sprite", 2, 1, {{"", E, 0}, {"Flip", B, 0}}, {{"", E, 0}}, 0},
 };
 
@@ -414,6 +419,12 @@ static char *expr_out(const ZGraph *g, const ZGraphNode *n, int pin, int depth) 
     case ZN_GET_ROTATION: r = dupf("z_sapi_rotation(c)"); break;
     case ZN_GET_VEL_X: r = dupf("z_sapi_vel_x(c)"); break;
     case ZN_GET_VEL_Y: r = dupf("z_sapi_vel_y(c)"); break;
+    case ZN_GET_TILE: {
+        char *t = cstr(n->text), *x = expr_in(g, n, 0, depth), *y = expr_in(g, n, 1, depth);
+        r = dupf("z_sapi_get_tile(c, %s, %s, %s)", t, x, y);
+        z_free(t); z_free(x); z_free(y);
+        break;
+    }
     case ZN_OTHER_NAME_IS: { char *s = cstr(n->text); r = dupf("z_sapi_other_name_is(c, %s)", s); z_free(s); break; }
     default: r = lit(0); break;
     }
@@ -498,6 +509,24 @@ static void emit_chain(const ZGraph *g, SB *sb, int node_id, int ind, int depth)
         break;
     }
     case ZN_STOP_SOUNDS: emit_call(g, sb, n, "stop_sounds", 0, ind, depth); break;
+    case ZN_PLAY_PARTICLES: case ZN_STOP_PARTICLES: {
+        char *t = cstr(n->text);
+        sb_add(sb, "%*sz_sapi_%s_particles(c, %s);\n", ind, "", n->type == ZN_PLAY_PARTICLES ? "play" : "stop", t);
+        z_free(t);
+        break;
+    }
+    case ZN_EMIT_BURST: {
+        char *t = cstr(n->text), *v = expr_in(g, n, 1, depth);
+        sb_add(sb, "%*sz_sapi_emit_burst(c, %s, %s);\n", ind, "", t, v);
+        z_free(t); z_free(v);
+        break;
+    }
+    case ZN_SET_TILE: {
+        char *t = cstr(n->text), *x = expr_in(g, n, 1, depth), *y = expr_in(g, n, 2, depth), *v = expr_in(g, n, 3, depth);
+        sb_add(sb, "%*sz_sapi_set_tile(c, %s, %s, %s, %s);\n", ind, "", t, x, y, v);
+        z_free(t); z_free(x); z_free(y); z_free(v);
+        break;
+    }
     case ZN_SET_UI_TEXT: {
         char *t = cstr(n->text), *p = cstr(n->text2), *v = expr_in(g, n, 1, depth);
         sb_add(sb, "%*sz_sapi_set_ui_text(c, %s, %s, %s);\n", ind, "", t, p, v);

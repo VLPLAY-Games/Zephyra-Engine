@@ -11,4 +11,6 @@
 #include "zephyra/audio.h"
 #include "zephyra/animation.h"
 #include "zephyra/ui.h"
+#include "zephyra/tilemap.h"
+#include "zephyra/particles.h"
 #endif

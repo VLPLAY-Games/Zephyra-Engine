@@ -20,7 +20,9 @@ typedef enum ZComponentBit {
     Z_COMP_SCRIPT = 1u << 4,
     Z_COMP_AUDIO = 1u << 5,
     Z_COMP_ANIMATOR = 1u << 6,
-    Z_COMP_UI = 1u << 7
+    Z_COMP_UI = 1u << 7,
+    Z_COMP_PARTICLES = 1u << 8,
+    Z_COMP_TILEMAP = 1u << 9
 } ZComponentBit;
 
 typedef struct ZTransform {
@@ -118,6 +120,42 @@ typedef struct ZUI {
     bool hovered, pressed;  /* runtime */
 } ZUI;
 
+/* Particle emitter. Runtime particles live in the engine (see particles.h), not in the scene. */
+typedef struct ZParticles {
+    char texture[256];          /* empty = soft white square */
+    bool playing, loop, world_space, additive, auto_destroy;
+    int max_particles;
+    float rate;                 /* particles per second */
+    int burst;                  /* emitted at start and whenever a loop restarts */
+    float duration;             /* seconds per loop cycle (non-looping: stops emitting after it) */
+    float life_min, life_max;
+    float speed_min, speed_max;
+    float angle, spread;        /* emission direction (degrees, 0 = +X) and cone width */
+    float radius;               /* spawn inside a circle of this radius */
+    ZVec2 gravity;
+    float size_start, size_end;
+    ZColor color_start, color_end;
+    float rot_speed;            /* degrees / second */
+    int layer;
+    int pending_burst;          /* runtime */
+    float time;                 /* runtime: emitter clock */
+} ZParticles;
+
+#define Z_TILE_EMPTY (-1)
+#define Z_TILE_SOLID_BYTES 64   /* solid flags for tile indices 0..511 */
+
+/* Grid of tiles. Cell (0,0) is the bottom-left corner at the entity's origin, y grows up. */
+typedef struct ZTilemap {
+    char tileset[256];          /* image holding the tiles, row 0 = top row */
+    int tile_w, tile_h;         /* tile size in the image, pixels */
+    int width, height;          /* cells */
+    float cell_size;            /* world units per cell */
+    bool collide;               /* solid tiles become static colliders */
+    int layer;
+    unsigned char solid[Z_TILE_SOLID_BYTES];
+    int16_t *tiles;             /* width*height, owned by the scene; Z_TILE_EMPTY for none */
+} ZTilemap;
+
 typedef struct ZEntityData {
     uint32_t gen;       /* current generation of this slot */
     bool alive;
@@ -135,6 +173,8 @@ typedef struct ZEntityData {
     ZAnimator animator;
     ZUI ui;
     char prefab[256];       /* set on the root of a prefab instance: source .zprefab */
+    ZParticles particles;
+    ZTilemap tilemap;
 } ZEntityData;
 
 typedef struct ZScene {
@@ -196,6 +236,9 @@ void z_entity_add_collider(ZEntityData *d);
 void z_entity_add_audio(ZEntityData *d);
 void z_entity_add_animator(ZEntityData *d);
 void z_entity_add_ui(ZEntityData *d, ZUIType type);
+void z_entity_add_particles(ZEntityData *d);
+void z_entity_add_tilemap(ZEntityData *d, int width, int height);
+void z_entity_remove_tilemap(ZEntityData *d);   /* frees the tile buffer */
 
 /* Deep-copies the subtree under src_root of `src` into `dst` below dst_parent. Works across scenes. */
 ZEntity z_entity_copy_tree(ZScene *dst, const ZScene *src, ZEntity src_root, ZEntity dst_parent);

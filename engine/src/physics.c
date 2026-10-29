@@ -1,4 +1,5 @@
 #include "zephyra/physics.h"
+#include "zephyra/tilemap.h"
 
 #include <stdio.h>
 
@@ -218,13 +219,38 @@ static int cmp_pair(const void *x, const void *y) {
 }
 
 static void gather(ZScene *scene, Body **out, int *count) {
-    Body *bodies = z_alloc(sizeof(Body) * (size_t)(scene->count ? scene->count : 1));
+    int extra = 0;   /* static bodies generated from solid tiles */
+    for (int i = 0; i < scene->count; i++) {
+        const ZEntityData *d = &scene->slots[i];
+        if (d->alive && (d->mask & Z_COMP_TILEMAP) && d->tilemap.collide) extra += z_tilemap_collision_rects(&d->tilemap, NULL, 0);
+    }
+    Body *bodies = z_alloc(sizeof(Body) * (size_t)(scene->count + extra + 1));
     int n = 0;
     for (int i = 0; i < scene->count; i++) {
         ZEntityData *d = &scene->slots[i];
-        if (!d->alive || !(d->mask & (Z_COMP_RIGIDBODY | Z_COMP_COLLIDER))) continue;
+        if (!d->alive || !(d->mask & (Z_COMP_RIGIDBODY | Z_COMP_COLLIDER | Z_COMP_TILEMAP))) continue;
         ZEntity e = z_entity_handle(d, i);
         if (!z_entity_active_in_hierarchy(scene, e)) continue;
+        if ((d->mask & Z_COMP_TILEMAP) && d->tilemap.collide && d->tilemap.tiles) {
+            int cnt = z_tilemap_collision_rects(&d->tilemap, NULL, 0);
+            ZRect *rects = z_alloc(sizeof(ZRect) * (size_t)(cnt + 1));
+            z_tilemap_collision_rects(&d->tilemap, rects, cnt);
+            ZMat4 m = z_entity_world_matrix(scene, e);
+            ZVec2 sc = v2(hypotf(m.m[0], m.m[1]), hypotf(m.m[4], m.m[5]));
+            float cs = d->tilemap.cell_size, ang = atan2f(m.m[1], m.m[0]);
+            for (int k = 0; k < cnt; k++) {
+                Body *tb = &bodies[n++];
+                memset(tb, 0, sizeof *tb);
+                tb->e = e; tb->d = d;
+                tb->pos = tb->center = z_mat4_point(m, v2((rects[k].x + rects[k].w * 0.5f) * cs, (rects[k].y + rects[k].h * 0.5f) * cs));
+                tb->angle = tb->start_angle = ang;
+                tb->half = v2(rects[k].w * cs * 0.5f * sc.x, rects[k].h * cs * 0.5f * sc.y);
+                tb->has_shape = tb->is_box = true;
+                tb->friction = 0.6f;
+            }
+            z_free(rects);
+        }
+        if (!(d->mask & (Z_COMP_RIGIDBODY | Z_COMP_COLLIDER))) continue;
         Body *b = &bodies[n++];
         memset(b, 0, sizeof *b);
         b->e = e; b->d = d;

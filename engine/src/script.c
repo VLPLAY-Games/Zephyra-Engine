@@ -2,6 +2,8 @@
 #include "zephyra/audio.h"
 #include "zephyra/animation.h"
 #include "zephyra/ui.h"
+#include "zephyra/particles.h"
+#include "zephyra/tilemap.h"
 
 #include <stdio.h>
 
@@ -95,6 +97,27 @@ void z_sapi_spawn_prefab(ZGraphCtx *c, const char *prefab, float x, float y) {
 void z_sapi_load_scene(ZGraphCtx *c, const char *scene) { snprintf(c->rt->pending_scene, sizeof c->rt->pending_scene, "%s", scene); }
 void z_sapi_quit_game(ZGraphCtx *c) { c->rt->quit_requested = true; }
 
+static ZEntity target_or_self(ZGraphCtx *c, const char *name) { return name[0] ? find_by_name(c->scene, name) : c->self; }
+
+void z_sapi_play_particles(ZGraphCtx *c, const char *target) {
+    ZEntity e = target_or_self(c, target);
+    ZEntityData *d = z_entity_get(c->scene, e);
+    if (d && (d->mask & Z_COMP_PARTICLES) && !d->particles.playing) z_particles_restart(c->scene, e);
+}
+void z_sapi_stop_particles(ZGraphCtx *c, const char *target) {
+    ZEntityData *d = z_entity_get(c->scene, target_or_self(c, target));
+    if (d && (d->mask & Z_COMP_PARTICLES)) d->particles.playing = false;
+}
+void z_sapi_emit_burst(ZGraphCtx *c, const char *target, float count) { z_particles_burst(c->scene, target_or_self(c, target), (int)count); }
+void z_sapi_set_tile(ZGraphCtx *c, const char *target, float x, float y, float tile) {
+    ZEntityData *d = z_entity_get(c->scene, target_or_self(c, target));
+    if (d && (d->mask & Z_COMP_TILEMAP)) z_tilemap_set(&d->tilemap, (int)floorf(x), (int)floorf(y), (int)tile);
+}
+float z_sapi_get_tile(ZGraphCtx *c, const char *target, float x, float y) {
+    const ZEntityData *d = z_entity_get_const(c->scene, target_or_self(c, target));
+    return d && (d->mask & Z_COMP_TILEMAP) ? (float)z_tilemap_get(&d->tilemap, (int)floorf(x), (int)floorf(y)) : -1.0f;
+}
+
 float z_sapi_key_down(ZGraphCtx *c, int key) {
     return c->rt->input && key > 0 && key < Z_KEY_COUNT && c->rt->input->key_down[key] ? 1.0f : 0.0f;
 }
@@ -171,6 +194,7 @@ static float eval_out(Interp *I, const ZGraphNode *n, int pin, int depth) {
     case ZN_GET_VEL_X: return z_sapi_vel_x(c);
     case ZN_GET_VEL_Y: return z_sapi_vel_y(c);
     case ZN_OTHER_NAME_IS: return z_sapi_other_name_is(c, n->text);
+    case ZN_GET_TILE: return z_sapi_get_tile(c, n->text, IN(0), IN(1));
     default: (void)pin; return 0.0f;
     }
 #undef IN
@@ -222,6 +246,10 @@ static void exec_node(Interp *I, int id, int depth) {
     case ZN_SPAWN_PREFAB: z_sapi_spawn_prefab(c, n->text, IN(1), IN(2)); break;
     case ZN_LOAD_SCENE: z_sapi_load_scene(c, n->text); return;
     case ZN_QUIT_GAME: z_sapi_quit_game(c); return;
+    case ZN_PLAY_PARTICLES: z_sapi_play_particles(c, n->text); break;
+    case ZN_STOP_PARTICLES: z_sapi_stop_particles(c, n->text); break;
+    case ZN_EMIT_BURST: z_sapi_emit_burst(c, n->text, IN(1)); break;
+    case ZN_SET_TILE: z_sapi_set_tile(c, n->text, IN(1), IN(2), IN(3)); break;
     case ZN_PRINT: z_sapi_print(c, n->text, IN(1)); break;
     default: break;
     }
@@ -320,6 +348,7 @@ void z_runtime_init(ZRuntime *rt, ZScene *scene, const ZInput *input) {
 
 void z_runtime_free(ZRuntime *rt) {
     z_audio_stop_all();
+    z_particles_reset();
     z_physics_free(&rt->physics);
     z_free(rt->destroy_list);
     z_free(rt->spawn_list);
@@ -375,6 +404,7 @@ void z_runtime_update(ZRuntime *rt, float dt) {
     }
     flush_destroys(rt);
     z_animators_update(s, dt);
+    z_particles_update(s, dt, true);
 
     z_physics_update(&rt->physics, s, dt);
     for (int i = 0; i < rt->physics.event_count; i++) {

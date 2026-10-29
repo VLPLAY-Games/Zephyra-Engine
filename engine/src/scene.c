@@ -1,5 +1,7 @@
 #include "zephyra/scene.h"
 #include "zephyra/animation.h"
+#include "zephyra/tilemap.h"
+#include "zephyra/particles.h"
 
 #include <stdio.h>
 
@@ -13,6 +15,7 @@ void z_scene_init(ZScene *s, const char *name) {
 }
 
 void z_scene_free(ZScene *s) {
+    for (int i = 0; i < s->count; i++) z_free(s->slots[i].tilemap.tiles);
     z_free(s->slots);
     z_free(s->free_list);
     memset(s, 0, sizeof *s);
@@ -30,6 +33,13 @@ void z_scene_copy(ZScene *dst, const ZScene *src) {
     *dst = *src;
     dst->slots = z_alloc(sizeof(ZEntityData) * (size_t)(src->capacity ? src->capacity : 1));
     memcpy(dst->slots, src->slots, sizeof(ZEntityData) * (size_t)src->count);
+    for (int i = 0; i < src->count; i++) {   /* tile buffers are owned per scene */
+        const ZTilemap *t = &src->slots[i].tilemap;
+        if (!t->tiles) continue;
+        size_t bytes = sizeof(int16_t) * (size_t)t->width * (size_t)t->height;
+        dst->slots[i].tilemap.tiles = z_alloc(bytes);
+        memcpy(dst->slots[i].tilemap.tiles, t->tiles, bytes);
+    }
     dst->free_list = z_alloc(sizeof(int) * (size_t)(src->free_capacity ? src->free_capacity : 1));
     memcpy(dst->free_list, src->free_list, sizeof(int) * (size_t)src->free_count);
 }
@@ -111,6 +121,7 @@ static void destroy_recursive(ZScene *s, ZEntity e) {
     unlink_entity(s, e);
     int idx = slot_index(e);
     d = &s->slots[idx];
+    z_tilemap_free(&d->tilemap);
     d->alive = false;
     d->gen = (d->gen + 1) & 0xFFFu;
     if (s->free_count == s->free_capacity) {
@@ -136,6 +147,14 @@ ZEntity z_entity_copy_tree(ZScene *dst, const ZScene *src, ZEntity src_root, ZEn
     d->audio = copy.audio; d->audio.started = false; d->audio.voice = 0;
     d->animator = copy.animator; d->ui = copy.ui; d->ui.hovered = d->ui.pressed = false;
     memcpy(d->prefab, copy.prefab, sizeof d->prefab);
+    d->particles = copy.particles; d->particles.pending_burst = 0;
+    d->tilemap = copy.tilemap;
+    d->tilemap.tiles = NULL;
+    if (copy.tilemap.tiles) {
+        size_t bytes = sizeof(int16_t) * (size_t)copy.tilemap.width * (size_t)copy.tilemap.height;
+        d->tilemap.tiles = z_alloc(bytes);
+        memcpy(d->tilemap.tiles, copy.tilemap.tiles, bytes);
+    }
     d->camera.primary = false;
     for (ZEntity c = copy.first_child; c; c = z_entity_get_const(src, c)->next_sibling)
         z_entity_copy_tree(dst, src, c, e);
@@ -241,6 +260,26 @@ void z_entity_add_ui(ZEntityData *d, ZUIType type) {
     d->ui = u;
 }
 
+void z_entity_add_particles(ZEntityData *d) {
+    d->mask |= Z_COMP_PARTICLES;
+    memset(&d->particles, 0, sizeof d->particles);
+    z_particles_apply_preset(&d->particles, Z_PARTICLES_FIRE);
+}
+
+void z_entity_add_tilemap(ZEntityData *d, int w, int h) {
+    d->mask |= Z_COMP_TILEMAP;
+    z_tilemap_free(&d->tilemap);
+    memset(&d->tilemap, 0, sizeof d->tilemap);
+    d->tilemap.cell_size = 1.0f;
+    d->tilemap.tile_w = d->tilemap.tile_h = 32;
+    z_tilemap_init(&d->tilemap, w, h);
+}
+
+void z_entity_remove_tilemap(ZEntityData *d) {
+    d->mask &= ~Z_COMP_TILEMAP;
+    z_tilemap_free(&d->tilemap);
+}
+
 void z_entity_add_animator(ZEntityData *d) {
     d->mask |= Z_COMP_ANIMATOR;
     d->animator = (ZAnimator){{0}, 0, 1.0f, true};
@@ -279,7 +318,8 @@ ZVec2 z_entity_sprite_size(const ZScene *s, ZEntity e) {
     return d ? sprite_view(d).size : z_v2(1, 1);
 }
 
-typedef struct DrawItem { ZEntity e; int layer; int order; } DrawItem;
+typedef enum DrawKind { DRAW_TILEMAP, DRAW_SPRITE, DRAW_PARTICLES } DrawKind;
+typedef struct DrawItem { ZEntity e; int layer; int order; DrawKind kind; } DrawItem;
 
 static int cmp_items(const void *a, const void *b) {
     const DrawItem *x = a, *y = b;
@@ -287,15 +327,17 @@ static int cmp_items(const void *a, const void *b) {
     return x->order - y->order;
 }
 
-static DrawItem *gather(const ZScene *s, int *out_n) {
-    DrawItem *items = z_alloc(sizeof(DrawItem) * (size_t)(s->count ? s->count : 1));
+static DrawItem *gather(const ZScene *s, int *out_n, bool sprites_only) {
+    DrawItem *items = z_alloc(sizeof(DrawItem) * (size_t)(s->count ? s->count * 3 : 1));
     int n = 0;
     for (int i = 0; i < s->count; i++) {
         const ZEntityData *d = &s->slots[i];
-        if (!d->alive || !(d->mask & Z_COMP_SPRITE)) continue;
+        if (!d->alive || !(d->mask & (Z_COMP_SPRITE | Z_COMP_TILEMAP | Z_COMP_PARTICLES))) continue;
         ZEntity e = z_entity_handle(d, i);
         if (!z_entity_active_in_hierarchy(s, e)) continue;
-        items[n++] = (DrawItem){e, d->sprite.layer, i};
+        if (d->mask & Z_COMP_TILEMAP) items[n++] = (DrawItem){e, d->tilemap.layer, i, DRAW_TILEMAP};
+        if (d->mask & Z_COMP_SPRITE) items[n++] = (DrawItem){e, d->sprite.layer, i, DRAW_SPRITE};
+        if ((d->mask & Z_COMP_PARTICLES) && !sprites_only) items[n++] = (DrawItem){e, d->particles.layer, i, DRAW_PARTICLES};
     }
     qsort(items, (size_t)n, sizeof *items, cmp_items);
     *out_n = n;
@@ -304,9 +346,11 @@ static DrawItem *gather(const ZScene *s, int *out_n) {
 
 void z_scene_render(const ZScene *s) {
     int n;
-    DrawItem *items = gather(s, &n);
+    DrawItem *items = gather(s, &n, false);
     for (int i = 0; i < n; i++) {
         const ZEntityData *d = z_entity_get_const(s, items[i].e);
+        if (items[i].kind == DRAW_TILEMAP) { z_tilemap_render(s, items[i].e); continue; }
+        if (items[i].kind == DRAW_PARTICLES) { z_particles_render(s, items[i].e); continue; }
         SpriteView v = sprite_view(d);
         z_draw_sprite(v.tex, z_entity_world_matrix(s, items[i].e), v.size, d->sprite.color, v.uv, d->sprite.flip_x, d->sprite.flip_y);
     }
@@ -315,9 +359,15 @@ void z_scene_render(const ZScene *s) {
 
 ZEntity z_scene_pick(const ZScene *s, ZVec2 p) {
     int n;
-    DrawItem *items = gather(s, &n);
+    DrawItem *items = gather(s, &n, true);
     ZEntity hit = Z_NULL_ENTITY;
     for (int i = n - 1; i >= 0 && !hit; i--) {
+        if (items[i].kind == DRAW_TILEMAP) {   /* only painted cells are pickable */
+            int cx, cy;
+            const ZTilemap *t = &z_entity_get_const(s, items[i].e)->tilemap;
+            if (z_tilemap_cell_at(s, items[i].e, p, &cx, &cy) && z_tilemap_get(t, cx, cy) >= 0) hit = items[i].e;
+            continue;
+        }
         ZVec2 local = z_mat4_point(z_mat4_inverse_affine(z_entity_world_matrix(s, items[i].e)), p);
         ZVec2 half = z_v2_mul(z_entity_sprite_size(s, items[i].e), 0.5f);
         if (fabsf(local.x) <= half.x && fabsf(local.y) <= half.y) hit = items[i].e;
@@ -380,6 +430,26 @@ static void write_entity(FILE *f, const ZScene *s, ZEntity e, int parent_id, int
         fprintf(f, "collider %d %g %g %g %g %g %d %g %g\n", d->collider.shape, d->collider.size.x, d->collider.size.y,
                 d->collider.radius, d->collider.offset.x, d->collider.offset.y, d->collider.is_trigger,
                 d->collider.friction, d->collider.restitution);
+    if (d->mask & Z_COMP_PARTICLES) {
+        const ZParticles *q = &d->particles;
+        fprintf(f, "particles %d %d %d %d %d %d %g %d %g %g %g %g %g %g %g %g %g %g %g %g %g %g %g %g %g %g %g %g %g %g %g %g %d \"%s\"\n",
+                q->playing, q->loop, q->world_space, q->additive, q->auto_destroy, q->max_particles, q->rate, q->burst, q->duration,
+                q->life_min, q->life_max, q->speed_min, q->speed_max, q->angle, q->spread, q->radius, q->gravity.x, q->gravity.y,
+                q->size_start, q->size_end, q->color_start.r, q->color_start.g, q->color_start.b, q->color_start.a, q->color_end.r,
+                q->color_end.g, q->color_end.b, q->color_end.a, q->rot_speed, 0.0f, 0.0f, 0.0f, q->layer, q->texture);
+    }
+    if ((d->mask & Z_COMP_TILEMAP) && d->tilemap.tiles) {
+        const ZTilemap *t = &d->tilemap;
+        fprintf(f, "tilemap %d %d %g %d %d %d %d \"%s\"\n", t->width, t->height, t->cell_size, t->tile_w, t->tile_h, t->collide, t->layer, t->tileset);
+        fprintf(f, "tsolid");
+        for (int i = 0; i < Z_TILE_SOLID_BYTES * 8; i++) if (z_tilemap_is_solid(t, i)) fprintf(f, " %d", i);
+        fprintf(f, "\n");
+        for (int y = t->height - 1; y >= 0; y--) {   /* top row first, like the picture */
+            fprintf(f, "trow");
+            for (int x = 0; x < t->width; x++) fprintf(f, " %d", t->tiles[y * t->width + x]);
+            fprintf(f, "\n");
+        }
+    }
     if (d->prefab[0]) fprintf(f, "prefab \"%s\"\n", d->prefab);
     if (d->mask & Z_COMP_UI) {
         const ZUI *u = &d->ui;
@@ -446,7 +516,7 @@ bool z_scene_load(ZScene *s, const char *path) {
     ZScene fresh;
     z_scene_init(&fresh, "Untitled");
     ZEntity *by_id = NULL;
-    int ids = 0, cap = 0;
+    int ids = 0, cap = 0, tile_row = -1;
     ZEntity cur = Z_NULL_ENTITY;
     bool header = false;
     char *save = NULL;
@@ -492,6 +562,41 @@ bool z_scene_load(ZScene *s, const char *path) {
                 sscanf(line + 9, "%d %f %f %f %f %f %d %f %f", &shape, &d->collider.size.x, &d->collider.size.y, &d->collider.radius,
                        &d->collider.offset.x, &d->collider.offset.y, &trig, &d->collider.friction, &d->collider.restitution);
                 d->collider.shape = (ZShapeType)shape; d->collider.is_trigger = trig != 0;
+            } else if (strncmp(line, "particles ", 10) == 0) {
+                ZParticles *q = &d->particles;
+                int pl, lp, ws, ad, ac, mp, bu, lay;
+                float dummy[3];
+                z_entity_add_particles(d);
+                int got = sscanf(line + 10, "%d %d %d %d %d %d %f %d %f %f %f %f %f %f %f %f %f %f %f %f %f %f %f %f %f %f %f %f %f %f %f %f %d",
+                                 &pl, &lp, &ws, &ad, &ac, &mp, &q->rate, &bu, &q->duration, &q->life_min, &q->life_max, &q->speed_min,
+                                 &q->speed_max, &q->angle, &q->spread, &q->radius, &q->gravity.x, &q->gravity.y, &q->size_start, &q->size_end,
+                                 &q->color_start.r, &q->color_start.g, &q->color_start.b, &q->color_start.a, &q->color_end.r, &q->color_end.g,
+                                 &q->color_end.b, &q->color_end.a, &q->rot_speed, &dummy[0], &dummy[1], &dummy[2], &lay);
+                if (got >= 33) {
+                    q->playing = pl; q->loop = lp; q->world_space = ws; q->additive = ad; q->auto_destroy = ac;
+                    q->max_particles = mp; q->burst = bu; q->layer = lay;
+                }
+                read_quoted(line, q->texture, sizeof q->texture);
+            } else if (strncmp(line, "tilemap ", 8) == 0) {
+                int w = 1, h = 1, collide = 0;
+                float cs = 1;
+                ZTilemap *t = &d->tilemap;
+                z_entity_add_tilemap(d, 1, 1);
+                sscanf(line + 8, "%d %d %f %d %d %d %d", &w, &h, &cs, &t->tile_w, &t->tile_h, &collide, &t->layer);
+                if (w < 1 || h < 1 || w > 1024 || h > 1024) { w = 1; h = 1; }
+                z_tilemap_init(t, w, h);
+                t->cell_size = cs; t->collide = collide != 0;
+                read_quoted(line, t->tileset, sizeof t->tileset);
+                tile_row = h - 1;
+            } else if (strncmp(line, "tsolid", 6) == 0) {
+                const char *p = line + 6;
+                int v, used;
+                while (sscanf(p, "%d%n", &v, &used) == 1) { z_tilemap_set_solid(&d->tilemap, v, true); p += used; }
+            } else if (strncmp(line, "trow", 4) == 0) {
+                const char *p = line + 4;
+                int v, used, x = 0;
+                while (tile_row >= 0 && sscanf(p, "%d%n", &v, &used) == 1) { z_tilemap_set(&d->tilemap, x++, tile_row, v); p += used; }
+                tile_row--;
             } else if (strncmp(line, "prefab ", 7) == 0) {
                 read_quoted(line, d->prefab, sizeof d->prefab);
             } else if (strncmp(line, "ui ", 3) == 0) {

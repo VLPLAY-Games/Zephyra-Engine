@@ -28,6 +28,10 @@ void z_rt_destroy(ZRenderTarget *rt);
 /* Binds rt (or the default framebuffer when NULL) and sets the viewport. */
 void z_rt_bind(const ZRenderTarget *rt, int fallback_width, int fallback_height);
 
+typedef enum ZBlendMode { Z_BLEND_ALPHA, Z_BLEND_ADDITIVE } ZBlendMode;
+/* Flushes pending geometry when the mode changes. Reset to alpha by z_renderer_begin. */
+void z_draw_set_blend(ZBlendMode mode);
+
 typedef struct ZRenderStats { int draw_calls, quads, lines; } ZRenderStats;
 
 bool z_renderer_init(void);

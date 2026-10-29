@@ -14,7 +14,8 @@
 #include "imgui.h"
 #include "zephyra/zephyra.h"
 
-enum class Tool { Hand, Move, Rotate, Scale };
+enum class Tool { Hand, Move, Rotate, Scale, Paint };
+enum class TileTool { Paint, Erase, Fill, Pick };
 enum class PlayState { Edit, Playing, Paused };
 
 struct LogLine {
@@ -47,6 +48,8 @@ struct Editor {
     Tool tool = Tool::Move;
     ZVec2 cam_pos{0, 0};
     float cam_zoom = 64.0f;       // pixels per world unit
+    int tile_selected = 0;
+    TileTool tile_tool = TileTool::Paint;
     bool show_grid = true, show_gizmos = true, snap = false;
     float snap_move = 0.25f, snap_rot = 15.0f, snap_scale = 0.1f;
     ZRenderTarget scene_rt{}, game_rt{};
@@ -122,6 +125,8 @@ ZEntity ed_create_sprite(const char *name, const char *texture, ZEntity parent =
 ZEntity ed_create_camera(ZEntity parent = Z_NULL_ENTITY);
 ZEntity ed_create_audio_source(ZEntity parent = Z_NULL_ENTITY);
 ZEntity ed_create_ui(ZUIType type, ZEntity parent = Z_NULL_ENTITY);
+ZEntity ed_create_tilemap(ZEntity parent = Z_NULL_ENTITY);
+ZEntity ed_create_particles(ZParticlePreset preset, ZEntity parent = Z_NULL_ENTITY);
 // prefabs
 bool    ed_create_prefab(ZEntity e);                                   // saves e as Assets/Prefabs/<name>.zprefab and links it
 ZEntity ed_instantiate_prefab(const std::string &path, ZEntity parent, const ZVec2 *world_pos);
@@ -174,7 +179,7 @@ void apply_theme();
 void load_fonts(const std::string &exe_dir);
 
 // icons.cpp - vector icons drawn with ImDrawList (font independent)
-enum class Icon { Prefab, UIElement, Audio, Animation, Graph, Body, Collider, Play, Pause, Step, Stop, Hand, Move, Rotate, Scale, Folder, File, Image, Scene, Plus, Eye, Camera, Sprite, Entity, Grid };
+enum class Icon { Brush, Particles, Tilemap, Prefab, UIElement, Audio, Animation, Graph, Body, Collider, Play, Pause, Step, Stop, Hand, Move, Rotate, Scale, Folder, File, Image, Scene, Plus, Eye, Camera, Sprite, Entity, Grid };
 void draw_icon(ImDrawList *dl, Icon icon, ImVec2 center, float size, ImU32 color);
 bool icon_button(const char *id, Icon icon, bool active, ImVec2 size, ImU32 active_color = 0, const char *tooltip = nullptr);
 Icon icon_for_path(const std::string &path, bool is_dir);

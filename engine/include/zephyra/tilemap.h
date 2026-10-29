@@ -1,0 +1,36 @@
+/* Zephyra Engine - tilemaps: grid storage, painting helpers, rendering, collision rects. */
+#ifndef ZEPHYRA_TILEMAP_H
+#define ZEPHYRA_TILEMAP_H
+
+#include "zephyra/scene.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+void z_tilemap_init(ZTilemap *t, int width, int height);   /* allocates, all cells empty */
+void z_tilemap_free(ZTilemap *t);
+void z_tilemap_resize(ZTilemap *t, int width, int height); /* keeps tiles, bottom-left aligned */
+int  z_tilemap_get(const ZTilemap *t, int x, int y);       /* Z_TILE_EMPTY outside the map */
+bool z_tilemap_set(ZTilemap *t, int x, int y, int tile);   /* false when outside */
+int  z_tilemap_flood_fill(ZTilemap *t, int x, int y, int tile);   /* returns cells changed */
+bool z_tilemap_is_solid(const ZTilemap *t, int tile);
+void z_tilemap_set_solid(ZTilemap *t, int tile, bool solid);
+
+/* Tileset geometry from the image (needs the GL context). */
+int  z_tilemap_tileset_cols(const ZTilemap *t);
+int  z_tilemap_tileset_rows(const ZTilemap *t);
+
+/* World point -> cell of entity e's tilemap. False if outside the map or e has no tilemap. */
+bool z_tilemap_cell_at(const ZScene *s, ZEntity e, ZVec2 world, int *x, int *y);
+
+/* Merges solid cells into as few rectangles as possible (cell units). With out == NULL
+ * only the count is returned. */
+int  z_tilemap_collision_rects(const ZTilemap *t, ZRect *out, int max);
+
+void z_tilemap_render(const ZScene *s, ZEntity e);
+
+#ifdef __cplusplus
+}
+#endif
+#endif

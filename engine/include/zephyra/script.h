@@ -100,6 +100,11 @@ void  z_sapi_set_active_by_name(ZGraphCtx *c, const char *target, float active);
 void  z_sapi_spawn_prefab(ZGraphCtx *c, const char *prefab, float x, float y);
 void  z_sapi_load_scene(ZGraphCtx *c, const char *scene);
 void  z_sapi_quit_game(ZGraphCtx *c);
+void  z_sapi_play_particles(ZGraphCtx *c, const char *target);
+void  z_sapi_stop_particles(ZGraphCtx *c, const char *target);
+void  z_sapi_emit_burst(ZGraphCtx *c, const char *target, float count);
+void  z_sapi_set_tile(ZGraphCtx *c, const char *target, float x, float y, float tile);
+float z_sapi_get_tile(ZGraphCtx *c, const char *target, float x, float y);
 void  z_sapi_print(ZGraphCtx *c, const char *label, float value);
 
 #ifdef __cplusplus

@@ -28,3 +28,6 @@ add_test(NAME audio_animation COMMAND audio_anim_test WORKING_DIRECTORY ${CMAKE_
 add_executable(ui_prefab_test tests/ui_prefab_test.c)
 target_link_libraries(ui_prefab_test PRIVATE zephyra)
 add_test(NAME ui_prefab COMMAND ui_prefab_test ${CMAKE_SOURCE_DIR}/editor/assets/fonts/Roboto-Medium.ttf WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+add_executable(tilemap_particles_test tests/tilemap_particles_test.c)
+target_link_libraries(tilemap_particles_test PRIVATE zephyra)
+add_test(NAME tilemap_particles COMMAND tilemap_particles_test WORKING_DIRECTORY ${CMAKE_BINARY_DIR})

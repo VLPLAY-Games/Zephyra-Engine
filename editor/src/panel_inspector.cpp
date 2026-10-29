@@ -1,6 +1,7 @@
 // Inspector panel: name/active, transform and component editors.
 #include "editor.h"
 
+#include <algorithm>
 #include <filesystem>
 
 static bool begin_row(const char *label) {
@@ -217,7 +218,7 @@ void panel_inspector() {
             ImGui::EndTable();
         }
     }
-    bool remove_ui = false;
+    bool remove_ui = false, remove_particles = false, remove_tilemap = false;
     bool remove_body = false, remove_collider = false, remove_script = false, remove_audio = false, remove_anim = false;
     if (d->mask & Z_COMP_RIGIDBODY) {
         if (component_header("Rigidbody 2D", &remove_body, Icon::Body) && begin_props("##body")) {
@@ -339,6 +340,174 @@ void panel_inspector() {
             ImGui::EndTable();
         }
     }
+    if (d->mask & Z_COMP_TILEMAP) {
+        if (component_header("Tilemap", &remove_tilemap, Icon::Tilemap) && begin_props("##tilemap")) {
+            ZTilemap &tm = d->tilemap;
+            begin_row("Tileset");
+            std::string nm = tm.tileset[0] ? std::filesystem::path(tm.tileset).filename().string() : "None";
+            if (ImGui::Button(nm.c_str(), ImVec2(-FLT_MIN, 0))) ImGui::OpenPopup("##tileset");
+            if (ImGui::BeginDragDropTarget()) {
+                if (const ImGuiPayload *pl = ImGui::AcceptDragDropPayload("ASSET_PATH")) {
+                    const char *path = (const char *)pl->Data;
+                    if (icon_for_path(path, false) == Icon::Image) { snprintf(tm.tileset, sizeof tm.tileset, "%s", path); ed_mark_edited(); }
+                }
+                ImGui::EndDragDropTarget();
+            }
+            ed_rescan_assets(false);
+            if (ImGui::BeginPopup("##tileset")) {
+                for (auto &a : ed.image_assets)
+                    if (ImGui::Selectable(a.c_str(), a == tm.tileset)) { snprintf(tm.tileset, sizeof tm.tileset, "%s", a.c_str()); ed_mark_edited(); }
+                ImGui::EndPopup();
+            }
+            begin_row("Tile Size (px)");
+            int ts = tm.tile_w;
+            if (ImGui::DragInt("##tsz", &ts, 0.2f, 4, 512)) { tm.tile_w = tm.tile_h = ts < 4 ? 4 : ts; ed_mark_edited(); }
+            begin_row("Cell Size");
+            if (ImGui::DragFloat("##cs", &tm.cell_size, 0.01f, 0.05f, 100, "%.2f units")) ed_mark_edited();
+            begin_row("Map Size");
+            static int new_w = 0, new_h = 0;
+            static ZEntity size_for = Z_NULL_ENTITY;
+            if (size_for != ed.selected) { size_for = ed.selected; new_w = tm.width; new_h = tm.height; }
+            float half = (ImGui::GetContentRegionAvail().x - 70) * 0.5f;
+            ImGui::SetNextItemWidth(half);
+            ImGui::DragInt("##mw", &new_w, 0.2f, 1, 1024, "W %d");
+            ImGui::SameLine();
+            ImGui::SetNextItemWidth(half);
+            ImGui::DragInt("##mh", &new_h, 0.2f, 1, 1024, "H %d");
+            ImGui::SameLine();
+            if (ImGui::Button("Resize") && (new_w != tm.width || new_h != tm.height)) { z_tilemap_resize(&tm, new_w, new_h); ed_mark_edited(); }
+            begin_row("Layer");
+            if (ImGui::DragInt("##tl", &tm.layer, 0.2f, -1000, 1000)) ed_mark_edited();
+            begin_row("Collide");
+            if (ImGui::Checkbox("##tc", &tm.collide)) ed_mark_edited();
+            ImGui::EndTable();
+
+            // palette
+            const ZTexture *tex = z_texture_cache_get(tm.tileset);
+            if (!tex || tm.tile_w <= 0) {
+                ImGui::TextDisabled("Pick a tileset image to paint with.");
+            } else {
+                int cols = tex->width / tm.tile_w, rows = tex->height / tm.tile_h;
+                if (cols < 1) cols = 1;
+                if (rows < 1) rows = 1;
+                float avail = ImGui::GetContentRegionAvail().x;
+                float cell = std::min(40.0f, avail / (float)cols);
+                ImGui::TextDisabled("PALETTE - click a tile, then paint in the Scene view (T)");
+                ImVec2 o = ImGui::GetCursorScreenPos();
+                ImDrawList *dl = ImGui::GetWindowDrawList();
+                dl->AddRectFilled(o, ImVec2(o.x + cell * (float)cols, o.y + cell * (float)rows), IM_COL32(30, 31, 35, 255));
+                dl->AddImage(tex_id(*tex), o, ImVec2(o.x + cell * (float)cols, o.y + cell * (float)rows));
+                ImGui::InvisibleButton("##palette", ImVec2(cell * (float)cols, cell * (float)rows));
+                if (ImGui::IsItemClicked(0)) {
+                    ImVec2 m = ImGui::GetIO().MousePos;
+                    int c = (int)((m.x - o.x) / cell), r = (int)((m.y - o.y) / cell);
+                    ed.tile_selected = std::max(0, std::min(rows - 1, r)) * cols + std::max(0, std::min(cols - 1, c));
+                    ed.tool = Tool::Paint;
+                }
+                for (int i = 0; i < cols * rows; i++) {
+                    if (!z_tilemap_is_solid(&tm, i)) continue;
+                    ImVec2 a(o.x + (float)(i % cols) * cell, o.y + (float)(i / cols) * cell);
+                    dl->AddRect(ImVec2(a.x + 2, a.y + 2), ImVec2(a.x + cell - 2, a.y + cell - 2), IM_COL32(90, 255, 110, 160), 0.0f, 1.0f);
+                }
+                int sel = std::max(0, std::min(ed.tile_selected, cols * rows - 1));
+                ImVec2 a(o.x + (float)(sel % cols) * cell, o.y + (float)(sel / cols) * cell);
+                dl->AddRect(a, ImVec2(a.x + cell, a.y + cell), IM_COL32(255, 220, 70, 255), 0.0f, 2.0f);
+                bool solid = z_tilemap_is_solid(&tm, sel);
+                if (ImGui::Checkbox("Selected tile is solid (green outline)", &solid)) { z_tilemap_set_solid(&tm, sel, solid); ed_mark_edited(); }
+            }
+            if (ImGui::Button("Clear Map", ImVec2(-FLT_MIN, 0))) {
+                for (int i = 0; i < tm.width * tm.height; i++) tm.tiles[i] = Z_TILE_EMPTY;
+                ed_mark_edited();
+            }
+        }
+    }
+    if (d->mask & Z_COMP_PARTICLES) {
+        if (component_header("Particle System", &remove_particles, Icon::Particles) && begin_props("##particles")) {
+            ZParticles &ps = d->particles;
+            begin_row("Preset");
+            if (ImGui::BeginCombo("##preset", "Apply preset...")) {
+                for (int i = 0; i < Z_PARTICLES_PRESET_COUNT; i++)
+                    if (ImGui::Selectable(z_particles_preset_name((ZParticlePreset)i))) { z_particles_apply_preset(&ps, (ZParticlePreset)i); ed_mark_edited(); }
+                ImGui::EndCombo();
+            }
+            begin_row("Preview");
+            if (ImGui::Button("Restart")) z_particles_restart(&ed.scene, ed.selected);
+            ImGui::SameLine();
+            if (ImGui::Button(ps.playing ? "Stop" : "Play")) { ps.playing = !ps.playing; ed_mark_edited(); }
+            ImGui::SameLine();
+            if (ImGui::Button("Burst")) z_particles_burst(&ed.scene, ed.selected, std::max(1, ps.burst ? ps.burst : 30));
+            ImGui::SameLine();
+            ImGui::TextDisabled("%d alive", z_particles_count(ed.selected));
+            begin_row("Playing");
+            if (ImGui::Checkbox("##pl", &ps.playing)) ed_mark_edited();
+            begin_row("Loop");
+            if (ImGui::Checkbox("##lp", &ps.loop)) ed_mark_edited();
+            begin_row("Duration");
+            if (ImGui::DragFloat("##du", &ps.duration, 0.05f, 0.05f, 600, "%.2f s")) ed_mark_edited();
+            begin_row("Rate (per s)");
+            if (ImGui::DragFloat("##ra", &ps.rate, 0.5f, 0, 5000, "%.1f")) ed_mark_edited();
+            begin_row("Burst Count");
+            if (ImGui::DragInt("##bu", &ps.burst, 0.5f, 0, 5000)) ed_mark_edited();
+            begin_row("Max Particles");
+            if (ImGui::DragInt("##mp", &ps.max_particles, 1, 1, 5000)) ed_mark_edited();
+            begin_row("Lifetime");
+            {
+                float lt[2] = {ps.life_min, ps.life_max};
+                if (ImGui::DragFloat2("##lt", lt, 0.02f, 0.01f, 60, "%.2f")) { ps.life_min = lt[0]; ps.life_max = std::max(lt[0], lt[1]); ed_mark_edited(); }
+            }
+            begin_row("Speed");
+            {
+                float sp[2] = {ps.speed_min, ps.speed_max};
+                if (ImGui::DragFloat2("##sp", sp, 0.05f, 0, 100, "%.2f")) { ps.speed_min = sp[0]; ps.speed_max = std::max(sp[0], sp[1]); ed_mark_edited(); }
+            }
+            begin_row("Direction");
+            if (ImGui::DragFloat("##an", &ps.angle, 0.5f, -360, 360, "%.0f deg")) ed_mark_edited();
+            begin_row("Spread");
+            if (ImGui::DragFloat("##spr", &ps.spread, 0.5f, 0, 360, "%.0f deg")) ed_mark_edited();
+            begin_row("Spawn Radius");
+            if (ImGui::DragFloat("##rad", &ps.radius, 0.01f, 0, 100, "%.2f")) ed_mark_edited();
+            if (vec2_row("Gravity", &ps.gravity.x, 0.05f, 0)) ed_mark_edited();
+            begin_row("Size Start / End");
+            {
+                float sz[2] = {ps.size_start, ps.size_end};
+                if (ImGui::DragFloat2("##sz", sz, 0.01f, 0, 50, "%.2f")) { ps.size_start = sz[0]; ps.size_end = sz[1]; ed_mark_edited(); }
+            }
+            begin_row("Start Color");
+            if (ImGui::ColorEdit4("##c0", &ps.color_start.r, ImGuiColorEditFlags_AlphaBar)) ed_mark_edited();
+            begin_row("End Color");
+            if (ImGui::ColorEdit4("##c1", &ps.color_end.r, ImGuiColorEditFlags_AlphaBar)) ed_mark_edited();
+            begin_row("Spin (deg/s)");
+            if (ImGui::DragFloat("##rs", &ps.rot_speed, 0.5f, -2000, 2000, "%.0f")) ed_mark_edited();
+            begin_row("Additive Blend");
+            if (ImGui::Checkbox("##ad", &ps.additive)) ed_mark_edited();
+            begin_row("World Space");
+            if (ImGui::Checkbox("##ws", &ps.world_space)) ed_mark_edited();
+            begin_row("Destroy When Done");
+            if (ImGui::Checkbox("##adq", &ps.auto_destroy)) ed_mark_edited();
+            begin_row("Layer");
+            if (ImGui::DragInt("##ly", &ps.layer, 0.2f, -1000, 1000)) ed_mark_edited();
+            begin_row("Texture");
+            {
+                std::string tn = ps.texture[0] ? std::filesystem::path(ps.texture).filename().string() : "None (square)";
+                if (ImGui::Button(tn.c_str(), ImVec2(-FLT_MIN, 0))) ImGui::OpenPopup("##ptex");
+                if (ImGui::BeginDragDropTarget()) {
+                    if (const ImGuiPayload *pl = ImGui::AcceptDragDropPayload("ASSET_PATH")) {
+                        const char *path = (const char *)pl->Data;
+                        if (icon_for_path(path, false) == Icon::Image) { snprintf(ps.texture, sizeof ps.texture, "%s", path); ed_mark_edited(); }
+                    }
+                    ImGui::EndDragDropTarget();
+                }
+                ed_rescan_assets(false);
+                if (ImGui::BeginPopup("##ptex")) {
+                    if (ImGui::Selectable("None (square)")) { ps.texture[0] = 0; ed_mark_edited(); }
+                    for (auto &a : ed.image_assets)
+                        if (ImGui::Selectable(a.c_str(), a == ps.texture)) { snprintf(ps.texture, sizeof ps.texture, "%s", a.c_str()); ed_mark_edited(); }
+                    ImGui::EndPopup();
+                }
+            }
+            ImGui::EndTable();
+        }
+    }
     if (d->mask & Z_COMP_ANIMATOR) {
         if (component_header("Animator", &remove_anim, Icon::Animation) && begin_props("##animator")) {
             ZAnimator &an = d->animator;
@@ -427,6 +596,8 @@ void panel_inspector() {
             ImGui::EndTable();
         }
     }
+    if (remove_particles) { d->mask &= ~Z_COMP_PARTICLES; ed_mark_edited(); }
+    if (remove_tilemap) { z_entity_remove_tilemap(d); ed_mark_edited(); }
     if (remove_ui) { d->mask &= ~Z_COMP_UI; ed_mark_edited(); }
     if (remove_audio) { d->mask &= ~Z_COMP_AUDIO; ed_mark_edited(); }
     if (remove_anim) { d->mask &= ~Z_COMP_ANIMATOR; ed_mark_edited(); }
@@ -464,6 +635,17 @@ void panel_inspector() {
             ed_mark_edited();
         }
         if (ImGui::MenuItem("Script (Visual)", nullptr, false, !(d->mask & Z_COMP_SCRIPT))) { d->mask |= Z_COMP_SCRIPT; d->script.graph[0] = 0; ed_mark_edited(); }
+        if (ImGui::MenuItem("Tilemap", nullptr, false, !(d->mask & Z_COMP_TILEMAP))) {
+            z_entity_add_tilemap(d, 20, 12);
+            snprintf(d->tilemap.tileset, sizeof d->tilemap.tileset, "Assets/Sprites/tileset.png");
+            for (int i = 0; i < 7; i++) z_tilemap_set_solid(&d->tilemap, i, true);
+            ed_mark_edited();
+        }
+        if (ImGui::MenuItem("Particle System", nullptr, false, !(d->mask & Z_COMP_PARTICLES))) {
+            z_entity_add_particles(d);
+            snprintf(d->particles.texture, sizeof d->particles.texture, "Assets/Sprites/particle.png");
+            ed_mark_edited();
+        }
         if (ImGui::BeginMenu("UI Element", !(d->mask & Z_COMP_UI))) {
             if (ImGui::MenuItem("Panel")) { z_entity_add_ui(d, Z_UI_PANEL); ed_mark_edited(); }
             if (ImGui::MenuItem("Text")) { z_entity_add_ui(d, Z_UI_TEXT); ed_mark_edited(); }
@@ -474,7 +656,7 @@ void panel_inspector() {
         if (ImGui::MenuItem("Animator", nullptr, false, !(d->mask & Z_COMP_ANIMATOR))) { z_entity_add_animator(d); ed_mark_edited(); }
         if (ImGui::MenuItem("Audio Source", nullptr, false, !(d->mask & Z_COMP_AUDIO))) { z_entity_add_audio(d); ed_mark_edited(); }
         ImGui::BeginDisabled();
-        ImGui::TextDisabled("Coming soon: Particles, Tilemap");
+        ImGui::TextDisabled("Coming soon: joints, lights");
         ImGui::EndDisabled();
         ImGui::EndPopup();
     }

@@ -60,12 +60,24 @@ the *Spawn Prefab* node. Instances are linked: **Apply** writes the instance bac
 instances (keeping their transforms), **Revert** reloads it, **Unpack** removes the link. Per-property overrides are not
 tracked yet.
 
+## Tilemaps
+
+`Tilemap` component: grid of tiles from a tileset image (cell (0,0) at the entity origin, y up), per-tile *solid* flags,
+optional collision (solid cells are merged into few static box colliders). Paint in the Scene view with the **Tile Paint**
+tool (T): Paint / Erase / Fill / Pick, pick tiles in the palette in the Inspector. Script nodes *Set Tile* / *Get Tile*.
+
+## Particles
+
+`Particle System` component: rate and bursts, lifetime, speed, cone direction/spread, spawn radius, gravity, size and colour
+over life, spin, additive or alpha blending, world or local space, auto-destroy for one-shot effects. Presets: Fire, Smoke,
+Sparks, Explosion, Snow, Magic. Emitters preview live in the editor; script nodes *Play/Stop Particles* and *Emit Burst*.
+
 ## Tests
 
 ```bash
-ctest --test-dir build --output-on-failure   # physics, interpreter-vs-generated-C (all node types), audio, animation, UI layout/clicks, prefabs
+ctest --test-dir build --output-on-failure   # physics, interpreter-vs-generated-C (all node types), audio, animation, UI layout/clicks, prefabs, tilemaps, particles
 ```
 
 ## Roadmap
 
-Tilemaps, particles, prefab overrides and nested prefabs, UI layout groups / scroll views, delay/timeline nodes, MP3 import, positional audio, asset import settings, Windows build verification.
+Tilemap auto-tiling and culling for huge maps, particle sub-emitters and collisions, prefab overrides and nested prefabs, UI layout groups / scroll views, delay/timeline nodes, MP3 import, positional audio, asset import settings, Windows build verification.

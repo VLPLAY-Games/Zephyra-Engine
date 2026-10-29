@@ -117,6 +117,12 @@ int main(int argc, char **argv) {
         if (autotest && frame_no == 30) {
             if (!strcmp(autotest, "graph")) ed_open_graph("Assets/Scripts/PlayerController.zgraph");
             else if (!strcmp(autotest, "play")) ed_play();
+            else if (!strcmp(autotest, "paint") || !strcmp(autotest, "fire")) {
+                Z_SCENE_FOREACH(&ed.scene, e)
+                    if (!strcmp(z_entity_get(&ed.scene, e)->name, !strcmp(autotest, "paint") ? "Level" : "Campfire")) ed.selected = e;
+                if (!strcmp(autotest, "paint")) ed.tool = Tool::Paint;
+                ed.focus_scene_tab = true;
+            }
             else if (!strcmp(autotest, "anim")) ed_open_clip("Assets/Animations/CoinSpin.zanim");
         }
         if (autotest && !strcmp(autotest, "play") && frame_no > 60 && frame_no < 140) ed.game_input.key_down[Z_KEY_RIGHT] = true;

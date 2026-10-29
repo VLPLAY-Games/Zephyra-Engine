@@ -132,8 +132,15 @@ static void generate_coin_graph(const char *path) {
     snprintf(z_graph_find_node(&g, snd)->text, 128, "Assets/Audio/coin.wav");
     z_graph_connect(&g, ev, 0, br, 0);
     z_graph_connect(&g, who, 0, br, 1);
+    int spawn = z_graph_add_node(&g, ZN_SPAWN_PREFAB, 820, 40);
+    int cx = z_graph_add_node(&g, ZN_GET_POS_X, 560, 200), cy = z_graph_add_node(&g, ZN_GET_POS_Y, 560, 270);
+    snprintf(z_graph_find_node(&g, spawn)->text, 128, "Assets/Prefabs/CoinSparkle.zprefab");
+    z_graph_find_node(&g, kill)->x = 1090;
     z_graph_connect(&g, br, 0, snd, 0);
-    z_graph_connect(&g, snd, 0, kill, 0);
+    z_graph_connect(&g, snd, 0, spawn, 0);
+    z_graph_connect(&g, cx, 0, spawn, 1);
+    z_graph_connect(&g, cy, 0, spawn, 2);
+    z_graph_connect(&g, spawn, 0, kill, 0);
     z_graph_save(&g, path);
     z_graph_free(&g);
 }
@@ -166,9 +173,21 @@ void ed_init() {
         ZEntity bg = ed_create_sprite("Background", "Assets/Sprites/checker.png");
         auto *b = z_entity_get(&ed.scene, bg);
         b->transform.scale = {18, 10}; b->sprite.color = {0.16f, 0.2f, 0.28f, 1}; b->sprite.layer = -10;
-        ZEntity ground = ed_create_sprite("Ground", "Assets/Sprites/square.png");
-        auto *g = z_entity_get(&ed.scene, ground);
-        g->transform.position = {0, -3.5f}; g->transform.scale = {14, 1.2f}; g->sprite.color = {0.32f, 0.5f, 0.28f, 1};
+        ZEntity level = ed_create_tilemap();   // ground, walls and a staircase painted with the tile tools
+        {
+            auto *ld = z_entity_get(&ed.scene, level);
+            snprintf(ld->name, sizeof ld->name, "Level");
+            ld->transform.position = {-9, -5};
+            z_tilemap_resize(&ld->tilemap, 18, 10);
+            ld->tilemap.layer = -2;
+            ZTilemap &tm = ld->tilemap;
+            for (int x = 0; x < 18; x++) { z_tilemap_set(&tm, x, 0, 1); z_tilemap_set(&tm, x, 1, 1); z_tilemap_set(&tm, x, 2, 0); }
+            for (int y = 3; y < 10; y++) { z_tilemap_set(&tm, 0, y, 2); z_tilemap_set(&tm, 17, y, 2); }
+            for (int y = 0; y < 3; y++) { z_tilemap_set(&tm, 0, y, 2); z_tilemap_set(&tm, 17, y, 2); }
+            for (int x = 11; x <= 14; x++) z_tilemap_set(&tm, x, 3, 4);
+            for (int x = 13; x <= 14; x++) z_tilemap_set(&tm, x, 4, 4);
+            for (int x = 4; x <= 6; x++) z_tilemap_set(&tm, x, 2, 7);   // water: decoration only, not solid
+        }
         ZEntity player = ed_create_sprite("Player", "Assets/Sprites/circle.png");
         auto *p = z_entity_get(&ed.scene, player);
         p->transform.position = {-2.5f, -2.3f}; p->sprite.color = {0.25f, 0.6f, 1.0f, 1}; p->sprite.layer = 2;
@@ -191,7 +210,6 @@ void ed_init() {
             d->body.type = type;
             if (circle) { d->collider.shape = Z_SHAPE_CIRCLE; d->collider.radius = 0.5f; }
         };
-        phys(ground, Z_BODY_STATIC, false);
         phys(player, Z_BODY_DYNAMIC, true);
         auto *pb = z_entity_get(&ed.scene, player);
         pb->body.fixed_rotation = true;
@@ -217,6 +235,18 @@ void ed_init() {
             snprintf(cd->script.graph, sizeof cd->script.graph, "Assets/Scripts/CoinPickup.zgraph");
             z_prefab_save(&ed.scene, tmp, "Assets/Prefabs/Coin.zprefab");
             z_entity_destroy(&ed.scene, tmp);
+
+            ZEntity sparkle = ed_create_particles(Z_PARTICLES_SPARKS);
+            {
+                auto *sd = z_entity_get(&ed.scene, sparkle);
+                snprintf(sd->name, 64, "CoinSparkle");
+                ZParticles &q = sd->particles;
+                q.loop = false; q.auto_destroy = true; q.rate = 0; q.burst = 18; q.duration = 0.1f; q.spread = 360;
+                q.speed_min = 1.0f; q.speed_max = 3.0f; q.life_min = 0.3f; q.life_max = 0.6f; q.gravity = {0, -3};
+                q.color_start = {1, 0.9f, 0.3f, 1}; q.color_end = {1, 0.6f, 0.1f, 0};
+                z_prefab_save(&ed.scene, sparkle, "Assets/Prefabs/CoinSparkle.zprefab");
+                z_entity_destroy(&ed.scene, sparkle);
+            }
 
             ZEntity crate = ed_create_sprite("Crate", "Assets/Sprites/checker.png");
             auto *kd = z_entity_get(&ed.scene, crate);
@@ -249,14 +279,21 @@ void ed_init() {
             rd->mask |= Z_COMP_SCRIPT;
             snprintf(rd->script.graph, sizeof rd->script.graph, "Assets/Scripts/ResetButton.zgraph");
         }
-        for (int side = -1; side <= 1; side += 2) {
-            ZEntity wall = ed_create_sprite("Wall", "Assets/Sprites/square.png");
-            auto *wd = z_entity_get(&ed.scene, wall);
-            wd->transform.position = {side * 7.5f, 0}; wd->transform.scale = {1, 10};
-            wd->sprite.color = {0.2f, 0.25f, 0.35f, 1};
-            phys(wall, Z_BODY_STATIC, false);
+        {   // atmosphere: campfire with smoke, drifting fireflies
+            ZEntity fire = ed_create_particles(Z_PARTICLES_FIRE);
+            z_entity_get(&ed.scene, fire)->transform.position = {4.0f, -2.75f};
+            snprintf(z_entity_get(&ed.scene, fire)->name, 64, "Campfire");
+            ZEntity smoke = ed_create_particles(Z_PARTICLES_SMOKE);
+            z_entity_get(&ed.scene, smoke)->transform.position = {4.0f, -2.2f};
+            z_entity_get(&ed.scene, smoke)->particles.layer = 4;
+            ZEntity magic = ed_create_particles(Z_PARTICLES_MAGIC);
+            auto *md = z_entity_get(&ed.scene, magic);
+            snprintf(md->name, 64, "Fireflies");
+            md->transform.position = {0, -1};
+            md->particles.radius = 6; md->particles.rate = 5; md->particles.life_min = 2; md->particles.life_max = 4;
+            md->particles.color_start = {1.0f, 0.95f, 0.5f, 0.9f}; md->particles.color_end = {0.6f, 1.0f, 0.5f, 0};
         }
-        }
+        }   // sandbox template
         z_scene_save(&ed.scene, ed.scene_path.c_str());
     }
     reset_history();
@@ -425,6 +462,27 @@ void ed_unpack_prefab(ZEntity root) {
     ed_mark_edited();
 }
 
+ZEntity ed_create_tilemap(ZEntity parent) {
+    ZEntity e = z_entity_create(&ed.scene, "Tilemap", parent);
+    ZEntityData *d = z_entity_get(&ed.scene, e);
+    z_entity_add_tilemap(d, 20, 12);
+    snprintf(d->tilemap.tileset, sizeof d->tilemap.tileset, "Assets/Sprites/tileset.png");
+    d->tilemap.collide = true;
+    for (int i = 0; i < 7; i++) z_tilemap_set_solid(&d->tilemap, i, true);
+    d->transform.position = {-10, -6};
+    return e;
+}
+
+ZEntity ed_create_particles(ZParticlePreset preset, ZEntity parent) {
+    ZEntity e = z_entity_create(&ed.scene, z_particles_preset_name(preset), parent);
+    ZEntityData *d = z_entity_get(&ed.scene, e);
+    z_entity_add_particles(d);
+    snprintf(d->particles.texture, sizeof d->particles.texture, "Assets/Sprites/particle.png");
+    z_particles_apply_preset(&d->particles, preset);
+    d->particles.layer = 5;
+    return e;
+}
+
 ZEntity ed_create_audio_source(ZEntity parent) {
     ZEntity e = z_entity_create(&ed.scene, "Audio Source", parent);
     z_entity_add_audio(z_entity_get(&ed.scene, e));
@@ -587,6 +645,7 @@ void ed_play() {
     z_script_cache_clear();   // re-read graphs from disk so the latest edits run
     z_anim_cache_clear();
     z_scene_copy(&ed.play_backup, &ed.scene);
+    z_particles_reset();
     z_runtime_init(&ed.rt, &ed.scene, &ed.game_input);
     ed.rt_active = true;
     ed.play = PlayState::Playing;
@@ -598,6 +657,7 @@ void ed_play() {
 void ed_stop() {
     if (ed.play == PlayState::Edit) return;
     if (ed.rt_active) { z_runtime_free(&ed.rt); ed.rt_active = false; }
+    z_particles_reset();
     z_scene_free(&ed.scene);
     z_scene_copy(&ed.scene, &ed.play_backup);
     z_scene_free(&ed.play_backup);
@@ -651,6 +711,7 @@ void ed_tick(float dt) {
         if (!z_entity_valid(&ed.scene, ed.selected)) ed.selected = Z_NULL_ENTITY;
     }
     ed.step_requested = false;
+    if (ed.play == PlayState::Edit) z_particles_update(&ed.scene, dt > 0.05f ? 0.05f : dt, false);   // live preview of emitters
     // clear edges after scripts consumed them
     memset(ed.game_input.key_pressed, 0, sizeof ed.game_input.key_pressed);
 }
@@ -739,8 +800,53 @@ static void ensure_default_font() {
     Z_WARN("No default UI font available: UI text will not render until %s exists", Z_DEFAULT_FONT);
 }
 
+static unsigned hash2(int x, int y, int seed) {
+    unsigned h = (unsigned)x * 374761393u + (unsigned)y * 668265263u + (unsigned)seed * 2246822519u;
+    h = (h ^ (h >> 13)) * 1274126177u;
+    return h ^ (h >> 16);
+}
+
+static void write_tileset(const char *path) {
+    if (z_file_exists(path)) return;
+    const int ts = 32, cols = 8, rows = 2, w = ts * cols, h = ts * rows;
+    std::vector<unsigned char> px((size_t)w * h * 4, 255);
+    struct Base { int r, g, b; } base[16] = {{110, 78, 52}, {120, 84, 56}, {128, 130, 138}, {176, 82, 60}, {170, 120, 70}, {222, 200, 140}, {170, 220, 240}, {60, 120, 220},
+                                              {96, 150, 70}, {90, 92, 100}, {120, 60, 50}, {60, 40, 30}, {235, 190, 60}, {200, 200, 210}, {150, 90, 170}, {50, 160, 150}};
+    for (int t = 0; t < cols * rows; t++)
+        for (int y = 0; y < ts; y++)
+            for (int x = 0; x < ts; x++) {
+                int n = (int)(hash2(x, y, t) % 31) - 15;
+                int r = base[t].r + n, g = base[t].g + n, b = base[t].b + n, a = 255;
+                if (t == 0 && y < 9) { r = 70 + n; g = 160 + n; b = 60 + n; }                    // grass on top of dirt
+                if (t == 3 && (y % 8 == 0 || (x + (y / 8) * 8) % 16 == 0)) { r = 215; g = 205; b = 190; }   // brick mortar
+                if (t == 4 && (y % 10 == 0)) { r -= 40; g -= 40; b -= 40; }                       // wood planks
+                if (t == 7) a = 170;                                                              // water is see-through
+                if (x == 0 || y == 0 || x == ts - 1 || y == ts - 1) { r -= 18; g -= 18; b -= 18; }
+                unsigned char *p = &px[((size_t)(y + (t / cols) * ts) * w + (size_t)(x + (t % cols) * ts)) * 4];
+                p[0] = (unsigned char)z_clamp((float)r, 0, 255); p[1] = (unsigned char)z_clamp((float)g, 0, 255);
+                p[2] = (unsigned char)z_clamp((float)b, 0, 255); p[3] = (unsigned char)a;
+            }
+    stbi_write_png(path, w, h, 4, px.data(), w * 4);
+}
+
+static void write_particle(const char *path) {
+    if (z_file_exists(path)) return;
+    const int n = 32;
+    std::vector<unsigned char> px((size_t)n * n * 4);
+    for (int y = 0; y < n; y++)
+        for (int x = 0; x < n; x++) {
+            float d = hypotf((float)x + 0.5f - n * 0.5f, (float)y + 0.5f - n * 0.5f) / (n * 0.5f);
+            float a = z_clamp(1.0f - d, 0, 1);
+            unsigned char *p = &px[((size_t)y * n + x) * 4];
+            p[0] = p[1] = p[2] = 255; p[3] = (unsigned char)(255 * a * a * (3 - 2 * a));
+        }
+    stbi_write_png(path, n, n, 4, px.data(), n * 4);
+}
+
 void ed_generate_default_assets() {
     ensure_default_font();
+    write_tileset("Assets/Sprites/tileset.png");
+    write_particle("Assets/Sprites/particle.png");
     write_sound("Assets/Audio/jump.wav", 0.18f, [](float t, float d) { float f = 300 + 500 * t / d; return sinf(2 * Z_PI * f * t) * (1 - t / d) * 0.8f; });
     write_sound("Assets/Audio/hit.wav", 0.14f, [](float t, float d) { float n = sinf(t * 91237.0f) * sinf(t * 7919.0f); return (n * 0.6f + sinf(2 * Z_PI * 120 * t) * 0.5f) * (1 - t / d); });
     write_sound("Assets/Audio/coin.wav", 0.22f, [](float t, float d) { float f = t < 0.08f ? 988 : 1319; return sinf(2 * Z_PI * f * t) * (1 - t / d) * 0.7f; });
@@ -779,6 +885,12 @@ static void create_menu_items(ZEntity parent) {
     if (ImGui::MenuItem("Camera")) { ed.selected = ed_create_camera(parent); ed_mark_edited(); }
     if (ImGui::MenuItem("Animated Sprite")) { ed.selected = ed_create_animated_sprite(parent); ed_mark_edited(); }
     if (ImGui::MenuItem("Audio Source")) { ed.selected = ed_create_audio_source(parent); ed_mark_edited(); }
+    if (ImGui::MenuItem("Tilemap")) { ed.selected = ed_create_tilemap(parent); ed.tool = Tool::Paint; ed_mark_edited(); }
+    if (ImGui::BeginMenu("Particle System")) {
+        for (int i = 0; i < Z_PARTICLES_PRESET_COUNT; i++)
+            if (ImGui::MenuItem(z_particles_preset_name((ZParticlePreset)i))) { ed.selected = ed_create_particles((ZParticlePreset)i, parent); ed_mark_edited(); }
+        ImGui::EndMenu();
+    }
     if (ImGui::BeginMenu("UI")) {
         if (ImGui::MenuItem("Panel")) { ed.selected = ed_create_ui(Z_UI_PANEL, parent); ed_mark_edited(); }
         if (ImGui::MenuItem("Text")) { ed.selected = ed_create_ui(Z_UI_TEXT, parent); ed_mark_edited(); }
@@ -943,7 +1055,8 @@ void ed_draw_toolbar(float height) {
         const ImU32 accent = ImGui::GetColorU32(ImVec4(0.24f, 0.55f, 1.0f, 0.9f));
         struct { Tool t; Icon i; const char *tip; } tools[] = {
             {Tool::Hand, Icon::Hand, "Hand tool (Q)"}, {Tool::Move, Icon::Move, "Move (W)"},
-            {Tool::Rotate, Icon::Rotate, "Rotate (E)"}, {Tool::Scale, Icon::Scale, "Scale (R)"}};
+            {Tool::Rotate, Icon::Rotate, "Rotate (E)"}, {Tool::Scale, Icon::Scale, "Scale (R)"},
+            {Tool::Paint, Icon::Brush, "Tile paint (T)"}};
         for (auto &t : tools) {
             ImGui::PushID((int)t.t);
             if (icon_button("##tool", t.i, ed.tool == t.t, sz, accent, t.tip)) ed.tool = t.t;
@@ -1034,5 +1147,6 @@ void ed_handle_shortcuts() {
         if (ImGui::IsKeyPressed(ImGuiKey_W, false)) ed.tool = Tool::Move;
         if (ImGui::IsKeyPressed(ImGuiKey_E, false)) ed.tool = Tool::Rotate;
         if (ImGui::IsKeyPressed(ImGuiKey_R, false)) ed.tool = Tool::Scale;
+        if (ImGui::IsKeyPressed(ImGuiKey_T, false)) ed.tool = Tool::Paint;
     }
 }

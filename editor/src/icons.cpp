@@ -86,6 +86,20 @@ void draw_icon(ImDrawList *dl, Icon icon, ImVec2 c, float size, ImU32 col) {
     case Icon::Entity:
         dl->AddRect(ImVec2(c.x - h * 0.6f, c.y - h * 0.6f), ImVec2(c.x + h * 0.6f, c.y + h * 0.6f), col, 2, th, ImDrawFlags_None);
         break;
+    case Icon::Brush:
+        dl->AddLine(ImVec2(c.x + h * 0.8f, c.y - h * 0.8f), ImVec2(c.x - h * 0.1f, c.y + h * 0.1f), col, th * 1.6f);
+        dl->AddCircleFilled(ImVec2(c.x - h * 0.4f, c.y + h * 0.45f), h * 0.42f, col);
+        break;
+    case Icon::Particles:
+        dl->AddCircleFilled(ImVec2(c.x, c.y + h * 0.5f), h * 0.3f, col);
+        dl->AddCircleFilled(ImVec2(c.x - h * 0.5f, c.y - h * 0.1f), h * 0.2f, col);
+        dl->AddCircleFilled(ImVec2(c.x + h * 0.4f, c.y - h * 0.3f), h * 0.22f, col);
+        dl->AddCircleFilled(ImVec2(c.x - h * 0.1f, c.y - h * 0.7f), h * 0.14f, col);
+        break;
+    case Icon::Tilemap:
+        for (int i = 0; i < 2; i++) for (int k = 0; k < 2; k++)
+            dl->AddRectFilled(ImVec2(c.x - h * 0.85f + k * h * 0.9f, c.y - h * 0.85f + i * h * 0.9f), ImVec2(c.x - h * 0.05f + k * h * 0.9f, c.y - h * 0.05f + i * h * 0.9f), col, 1.0f);
+        break;
     case Icon::Prefab:
         dl->AddRect(ImVec2(c.x - h * 0.5f, c.y - h * 0.25f), ImVec2(c.x + h * 0.9f, c.y + h * 0.85f), col, 1.0f, th);
         dl->AddRectFilled(ImVec2(c.x - h * 0.9f, c.y - h * 0.8f), ImVec2(c.x + h * 0.3f, c.y + h * 0.3f), col, 1.0f);

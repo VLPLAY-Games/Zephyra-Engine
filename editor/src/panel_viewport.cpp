@@ -5,6 +5,8 @@
 #include <cfloat>
 #include <filesystem>
 
+static int g_hover_cell_x = -1, g_hover_cell_y = -1;   // tilemap cell under the cursor (previous frame), for the highlight
+
 namespace {
 
 enum class Handle { None, MoveX, MoveY, MoveXY, Rotate, ScaleX, ScaleY, ScaleXY };
@@ -250,6 +252,43 @@ void draw_world_overlays() {
                 z_draw_circle_outline(c, d->collider.radius * sc, col, 32);
             }
         }
+        if ((d->mask & Z_COMP_TILEMAP) && d->tilemap.tiles && sel) {
+            const ZTilemap &tm = d->tilemap;
+            ZMat4 w = z_entity_world_matrix(&ed.scene, e);
+            float cs = tm.cell_size > 0 ? tm.cell_size : 1.0f;
+            ZColor grid = {1, 1, 1, 0.13f};
+            if (cs * ed.cam_zoom >= 10.0f) {
+                for (int x = 0; x <= tm.width; x++) z_draw_line(z_mat4_point(w, z_v2(x * cs, 0)), z_mat4_point(w, z_v2(x * cs, tm.height * cs)), grid);
+                for (int y = 0; y <= tm.height; y++) z_draw_line(z_mat4_point(w, z_v2(0, y * cs)), z_mat4_point(w, z_v2(tm.width * cs, y * cs)), grid);
+            }
+            ZMat4 bounds = z_mat4_mul(w, z_mat4_trs(z_v2(tm.width * cs * 0.5f, tm.height * cs * 0.5f), 0, z_v2(1, 1)));
+            z_draw_rect_outline(bounds, z_v2(tm.width * cs, tm.height * cs), (ZColor){1, 0.85f, 0.3f, 0.9f});
+            if (tm.collide) {
+                int cnt = z_tilemap_collision_rects(&tm, nullptr, 0);
+                std::vector<ZRect> rects((size_t)cnt + 1);
+                z_tilemap_collision_rects(&tm, rects.data(), cnt);
+                for (int i = 0; i < cnt; i++) {
+                    ZMat4 rm = z_mat4_mul(w, z_mat4_trs(z_v2((rects[i].x + rects[i].w * 0.5f) * cs, (rects[i].y + rects[i].h * 0.5f) * cs), 0, z_v2(1, 1)));
+                    z_draw_rect_outline(rm, z_v2(rects[i].w * cs, rects[i].h * cs), (ZColor){0.35f, 1, 0.4f, 0.8f});
+                }
+            }
+            if (ed.tool == Tool::Paint && g_hover_cell_x >= 0) {
+                ZMat4 hm = z_mat4_mul(w, z_mat4_trs(z_v2((g_hover_cell_x + 0.5f) * cs, (g_hover_cell_y + 0.5f) * cs), 0, z_v2(1, 1)));
+                z_draw_rect_outline(hm, z_v2(cs, cs), (ZColor){1, 1, 1, 1});
+            }
+        }
+        if ((d->mask & Z_COMP_PARTICLES) && sel) {
+            ZMat4 w = z_entity_world_matrix(&ed.scene, e);
+            ZVec2 o = z_v2(w.m[12], w.m[13]);
+            float base = atan2f(w.m[1], w.m[0]) + d->particles.angle * Z_DEG2RAD, half = d->particles.spread * 0.5f * Z_DEG2RAD, len = 1.2f;
+            ZColor c = {1, 0.7f, 0.2f, 0.9f};
+            z_draw_line(o, z_v2_add(o, z_v2(cosf(base) * len, sinf(base) * len)), c);
+            if (d->particles.spread < 359) {
+                z_draw_line(o, z_v2_add(o, z_v2(cosf(base - half) * len, sinf(base - half) * len)), (ZColor){1, 0.7f, 0.2f, 0.45f});
+                z_draw_line(o, z_v2_add(o, z_v2(cosf(base + half) * len, sinf(base + half) * len)), (ZColor){1, 0.7f, 0.2f, 0.45f});
+            }
+            if (d->particles.radius > 0) z_draw_circle_outline(o, d->particles.radius, (ZColor){1, 0.7f, 0.2f, 0.6f}, 24);
+        }
         if (sel && (d->mask & Z_COMP_SPRITE))
             z_draw_rect_outline(z_entity_world_matrix(&ed.scene, e), z_entity_sprite_size(&ed.scene, e), (ZColor){1, 0.78f, 0.2f, 1});
     }
@@ -339,11 +378,14 @@ void panel_scene_view() {
     bool has_sel = z_entity_valid(&ed.scene, ed.selected);
     GizmoFrame gf{};
     Handle hover = Handle::None;
-    if (has_sel && ed.show_gizmos && ed.tool != Tool::Hand) {
+    ZEntityData *sel_data = has_sel ? z_entity_get(&ed.scene, ed.selected) : nullptr;
+    bool paint_mode = ed.tool == Tool::Paint && sel_data && (sel_data->mask & Z_COMP_TILEMAP) && ed.play == PlayState::Edit;
+    bool gizmo_tool = ed.tool != Tool::Hand && ed.tool != Tool::Paint;
+    if (has_sel && ed.show_gizmos && gizmo_tool) {
         gf = gizmo_frame(v, ed.selected);
         if (hovered && g_drag.handle == Handle::None && !io.KeyAlt) hover = hit_test(v, gf, mouse);
     }
-    if (ImGui::IsItemActivated() && io.MouseDown[0] && !io.KeyAlt && ed.tool != Tool::Hand) {
+    if (ImGui::IsItemActivated() && io.MouseDown[0] && !io.KeyAlt && ed.tool != Tool::Hand && !paint_mode) {
         if (hover != Handle::None) begin_drag(v, gf, hover, mouse);
         else { g_drag = Drag(); g_drag.pick_pending = true; g_drag.press_screen = mouse; }
     }
@@ -369,7 +411,45 @@ void panel_scene_view() {
         ed.cam_pos = {m.m[12], m.m[13]};
     }
 
-    if (has_sel && ed.show_gizmos && ed.tool != Tool::Hand) {
+    // Tile painting
+    g_hover_cell_x = g_hover_cell_y = -1;
+    if (paint_mode && hovered && !io.KeyAlt) {
+        int cx, cy;
+        if (z_tilemap_cell_at(&ed.scene, ed.selected, v.screen_to_world(mouse), &cx, &cy)) {
+            g_hover_cell_x = cx; g_hover_cell_y = cy;
+            ZTilemap &tm = sel_data->tilemap;
+            bool down = io.MouseDown[0] && active, click = ImGui::IsMouseClicked(0) && active;
+            TileTool tool = ed.tile_tool;
+            if (io.KeyShift && tool == TileTool::Paint) tool = TileTool::Erase;
+            if (down && !io.MouseDown[1] && !io.MouseDown[2]) {
+                bool changed = false;
+                if (tool == TileTool::Paint) changed = z_tilemap_get(&tm, cx, cy) != ed.tile_selected && z_tilemap_set(&tm, cx, cy, ed.tile_selected);
+                else if (tool == TileTool::Erase) changed = z_tilemap_get(&tm, cx, cy) != Z_TILE_EMPTY && z_tilemap_set(&tm, cx, cy, Z_TILE_EMPTY);
+                else if (tool == TileTool::Fill && click) changed = z_tilemap_flood_fill(&tm, cx, cy, ed.tile_selected) > 0;
+                else if (tool == TileTool::Pick && click) { int t = z_tilemap_get(&tm, cx, cy); if (t >= 0) ed.tile_selected = t; }
+                if (changed) ed_mark_edited();
+            }
+            ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+        }
+    }
+    if (paint_mode) {   // tile tool bar
+        static const char *names[] = {"Paint", "Erase", "Fill", "Pick"};
+        ImVec2 p0(v.origin.x + 10, v.origin.y + 10);
+        dl->AddRectFilled(p0, ImVec2(p0.x + 330, p0.y + 34), IM_COL32(0, 0, 0, 150), 6);
+        ImGui::SetCursorScreenPos(ImVec2(p0.x + 6, p0.y + 4));
+        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(8, 2));
+        for (int i = 0; i < 4; i++) {
+            bool on = (int)ed.tile_tool == i;
+            if (on) ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.24f, 0.55f, 1.0f, 1));
+            if (ImGui::Button(names[i])) ed.tile_tool = (TileTool)i;
+            if (on) ImGui::PopStyleColor();
+            ImGui::SameLine();
+        }
+        ImGui::PopStyleVar();
+        ImGui::Text("tile %d  (shift = erase)", ed.tile_selected);
+    }
+
+    if (has_sel && ed.show_gizmos && gizmo_tool) {
         gf = gizmo_frame(v, ed.selected);
         draw_gizmo(dl, gf, hover);
     }
@@ -377,7 +457,7 @@ void panel_scene_view() {
 
     // Overlay: tool name + cursor coordinates.
     {
-        static const char *names[] = {"Hand", "Move", "Rotate", "Scale"};
+        static const char *names[] = {"Hand", "Move", "Rotate", "Scale", "Tile Paint"};
         char info[96];
         ZVec2 mw = v.screen_to_world(mouse);
         snprintf(info, sizeof info, "%s   |   %.0f%%   |   %.2f, %.2f", names[(int)ed.tool], ed.cam_zoom / 64.0f * 100.0f, hovered ? mw.x : ed.cam_pos.x, hovered ? mw.y : ed.cam_pos.y);
