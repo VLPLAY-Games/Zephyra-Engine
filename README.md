@@ -31,9 +31,39 @@ gained Z, X/Y rotation and Z scale (right-handed, Y up, cameras and lights look 
   **glTF 2.0** (`.gltf` / `.glb`, embedded or external buffers and textures). glTF brings node hierarchies, PBR material factors,
   base-colour and normal textures, **skins and keyframe animation** (translation / rotation / scale, linear and step; 64 joints per skin).
   Pick the clip in the Mesh Renderer, or script it with *Play Model Animation*.
-- **Materials:** PBR metallic / roughness, albedo, normal map, emission, UV tiling, transparency (sorted), double-sided, unlit.
-- **Lighting:** directional, point and spot lights plus ambient (Global light); soft 3x3 PCF **shadow maps**: one directional or spot
-  light and one **point light with a cube shadow map**; procedural sky with reflections on metals; ACES tone mapping; post-processing.
+- **Materials:** shared `.zmat` assets, graph-generated or custom GLSL material shaders, 16 vec4 parameters, four graph textures,
+  per-renderer property blocks, opaque / alpha-clip / sorted transparent modes, double-sided / unlit variants. The **Material /
+  Shader Graph** editor has node wiring, undo/redo, source view and an engine-rendered live preview. Vertex deformation and alpha
+  clipping use the same material code in color, depth and shadows; invalid shader edits retain the last successfully linked variant.
+- **Draw submission:** GPU instancing streams transforms and per-instance tint for compatible opaque/cutout meshes; explicit static
+  batching merges compatible geometry with UV2, normal and tangent preservation. Transparent and skinned geometry keeps its own
+  draw path. Counters expose actual geometry draws, instance groups and static batches across all geometry passes.
+- **Pipeline policy:** scene settings or `.zpipeline` assets control built-in passes, instancing/batching, batch size, exposure and
+  ACES / Reinhard / linear tone mapping. The per-view API accepts graph-tracked custom passes at six injection stages, with HDR,
+  depth, AO, shadows, caller output and a scratch target. See [material and pipeline examples](examples/materials/README.md).
+- **Render pipeline:** OpenGL 3.3 **Forward+** with CPU culling into 32×32 pixel tile frusta, up to 256 directional / point /
+  spot lights per view. A backend-independent **render graph** derives read/write dependencies, validates resource initialization
+  and cycles, and tracks resource lifetimes. Passes: IBL / baked resources → shadows → depth prepass → SSAO / bilateral filter → light lists →
+  sky / opaque → sorted transparent / particles → optional two-pass HDR bloom → post / present. Lighting and transparency accumulate in linear **RGBA16F**;
+  exposure, ACES tone mapping and gamma run once at the end. Camera bloom settings operate before tone mapping; existing colour
+  grading remains after it. Render targets are pooled for up to eight view sizes; light-list storage is reused.
+  `z_render3d_stats()` reports pass count, tile occupancy, shadow/probe/lightmap usage and capacity overflow.
+- **Lighting:** directional, point and spot lights plus ambient (Global light); 3×3 PCF **shadow maps** shared across up to eight lights / 32 depth-array layers.
+  Every directional light gets four stable, texel-snapped cascades with practical splits, cascade blending and distance fade;
+  point lights use six face projections, spots use one map. Resolution, distance, split lambda and depth/slope bias are configurable.
+- **IBL:** linear Radiance `.hdr` equirectangular environments (LDR images also accepted), diffuse SH9 convolution,
+  GGX-prefiltered specular cubemap mip chains and a split-sum BRDF LUT. Environment intensity / rotation affect sky, diffuse
+  lighting and reflections consistently; an empty path uses the procedural sky. Environment resources are cached per view setup.
+- **SSAO:** depth-reconstructed view-space normals, 24 hemisphere samples at half resolution and a depth-aware bilateral filter.
+  AO affects opaque indirect light, preserving direct lights, emission and transparent objects.
+- **Light probes:** add a **Light Probe (3D)** component; bake radiance SH9 from the scene through the CPU BVH tracer. Smooth spatial
+  blending supplies local diffuse lighting for moving objects, with environment fallback outside probe volumes. Up to 32 probes per view.
+- **Lightmaps:** static primitives, OBJ, static glTF parts and terrain can receive a linear irradiance atlas. The CPU baker traces
+  visibility, bake-only direct lights, environment light and optionally one diffuse bounce, including emissive surfaces. Meshes get
+  independent non-overlapping triangle UV2 charts with gutters; terrain reuses its unique heightfield UV domain. Multi-part models
+  share one versioned `.zlm` asset / GPU atlas. Geometry hashes and world transforms reject stale data after edits. Skinned, animated,
+  transparent and dynamic receivers are rejected. Bounced surface colour uses material factors; texture-driven colour bleeding and
+  multi-bounce path tracing are not implemented.
 - **3D physics** (`physics3d.h`): box / sphere / capsule / **terrain** colliders, `Rigidbody 3D` (static / dynamic / kinematic, rotation
   freeze for characters), impulse solver with friction and restitution, SAT box-box with face clipping, triggers and collision events
   (the same script events as 2D), layers, `z_physics3d_raycast` / `overlap_sphere` / `overlap_box` and frozen snapshots for many queries.
@@ -51,9 +81,53 @@ gained Z, X/Y rotation and Z scale (right-handed, Y up, cameras and lights look 
   picking; move / rotate / scale gizmos; collider, terrain, light and camera helpers; *Entity > 3D Object* (primitives, lights, terrain,
   navigation mesh, physics objects, 3D particles); templates *3D Scene* and *3D Empty*.
 - **Scripts:** *Get Position Z*, *Set Position / Translate / Rotate / Set Rotation / Set Scale 3D*, *Set Mesh Color*.
-- **Not in 3D yet:** mesh colliders and joints, sleeping and continuous collision for 3D bodies, cascaded / multiple shadows, image-based
-  lighting, LODs and occlusion culling, IK and animation blending, terrain texture layers painted by hand, navmesh polygons / crowds /
+- **Not in 3D yet:** mesh colliders and joints, sleeping and continuous collision for 3D bodies, LODs and occlusion culling, IK and animation blending, terrain texture layers painted by hand, navmesh polygons / crowds /
   off-mesh links, 2D sprites inside 3D scenes.
+
+The public entry points (`z_render3d_scene`, `z_scene_render_3d`, `z_scene_render_final`) use this pipeline automatically.
+`ZRenderView3D.exposure` is a linear multiplier (zero means 1); `bloom_intensity` enables HDR bloom with `bloom_threshold`.
+The output framebuffer must be single-sample with 24-bit depth, as created by `z_rt_set_depth`; rendering preserves its viewport
+and copies scene depth back for overlays. Tile culling conservatively retains the full camera depth range, including transparent
+surfaces; it does not read depth back to the CPU. Shadow storage grows to the required layer count, up to 32 layers and eight lights; excess shadow casters are reported
+in stats and retain unshadowed direct lighting. Lightmap mesh instances are cached up to 64 per view; model parts share atlas storage.
+
+Pipeline regression tests: `ctest --test-dir build -R render_pipeline --output-on-failure`. The GL test needs an accessible X11
+or Win32 display; CTest marks it skipped when a context cannot be created. It checks HDR alpha blending and bloom by reading
+pixels, depth transfer, viewport restoration, resizing, light-list overflow, lighting beyond eight lights, shadows and camera FX.
+
+### Material authoring
+
+Use **Window → Material / Shader Graph** or **Content Browser → + Add → Material / Shader Graph**. Open `.zmat` or
+`.zshadergraph` assets by double-clicking them. Drag output pins onto inputs; Alt-click disconnects; MMB pans, the wheel zooms,
+and **Frame All** fits the graph. The selected node exposes constants/parameters, texture slots and input connections. **Save All**
+saves shader and material; **Assign to Selected Mesh** saves and assigns the material. The Mesh Renderer Inspector has material
+selection, per-renderer parameters and **Static Batching**. **Project Settings → Render Pipeline (SRP)** edits scene policy or saves
+an asset; asset edits take effect after saving. `render_pipeline.h` exposes custom callback passes and `material.h` the CPU graph API.
+
+[Examples and shader ABI](examples/materials/README.md) document coordinate spaces, linear color, parameters, clipping, instancing
+eligibility and custom-pass resource ownership. Shader time is supplied by `ZRenderView3D.time`; camera helpers and editor views
+advance it automatically. Graphs are bounded to 128 nodes and reject cycles, invalid slots and fragment-only nodes in vertex output.
+The CPU lightmap baker does not execute custom material GLSL; deformed receivers disable baked maps and need a static proxy for baking.
+
+### Lighting tools and baking
+
+**Project Settings → Scene Lighting 3D** edits the current scene's HDR environment, shadow/CSM and SSAO settings. These are saved
+with the `.zscene`, independently of project settings. Add probes through the Inspector's **Add Component → Light Probe (3D)**;
+**Bake All Probes** captures the static scene. The Mesh Renderer and Terrain inspectors expose **Bake Lightmap** / **Bake Terrain
+Lightmap**, atlas size and sample count. Baking is synchronous offline work; dense scenes or large atlases can take time.
+Use **Reload Environment / Lightmaps** after changing assets externally. Save the scene after baking to retain assignments/probes.
+
+The API is in `lighting3d.h`: `z_lighting_bake_defaults`, `z_lighting_bake_probes`, `z_lighting_bake_lightmap` and
+`z_render3d_invalidate_lighting`. CPU baking requires no GL context, including textured glTF and terrain geometry. Use power-of-two
+atlases (32..2048), 16..4096 samples and a world-space ray bias suitable for the scene scale. General meshes need charts at least eight texels wide; an undersized atlas fails explicitly. Terrain atlas resolution is independent of terrain tessellation.
+`Light.bake_only` removes that light's runtime direct contribution; rebake both lightmaps and probes so static and moving objects
+receive its diffuse contribution. Other lights keep their runtime direct contribution while their bounced diffuse light may be baked.
+Baked maps/probes require rebaking after changes to static geometry, lighting or environment. Local specular reflection captures are
+not implemented; probes supply diffuse SH and specular reflections use the global environment.
+
+Validation: `ctest --test-dir build --output-on-failure`. `lighting3d` checks SH, GGX, cascade splits / stability, probe visibility,
+BVH shadowing, multi-part model and terrain lightmaps, stale assets and scene round trips. `lighting3d_gl` checks actual rendered
+pixels for shadows, HDR IBL, SSAO, probes and lightmaps. GL tests return skip code 77 when no window/context is available.
 
 ## Physics 2D
 

@@ -7,7 +7,7 @@ static int failures;
 
 int main(void) {
     for (int proj = 0; proj < 3; proj++) {
-        ZTilemap t;
+        ZTilemap t = {0};
         z_tilemap_init(&t, 9, 7);
         t.cell_size = 2.0f; t.projection = proj;
         int bad = 0;
@@ -35,7 +35,7 @@ int main(void) {
         z_tilemap_free(&t);
     }
     { /* iso layout facts */
-        ZTilemap t; z_tilemap_init(&t, 4, 4); t.cell_size = 4; t.projection = Z_TILEMAP_ISO;
+        ZTilemap t = {0}; z_tilemap_init(&t, 4, 4); t.cell_size = 4; t.projection = Z_TILEMAP_ISO;
         ZVec2 a = z_tilemap_cell_center(&t, 0, 0), b = z_tilemap_cell_center(&t, 1, 0), c = z_tilemap_cell_center(&t, 0, 1);
         CHECK(b.x > a.x && b.y > a.y && c.x < a.x && c.y > a.y, "x goes right/up, y goes left/up");
         z_tilemap_free(&t);

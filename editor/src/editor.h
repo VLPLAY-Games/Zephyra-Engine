@@ -87,6 +87,8 @@ struct Editor {
     bool graph_open = false, graph_dirty = false, show_graph = true;
     int graph_selected = -1;
 
+    bool show_material = false;
+
     // Animation clip editor
     ZAnimClip clip{};
     ZAnimController ctrl{};
@@ -121,6 +123,8 @@ struct Editor {
     // Assets
     std::string content_dir = "Assets";
     std::vector<std::string> image_assets;   // every image under Assets/ (cached)
+    std::vector<std::string> material_assets;
+    std::vector<std::string> shader_graph_assets;
     std::vector<std::string> graph_assets;   // every .zgraph under Assets/
     std::vector<std::string> audio_assets;   // .wav / .ogg
     std::vector<std::string> anim_assets;    // .zanim
@@ -259,3 +263,7 @@ static inline ImTextureID tex_id(const ZTexture &t) { return (ImTextureID)(intpt
 static inline ImVec2 to_im(ZVec2 v) { return ImVec2(v.x, v.y); }
 
 void ed_draw_create_menu(ZEntity parent);
+
+void panel_material();
+void panel_material_shutdown();
+bool ed_open_material(const std::string &path);

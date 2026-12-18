@@ -7,6 +7,7 @@
 #define STBI_ONLY_PNG
 #define STBI_ONLY_JPEG
 #define STBI_ONLY_BMP
+#define STBI_ONLY_HDR
 #define STBI_ONLY_TGA
 #include "stb_image.h"
 
@@ -451,3 +452,5 @@ void z_draw_circle_outline(ZVec2 c, float r, ZColor col, int seg) {
         prev = p;
     }
 }
+
+float *z_image_load_rgbf(const char *path, int *w, int *h) { int channels; return stbi_loadf(path, w, h, &channels, 3); }

@@ -3,6 +3,8 @@
 #define ZEPHYRA_SCENE_H
 
 #include "zephyra/renderer.h"
+#include "zephyra/lighting3d_types.h"
+#include "zephyra/render_pipeline.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -30,7 +32,8 @@ typedef enum ZComponentBit {
     Z_COMP_COLLIDER3D = 1u << 14,
     Z_COMP_BODY3D = 1u << 15,
     Z_COMP_TERRAIN = 1u << 16,
-    Z_COMP_NAVMESH = 1u << 17
+    Z_COMP_NAVMESH = 1u << 17,
+    Z_COMP_LIGHT_PROBE = 1u << 18
 } ZComponentBit;
 
 /* Position / rotation / scale. 2D scenes only use the first three fields. In 3D, `rotation` is the rotation around Z and
@@ -296,6 +299,7 @@ typedef struct ZLight {
     float cone_soft;            /* spot edge softness, degrees */
     bool shadows;               /* occluded by shadow-casting colliders / tilemaps */
     float softness;             /* radius of the light source in world units: > 0 gives soft shadow edges (penumbra) */
+    bool bake_only;             /* 3D: direct light is baked into lightmaps/probes, omitted at runtime */
 } ZLight;
 
 typedef enum ZJointType {
@@ -336,6 +340,11 @@ typedef struct ZMeshRenderer {
     char anim[48];
     float anim_time, anim_speed;
     bool anim_playing, anim_loop;
+    char lightmap[256];         /* baked .zlm irradiance + generated UV2, empty = dynamic */
+    char material[256];         /* shared .zmat asset; empty uses inline PBR fields */
+    uint32_t material_overrides;
+    float material_parameters[16][4]; /* per-renderer property block; x/xyz/rgba conventions match graphs */
+    bool static_batch;         /* explicitly allow merging immutable, non-skinned geometry */
 } ZMeshRenderer;
 
 /* Heightfield terrain, centred on the entity (x / z in -size/2..size/2), heights 0..height upwards. Heights come from a .zheight file
@@ -353,6 +362,7 @@ typedef struct ZTerrain3D {
     char texture[256];                  /* optional detail texture multiplied over the colours, tiled `tiling` times */
     float tiling;
     float roughness;
+    char lightmap[256];         /* optional baked irradiance atlas */
 } ZTerrain3D;
 
 /* Navigation Mesh component: the box (centred on the entity) in which walkable ground is baked, plus the agent shape. */
@@ -413,6 +423,7 @@ typedef struct ZEntityData {
     ZBody3D body3d;
     ZTerrain3D terrain;
     ZNavMeshSettings navmesh;
+    ZLightProbe light_probe;
 } ZEntityData;
 
 typedef struct ZScene {
@@ -423,6 +434,9 @@ typedef struct ZScene {
     int free_count, free_capacity;
     ZEntity root_first;       /* first root entity (linked through next_sibling) */
     ZEntity root_last;
+    ZLighting3D lighting3d;
+    ZRenderPipelineSettings render_settings;
+    char render_pipeline[256];  /* optional .zpipeline; empty uses render_settings */
 } ZScene;
 
 void z_scene_init(ZScene *s, const char *name);

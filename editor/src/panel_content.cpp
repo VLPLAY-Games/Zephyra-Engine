@@ -71,6 +71,11 @@ void panel_content() {
         if (ImGui::MenuItem("Timeline")) ed_create_timeline(ed.content_dir + "/NewTimeline.ztimeline");
         if (ImGui::MenuItem("Animation Clip")) ed_create_clip(ed.content_dir + "/NewAnimation.zanim");
         if (ImGui::MenuItem("Animator Controller")) ed_create_ctrl(ed.content_dir + "/NewController.zctrl");
+        if (ImGui::MenuItem("Material / Shader Graph")) {
+            std::string shader=ed.content_dir+"/NewShader.zshadergraph",path=ed.content_dir+"/NewMaterial.zmat";
+            if(!fs::exists(shader)&&!fs::exists(path)) { ZMaterialGraph graph; z_material_graph_init(&graph,"New Shader"); ZMaterial material; z_material_defaults(&material); material.shader_kind=Z_MATERIAL_GRAPH; snprintf(material.shader,256,"%s",shader.c_str()); if(z_material_graph_save(&graph,shader.c_str())&&z_material_save(&material,path.c_str())) { ed_open_material(path); ed_rescan_assets(true); } }
+            else ed_open_material(path);
+        }
         if (ImGui::MenuItem("Visual Script")) ed_create_graph(ed.content_dir + "/NewScript.zgraph");
         if (ImGui::MenuItem("Scene")) {
             std::string path = ed.content_dir + "/NewScene.zscene";
@@ -155,6 +160,7 @@ void panel_content() {
         if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(0)) {
             if (it.dir) ed.content_dir = gp;
             else if (icon == Icon::Scene) { ed_stop(); ed_open_scene(gp); }
+            else if (it.path.extension()==".zmat"||it.path.extension()==".zshadergraph") ed_open_material(gp);
             else if (icon == Icon::Graph) ed_open_graph(gp);
             else if (icon == Icon::Animation) { if (gp.size() > 6 && gp.compare(gp.size() - 6, 6, ".zctrl") == 0) ed_open_ctrl(gp); else ed_open_clip(gp); }
             else if (icon == Icon::Timeline) ed_open_timeline(gp);

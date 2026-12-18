@@ -24,6 +24,9 @@ bool z_terrain_raycast(const ZTerrain3D *t, ZMat4 world, ZMat4 inv, ZVec3 origin
 /* Raises (strength > 0) or lowers a soft round brush at local x / z (radius in world units). */
 void z_terrain_brush(const ZTerrain3D *t, float lx, float lz, float radius, float strength);
 
+/* Independent geometry for offline baking, without GL; release with z_mesh_free. */
+ZMesh *z_terrain_build_mesh(const ZTerrain3D *t);
+
 /* Render data (cached): mesh in local space and the baked colour texture. */
 const ZMesh *z_terrain_mesh(const ZTerrain3D *t);
 const ZTexture *z_terrain_color_texture(const ZTerrain3D *t);

@@ -177,6 +177,7 @@ Icon icon_for_path(const std::string &path, bool is_dir) {
     };
     if (ends(".png") || ends(".jpg") || ends(".jpeg") || ends(".bmp") || ends(".tga")) return Icon::Image;
     if (ends(".zscene")) return Icon::Scene;
+    if (ends(".zmat") || ends(".zshadergraph")) return Icon::Graph;
     if (ends(".zgraph")) return Icon::Graph;
     if (ends(".zprefab")) return Icon::Prefab;
     if (ends(".ztimeline")) return Icon::Timeline;

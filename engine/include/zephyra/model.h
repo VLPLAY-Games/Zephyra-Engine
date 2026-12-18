@@ -46,6 +46,8 @@ const ZModel *z_model_get(const char *path);          /* cached; NULL when missi
 void z_model_cache_clear(void);
 bool z_model_is_path(const char *path);               /* ends with .gltf or .glb */
 ZModel *z_model_load(const char *path);                /* uncached (tests) */
+/* Geometry/material factors without uploading textures; safe for offline tools. */
+ZModel *z_model_load_cpu(const char *path);
 void z_model_free(ZModel *m);
 int  z_model_anim_index(const ZModel *m, const char *name);   /* -1 if missing */
 

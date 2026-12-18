@@ -1,4 +1,5 @@
 #include "zephyra/scene.h"
+#include "zephyra/lighting3d.h"
 #include "scene_internal.h"
 #include "zephyra/animation.h"
 #include "zephyra/tilemap.h"
@@ -13,6 +14,8 @@ static int slot_index(ZEntity e) { return (int)(e & INDEX_MASK) - 1; }
 
 void z_scene_init(ZScene *s, const char *name) {
     memset(s, 0, sizeof *s);
+    z_lighting3d_defaults(&s->lighting3d);
+    z_render_pipeline_defaults(&s->render_settings);
     snprintf(s->name, sizeof s->name, "%s", name ? name : "Untitled");
 }
 
@@ -153,6 +156,7 @@ ZEntity z_entity_copy_tree(ZScene *dst, const ZScene *src, ZEntity src_root, ZEn
     d->override_mask = copy.override_mask;
     d->particles = copy.particles; d->particles.pending_burst = 0;
     d->light = copy.light;
+    d->light_probe = copy.light_probe;
     d->joint = copy.joint;
     d->mesh = copy.mesh;
     d->collider3d = copy.collider3d;
@@ -412,7 +416,7 @@ void z_entity_add_timeline(ZEntityData *d) {
 
 void z_entity_add_light(ZEntityData *d, ZLightType type) {
     d->mask |= Z_COMP_LIGHT;
-    d->light = (ZLight){type, {1, 0.95f, 0.8f, 1}, 1.0f, 5.0f, 1.4f, 0, 70, 12, false, 0};
+    d->light = (ZLight){type, {1, 0.95f, 0.8f, 1}, 1.0f, 5.0f, 1.4f, 0, 70, 12, false, 0, false};
     if (type == Z_LIGHT_GLOBAL) { d->light.color = (ZColor){0.32f, 0.36f, 0.5f, 1}; d->light.radius = 0; }
 }
 
@@ -631,6 +635,10 @@ static void out_printf(Out *o, const char *fmt, ...) {
 
 /* Component lines of an entity; `only` = one Z_COMP_* bit, or 0 for all of them. */
 static void write_comps(Out *o, const ZEntityData *d, uint32_t only) {
+    if ((d->mask & Z_COMP_LIGHT_PROBE) && (!only || only == Z_COMP_LIGHT_PROBE)) {
+        out_printf(o, "lightprobe %g %g %d\n", d->light_probe.radius, d->light_probe.intensity, d->light_probe.baked);
+        for (int i = 0; i < 9; i++) out_printf(o, "probesh %d %.9g %.9g %.9g\n", i, d->light_probe.sh[i].x, d->light_probe.sh[i].y, d->light_probe.sh[i].z);
+    }
     if ((d->mask & Z_COMP_SPRITE) && (!only || only == Z_COMP_SPRITE)) {
         const ZSprite *sp = &d->sprite;
         out_printf(o, "sprite %g %g %g %g %g %g %g %d %d %d %d \"%s\"%s%s%s\n", sp->color.r, sp->color.g, sp->color.b, sp->color.a,
@@ -692,6 +700,7 @@ static void write_comps(Out *o, const ZEntityData *d, uint32_t only) {
     if ((d->mask & Z_COMP_LIGHT) && (!only || only == Z_COMP_LIGHT))
         out_printf(o, "light %d %g %g %g %g %g %g %g %g %g %g %d %g\n", d->light.type, d->light.color.r, d->light.color.g, d->light.color.b, d->light.color.a,
                    d->light.intensity, d->light.radius, d->light.falloff, d->light.angle, d->light.cone, d->light.cone_soft, d->light.shadows, d->light.softness);
+    if ((d->mask & Z_COMP_LIGHT) && (!only || only == Z_COMP_LIGHT)) out_printf(o, "lightbaked %d\n", d->light.bake_only);
     if ((d->mask & Z_COMP_COLLIDER3D) && (!only || only == Z_COMP_COLLIDER3D)) {
         const ZCollider3D *c = &d->collider3d;
         out_printf(o, "collider3d %d %g %g %g %g %g %g %g %g %d %g %g %d %u\n", c->shape, c->size.x, c->size.y, c->size.z, c->radius, c->height, c->offset.x, c->offset.y,
@@ -711,11 +720,16 @@ static void write_comps(Out *o, const ZEntityData *d, uint32_t only) {
         const ZBody3D *b = &d->body3d;
         out_printf(o, "body3d %d %g %g %g %g %d %d %d\n", b->type, b->mass, b->gravity_scale, b->linear_drag, b->angular_drag, b->freeze_rot[0], b->freeze_rot[1], b->freeze_rot[2]);
     }
+    if ((d->mask & Z_COMP_TERRAIN) && d->terrain.lightmap[0] && (!only || only == Z_COMP_TERRAIN)) out_printf(o, "terrainlightmap \"%s\"\n", d->terrain.lightmap);
     if ((d->mask & Z_COMP_MESH) && (!only || only == Z_COMP_MESH)) {
         const ZMeshRenderer *m = &d->mesh;
         out_printf(o, "mesh %g %g %g %g %g %g %g %g %g %g %g %g %d %d %d %d \"%s\" \"%s\" \"%s\"\n", m->color.r, m->color.g, m->color.b, m->color.a,
                    m->metallic, m->roughness, m->emissive.r, m->emissive.g, m->emissive.b, m->uv_scale.x, m->uv_scale.y, m->emissive.a,
                    m->cast_shadow, m->receive_shadow, m->double_sided, m->unlit, m->mesh, m->texture, m->normal_map);
+        if (m->material[0]) out_printf(o, "material \"%s\"\n", m->material);
+        out_printf(o, "meshbatch %d\n", m->static_batch);
+        for(int i=0;i<16;i++) if(m->material_overrides&(1u<<i)) out_printf(o, "materialparam %d %.9g %.9g %.9g %.9g\n",i,m->material_parameters[i][0],m->material_parameters[i][1],m->material_parameters[i][2],m->material_parameters[i][3]);
+        if (m->lightmap[0]) out_printf(o, "lightmap \"%s\"\n", m->lightmap);
         if (m->anim[0]) out_printf(o, "meshanim %g %d %d \"%s\"\n", m->anim_speed, m->anim_playing, m->anim_loop, m->anim);
     }
     if ((d->mask & Z_COMP_JOINT) && (!only || only == Z_COMP_JOINT))
@@ -780,6 +794,13 @@ bool z_scene_save(const ZScene *s, const char *path) {
     FILE *f = fopen(path, "wb");
     if (!f) { Z_ERROR("Cannot write scene '%s'", path); return false; }
     fprintf(f, "ZSCENE 1\nscene \"%s\"\n", s->name);
+    const ZLighting3D *l = &s->lighting3d;
+    fprintf(f, "lighting3d %.9g %.9g %d %d %.9g %.9g %.9g %d %.9g %.9g %.9g %.9g \"%s\"\n",
+            l->environment_intensity, l->environment_rotation, l->environment_sky, l->ssao, l->ssao_radius, l->ssao_bias, l->ssao_strength,
+            l->shadow_resolution, l->shadow_distance, l->cascade_lambda, l->shadow_bias, l->shadow_normal_bias, l->environment);
+    const ZRenderPipelineSettings *p = &s->render_settings;
+    fprintf(f, "renderpolicy %d %d %d %d %d %d %d %d %d %d %.9g\n", p->shadows,p->depth_prepass,p->ssao,p->sky,p->transparent,p->bloom,p->instancing,p->static_batching,p->batch_limit,p->tone_mapping,p->exposure);
+    fprintf(f, "renderpipeline \"%s\"\n", s->render_pipeline);
     int next = 0;
     Out o = {f, NULL, 0, 0};
     for (ZEntity e = s->root_first; e; e = z_entity_get_const(s, e)->next_sibling) write_entity(&o, s, e, -1, &next);
@@ -833,6 +854,19 @@ bool z_scene_load(ZScene *s, const char *path) {
             header = true;
         } else if (strncmp(line, "scene ", 6) == 0) {
             if (read_quoted(line, name, sizeof name)) snprintf(fresh.name, sizeof fresh.name, "%.63s", name);
+        } else if (strncmp(line, "lighting3d ", 11) == 0) {
+            ZLighting3D *l = &fresh.lighting3d; int sky = 1, ao = 1;
+            sscanf(line + 11, "%f %f %d %d %f %f %f %d %f %f %f %f", &l->environment_intensity, &l->environment_rotation, &sky, &ao,
+                   &l->ssao_radius, &l->ssao_bias, &l->ssao_strength, &l->shadow_resolution, &l->shadow_distance, &l->cascade_lambda, &l->shadow_bias, &l->shadow_normal_bias);
+            l->environment_sky = sky != 0; l->ssao = ao != 0; read_quoted(line, l->environment, sizeof l->environment);
+        } else if (strncmp(line, "renderpipeline ", 15) == 0) {
+            read_quoted(line, fresh.render_pipeline, sizeof fresh.render_pipeline);
+        } else if (strncmp(line, "renderpolicy ", 13) == 0) {
+            ZRenderPipelineSettings p; int flags[8],limit,tone; float exposure;
+            if(sscanf(line+13,"%d %d %d %d %d %d %d %d %d %d %f",&flags[0],&flags[1],&flags[2],&flags[3],&flags[4],&flags[5],&flags[6],&flags[7],&limit,&tone,&exposure)==11) {
+                p=(ZRenderPipelineSettings){flags[0]!=0,flags[1]!=0,flags[2]!=0,flags[3]!=0,flags[4]!=0,flags[5]!=0,flags[6]!=0,flags[7]!=0,limit,(ZToneMapping)tone,exposure};
+                if(z_render_pipeline_validate(&p)) fresh.render_settings=p;
+            }
         } else if (strncmp(line, "entity ", 7) == 0) {
             int id, parent, active;
             if (sscanf(line + 7, "%d %d %d", &id, &parent, &active) != 3 || !read_quoted(line, name, sizeof name)) continue;
@@ -844,7 +878,25 @@ bool z_scene_load(ZScene *s, const char *path) {
             if (id >= ids) ids = id + 1;
         } else if (cur) {
             ZEntityData *d = z_entity_get(&fresh, cur);
-            if (strncmp(line, "transform3 ", 11) == 0) {
+            if (strncmp(line, "lightprobe ", 11) == 0) {
+                z_entity_add_light_probe(d); int baked = 0;
+                sscanf(line + 11, "%f %f %d", &d->light_probe.radius, &d->light_probe.intensity, &baked); d->light_probe.baked = baked != 0;
+            } else if (strncmp(line, "probesh ", 8) == 0) {
+                int index; ZVec3 c;
+                if (sscanf(line + 8, "%d %f %f %f", &index, &c.x, &c.y, &c.z) == 4 && index >= 0 && index < 9) d->light_probe.sh[index] = c;
+            } else if (strncmp(line, "terrainlightmap ", 16) == 0) {
+                read_quoted(line, d->terrain.lightmap, sizeof d->terrain.lightmap);
+            } else if (strncmp(line, "material ", 9) == 0) {
+                read_quoted(line, d->mesh.material, sizeof d->mesh.material);
+            } else if (strncmp(line, "materialparam ", 14) == 0) {
+                int slot; float v[4]; if(sscanf(line+14,"%d %f %f %f %f",&slot,&v[0],&v[1],&v[2],&v[3])==5&&slot>=0&&slot<16) { d->mesh.material_overrides|=1u<<slot; memcpy(d->mesh.material_parameters[slot],v,sizeof v); }
+            } else if (strncmp(line, "meshbatch ", 10) == 0) {
+                int value=0; sscanf(line+10,"%d",&value); d->mesh.static_batch=value!=0;
+            } else if (strncmp(line, "lightmap ", 9) == 0) {
+                read_quoted(line, d->mesh.lightmap, sizeof d->mesh.lightmap);
+            } else if (strncmp(line, "lightbaked ", 11) == 0) {
+                int baked = 0; sscanf(line + 11, "%d", &baked); d->light.bake_only = baked != 0;
+            } else if (strncmp(line, "transform3 ", 11) == 0) {
                 sscanf(line + 11, "%f %f %f %f", &d->transform.z, &d->transform.rot_x, &d->transform.rot_y, &d->transform.scale_z);
             } else if (strncmp(line, "transform ", 10) == 0) {
                 sscanf(line + 10, "%f %f %f %f %f", &d->transform.position.x, &d->transform.position.y,

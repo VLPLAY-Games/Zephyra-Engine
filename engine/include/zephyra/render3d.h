@@ -1,5 +1,5 @@
-/* Zephyra Engine - 3D renderer: PBR (metallic / roughness) materials, directional / point / spot lights,
- * one shadow map (directional or spot), procedural sky, transparent meshes. Needs the GL context. */
+/* Zephyra Engine - graph-driven Forward+ PBR renderer with linear HDR,
+ * directional / spot and point shadows, sky and transparency. Needs a GL context. */
 #ifndef ZEPHYRA_RENDER3D_H
 #define ZEPHYRA_RENDER3D_H
 
@@ -16,10 +16,23 @@ typedef struct ZRenderView3D {
     bool sky;               /* draw the gradient sky instead of a flat clear colour */
     bool wireframe;
     bool default_light;     /* editor view: a headlight-like sun and some ambient when the scene has no lights */
+    float exposure;         /* linear multiplier; zero selects 1.0 */
+    const ZRenderPipeline *pipeline; /* optional per-view policy and extension passes */
+    float time;              /* material shader time; zero is a deterministic static frame */
+    float bloom_intensity, bloom_threshold; /* HDR bloom; intensity zero disables */
 } ZRenderView3D;
 
-/* Renders every Mesh component into the bound framebuffer (w x h pixels, must have a depth buffer): clears colour and
- * depth, draws the sky, shadow pass, opaque meshes, then transparent ones back to front. */
+/* Forward+ graph: IBL/probes/lightmaps, CSM/multiple shadows, depth prepass,
+ * SSAO/filter, tile lists, opaque, transparent,
+ * optional HDR bloom, ACES tone mapping and gamma. Output goes to the bound
+ * single-sample framebuffer (depth24 required); caller viewport is preserved.
+ * Internal RGBA16F/depth storage is reused and resized for each view. */
+typedef struct ZRender3DStats {
+    int passes, lights, dropped_lights, tiles, light_indices, max_lights_per_tile;
+    int mesh_draw_calls, instance_draw_calls, instances, batched_meshes, batch_draw_calls, material_switches, shader_compiles, shader_errors, material_fallbacks;
+    int shadow_lights, shadow_maps, dropped_shadow_lights, probes, dropped_probes, lightmapped_meshes, dropped_lightmaps;
+} ZRender3DStats;
+ZRender3DStats z_render3d_stats(void);
 void z_render3d_scene(const ZScene *s, const ZRenderView3D *v, int w, int h);
 
 /* View for a scene camera entity (perspective). */
@@ -33,6 +46,11 @@ ZEntity z_scene_pick_mesh(const ZScene *s, ZVec3 origin, ZVec3 dir, float *out_d
 /* World-space bounds of an entity's mesh. false when it has no mesh. */
 bool z_entity_mesh_bounds(const ZScene *s, ZEntity e, ZVec3 *bmin, ZVec3 *bmax);
 
+/* Releases IBL and baked-lightmap caches after externally editing / baking assets. */
+void z_render3d_invalidate_lighting(void);
+const char *z_render3d_material_error(const char *material_path);
+/* Retry failed assets while retaining the last successfully linked programs. */
+void z_render3d_reload_materials(void);
 void z_render3d_shutdown(void);
 
 #ifdef __cplusplus

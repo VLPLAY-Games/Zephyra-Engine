@@ -1,4 +1,5 @@
 #include "zephyra/postfx.h"
+#include "zephyra/render3d.h"
 
 #include <stdio.h>
 
@@ -156,7 +157,7 @@ void z_scene_render_final(const ZScene *s, ZEntity cam, int w, int h) {
         z_scene_render_lit(s, vp, w, h);
     }
 
-    bool bloom = fx->bloom && fx->bloom_intensity > 0;
+    bool bloom = !three_d && fx->bloom && fx->bloom_intensity > 0; /* 3D bloom runs in linear HDR before tone mapping. */
     glDisable(GL_BLEND);
     if (bloom) {                                 /* 2. bright pass + blur at half resolution */
         int hw = w / 2 > 1 ? w / 2 : 1, hh = h / 2 > 1 ? h / 2 : 1;

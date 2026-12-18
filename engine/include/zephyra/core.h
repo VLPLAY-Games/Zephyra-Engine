@@ -44,6 +44,8 @@ void  z_free(void *p);
 /* Reads a whole file. Returned buffer is NUL terminated; free with z_free. */
 char *z_read_file(const char *path, size_t *out_size);
 bool  z_write_file(const char *path, const void *data, size_t size);
+/* Atomically replaces a filesystem file with a sibling temporary file. */
+bool  z_replace_file(const char *temporary, const char *destination);
 bool  z_file_exists(const char *path);
 
 /* Asset archives (.zpak). Once mounted, z_read_file / z_file_exists look into the archives before the disk, so a

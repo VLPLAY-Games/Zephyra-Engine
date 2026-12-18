@@ -1317,7 +1317,7 @@ void ed_rescan_assets(bool force) {
     if (!force && now - ed.assets_scanned_at < 2.0) return;
     ed.assets_scanned_at = now;
     ed.image_assets.clear();
-    ed.graph_assets.clear();
+    ed.graph_assets.clear(); ed.material_assets.clear(); ed.shader_graph_assets.clear();
     ed.audio_assets.clear();
     ed.anim_assets.clear();
     ed.ctrl_assets.clear();
@@ -1329,6 +1329,8 @@ void ed_rescan_assets(bool force) {
     for (fs::recursive_directory_iterator it("Assets", ec), end; !ec && it != end; it.increment(ec)) {
         if (!it->is_regular_file()) continue;
         std::string p = it->path().generic_string();
+        if(it->path().extension()==".zmat") { ed.material_assets.push_back(p); continue; }
+        if(it->path().extension()==".zshadergraph") { ed.shader_graph_assets.push_back(p); continue; }
         Icon ic = icon_for_path(p, false);
         if (z_model_is_path(p.c_str()) || (p.size() > 4 && p.compare(p.size() - 4, 4, ".obj") == 0)) { ed.model_assets.push_back(p); continue; }
         if (ic == Icon::Image) ed.image_assets.push_back(p);
@@ -1341,6 +1343,8 @@ void ed_rescan_assets(bool force) {
     }
     std::sort(ed.image_assets.begin(), ed.image_assets.end());
     std::sort(ed.graph_assets.begin(), ed.graph_assets.end());
+    std::sort(ed.material_assets.begin(),ed.material_assets.end());
+    std::sort(ed.shader_graph_assets.begin(),ed.shader_graph_assets.end());
     std::sort(ed.audio_assets.begin(), ed.audio_assets.end());
     std::sort(ed.anim_assets.begin(), ed.anim_assets.end());
     std::sort(ed.ctrl_assets.begin(), ed.ctrl_assets.end());
@@ -1667,6 +1671,7 @@ void ed_draw_menu_bar() {
             ImGui::MenuItem("Content Browser", nullptr, &ed.show_content);
             ImGui::MenuItem("Console", nullptr, &ed.show_console);
             ImGui::MenuItem("Visual Script", nullptr, &ed.show_graph);
+            ImGui::MenuItem("Material / Shader Graph", nullptr, &ed.show_material);
             ImGui::MenuItem("Animation Clip", nullptr, &ed.show_anim);
             if (ImGui::MenuItem("Animator Controller", nullptr, &ed.show_ctrl)) ed.focus_ctrl = ed.show_ctrl;
             ImGui::MenuItem("Timeline", nullptr, &ed.show_timeline);

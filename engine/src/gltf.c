@@ -131,6 +131,7 @@ static unsigned char *base64_decode(const char *s, size_t *out_len) {
 typedef struct Buf { unsigned char *data; size_t size; } Buf;
 
 typedef struct Ctx {
+    bool cpu_only;
     const J *root;
     Buf *bufs; int nbufs;
     char dir[256];
@@ -231,6 +232,7 @@ bool z_model_is_path(const char *p) {
 }
 
 static ZTexture *load_texture(ZModel *m, const Ctx *c, int tex_index) {
+    if (c->cpu_only) return NULL;
     const J *tex = jat(jget(c->root, "textures"), tex_index);
     const J *img = jat(jget(c->root, "images"), jint(jget(tex, "source"), -1));
     if (!img) return NULL;
@@ -261,12 +263,12 @@ void z_model_free(ZModel *m) {
     z_free(m->parts); z_free(m->nodes); z_free(m->skins); z_free(m->anims); z_free(m->textures); z_free(m);
 }
 
-ZModel *z_model_load(const char *path) {
+static ZModel *model_load(const char *path, bool cpu_only) {
     size_t size;
     unsigned char *file = (unsigned char *)z_read_file(path, &size);
     if (!file) return NULL;
     Ctx c;
-    memset(&c, 0, sizeof c);
+    memset(&c, 0, sizeof c); c.cpu_only = cpu_only;
     const char *slash = strrchr(path, '/');
     if (slash) { size_t n = (size_t)(slash - path) + 1; if (n >= sizeof c.dir) n = sizeof c.dir - 1; memcpy(c.dir, path, n); }
     const char *json = (const char *)file;
@@ -464,6 +466,9 @@ ZModel *z_model_load(const char *path) {
     if (!m->part_count) { z_model_free(m); return NULL; }
     return m;
 }
+
+ZModel *z_model_load(const char *path) { return model_load(path, false); }
+ZModel *z_model_load_cpu(const char *path) { return model_load(path, true); }
 
 /* ---------------------------------------------------------------------- pose */
 

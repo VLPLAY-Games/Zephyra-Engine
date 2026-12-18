@@ -23,6 +23,12 @@ add_library(zephyra STATIC
   src/gltf.c
   src/terrain.c
   src/physics3d.c
+  src/render_graph.c
+  src/forward_plus.c
+  src/lighting3d.c
+  src/lighting3d_bake.c
+  src/material.c
+  src/render_pipeline.c
   src/render3d.c
   src/profiler.c
   src/pathfinding.c

@@ -19,6 +19,9 @@
 #include "zephyra/postfx.h"
 #include "zephyra/mesh.h"
 #include "zephyra/render3d.h"
+#include "zephyra/material.h"
+#include "zephyra/render_pipeline.h"
+#include "zephyra/lighting3d.h"
 #include "zephyra/model.h"
 #include "zephyra/nav.h"
 #include "zephyra/physics3d.h"
@@ -28,4 +31,6 @@
 #include "zephyra/localization.h"
 #include "zephyra/save.h"
 #include "zephyra/project.h"
+#include "zephyra/render_graph.h"
+#include "zephyra/forward_plus.h"
 #endif

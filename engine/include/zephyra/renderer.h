@@ -14,6 +14,8 @@ typedef struct ZTexture { uint32_t id; int width, height; } ZTexture;
 unsigned char *z_image_load_rgba(const char *path, int *width, int *height);
 unsigned char *z_image_decode_rgba(const void *data, size_t size, int *width, int *height);   /* PNG / JPEG / BMP / TGA from memory */
 void z_image_free(unsigned char *pixels);
+/* Linear RGB floats, including Radiance .hdr; release with z_image_free. */
+float *z_image_load_rgbf(const char *path, int *width, int *height);
 
 ZTexture z_texture_create(const void *rgba, int width, int height, bool filter);
 ZTexture z_texture_load(const char *path, bool filter); /* id == 0 on failure */

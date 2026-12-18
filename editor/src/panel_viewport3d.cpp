@@ -388,6 +388,7 @@ void panel_scene_view_3d() {
     {
         ZRenderView3D v;
         memset(&v, 0, sizeof v);
+        static double material_epoch=z_time_now(); v.time=(float)(z_time_now()-material_epoch);
         v.view = c.view; v.proj = c.proj; v.eye = c.eye;
         v.clear = {0.5f, 0.62f, 0.78f, 1}; v.sky = true; v.default_light = true;
         Z_PROF("render scene 3d") z_render3d_scene(&ed.scene, &v, w, h);

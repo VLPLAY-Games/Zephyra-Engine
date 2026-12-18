@@ -32,6 +32,9 @@ typedef void GLvoid;
 #define GL_SCISSOR_TEST 0x0C11
 #define GL_DEPTH_TEST 0x0B71
 #define GL_CULL_FACE 0x0B44
+#define GL_TEXTURE_2D_ARRAY 0x8C1A
+#define GL_TEXTURE_CUBE_MAP_SEAMLESS 0x884F
+#define GL_TEXTURE_MAX_LEVEL 0x813D
 #define GL_TEXTURE_CUBE_MAP 0x8513
 #define GL_TEXTURE_CUBE_MAP_POSITIVE_X 0x8515
 #define GL_TEXTURE_WRAP_R 0x8072
@@ -68,7 +71,17 @@ typedef void GLvoid;
 #define GL_CLAMP_TO_EDGE 0x812F
 #define GL_REPEAT 0x2901
 #define GL_RGBA 0x1908
+#define GL_RGBA16F 0x881A
+#define GL_RGBA32F 0x8814
+#define GL_R32UI 0x8236
+#define GL_RED_INTEGER 0x8D94
+#define GL_FRAMEBUFFER_SRGB 0x8DB9
+#define GL_EQUAL 0x0202
+#define GL_READ_FRAMEBUFFER 0x8CA8
+#define GL_DRAW_FRAMEBUFFER 0x8CA9
+#define GL_READ_FRAMEBUFFER_BINDING 0x8CAA
 #define GL_RGBA8 0x8058
+#define GL_RGB16F 0x881B
 #define GL_RGB 0x1907
 #define GL_UNPACK_ALIGNMENT 0x0CF5
 #define GL_ARRAY_BUFFER 0x8892
@@ -104,8 +117,14 @@ typedef void GLvoid;
     X(void, glBlendFunc, (GLenum, GLenum)) \
     X(void, glBlendFuncSeparate, (GLenum, GLenum, GLenum, GLenum)) \
     X(void, glDrawArrays, (GLenum, GLint, GLsizei)) \
+    X(void, glDrawElementsInstanced, (GLenum, GLsizei, GLenum, const GLvoid *, GLsizei)) \
+    X(void, glVertexAttribDivisor, (GLuint, GLuint)) \
+    X(void, glDisableVertexAttribArray, (GLuint)) \
     X(void, glDrawElements, (GLenum, GLsizei, GLenum, const GLvoid *)) \
     X(const unsigned char *, glGetString, (GLenum)) \
+    X(void, glGetFramebufferAttachmentParameteriv, (GLenum, GLenum, GLenum, GLint *)) \
+    X(void, glGetFloatv, (GLenum, GLfloat *)) \
+    X(void, glClearBufferfv, (GLenum, GLint, const GLfloat *)) \
     X(void, glGetIntegerv, (GLenum, GLint *)) \
     X(GLenum, glGetError, (void)) \
     X(void, glPixelStorei, (GLenum, GLint)) \
@@ -116,6 +135,9 @@ typedef void GLvoid;
     X(void, glActiveTexture, (GLenum)) \
     X(void, glTexParameteri, (GLenum, GLenum, GLint)) \
     X(void, glTexImage2D, (GLenum, GLint, GLint, GLsizei, GLsizei, GLint, GLenum, GLenum, const GLvoid *)) \
+    X(void, glTexImage3D, (GLenum, GLint, GLint, GLsizei, GLsizei, GLsizei, GLint, GLenum, GLenum, const GLvoid *)) \
+    X(void, glFramebufferTextureLayer, (GLenum, GLenum, GLuint, GLint, GLint)) \
+    X(void, glUniform3fv, (GLint, GLsizei, const GLfloat *)) \
     X(void, glTexSubImage2D, (GLenum, GLint, GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, const GLvoid *)) \
     X(void, glGenerateMipmap, (GLenum)) \
     X(GLuint, glCreateShader, (GLenum)) \
@@ -139,6 +161,9 @@ typedef void GLvoid;
     X(void, glUniform3f, (GLint, GLfloat, GLfloat, GLfloat)) \
     X(void, glUniform4fv, (GLint, GLsizei, const GLfloat *)) \
     X(void, glUniform1iv, (GLint, GLsizei, const GLint *)) \
+    X(GLboolean, glIsEnabled, (GLenum)) \
+    X(void, glColorMask, (GLboolean, GLboolean, GLboolean, GLboolean)) \
+    X(void, glBlitFramebuffer, (GLint, GLint, GLint, GLint, GLint, GLint, GLint, GLint, GLbitfield, GLenum)) \
     X(void, glDepthMask, (GLboolean)) \
     X(void, glDepthFunc, (GLenum)) \
     X(void, glCullFace, (GLenum)) \

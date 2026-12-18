@@ -1,5 +1,6 @@
 // Zephyra Editor entry point.
 #include "editor.h"
+#include "zephyra/gl.h"
 #include "stb_image_write.h"
 #include "project.h"
 
@@ -118,6 +119,7 @@ int main(int argc, char **argv) {
         frame_no++;
         if (autotest && frame_no == 30) {
             if (!strcmp(autotest, "graph")) ed_open_graph("Assets/Scripts/PlayerController.zgraph");
+            else if (!strcmp(autotest, "materials")) { ed_open_material("examples/materials/FloatingChecker.zmat"); }
             else if (!strcmp(autotest, "play")) ed_play();
             else if (!strcmp(autotest, "settings")) { ed.show_settings = true; ed.focus_settings = true; z_save_set_float("best", 12); z_save_set_string("player", "Ada"); }
             else if (!strcmp(autotest, "light") || !strcmp(autotest, "camera")) {
@@ -332,6 +334,7 @@ int main(int argc, char **argv) {
         panel_content();
         panel_console();
         panel_graph();
+        panel_material();
         panel_animation();
         panel_controller();
         panel_profiler();
@@ -353,10 +356,16 @@ int main(int argc, char **argv) {
         z_rt_bind(nullptr, w, h);
         z_renderer_clear({0.07f, 0.07f, 0.08f, 1});
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+        if(autotest && !strcmp(autotest,"materials") && frame_no==90) {
+            const char *path=getenv("ZEPHYRA_SMOKE_SCREENSHOT");
+            if(path) { std::vector<unsigned char> pixels((size_t)w*h*4); glReadPixels(0,0,w,h,GL_RGBA,GL_UNSIGNED_BYTE,pixels.data()); stbi_flip_vertically_on_write(1); stbi_write_png(path,w,h,4,pixels.data(),w*4); stbi_flip_vertically_on_write(0); }
+            ed.want_quit=true;
+        }
         z_prof_frame_end();
         z_window_swap(ed.window);
     }
 
+    panel_material_shutdown();
     ed_shutdown();
     ImGui_ImplOpenGL3_Shutdown();
     ImGui::DestroyContext();

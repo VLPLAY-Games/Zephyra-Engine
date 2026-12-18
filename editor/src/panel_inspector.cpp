@@ -204,6 +204,35 @@ void panel_inspector() {
     if (d->mask & Z_COMP_MESH) {
         if (component_header("Mesh Renderer", &remove_mesh, Icon::Sprite, Z_COMP_MESH) && begin_props("##mesh")) {
             ZMeshRenderer &m = d->mesh;
+            begin_row("Material Asset");
+            ed_rescan_assets(false);
+            if(ImGui::BeginCombo("##materialasset",m.material[0]?m.material:"Inline PBR")) {
+                if(ImGui::Selectable("Inline PBR",!m.material[0])) { m.material[0]=0; ed_mark_edited(); }
+                for(const auto &path:ed.material_assets) if(ImGui::Selectable(path.c_str(),path==m.material)) { snprintf(m.material,256,"%s",path.c_str()); ed_mark_edited(); }
+                ImGui::EndCombo();
+            }
+            if(ImGui::BeginDragDropTarget()) {
+                if(const ImGuiPayload *pl=ImGui::AcceptDragDropPayload("ASSET_PATH")) {
+                    std::string path=(const char *)pl->Data; if(std::filesystem::path(path).extension()==".zmat") { snprintf(m.material,256,"%s",path.c_str()); ed_mark_edited(); }
+                }
+                ImGui::EndDragDropTarget();
+            }
+            if(m.material[0]) {
+                begin_row("Edit Material"); if(ImGui::Button("Open Material / Shader Graph")) ed_open_material(m.material);
+                const char *error=z_render3d_material_error(m.material); if(error[0]) ImGui::TextWrapped("%s",error);
+                if(ImGui::TreeNode("Per-Renderer Parameters")) {
+                    ZMaterial asset; ZMaterialSource source={}; char diagnostic[Z_MATERIAL_ERROR]={0};
+                    if(z_material_load(&asset,m.material,diagnostic)&&z_material_source_load(&asset,&source,diagnostic)) for(int i=0;i<16;i++) {
+                        ImGui::PushID(i); bool enabled=(m.material_overrides&(1u<<i))!=0;
+                        std::string label=source.names[i][0]?source.names[i]:"Parameter "+std::to_string(i);
+                        if(ImGui::Checkbox(label.c_str(),&enabled)) { if(enabled) { m.material_overrides|=1u<<i; memcpy(m.material_parameters[i],(asset.parameter_overrides&(1u<<i))?asset.parameters[i]:source.defaults[i],sizeof m.material_parameters[i]); } else m.material_overrides&=~(1u<<i); ed_mark_edited(); }
+                        if(enabled&&ImGui::DragFloat4("##value",m.material_parameters[i],0.01f)) ed_mark_edited(); ImGui::PopID();
+                    }
+                    if(diagnostic[0]) ImGui::TextWrapped("%s",diagnostic); z_material_source_free(&source); ImGui::TreePop();
+                }
+            }
+            begin_row("Static Batching"); if(ImGui::Checkbox("##staticbatch",&m.static_batch)) ed_mark_edited();
+
             begin_row("Mesh");
             if (ImGui::BeginCombo("##meshsel", m.mesh)) {
                 for (int i = 0; i < z_mesh_primitive_count(); i++) {
@@ -258,10 +287,12 @@ void panel_inspector() {
             tex_row("Normal Map", m.normal_map, "##nrm");
             begin_row("Color");
             if (ImGui::ColorEdit4("##mcol", &m.color.r, ImGuiColorEditFlags_AlphaBar)) ed_mark_edited();
+            ImGui::BeginDisabled(m.material[0]!=0);
             begin_row("Metallic");
             if (ImGui::SliderFloat("##mmet", &m.metallic, 0, 1)) ed_mark_edited();
             begin_row("Roughness");
             if (ImGui::SliderFloat("##mrou", &m.roughness, 0, 1)) ed_mark_edited();
+            ImGui::EndDisabled();
             begin_row("Emission");
             if (ImGui::ColorEdit3("##memi", &m.emissive.r)) ed_mark_edited();
             begin_row("Emission Strength");
@@ -276,6 +307,26 @@ void panel_inspector() {
             if (ImGui::Checkbox("##mds", &m.double_sided)) ed_mark_edited();
             begin_row("Unlit");
             if (ImGui::Checkbox("##mun", &m.unlit)) ed_mark_edited();
+            begin_row("Baked Lightmap");
+            if (ImGui::InputText("##mlmap", m.lightmap, sizeof m.lightmap)) { ed_mark_edited(); z_render3d_invalidate_lighting(); }
+            begin_row("Bake Quality");
+            static int lightmap_size = 256, lightmap_samples = 128;
+            ImGui::InputInt("Atlas Size", &lightmap_size); ImGui::InputInt("Samples", &lightmap_samples);
+            lightmap_samples = std::clamp(lightmap_samples, 16, 4096);
+            const bool can_bake = !m.anim[0] && !m.anim_playing && m.color.a >= 0.99f && (!(d->mask & Z_COMP_BODY3D) || d->body3d.type == Z_BODY_STATIC);
+            ImGui::BeginDisabled(!can_bake);
+            static std::string bake_result;
+            if (ImGui::Button("Bake Lightmap", ImVec2(-FLT_MIN, 0))) {
+                ZLightingBakeOptions options; z_lighting_bake_defaults(&options); options.atlas_size = lightmap_size; options.samples = lightmap_samples;
+                std::string path = m.lightmap[0] ? m.lightmap : "Assets/Lighting/mesh_" + std::to_string(ed.selected) + ".zlm";
+                std::error_code error; auto parent = std::filesystem::path(path).parent_path();
+                if (!parent.empty()) std::filesystem::create_directories(parent, error);
+                if (!error && z_lighting_bake_lightmap(&ed.scene, ed.selected, path.c_str(), &options)) {
+                    bake_result = "Baked. Save the scene to keep the lightmap assignment."; ed_mark_edited(); z_render3d_invalidate_lighting();
+                } else bake_result = "Bake failed. Use a power-of-two atlas (32..2048); increase its size for dense meshes. Check the log.";
+            }
+            ImGui::EndDisabled();
+            if (!bake_result.empty()) ImGui::TextWrapped("%s", bake_result.c_str());
             ImGui::EndTable();
         }
     }
@@ -999,6 +1050,23 @@ void panel_inspector() {
             begin_row("Detail Texture");
             ImGui::TextDisabled("%s", t.texture[0] ? t.texture : "none");
             if (ImGui::BeginPopupContextItem("##tdet")) { for (auto &a : ed.image_assets) if (ImGui::Selectable(a.c_str())) { snprintf(t.texture, sizeof t.texture, "%s", a.c_str()); ed_mark_edited(); } if (ImGui::Selectable("None")) { t.texture[0] = 0; ed_mark_edited(); } ImGui::EndPopup(); }
+            begin_row("Baked Lightmap");
+            if (ImGui::InputText("##tlmap", t.lightmap, sizeof t.lightmap)) { ed_mark_edited(); z_render3d_invalidate_lighting(); }
+            begin_row("Bake Terrain");
+            static int terrain_atlas = 256, terrain_samples = 64;
+            ImGui::InputInt("Atlas Size##terrain", &terrain_atlas); ImGui::InputInt("Samples##terrain", &terrain_samples);
+            terrain_samples = std::clamp(terrain_samples, 16, 4096);
+            static std::string terrain_bake_result;
+            if (ImGui::Button("Bake Terrain Lightmap", ImVec2(-FLT_MIN, 0))) {
+                ZLightingBakeOptions options; z_lighting_bake_defaults(&options); options.atlas_size = terrain_atlas; options.samples = terrain_samples;
+                std::string path = t.lightmap[0] ? t.lightmap : "Assets/Lighting/terrain_" + std::to_string(ed.selected) + ".zlm";
+                std::error_code error; auto parent = std::filesystem::path(path).parent_path();
+                if (!parent.empty()) std::filesystem::create_directories(parent, error);
+                if (!error && z_lighting_bake_lightmap(&ed.scene, ed.selected, path.c_str(), &options)) {
+                    terrain_bake_result = "Terrain lightmap baked. Save the scene."; ed_mark_edited(); z_render3d_invalidate_lighting();
+                } else terrain_bake_result = "Bake failed. Use a power-of-two atlas (32..2048); check the log.";
+            }
+            if (!terrain_bake_result.empty()) ImGui::TextWrapped("%s", terrain_bake_result.c_str());
             begin_row("Sculpt");
             ImGui::TextDisabled("Paint tool (T) in the 3D view: LMB raise, Shift+LMB lower");
             begin_row("Brush Radius / Strength");
@@ -1027,8 +1095,18 @@ void panel_inspector() {
             ImGui::EndTable();
         }
     }
+    if (d->mask & Z_COMP_LIGHT_PROBE) {
+        bool remove_probe = false;
+        if (component_header("Light Probe (3D)", &remove_probe, Icon::Light, Z_COMP_LIGHT_PROBE) && begin_props("##probe3d")) {
+            begin_row("Radius"); if (ImGui::DragFloat("##prad", &d->light_probe.radius, 0.1f, 0.1f, 1000)) ed_mark_edited();
+            begin_row("Intensity"); if (ImGui::DragFloat("##pint", &d->light_probe.intensity, 0.02f, 0, 100)) ed_mark_edited();
+            begin_row("Status"); ImGui::TextUnformatted(d->light_probe.baked ? "Baked" : "Not baked");
+            ImGui::EndTable(); ImGui::TextWrapped("Bake probes in Project Settings > Scene Lighting 3D. Rebake after moving a probe or static geometry.");
+        }
+        if (remove_probe) { d->mask &= ~Z_COMP_LIGHT_PROBE; ed_mark_edited(); }
+    }
     if (d->mask & Z_COMP_LIGHT) {
-        if (component_header("Light 2D", &remove_light, Icon::Light, Z_COMP_LIGHT) && begin_props("##light")) {
+        if (component_header("Light", &remove_light, Icon::Light, Z_COMP_LIGHT) && begin_props("##light")) {
             ZLight &l = d->light;
             begin_row("Type");
             const char *types[] = {"Point", "Spot", "Global (ambient)", "Directional (3D)"};
@@ -1037,6 +1115,8 @@ void panel_inspector() {
             if (ImGui::ColorEdit3("##lcol", &l.color.r)) ed_mark_edited();
             begin_row("Intensity");
             if (ImGui::DragFloat("##lint", &l.intensity, 0.02f, 0, 20, "%.2f")) ed_mark_edited();
+            begin_row("Bake Only (3D)");
+            if (ImGui::Checkbox("##lbaked", &l.bake_only)) ed_mark_edited();
             if (l.type == Z_LIGHT_DIRECTIONAL) {
                 begin_row("Casts Shadows");
                 if (ImGui::Checkbox("##ldsh", &l.shadows)) ed_mark_edited();
@@ -1064,7 +1144,7 @@ void panel_inspector() {
             }
             ImGui::EndTable();
             if (l.type == Z_LIGHT_GLOBAL) ImGui::TextDisabled("Global lights add up to the ambient colour of the scene.");
-            else if (l.shadows) ImGui::TextDisabled("Shadows come from colliders and tilemaps with 'Casts Shadow'.");
+            else if (l.shadows) ImGui::TextDisabled("3D: mesh shadow maps; directional lights use 4 cascades. 2D: collider and tilemap shadows.");
         }
     }
     if (d->mask & Z_COMP_TIMELINE) {
@@ -1243,6 +1323,7 @@ void panel_inspector() {
     if (ImGui::Button("Add Component", ImVec2(bw, 28))) ImGui::OpenPopup("##addcomp");
     ImGui::SetNextWindowSizeConstraints(ImVec2(bw, 0), ImVec2(bw, 400));
     if (ImGui::BeginPopup("##addcomp")) {
+        if (ImGui::MenuItem("Light Probe (3D)", nullptr, false, !(d->mask & Z_COMP_LIGHT_PROBE))) { z_entity_add_light_probe(d); ed_mark_edited(); }
         if (ImGui::MenuItem("Sprite Renderer", nullptr, false, !(d->mask & Z_COMP_SPRITE))) {
             d->mask |= Z_COMP_SPRITE;
             d->sprite.color = Z_COLOR_WHITE;

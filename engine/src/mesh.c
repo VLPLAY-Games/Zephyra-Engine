@@ -67,6 +67,12 @@ static void finish_bounds(ZMesh *m) {
             if (v > (&m->bounds_max.x)[k]) (&m->bounds_max.x)[k] = v;
         }
     if (!m->vertex_count) m->bounds_min = m->bounds_max = z_v3(0, 0, 0);
+    uint64_t hash=UINT64_C(14695981039346656037);
+    const unsigned char *data=(const unsigned char *)m->verts;
+    for(size_t i=0;i<sizeof(ZVertex3)*(size_t)m->vertex_count;i++) { hash^=data[i]; hash*=UINT64_C(1099511628211); }
+    data=(const unsigned char *)m->indices;
+    for(size_t i=0;i<sizeof(uint32_t)*(size_t)m->index_count;i++) { hash^=data[i]; hash*=UINT64_C(1099511628211); }
+    m->content_hash=hash;
 }
 
 static ZMesh *from_builder(Builder *b, const char *name) {
@@ -239,6 +245,7 @@ bool z_mesh_load_obj(ZMesh *m, const char *path) {
 void z_mesh_free(ZMesh *m) {
     if (!m) return;
     if (m->vao) { glDeleteVertexArrays(1, &m->vao); glDeleteBuffers(1, &m->vbo); glDeleteBuffers(1, &m->ibo); if (m->svbo) glDeleteBuffers(1, &m->svbo); }
+    if (m->instance_vbo) glDeleteBuffers(1, &m->instance_vbo);
     z_free(m->skin_joints); z_free(m->skin_weights);
     z_free(m->verts); z_free(m->indices); z_free(m);
 }
@@ -268,7 +275,7 @@ ZMesh *z_mesh_create(const float *pos, const float *nrm, const float *uv, int vc
     return m;
 }
 
-void z_mesh_draw(const ZMesh *cm) {
+static void upload_mesh(const ZMesh *cm) {
     ZMesh *m = (ZMesh *)cm;
     if (!m->vao) {
         glGenVertexArrays(1, &m->vao);
@@ -282,7 +289,8 @@ void z_mesh_draw(const ZMesh *cm) {
         glEnableVertexAttribArray(0); glVertexAttribPointer(0, 3, GL_FLOAT, GL_FALSE, sizeof(ZVertex3), (const void *)offsetof(ZVertex3, pos));
         glEnableVertexAttribArray(1); glVertexAttribPointer(1, 3, GL_FLOAT, GL_FALSE, sizeof(ZVertex3), (const void *)offsetof(ZVertex3, normal));
         glEnableVertexAttribArray(2); glVertexAttribPointer(2, 2, GL_FLOAT, GL_FALSE, sizeof(ZVertex3), (const void *)offsetof(ZVertex3, uv));
-        glEnableVertexAttribArray(3); glVertexAttribPointer(3, 4, GL_FLOAT, GL_FALSE, sizeof(ZVertex3), (const void *)offsetof(ZVertex3, tangent));
+        glEnableVertexAttribArray(6); glVertexAttribPointer(6, 2, GL_FLOAT, GL_FALSE, sizeof(ZVertex3), (const void *)offsetof(ZVertex3, light_uv));
+    glEnableVertexAttribArray(3); glVertexAttribPointer(3, 4, GL_FLOAT, GL_FALSE, sizeof(ZVertex3), (const void *)offsetof(ZVertex3, tangent));
         if (m->skin_joints && m->skin_weights) {
             float *sk = z_alloc(sizeof(float) * 8 * (size_t)m->vertex_count);
             for (int i = 0; i < m->vertex_count; i++) { memcpy(sk + i * 8, m->skin_joints + i * 4, sizeof(float) * 4); memcpy(sk + i * 8 + 4, m->skin_weights + i * 4, sizeof(float) * 4); }
@@ -294,6 +302,9 @@ void z_mesh_draw(const ZMesh *cm) {
             glEnableVertexAttribArray(5); glVertexAttribPointer(5, 4, GL_FLOAT, GL_FALSE, sizeof(float) * 8, (const void *)(sizeof(float) * 4));
         }
     }
+ }
+void z_mesh_draw(const ZMesh *cm) {
+    upload_mesh(cm); const ZMesh *m=cm;
     glBindVertexArray(m->vao);
     glDrawElements(GL_TRIANGLES, m->index_count, GL_UNSIGNED_INT, 0);
     glBindVertexArray(0);
@@ -350,4 +361,45 @@ float z_mesh_raycast(const ZMesh *m, ZVec3 o, ZVec3 d) {
         if (tt > 1e-5f && (best < 0 || tt < best)) best = tt;
     }
     return best;
+}
+
+void z_mesh_draw_instanced(const ZMesh *cm,const ZMeshInstance *instances,int count) {
+    if(!cm||!instances||count<1) return;
+    upload_mesh(cm); ZMesh *m=(ZMesh *)cm; glBindVertexArray(m->vao);
+    if(!m->instance_vbo) glGenBuffers(1,&m->instance_vbo);
+    glBindBuffer(GL_ARRAY_BUFFER,m->instance_vbo);
+    glBufferData(GL_ARRAY_BUFFER,(GLsizeiptr)(sizeof *instances*(size_t)count),instances,GL_STREAM_DRAW);
+    for(int k=0;k<4;k++) {
+        glEnableVertexAttribArray((GLuint)(7+k)); glVertexAttribPointer((GLuint)(7+k),4,GL_FLOAT,GL_FALSE,sizeof *instances,(const void *)(sizeof(float)*(size_t)k*4)); glVertexAttribDivisor((GLuint)(7+k),1);
+    }
+    glEnableVertexAttribArray(11); glVertexAttribPointer(11,4,GL_FLOAT,GL_FALSE,sizeof *instances,(const void *)offsetof(ZMeshInstance,color)); glVertexAttribDivisor(11,1);
+    glDrawElementsInstanced(GL_TRIANGLES,m->index_count,GL_UNSIGNED_INT,NULL,count);
+    for(int k=7;k<=11;k++) { glDisableVertexAttribArray((GLuint)k); glVertexAttribDivisor((GLuint)k,0); }
+    glBindVertexArray(0);
+}
+ZMesh *z_mesh_merge(const ZMesh *const *meshes,const ZMat4 *models,int count) {
+    if(!meshes||!models||count<1) return NULL;
+    int vertices=0,indices=0;
+    for(int i=0;i<count;i++) {
+        if(!meshes[i]||meshes[i]->skin_joints||meshes[i]->vertex_count>1000000-vertices||meshes[i]->index_count>3000000-indices) return NULL;
+        vertices+=meshes[i]->vertex_count; indices+=meshes[i]->index_count;
+    }
+    ZMesh *out=z_alloc(sizeof *out); out->vertex_count=vertices; out->index_count=indices;
+    out->verts=z_alloc(sizeof(ZVertex3)*(size_t)vertices); out->indices=z_alloc(sizeof(uint32_t)*(size_t)indices);
+    int base=0,offset=0;
+    for(int i=0;i<count;i++) {
+        const ZMesh *mesh=meshes[i]; ZMat4 world=models[i],inverse=z_mat4_inverse(world);
+        float determinant=world.m[0]*(world.m[5]*world.m[10]-world.m[6]*world.m[9])-world.m[4]*(world.m[1]*world.m[10]-world.m[2]*world.m[9])+world.m[8]*(world.m[1]*world.m[6]-world.m[2]*world.m[5]);
+        if(!isfinite(determinant)||fabsf(determinant)<1e-10f) { z_mesh_free(out); return NULL; }
+        for(int v=0;v<mesh->vertex_count;v++) {
+            ZVertex3 *dst=&out->verts[base+v]; *dst=mesh->verts[v];
+            ZVec3 p=z_mat4_point3(world,z_v3(dst->pos[0],dst->pos[1],dst->pos[2])); memcpy(dst->pos,&p,sizeof p);
+            ZVec3 n=z_v3_norm(z_v3(inverse.m[0]*dst->normal[0]+inverse.m[1]*dst->normal[1]+inverse.m[2]*dst->normal[2],inverse.m[4]*dst->normal[0]+inverse.m[5]*dst->normal[1]+inverse.m[6]*dst->normal[2],inverse.m[8]*dst->normal[0]+inverse.m[9]*dst->normal[1]+inverse.m[10]*dst->normal[2])); memcpy(dst->normal,&n,sizeof n);
+            ZVec3 t=z_v3_norm(z_mat4_dir3(world,z_v3(dst->tangent[0],dst->tangent[1],dst->tangent[2]))); memcpy(dst->tangent,&t,sizeof t); dst->tangent[3]*=determinant<0?-1:1;
+        }
+        for(int k=0;k<mesh->index_count;k++) out->indices[offset+k]=mesh->indices[k]+(uint32_t)base;
+        /* Match the source draw's winding even under a reflected transform. */
+        base+=mesh->vertex_count; offset+=mesh->index_count;
+    }
+    finish_bounds(out); return out;
 }

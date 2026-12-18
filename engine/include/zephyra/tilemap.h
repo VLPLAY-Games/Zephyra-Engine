@@ -8,7 +8,7 @@
 extern "C" {
 #endif
 
-void z_tilemap_init(ZTilemap *t, int width, int height);   /* allocates, all cells empty */
+void z_tilemap_init(ZTilemap *t, int width, int height);   /* t must be zeroed or initialized; replaces its buffer, all cells empty */
 void z_tilemap_free(ZTilemap *t);
 void z_tilemap_resize(ZTilemap *t, int width, int height); /* keeps tiles, bottom-left aligned */
 int  z_tilemap_get(const ZTilemap *t, int x, int y);       /* Z_TILE_EMPTY outside the map */

@@ -10,10 +10,10 @@
 static int g_depth;
 
 static const uint32_t k_groups[] = {Z_COMP_SPRITE, Z_COMP_CAMERA, Z_COMP_RIGIDBODY, Z_COMP_COLLIDER, Z_COMP_SCRIPT, Z_COMP_AUDIO,
-                                    Z_COMP_ANIMATOR, Z_COMP_UI, Z_COMP_PARTICLES, Z_COMP_TILEMAP, Z_COMP_TIMELINE, Z_COMP_LIGHT, Z_COMP_JOINT, Z_COMP_MESH, Z_COMP_COLLIDER3D, Z_COMP_BODY3D, Z_COMP_TERRAIN, Z_COMP_NAVMESH};
+                                    Z_COMP_ANIMATOR, Z_COMP_UI, Z_COMP_PARTICLES, Z_COMP_TILEMAP, Z_COMP_TIMELINE, Z_COMP_LIGHT, Z_COMP_JOINT, Z_COMP_MESH, Z_COMP_COLLIDER3D, Z_COMP_BODY3D, Z_COMP_TERRAIN, Z_COMP_NAVMESH, Z_COMP_LIGHT_PROBE};
 #define N_GROUPS ((int)(sizeof k_groups / sizeof k_groups[0]))
 static const uint32_t k_all = Z_OVR_TRANSFORM | Z_OVR_NAME | Z_OVR_ACTIVE | Z_COMP_SPRITE | Z_COMP_CAMERA | Z_COMP_RIGIDBODY | Z_COMP_COLLIDER |
-                              Z_COMP_SCRIPT | Z_COMP_AUDIO | Z_COMP_ANIMATOR | Z_COMP_UI | Z_COMP_PARTICLES | Z_COMP_TILEMAP | Z_COMP_TIMELINE | Z_COMP_LIGHT | Z_COMP_JOINT | Z_COMP_MESH | Z_COMP_COLLIDER3D | Z_COMP_BODY3D | Z_COMP_TERRAIN | Z_COMP_NAVMESH;
+                              Z_COMP_SCRIPT | Z_COMP_AUDIO | Z_COMP_ANIMATOR | Z_COMP_UI | Z_COMP_PARTICLES | Z_COMP_TILEMAP | Z_COMP_TIMELINE | Z_COMP_LIGHT | Z_COMP_JOINT | Z_COMP_MESH | Z_COMP_COLLIDER3D | Z_COMP_BODY3D | Z_COMP_TERRAIN | Z_COMP_NAVMESH | Z_COMP_LIGHT_PROBE;
 
 ZEntity z_prefab_root_of(const ZScene *s, ZEntity e) {
     for (ZEntity c = e; c; ) {
@@ -112,6 +112,7 @@ static void copy_part(ZEntityData *dst, const ZEntityData *src, uint32_t bit) {
     case Z_COMP_COLLIDER3D: dst->collider3d = src->collider3d; break;
     case Z_COMP_BODY3D: dst->body3d = src->body3d; break;
     case Z_COMP_TERRAIN: dst->terrain = src->terrain; break;
+    case Z_COMP_LIGHT_PROBE: dst->light_probe = src->light_probe; break;
     case Z_COMP_NAVMESH: dst->navmesh = src->navmesh; break;
     case Z_COMP_TIMELINE: dst->timeline = src->timeline; dst->timeline.started = dst->timeline.playing = false; break;
     case Z_COMP_TILEMAP: {
@@ -191,7 +192,7 @@ static void merge(ZScene *s, ZEntity old, ZEntity nw, bool keep, bool is_root) {
     ZEntityData *nd = z_entity_get(s, nw);
     if (is_root) nd->transform = od.transform;
     if (keep) {
-        uint32_t bits[3 + 12] = {Z_OVR_TRANSFORM, Z_OVR_NAME, Z_OVR_ACTIVE};
+        uint32_t bits[3 + N_GROUPS] = {Z_OVR_TRANSFORM, Z_OVR_NAME, Z_OVR_ACTIVE};
         for (int i = 0; i < N_GROUPS; i++) bits[3 + i] = k_groups[i];
         for (int i = 0; i < 3 + N_GROUPS; i++)
             if ((m & bits[i]) && !(is_root && bits[i] == Z_OVR_TRANSFORM)) copy_part(nd, &od, bits[i]);

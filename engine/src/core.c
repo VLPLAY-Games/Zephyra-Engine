@@ -203,6 +203,14 @@ bool z_write_file(const char *path, const void *data, size_t size) {
     return put == size;
 }
 
+bool z_replace_file(const char *temporary, const char *destination) {
+#ifdef _WIN32
+    return MoveFileExA(temporary, destination, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
+#else
+    return rename(temporary, destination) == 0;
+#endif
+}
+
 bool z_file_exists(const char *path) {
     Pak *owner = NULL;
     if (pak_find(path, &owner)) return true;

@@ -220,12 +220,13 @@ void z_terrain_brush(const ZTerrain3D *t, float lx, float lz, float radius, floa
 static uint64_t appearance_hash(const ZTerrain3D *t, uint32_t version) {
     uint64_t h = 1469598103934665603ull;
     const unsigned char *p = (const unsigned char *)t;
-    for (size_t i = 0; i < sizeof *t; i++) { h ^= p[i]; h *= 1099511628211ull; }
+    for (size_t i = 0; i < offsetof(ZTerrain3D, lightmap); i++) { h ^= p[i]; h *= 1099511628211ull; }
     h ^= version; h *= 1099511628211ull;
     return h;
 }
 
-static void bake(const ZTerrain3D *t, const HeightData *hd, RenderData *rd) {
+ZMesh *z_terrain_build_mesh(const ZTerrain3D *t) {
+    const HeightData *hd = hd_get(t); if (!hd->h) return NULL;
     int res = hd->res;
     size_t vc = (size_t)res * (size_t)res;
     float *pos = z_alloc(sizeof(float) * 3 * vc), *nrm = z_alloc(sizeof(float) * 3 * vc), *uv = z_alloc(sizeof(float) * 2 * vc);
@@ -247,9 +248,14 @@ static void bake(const ZTerrain3D *t, const HeightData *hd, RenderData *rd) {
             idx[k++] = a; idx[k++] = c; idx[k++] = b;
             idx[k++] = b; idx[k++] = c; idx[k++] = d;
         }
-    rd->mesh = z_mesh_create(pos, nrm, uv, (int)vc, idx, (int)k);
+    ZMesh *mesh = z_mesh_create(pos, nrm, uv, (int)vc, idx, (int)k);
     z_free(pos); z_free(nrm); z_free(uv); z_free(idx);
 
+    return mesh;
+}
+
+static void bake(const ZTerrain3D *t, const HeightData *hd, RenderData *rd) {
+    int res = hd->res; rd->mesh = z_terrain_build_mesh(t);
     const int T = 512;
     unsigned char *px = z_alloc((size_t)T * (size_t)T * 4);
     int dw = 0, dh = 0;
