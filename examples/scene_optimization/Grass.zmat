@@ -1,0 +1,26 @@
+ZMAT 1
+name "Instanced grass with wind"
+shader 2 "examples/scene_optimization/Grass.glsl"
+surface 1 1 1 1 0 0 0 1 0 0.899999976 0.5 0.25 1 1 0 1
+albedo "examples/scene_optimization/Grass.tga"
+normal ""
+parameter 0 0 0 0 0 0
+parameter 1 0 0 0 0 0
+parameter 2 0 0 0 0 0
+parameter 3 0 0 0 0 0
+parameter 4 0 0 0 0 0
+parameter 5 0 0 0 0 0
+parameter 6 0 0 0 0 0
+parameter 7 0 0 0 0 0
+parameter 8 0 0 0 0 0
+parameter 9 0 0 0 0 0
+parameter 10 0 0 0 0 0
+parameter 11 0 0 0 0 0
+parameter 12 0 0 0 0 0
+parameter 13 0 0 0 0 0
+parameter 14 0 0 0 0 0
+parameter 15 0 0 0 0 0
+texture 0 ""
+texture 1 ""
+texture 2 ""
+texture 3 ""

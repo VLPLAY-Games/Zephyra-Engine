@@ -3,6 +3,7 @@
 #define ZEPHYRA_SCENE_H
 
 #include "zephyra/renderer.h"
+#include "zephyra/scene_opt.h"
 #include "zephyra/lighting3d_types.h"
 #include "zephyra/render_pipeline.h"
 
@@ -345,6 +346,7 @@ typedef struct ZMeshRenderer {
     uint32_t material_overrides;
     float material_parameters[16][4]; /* per-renderer property block; x/xyz/rgba conventions match graphs */
     bool static_batch;         /* explicitly allow merging immutable, non-skinned geometry */
+    ZSceneOptimization optimization;
 } ZMeshRenderer;
 
 /* Heightfield terrain, centred on the entity (x / z in -size/2..size/2), heights 0..height upwards. Heights come from a .zheight file

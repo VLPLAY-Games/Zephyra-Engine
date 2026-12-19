@@ -340,3 +340,23 @@ ctest --test-dir build --output-on-failure   # physics (+ layers, one-way, rayca
 untested), vector and array script variables, a script debugger for compiled builds, pathfinding on isometric / hex grids, particle
 collisions with scene colliders, installers and icon embedding, web / mobile export, networking, ready-made dialogue / inventory /
 quest systems.
+
+### 3D postprocessing
+
+The render pipeline supports **FXAA / jittered TAA / 2–8× MSAA**, camera/object/
+skinned motion blur, depth of field, screen-space reflections, shadowed volumetric
+height fog and `.cube` 3D LUT grading. Configure them in **Project Settings → Render
+Pipeline (SRP)** or a `.zpipeline` asset; all effects are optional. TAA history is
+isolated per view and resets on cuts/resizes. Custom views supply a stable
+`ZRenderView3D.history_id` and can request `reset_history`.
+
+See [postprocessing examples and limits](examples/postfx/README.md) for pass order,
+settings, temporal/deformation behavior and sample assets.
+
+### Scene optimization (3D)
+
+Mesh renderers support conservative frustum and GPU occlusion culling, three
+rigid-mesh LOD levels, distant RGBA impostors, deterministic grass/tree patches
+using GPU instancing, and asynchronous texture residency with a memory budget.
+Configure them in **Mesh Renderer → Scene Optimization** and inspect counters in
+**Profiler → Last 3D View**. See the [forest example and implementation limits](examples/scene_optimization/README.md).

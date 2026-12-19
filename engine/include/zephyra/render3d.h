@@ -19,15 +19,21 @@ typedef struct ZRenderView3D {
     float exposure;         /* linear multiplier; zero selects 1.0 */
     const ZRenderPipeline *pipeline; /* optional per-view policy and extension passes */
     float time;              /* material shader time; zero is a deterministic static frame */
+    uint64_t history_id;     /* stable unique view ID; zero disables temporal accumulation */
+    bool reset_history;      /* camera cut / teleport */
     float bloom_intensity, bloom_threshold; /* HDR bloom; intensity zero disables */
 } ZRenderView3D;
 
 /* Forward+ graph: IBL/probes/lightmaps, CSM/multiple shadows, depth prepass,
  * SSAO/filter, tile lists, opaque, transparent,
- * optional HDR bloom, ACES tone mapping and gamma. Output goes to the bound
+ * optional SSR/fog/TAA/motion blur/DoF, HDR bloom, tone mapping, LUT and FXAA.
+ * MSAA geometry resolves before screen effects. Output goes to the bound
  * single-sample framebuffer (depth24 required); caller viewport is preserved.
  * Internal RGBA16F/depth storage is reused and resized for each view. */
 typedef struct ZRender3DStats {
+    int scene_items, frustum_culled, distance_culled, occlusion_queries, occlusion_culled, lod_items, impostors, vegetation_items;
+    size_t streamed_texture_bytes; int streamed_texture_uploads;
+    int post_passes, msaa_samples; bool temporal_history_used;
     int passes, lights, dropped_lights, tiles, light_indices, max_lights_per_tile;
     int mesh_draw_calls, instance_draw_calls, instances, batched_meshes, batch_draw_calls, material_switches, shader_compiles, shader_errors, material_fallbacks;
     int shadow_lights, shadow_maps, dropped_shadow_lights, probes, dropped_probes, lightmapped_meshes, dropped_lightmaps;
@@ -49,6 +55,8 @@ bool z_entity_mesh_bounds(const ZScene *s, ZEntity e, ZVec3 *bmin, ZVec3 *bmax);
 /* Releases IBL and baked-lightmap caches after externally editing / baking assets. */
 void z_render3d_invalidate_lighting(void);
 const char *z_render3d_material_error(const char *material_path);
+/* Invalidate temporal histories and retry the current LUT path after external edits. */
+void z_render3d_reload_postfx(void);
 /* Retry failed assets while retaining the last successfully linked programs. */
 void z_render3d_reload_materials(void);
 void z_render3d_shutdown(void);

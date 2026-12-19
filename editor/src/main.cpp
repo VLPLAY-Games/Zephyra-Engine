@@ -184,7 +184,7 @@ int main(int argc, char **argv) {
                 }
                 ed.focus_game_tab = true;
             }
-            else if (!strcmp(autotest, "scene3d")) {
+            else if (!strcmp(autotest, "scene3d") || !strcmp(autotest,"post3d") || !strcmp(autotest,"optimization")) {
                 ed_new_scene();
                 ZEntity c2d = z_scene_primary_camera(&ed.scene);
                 if (c2d) z_entity_destroy(&ed.scene, c2d);
@@ -193,6 +193,15 @@ int main(int argc, char **argv) {
                 ed.cam3.pos = {7.5f, 5.0f, 10.0f}; ed.cam3.yaw = -0.64f; ed.cam3.pitch = -0.38f;
                 Z_SCENE_FOREACH(&ed.scene, e) if (!strcmp(z_entity_get(&ed.scene, e)->name, "Sphere")) { ed.selected = e; break; }
                 ed.focus_scene_tab = true;
+                if(!strcmp(autotest,"optimization")) {
+                    z_scene_load(&ed.scene,"examples/scene_optimization/Forest.zscene");
+                    ed.selected=z_scene_find_name(&ed.scene,"Tree Patch");
+                    ed.cam3.pos={12,8,20};ed.cam3.yaw=-.5f;ed.cam3.pitch=-.25f;
+                }
+                if(!strcmp(autotest,"post3d")) {
+                    auto &fx=ed.scene.render_settings.post; fx.aa=Z_AA_TAA; fx.motion_blur=fx.dof=fx.ssr=fx.fog=true;
+                    fx.focus_distance=12; fx.fog_density=.015f; ed.show_settings=true; ed.focus_settings=true;
+                }
             }
             else if (!strcmp(autotest, "pointshadow")) {
                 ed_new_scene();
@@ -356,7 +365,7 @@ int main(int argc, char **argv) {
         z_rt_bind(nullptr, w, h);
         z_renderer_clear({0.07f, 0.07f, 0.08f, 1});
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
-        if(autotest && !strcmp(autotest,"materials") && frame_no==90) {
+        if(autotest && (!strcmp(autotest,"materials")||!strcmp(autotest,"post3d")||!strcmp(autotest,"optimization")) && frame_no==90) {
             const char *path=getenv("ZEPHYRA_SMOKE_SCREENSHOT");
             if(path) { std::vector<unsigned char> pixels((size_t)w*h*4); glReadPixels(0,0,w,h,GL_RGBA,GL_UNSIGNED_BYTE,pixels.data()); stbi_flip_vertically_on_write(1); stbi_write_png(path,w,h,4,pixels.data(),w*4); stbi_flip_vertically_on_write(0); }
             ed.want_quit=true;

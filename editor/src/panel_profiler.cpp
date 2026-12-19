@@ -14,6 +14,14 @@ void panel_profiler() {
     snprintf(overlay, sizeof overlay, "%.2f ms (avg %.2f, worst %.2f)", z_prof_frame_ms(), n ? sum / (float)n : 0, worst);
     ImGui::PlotLines("##frames", hist, n, 0, overlay, 0.0f, worst * 1.2f, ImVec2(-FLT_MIN, 70));
     ImGui::Text("%.0f FPS    entities: %d    voices: %d", z_prof_frame_ms() > 0 ? 1000.0 / z_prof_frame_ms() : 0.0, ed.scene.count, z_audio_active_voices());
+    ZRender3DStats render=z_render3d_stats();
+    if(ImGui::CollapsingHeader("Last 3D View")) {
+        ImGui::Text("Items %d | frustum %d | distance %d",render.scene_items,render.frustum_culled,render.distance_culled);
+        ImGui::Text("Occlusion %d queries / %d hidden",render.occlusion_queries,render.occlusion_culled);
+        ImGui::Text("LOD %d | impostors %d | vegetation %d",render.lod_items,render.impostors,render.vegetation_items);
+        ImGui::Text("Draws %d | instanced draws %d (%d instances)",render.mesh_draw_calls,render.instance_draw_calls,render.instances);
+        ImGui::Text("Streamed textures %.1f MiB | uploads %d",render.streamed_texture_bytes/1048576.0,render.streamed_texture_uploads);
+    }
     ImGui::Separator();
     if (ImGui::BeginTable("##scopes", 3, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp)) {
         ImGui::TableSetupColumn("Scope");

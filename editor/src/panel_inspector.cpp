@@ -232,6 +232,39 @@ void panel_inspector() {
                 }
             }
             begin_row("Static Batching"); if(ImGui::Checkbox("##staticbatch",&m.static_batch)) ed_mark_edited();
+            begin_row("Scene Optimization");
+            if(ImGui::TreeNode("Culling / LOD / Vegetation")) {
+                ZSceneOptimization &o=m.optimization;
+                if(ImGui::Checkbox("Disable Frustum Culling",&o.disable_frustum))ed_mark_edited();
+                if(ImGui::Checkbox("GPU Occlusion Queries",&o.occlusion))ed_mark_edited();
+                ImGui::TextDisabled("Occlusion requires the depth prepass.");
+                if(ImGui::DragFloat("Max Distance (0 = unlimited)",&o.max_distance,1,0,100000))ed_mark_edited();
+                for(int l=0;l<Z_SCENE_LODS;l++) {
+                    ImGui::PushID(l);ImGui::Text("LOD %d (OBJ / primitive)",l+1);
+                    if(ImGui::InputText("Mesh",o.lod_mesh[l],256))ed_mark_edited();
+                    if(ImGui::DragFloat("Distance",&o.lod_distance[l],1,0,100000))ed_mark_edited();
+                    ImGui::PopID();
+                }
+                if(ImGui::InputText("Impostor RGBA",o.impostor,256))ed_mark_edited();
+                if(ImGui::DragFloat("Impostor Distance",&o.impostor_distance,1,0,100000))ed_mark_edited();
+                if(ImGui::DragFloat("Impostor Width (0 = auto)",&o.impostor_width,.1f,0,10000))ed_mark_edited();
+                if(ImGui::DragFloat("Impostor Height (0 = auto)",&o.impostor_height,.1f,0,10000))ed_mark_edited();
+                ImGui::TextDisabled("Upright baked image; distant impostors cast no shadows.");
+                if(ImGui::DragInt("Vegetation Instances",&o.vegetation_count,1,0,Z_VEGETATION_MAX))ed_mark_edited();
+                if(ImGui::InputScalar("Placement Seed",ImGuiDataType_U32,&o.vegetation_seed))ed_mark_edited();
+                if(ImGui::DragFloat2("Local XZ Area",&o.vegetation_area.x,.5f,0,100000))ed_mark_edited();
+                if(ImGui::DragFloat("Scale Min (0 = 1)",&o.vegetation_scale_min,.01f,0,100))ed_mark_edited();
+                if(ImGui::DragFloat("Scale Max (0 = min)",&o.vegetation_scale_max,.01f,0,100))ed_mark_edited();
+                ImGui::TextDisabled("Rigid OBJ / primitives; enable SRP Instancing.");
+                if(ImGui::Checkbox("Stream External Textures",&o.stream_textures))ed_mark_edited();
+                ZTextureStreamStats ts=z_texture_stream_stats();
+                ImGui::Text("Streaming: %.1f / %.1f MiB, %d pending",ts.resident_bytes/1048576.0,ts.budget_bytes/1048576.0,ts.pending);
+                int budget_mib=(int)(ts.budget_bytes/1048576);
+                if(ImGui::DragInt("Runtime Texture Budget (MiB)",&budget_mib,16,32,4096))z_texture_stream_budget((size_t)std::max(32,budget_mib)*1048576);
+                if(ImGui::Button("Reload Streamed Textures"))z_texture_stream_clear();
+                ImGui::TreePop();
+            }
+
 
             begin_row("Mesh");
             if (ImGui::BeginCombo("##meshsel", m.mesh)) {

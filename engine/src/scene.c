@@ -728,6 +728,12 @@ static void write_comps(Out *o, const ZEntityData *d, uint32_t only) {
                    m->cast_shadow, m->receive_shadow, m->double_sided, m->unlit, m->mesh, m->texture, m->normal_map);
         if (m->material[0]) out_printf(o, "material \"%s\"\n", m->material);
         out_printf(o, "meshbatch %d\n", m->static_batch);
+        const ZSceneOptimization *opt=&m->optimization;
+        out_printf(o,"meshopt %d %d %d %.9g\n",opt->disable_frustum,opt->occlusion,opt->stream_textures,opt->max_distance);
+        for(int l=0;l<Z_SCENE_LODS;l++) if(opt->lod_mesh[l][0])out_printf(o,"meshlod %d %.9g \"%s\"\n",l,opt->lod_distance[l],opt->lod_mesh[l]);
+        if(opt->impostor[0])out_printf(o,"meshimpostor %.9g %.9g %.9g \"%s\"\n",opt->impostor_distance,opt->impostor_width,opt->impostor_height,opt->impostor);
+        if(opt->vegetation_count>0)out_printf(o,"meshvegetation %d %u %.9g %.9g %.9g %.9g\n",opt->vegetation_count,opt->vegetation_seed,opt->vegetation_area.x,opt->vegetation_area.y,opt->vegetation_scale_min,opt->vegetation_scale_max);
+
         for(int i=0;i<16;i++) if(m->material_overrides&(1u<<i)) out_printf(o, "materialparam %d %.9g %.9g %.9g %.9g\n",i,m->material_parameters[i][0],m->material_parameters[i][1],m->material_parameters[i][2],m->material_parameters[i][3]);
         if (m->lightmap[0]) out_printf(o, "lightmap \"%s\"\n", m->lightmap);
         if (m->anim[0]) out_printf(o, "meshanim %g %d %d \"%s\"\n", m->anim_speed, m->anim_playing, m->anim_loop, m->anim);
@@ -791,6 +797,8 @@ char *z_entity_group_text(const ZEntityData *d, uint32_t bit) {
 }
 
 bool z_scene_save(const ZScene *s, const char *path) {
+    char post_policy[1024];
+    if(!s||!z_post3d_encode(&s->render_settings.post,post_policy,sizeof post_policy)) return false;
     FILE *f = fopen(path, "wb");
     if (!f) { Z_ERROR("Cannot write scene '%s'", path); return false; }
     fprintf(f, "ZSCENE 1\nscene \"%s\"\n", s->name);
@@ -800,6 +808,7 @@ bool z_scene_save(const ZScene *s, const char *path) {
             l->shadow_resolution, l->shadow_distance, l->cascade_lambda, l->shadow_bias, l->shadow_normal_bias, l->environment);
     const ZRenderPipelineSettings *p = &s->render_settings;
     fprintf(f, "renderpolicy %d %d %d %d %d %d %d %d %d %d %.9g\n", p->shadows,p->depth_prepass,p->ssao,p->sky,p->transparent,p->bloom,p->instancing,p->static_batching,p->batch_limit,p->tone_mapping,p->exposure);
+    fprintf(f,"post3d %s\n",post_policy);
     fprintf(f, "renderpipeline \"%s\"\n", s->render_pipeline);
     int next = 0;
     Out o = {f, NULL, 0, 0};
@@ -861,11 +870,13 @@ bool z_scene_load(ZScene *s, const char *path) {
             l->environment_sky = sky != 0; l->ssao = ao != 0; read_quoted(line, l->environment, sizeof l->environment);
         } else if (strncmp(line, "renderpipeline ", 15) == 0) {
             read_quoted(line, fresh.render_pipeline, sizeof fresh.render_pipeline);
+        } else if (strncmp(line, "post3d ", 7) == 0) {
+            z_post3d_decode(&fresh.render_settings.post,line+7);
         } else if (strncmp(line, "renderpolicy ", 13) == 0) {
             ZRenderPipelineSettings p; int flags[8],limit,tone; float exposure;
             if(sscanf(line+13,"%d %d %d %d %d %d %d %d %d %d %f",&flags[0],&flags[1],&flags[2],&flags[3],&flags[4],&flags[5],&flags[6],&flags[7],&limit,&tone,&exposure)==11) {
-                p=(ZRenderPipelineSettings){flags[0]!=0,flags[1]!=0,flags[2]!=0,flags[3]!=0,flags[4]!=0,flags[5]!=0,flags[6]!=0,flags[7]!=0,limit,(ZToneMapping)tone,exposure};
-                if(z_render_pipeline_validate(&p)) fresh.render_settings=p;
+                p=(ZRenderPipelineSettings){flags[0]!=0,flags[1]!=0,flags[2]!=0,flags[3]!=0,flags[4]!=0,flags[5]!=0,flags[6]!=0,flags[7]!=0,limit,(ZToneMapping)tone,exposure,{0}};
+                z_post3d_defaults(&p.post); if(z_render_pipeline_validate(&p)) fresh.render_settings=p;
             }
         } else if (strncmp(line, "entity ", 7) == 0) {
             int id, parent, active;
@@ -890,6 +901,18 @@ bool z_scene_load(ZScene *s, const char *path) {
                 read_quoted(line, d->mesh.material, sizeof d->mesh.material);
             } else if (strncmp(line, "materialparam ", 14) == 0) {
                 int slot; float v[4]; if(sscanf(line+14,"%d %f %f %f %f",&slot,&v[0],&v[1],&v[2],&v[3])==5&&slot>=0&&slot<16) { d->mesh.material_overrides|=1u<<slot; memcpy(d->mesh.material_parameters[slot],v,sizeof v); }
+            } else if (strncmp(line,"meshopt ",8)==0) {
+                int no=0,occ=0,stream=0;float distance=0;
+                if(sscanf(line+8,"%d %d %d %f",&no,&occ,&stream,&distance)==4&&isfinite(distance)&&distance>=0){ZSceneOptimization *o=&d->mesh.optimization;o->disable_frustum=no!=0;o->occlusion=occ!=0;o->stream_textures=stream!=0;o->max_distance=distance;}
+            } else if (strncmp(line,"meshlod ",8)==0) {
+                int level;float distance;
+                if(sscanf(line+8,"%d %f",&level,&distance)==2&&level>=0&&level<Z_SCENE_LODS&&isfinite(distance)&&distance>0){d->mesh.optimization.lod_distance[level]=distance;read_quoted(line,d->mesh.optimization.lod_mesh[level],256);}
+            } else if (strncmp(line,"meshimpostor ",13)==0) {
+                float distance,width,height;
+                if(sscanf(line+13,"%f %f %f",&distance,&width,&height)==3&&isfinite(distance)&&distance>0&&isfinite(width)&&width>=0&&isfinite(height)&&height>=0){ZSceneOptimization *o=&d->mesh.optimization;o->impostor_distance=distance;o->impostor_width=width;o->impostor_height=height;read_quoted(line,o->impostor,256);}
+            } else if (strncmp(line,"meshvegetation ",15)==0) {
+                int count;unsigned seed;float x,y,lo,hi;
+                if(sscanf(line+15,"%d %u %f %f %f %f",&count,&seed,&x,&y,&lo,&hi)==6&&count>=0&&isfinite(x)&&x>=0&&isfinite(y)&&y>=0&&isfinite(lo)&&lo>=0&&isfinite(hi)&&hi>=lo){ZSceneOptimization *o=&d->mesh.optimization;o->vegetation_count=count>Z_VEGETATION_MAX?Z_VEGETATION_MAX:count;o->vegetation_seed=seed;o->vegetation_area=z_v2(x,y);o->vegetation_scale_min=lo;o->vegetation_scale_max=hi;}
             } else if (strncmp(line, "meshbatch ", 10) == 0) {
                 int value=0; sscanf(line+10,"%d",&value); d->mesh.static_batch=value!=0;
             } else if (strncmp(line, "lightmap ", 9) == 0) {

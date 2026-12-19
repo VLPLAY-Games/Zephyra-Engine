@@ -18,6 +18,9 @@ typedef char GLchar;
 typedef ptrdiff_t GLsizeiptr, GLintptr;
 typedef void GLvoid;
 
+#define GL_ANY_SAMPLES_PASSED 0x8C2F
+#define GL_QUERY_RESULT 0x8866
+#define GL_QUERY_RESULT_AVAILABLE 0x8867
 #define GL_FALSE 0
 #define GL_TRUE 1
 #define GL_COLOR_BUFFER_BIT 0x4000
@@ -32,6 +35,13 @@ typedef void GLvoid;
 #define GL_SCISSOR_TEST 0x0C11
 #define GL_DEPTH_TEST 0x0B71
 #define GL_CULL_FACE 0x0B44
+#define GL_TEXTURE_3D 0x806F
+#define GL_TEXTURE_2D_MULTISAMPLE 0x9100
+#define GL_MAX_SAMPLES 0x8D57
+#define GL_MAX_COLOR_TEXTURE_SAMPLES 0x910E
+#define GL_MAX_DEPTH_TEXTURE_SAMPLES 0x910F
+#define GL_COLOR_ATTACHMENT1 0x8CE1
+#define GL_COLOR_ATTACHMENT2 0x8CE2
 #define GL_TEXTURE_2D_ARRAY 0x8C1A
 #define GL_TEXTURE_CUBE_MAP_SEAMLESS 0x884F
 #define GL_TEXTURE_MAX_LEVEL 0x813D
@@ -40,6 +50,8 @@ typedef void GLvoid;
 #define GL_TEXTURE_WRAP_R 0x8072
 #define GL_R32F 0x822E
 #define GL_RED 0x1903
+#define GL_COLOR 0x1800
+#define GL_ALWAYS 0x0207
 #define GL_LESS 0x0201
 #define GL_LEQUAL 0x0203
 #define GL_BACK 0x0405
@@ -108,6 +120,13 @@ typedef void GLvoid;
 #define GL_MAX_TEXTURE_SIZE 0x0D33
 
 #define Z_GL_FUNCS(X) \
+    X(void, glGenQueries, (GLsizei, GLuint *)) \
+    X(void, glDeleteQueries, (GLsizei, const GLuint *)) \
+    X(void, glBeginQuery, (GLenum, GLuint)) \
+    X(void, glEndQuery, (GLenum)) \
+    X(void, glGetQueryObjectuiv, (GLuint, GLenum, GLuint *)) \
+    X(void, glFlush, (void)) \
+    X(void, glFinish, (void)) \
     X(void, glClear, (GLbitfield)) \
     X(void, glClearColor, (GLfloat, GLfloat, GLfloat, GLfloat)) \
     X(void, glViewport, (GLint, GLint, GLsizei, GLsizei)) \
@@ -135,6 +154,8 @@ typedef void GLvoid;
     X(void, glActiveTexture, (GLenum)) \
     X(void, glTexParameteri, (GLenum, GLenum, GLint)) \
     X(void, glTexImage2D, (GLenum, GLint, GLint, GLsizei, GLsizei, GLint, GLenum, GLenum, const GLvoid *)) \
+    X(void, glDrawBuffers, (GLsizei, const GLenum *)) \
+    X(void, glTexImage2DMultisample, (GLenum, GLsizei, GLenum, GLsizei, GLsizei, GLboolean)) \
     X(void, glTexImage3D, (GLenum, GLint, GLint, GLsizei, GLsizei, GLsizei, GLint, GLenum, GLenum, const GLvoid *)) \
     X(void, glFramebufferTextureLayer, (GLenum, GLenum, GLuint, GLint, GLint)) \
     X(void, glUniform3fv, (GLint, GLsizei, const GLfloat *)) \

@@ -64,6 +64,40 @@ void panel_settings() {
         row("Tone Mapping"); const char *curves[]={"ACES","Reinhard","Linear"}; int tone=p.tone_mapping;
         if(ImGui::Combo("##pipetone",&tone,curves,3)) { p.tone_mapping=(ZToneMapping)tone; edited=true; }
         row("Exposure Multiplier"); edited|=ImGui::DragFloat("##pipeexposure",&p.exposure,0.02f,0.001f,1000);
+        ZPost3D &fx=p.post;
+        row("Anti-aliasing"); const char *aa_names[]={"None","FXAA","TAA","MSAA"}; int aa=fx.aa;
+        if(ImGui::Combo("##postaa",&aa,aa_names,4)) {fx.aa=(ZAntiAliasing)aa;edited=true;}
+        if(fx.aa==Z_AA_MSAA) { row("MSAA Samples"); const char *names[]={"2x","4x","8x"}; int n=fx.msaa_samples==8?2:fx.msaa_samples==2?0:1; if(ImGui::Combo("##postsamples",&n,names,3)) {fx.msaa_samples=2<<n;edited=true;} }
+        if(fx.aa==Z_AA_TAA) {row("TAA History Weight");edited|=ImGui::SliderFloat("##posttaa",&fx.taa_weight,0,.98f);}
+        row("Motion Blur");edited|=ImGui::Checkbox("##postmotion",&fx.motion_blur);
+        if(fx.motion_blur) {
+            row("Shutter (frame fraction)");edited|=ImGui::SliderFloat("##postshutter",&fx.shutter,0,2);
+            row("Maximum Blur (px)");edited|=ImGui::SliderFloat("##postmaxblur",&fx.max_blur_pixels,0,128);
+        }
+        row("Depth of Field");edited|=ImGui::Checkbox("##postdof",&fx.dof);
+        if(fx.dof) {
+            row("Focus Distance");edited|=ImGui::DragFloat("##postfocus",&fx.focus_distance,.1f,0,100000);
+            row("Focus Range");edited|=ImGui::DragFloat("##postrange",&fx.focus_range,.1f,0,100000);
+            row("Aperture Radius (px)");edited|=ImGui::SliderFloat("##postaperture",&fx.aperture,0,32);
+        }
+        row("Screen Space Reflections");edited|=ImGui::Checkbox("##postssr",&fx.ssr);
+        if(fx.ssr) {
+            row("SSR Strength");edited|=ImGui::SliderFloat("##postssrk",&fx.ssr_strength,0,1);
+            row("SSR Trace Distance");edited|=ImGui::DragFloat("##postssrd",&fx.ssr_distance,.1f,0,1000);
+            row("SSR Thickness");edited|=ImGui::DragFloat("##postssrt",&fx.ssr_thickness,.01f,0,10);
+        }
+        row("Volumetric Fog");edited|=ImGui::Checkbox("##postfog",&fx.fog);
+        if(fx.fog) {
+            row("Fog Color");edited|=ImGui::ColorEdit3("##postfogcolor",fx.fog_color,ImGuiColorEditFlags_Float|ImGuiColorEditFlags_HDR);
+            row("Fog Density");edited|=ImGui::DragFloat("##postdensity",&fx.fog_density,.001f,0,10,"%.4f");
+            row("Fog Base Height");edited|=ImGui::DragFloat("##postheight",&fx.fog_height,.1f,-100000,100000);
+            row("Fog Height Falloff");edited|=ImGui::DragFloat("##postfalloff",&fx.fog_falloff,.01f,0,10);
+            row("Fog Distance");edited|=ImGui::DragFloat("##postfogdist",&fx.fog_distance,1,0,100000);
+            row("Fog Anisotropy");edited|=ImGui::SliderFloat("##postphase",&fx.fog_anisotropy,-.9f,.9f);
+        }
+        row("Color LUT (.cube)");edited|=ImGui::InputText("##postlut",fx.lut,sizeof fx.lut);
+        row("LUT Strength");edited|=ImGui::SliderFloat("##postlutstrength",&fx.lut_strength,0,1);
+        row("Postprocessing Cache");if(ImGui::Button("Reload LUT / Reset History")) z_render3d_reload_postfx();
         if(edited&&!ed.scene.render_pipeline[0]) ed_mark_edited();
         row("Save Pipeline");
         if(ImGui::Button("Save Policy to Asset")) {

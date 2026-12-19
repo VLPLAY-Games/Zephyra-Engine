@@ -29,6 +29,9 @@ add_library(zephyra STATIC
   src/lighting3d_bake.c
   src/material.c
   src/render_pipeline.c
+  src/scene_opt.c
+  src/texture_stream.c
+  src/post3d.c
   src/render3d.c
   src/profiler.c
   src/pathfinding.c

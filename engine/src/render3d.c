@@ -3,8 +3,10 @@
 #include "zephyra/forward_plus.h"
 #include "zephyra/lighting3d.h"
 #include "zephyra/material.h"
+#include "zephyra/texture_stream.h"
 #include "material_shader.h"
 #include "lighting3d_shader.h"
+#include "post3d_shader.h"
 
 #include <stdio.h>
 
@@ -30,17 +32,23 @@ static const char *VS_MESH =
     "invariant gl_Position;\n"
     "layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNormal; layout(location=2) in vec2 aUV; layout(location=3) in vec4 aTan; layout(location=6) in vec2 aLightUV;\n"
     SKIN_IN
-    "uniform mat4 uModel; uniform mat4 uVP; uniform vec4 uColor; uniform int uInstanced;\n"
+    "uniform mat4 uPreviousModel,uPreviousVP; out vec4 vPreviousClip,vCurrentClip; uniform mat4 uModel; uniform mat4 uVP; uniform vec4 uColor; uniform int uInstanced;\n"
     "layout(location=7) in mat4 aInstanceModel; layout(location=11) in vec4 aInstanceColor;\n"
-    ZM_DECL ZM_DEFAULT_HOOKS
+    ZM_DECL
+    "uniform float uZMCurrentTime,uZMPreviousTime; uniform int uMotionEnabled; uniform sampler2D uPreviousBones;\n"
+    "float zmVertexTime;\n#define uZMTime zmVertexTime\n"
+    ZM_DEFAULT_HOOKS
+    "mat4 previousBone(int i){return mat4(texelFetch(uPreviousBones,ivec2(0,i),0),texelFetch(uPreviousBones,ivec2(1,i),0),texelFetch(uPreviousBones,ivec2(2,i),0),texelFetch(uPreviousBones,ivec2(3,i),0));}\n"
     "out vec3 vPos; out vec3 vN; out vec2 vUV; out vec3 vT; out float vS; out vec2 vLightUV; out vec4 vColor; out vec3 vLocalPosition;\n"
-    "void main(){\n" SKIN_POS "  zMaterialVertex(lp.xyz,ln,aUV); mat4 model = uInstanced == 1 ? aInstanceModel : uModel;\n"
+    "void main(){\n" SKIN_POS "  zmVertexTime=uZMCurrentTime; zMaterialVertex(lp.xyz,ln,aUV); mat4 model = uInstanced == 1 ? aInstanceModel : uModel;\n"
     "  vec4 w = model * lp; vLocalPosition=lp.xyz; vPos = w.xyz; mat3 nm = transpose(inverse(mat3(model))); vColor=uInstanced == 1 ? aInstanceColor : uColor;\n"
-    "  vN = normalize(nm * ln); vT = normalize(mat3(model) * lt); vS = aTan.w * sign(determinant(mat3(model))); vUV = aUV; vLightUV = aLightUV; gl_Position = uVP * w; }\n";
+    "  vN = normalize(nm * ln); vT = normalize(mat3(model) * lt); vS = aTan.w * sign(determinant(mat3(model))); vUV = aUV; vLightUV = aLightUV; gl_Position = uVP * w; vCurrentClip=gl_Position; vPreviousClip=gl_Position;\n"
+    "if(uMotionEnabled==1){ vec4 old=vec4(aPos,1);vec3 oldNormal=aNormal; if(uSkinned==1){mat4 sk=aWeights.x*previousBone(int(aJoints.x))+aWeights.y*previousBone(int(aJoints.y))+aWeights.z*previousBone(int(aJoints.z))+aWeights.w*previousBone(int(aJoints.w));old=sk*old;oldNormal=mat3(sk)*oldNormal;} zmVertexTime=uZMPreviousTime;zMaterialVertex(old.xyz,oldNormal,aUV); vPreviousClip=uPreviousVP*(uInstanced==1?model:uPreviousModel)*old;} }\n";
 
 static const char *FS_MESH =
     "#version 330 core\n#define ZM_FRAGMENT_STAGE 1\n"
-    "in vec3 vPos; in vec3 vN; in vec2 vUV; in vec3 vT; in float vS; in vec2 vLightUV; in vec4 vColor; in vec3 vLocalPosition; out vec4 oCol;\n"
+    "in vec3 vPos; in vec3 vN; in vec2 vUV; in vec3 vT; in float vS; in vec2 vLightUV; in vec4 vColor; in vec3 vLocalPosition; in vec4 vPreviousClip,vCurrentClip; layout(location=0) out vec4 oCol; layout(location=1) out vec4 oNormal; layout(location=2) out vec4 oMotion;\n"
+    "uniform mat4 uPreviousInvProjection;\n"
     "uniform vec4 uColor; uniform vec3 uEmissive; uniform float uMetal; uniform float uRough; uniform vec2 uUVScale;\n"
     "uniform sampler2D uTex; uniform int uHasTex; uniform sampler2D uNormalTex; uniform int uHasNormal; uniform int uUnlit;\n"
     "uniform vec3 uEye; uniform vec3 uAmbient; uniform vec3 uSky;\n"
@@ -59,6 +67,8 @@ static const char *FS_MESH =
     "  ZMSurface surface; surface.color=vColor*vec4(pow(max(tex.rgb,vec3(0)),vec3(2.2)),tex.a); surface.emission=uEmissive; surface.metallic=uMetal; surface.roughness=uRough; surface.normal=N; surface.alphaClip=uZMAlphaCutoff;\n"
     "  zMaterialSurface(inputData,surface); if(surface.alphaClip>=0.0 && surface.color.a<surface.alphaClip) discard;\n"
     "#ifdef ZM_DEPTH_PASS\n  oCol=vec4(0); return;\n#endif\n"
+    "  oNormal=vec4(zmNormalize(surface.normal)*.5+.5,clamp(surface.roughness,0.04,1.0));\n"
+    "  vec2 current=vCurrentClip.xy/max(vCurrentClip.w,1e-5)*.5+.5,previous=vPreviousClip.xy/max(vPreviousClip.w,1e-5)*.5+.5; vec4 previousPosition=uPreviousInvProjection*vPreviousClip; oMotion=vec4(current-previous,-previousPosition.z/max(previousPosition.w,1e-5),clamp(surface.metallic,0.0,1.0));\n"
     "  if (uUnlit == 1) { oCol = vec4(surface.color.rgb + surface.emission,surface.color.a); return; }\n"
     "  vec3 albedo=max(surface.color.rgb,vec3(0)); float alpha=clamp(surface.color.a,0.0,1.0),metallic=clamp(surface.metallic,0.0,1.0); N=zmNormalize(surface.normal);\n"
     "  vec3 V = normalize(uEye - vPos); float rough = clamp(surface.roughness, 0.04, 1.0); float a = rough * rough; float a2 = a * a;\n"
@@ -111,9 +121,9 @@ static const char *FS_SKY =
     "d=vec3(cos(a)*d.x+sin(a)*d.z,d.y,-sin(a)*d.x+cos(a)*d.z); vec2 uv=vec2(atan(d.z,d.x)/6.2831853+0.5,acos(clamp(d.y,-1.0,1.0))/3.14159265); oCol=vec4(texture(uEnvironmentSky,uv).rgb*uIntensity,1); }\n";
 
 static const char *FS_POST =
-    "#version 330 core\nin vec2 vP; out vec4 oCol; uniform sampler2D uHDR; uniform sampler2D uBloom; uniform float uBloomK; uniform float uExposure; uniform int uToneMapping;\n"
+    "#version 330 core\nin vec2 vP; out vec4 oCol; uniform sampler2D uHDR; uniform sampler2D uBloom; uniform float uBloomK; uniform float uExposure; uniform int uToneMapping; uniform sampler3D uLUT; uniform float uLUTSize,uLUTStrength; uniform vec3 uLUTMin,uLUTMax;\n"
     "void main(){ vec2 uv = vP * 0.5 + 0.5; vec3 c = max(texture(uHDR, uv).rgb + texture(uBloom, uv).rgb * uBloomK, vec3(0.0)) * uExposure;\n"
-    "if(uToneMapping==0) c = (c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14); else if(uToneMapping==1) c=c/(vec3(1)+c); oCol = vec4(pow(clamp(c, 0.0, 1.0), vec3(1.0 / 2.2)), 1.0); }\n";
+    "if(uToneMapping==0) c = (c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14); else if(uToneMapping==1) c=c/(vec3(1)+c); c=pow(clamp(c,0.0,1.0),vec3(1.0/2.2)); if(uLUTStrength>0.0){vec3 q=clamp((c-uLUTMin)/(uLUTMax-uLUTMin),0.0,1.0); q=q*((uLUTSize-1.0)/uLUTSize)+.5/uLUTSize;c=mix(c,texture(uLUT,q).rgb,uLUTStrength);} oCol=vec4(c,1); }\n";
 static const char *FS_BLOOM =
     "#version 330 core\nin vec2 vP; out vec4 oCol; uniform sampler2D uHDR; uniform vec2 uStep; uniform float uThreshold;\n"
     "vec3 sampleAt(vec2 uv){ vec3 c = texture(uHDR, uv).rgb; float b = max(c.r, max(c.g,c.b)); return uThreshold < 0.0 ? c : c * max(b - uThreshold, 0.0) / max(b, 0.0001); }\n"
@@ -158,8 +168,18 @@ static GLuint program(const char *vs, const char *fs) {
 }
 
 #define MAX_RENDER_SURFACES 8
+typedef struct PreviousItem { ZEntity entity; const ZMesh *mesh; ZMat4 model; ZMat4 *bones; int nbones; int instance; } PreviousItem;
 typedef struct RenderSurface {
     ZRenderTarget hdr, bloom[2], ao[2],scratch;
+    ZRenderTarget effects,history;
+    GLuint normal,motion,ms_fbo,ms_color[3],ms_depth;
+    int ms_samples,width,height; bool gbuffer;
+    uint64_t history_id; const ZScene *owner; GLint output;
+    ZMat4 previous_vp,previous_projection,previous_view; ZVec3 previous_eye;
+    ZPost3D previous_settings;
+    bool history_valid; unsigned temporal_frame;
+    float previous_time;
+    PreviousItem *previous_items; int previous_count;
     unsigned long last_use;
 } RenderSurface;
 
@@ -178,6 +198,8 @@ typedef struct StaticBatch { uint64_t hash; ZMesh *mesh; unsigned long frame; } 
 
 static struct {
     bool ready;
+    ZMesh *impostor_quad;
+    GLuint occlusion_program, occlusion_queries[4096]; int occlusion_capacity;
     char pipeline_error[256];
     GLuint mesh, depth, sky, vao, bill, bill_vao, bill_vbo;
     GLuint shadow_array, shadow_fbo, ssao, ao_blur, brdf, probes;
@@ -188,6 +210,7 @@ static struct {
     unsigned long frame, render_frame;
     bool light_uploaded;
     int tile_texture_height;
+    GLuint previous_bones,copy_prog,effects_prog,fxaa_prog,lut_texture; ZColorLUT lut; char lut_path[256];
     GLuint post, bloom_prog, light_data, tile_data;
     ZForwardTiles tiles;
     ZRender3DStats stats;
@@ -200,7 +223,15 @@ static struct {
 
 static void ensure(void) {
     if (R3.ready) return;
+    R3.occlusion_program=program("#version 330 core\nlayout(location=0) in vec3 p;uniform mat4 uVP,uModel;void main(){gl_Position=uVP*uModel*vec4(p,1);}","#version 330 core\nvoid main(){}");
+    const float positions[]={-.5f,-.5f,0,.5f,-.5f,0,.5f,.5f,0,-.5f,.5f,0};
+    const float uv[]={0,1,1,1,1,0,0,0};const uint32_t indices[]={0,1,2,0,2,3};
+    R3.impostor_quad=z_mesh_create(positions,NULL,uv,4,indices,6);
     R3.post = program(VS_SKY, FS_POST);
+    glGenTextures(1,&R3.previous_bones); glBindTexture(GL_TEXTURE_2D,R3.previous_bones);
+    glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA32F,4,64,0,GL_RGBA,GL_FLOAT,NULL); glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_NEAREST); glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_NEAREST);
+    R3.copy_prog=program(VS_SKY,FS_POST_COPY);
+    R3.effects_prog=program(VS_SKY,FS_EFFECTS); R3.fxaa_prog=program(VS_SKY,FS_FXAA);
     R3.bloom_prog = program(VS_SKY, FS_BLOOM);
     glGenTextures(1, &R3.light_data); glGenTextures(1, &R3.tile_data);
     R3.mesh = program(VS_MESH, FS_MESH);
@@ -242,6 +273,9 @@ static const ZTexture *get_tex(const char *path) {
 static void material_cache_free(void);
 void z_render3d_shutdown(void) {
     if (!R3.ready) return;
+    z_texture_stream_clear();
+    z_mesh_free(R3.impostor_quad);
+    glDeleteProgram(R3.occlusion_program);glDeleteQueries(R3.occlusion_capacity,R3.occlusion_queries);
     material_cache_free(); z_texture_destroy(&R3.white);
     for (int i = 0; i < R3.tex_count; i++) z_texture_destroy(&R3.tex[i].tex);
     z_free(R3.tex);
@@ -250,6 +284,9 @@ void z_render3d_shutdown(void) {
     glDeleteTextures(1, &R3.brdf); glDeleteTextures(1, &R3.probes);
     glDeleteProgram(R3.ssao); glDeleteProgram(R3.ao_blur);
     for (int i = 0; i < MAX_RENDER_SURFACES; i++) {
+        RenderSurface *p=&R3.surfaces[i];
+        z_rt_destroy(&p->effects); z_rt_destroy(&p->history);
+        glDeleteTextures(1,&p->normal); glDeleteTextures(1,&p->motion); glDeleteTextures(3,p->ms_color); glDeleteTextures(1,&p->ms_depth); glDeleteFramebuffers(1,&p->ms_fbo); for(int j=0;j<p->previous_count;j++) z_free(p->previous_items[j].bones); z_free(p->previous_items);
         z_rt_destroy(&R3.surfaces[i].hdr);
         z_rt_destroy(&R3.surfaces[i].bloom[0]); z_rt_destroy(&R3.surfaces[i].bloom[1]);
         z_rt_destroy(&R3.surfaces[i].scratch);
@@ -257,6 +294,7 @@ void z_render3d_shutdown(void) {
     }
     z_forward_tiles_free(&R3.tiles);
     glDeleteTextures(1, &R3.light_data); glDeleteTextures(1, &R3.tile_data);
+    z_color_lut_free(&R3.lut); glDeleteTextures(1,&R3.lut_texture); glDeleteTextures(1,&R3.previous_bones); glDeleteProgram(R3.copy_prog); glDeleteProgram(R3.effects_prog); glDeleteProgram(R3.fxaa_prog);
     glDeleteProgram(R3.post); glDeleteProgram(R3.bloom_prog);
     glDeleteProgram(R3.mesh); glDeleteProgram(R3.depth); glDeleteProgram(R3.sky); glDeleteProgram(R3.bill); glDeleteVertexArrays(1, &R3.bill_vao); glDeleteBuffers(1, &R3.bill_vbo);
     glDeleteVertexArrays(1, &R3.vao);
@@ -268,7 +306,7 @@ void z_render3d_shutdown(void) {
 
 /* --------------------------------------------------------------------- scene */
 
-typedef struct Item { ZEntity e; const ZEntityData *d; const ZMesh *mesh; ZMat4 model; float dist; ZMeshRenderer mr; const ZTexture *tex, *ntex; ZMat4 *bones; int nbones; GLuint lightmap; MaterialGPU *material; GLuint color_texture,normal_texture,material_textures[4]; bool transparent,can_static; } Item;
+typedef struct Item { ZEntity e; const ZEntityData *d; const ZMesh *mesh; ZMat4 model; float dist; ZMeshRenderer mr; const ZTexture *tex, *ntex; ZMat4 *bones; int nbones; GLuint lightmap; MaterialGPU *material; GLuint color_texture,normal_texture,material_textures[4]; bool transparent,can_static; int instance; bool visible,impostor,conservative_bounds; ZVec3 bounds_min,bounds_max; GLuint query; } Item;
 
 static void material_error(char *destination,const char *message) {
     if(strcmp(destination,message)) { snprintf(destination,Z_MATERIAL_ERROR,"%s",message); Z_ERROR("Material: %s",message); }
@@ -331,7 +369,12 @@ const char *z_render3d_material_error(const char *path) {
     }
     return "";
 }
+void z_render3d_reload_postfx(void) {
+    for(int i=0;i<MAX_RENDER_SURFACES;i++) R3.surfaces[i].history_valid=false;
+    R3.lut_path[0]=1; R3.lut_path[1]=0;
+}
 void z_render3d_reload_materials(void) {
+    z_texture_stream_clear();
     for(int i=0;i<R3.tex_count;i++) z_texture_destroy(&R3.tex[i].tex);
     z_free(R3.tex); R3.tex=NULL; R3.tex_count=R3.tex_cap=0;
     for(int i=0;i<128;i++) { R3.materials[i].attempted=false; R3.materials[i].checked_frame=0; }
@@ -351,8 +394,8 @@ static GLuint item_program(const Item *it,bool depth) {
 }
 static void material_bind(const Item *it,GLuint program,ZVec3 eye,float time) {
     const MaterialGPU *material=it->material;
-    glUniform1f(U(program,"uZMTime"),time); glUniform3f(U(program,"uEye"),eye.x,eye.y,eye.z);
-    glUniform1f(U(program,"uZMAlphaCutoff"),material&&material->asset.mode==Z_MATERIAL_MASKED?material->asset.alpha_cutoff:-1);
+    glUniform1f(U(program,"uZMCurrentTime"),time); glUniform1f(U(program,"uZMTime"),time); glUniform3f(U(program,"uEye"),eye.x,eye.y,eye.z);
+    glUniform1f(U(program,"uZMAlphaCutoff"),it->impostor?.5f:material&&material->asset.mode==Z_MATERIAL_MASKED?material->asset.alpha_cutoff:-1);
     float parameters[16][4]={0};
     if(material) for(int i=0;i<16;i++) {
         if(material->asset.parameter_overrides&(1u<<i)) memcpy(parameters[i],material->asset.parameters[i],sizeof parameters[i]);
@@ -389,7 +432,7 @@ static int collect(const ZScene *s, ZVec3 eye, Item **out) {
                 mr.color.r *= d->mesh.color.r; mr.color.g *= d->mesh.color.g; mr.color.b *= d->mesh.color.b; mr.color.a *= d->mesh.color.a;
                 mr.emissive.r += d->mesh.emissive.r * d->mesh.emissive.a; mr.emissive.g += d->mesh.emissive.g * d->mesh.emissive.a; mr.emissive.b += d->mesh.emissive.b * d->mesh.emissive.a;
                 mr.emissive.a = 1.0f;
-                snprintf(mr.material,sizeof mr.material,"%s",d->mesh.material); mr.static_batch=d->mesh.static_batch;
+                snprintf(mr.material,sizeof mr.material,"%s",d->mesh.material); mr.static_batch=d->mesh.static_batch;mr.optimization=d->mesh.optimization;
                 mr.material_overrides=d->mesh.material_overrides; memcpy(mr.material_parameters,d->mesh.material_parameters,sizeof mr.material_parameters);
                 snprintf(mr.lightmap, sizeof mr.lightmap, "%s", d->mesh.lightmap);
                 mr.cast_shadow = d->mesh.cast_shadow; mr.receive_shadow = d->mesh.receive_shadow; mr.unlit = d->mesh.unlit; mr.double_sided |= d->mesh.double_sided;
@@ -426,7 +469,22 @@ static int collect(const ZScene *s, ZVec3 eye, Item **out) {
         if (n == cap) { cap *= 2; it = z_realloc(it, sizeof(Item) * (size_t)cap); }
         ZMat4 model = z_entity_world_matrix(s, e);
         ZVec3 c = z_mat4_point3(model, z_v3((m->bounds_min.x + m->bounds_max.x) * 0.5f, (m->bounds_min.y + m->bounds_max.y) * 0.5f, (m->bounds_min.z + m->bounds_max.z) * 0.5f));
-        it[n++] = (Item){e, d, m, model, z_v3_len(z_v3_sub(c, eye)), mr, tex, NULL, NULL, 0, 0, NULL, 0, 0, {0}, false, false};
+        it[n++] = (Item){.e=e,.d=d,.mesh=m,.model=model,.dist=z_v3_len(z_v3_sub(c,eye)),.mr=mr,.tex=tex};
+    }
+    int base_count=n;
+    for(int i=0;i<base_count;i++) {
+        Item base=it[i];const ZSceneOptimization *o=&base.d->mesh.optimization;
+        if(!(base.d->mask&Z_COMP_MESH)||z_model_is_path(base.d->mesh.mesh)||base.bones||o->vegetation_count<=0)continue;
+        int count=o->vegetation_count>Z_VEGETATION_MAX?Z_VEGETATION_MAX:o->vegetation_count;
+        /* Bound total expanded instances even for adversarial scenes. */
+        if(count>Z_VEGETATION_MAX-n+1)count=Z_VEGETATION_MAX-n+1;
+        if(count<1)count=1;
+        for(int k=0;k<count;k++) {
+            Item copy=base;copy.instance=k+1;copy.model=z_mat4_mul(base.model,z_vegetation_transform(o,k));
+            ZVec3 centre=z_mat4_point3(copy.model,z_v3_mul(z_v3_add(copy.mesh->bounds_min,copy.mesh->bounds_max),.5f));
+            copy.dist=z_v3_len(z_v3_sub(centre,eye));copy.mr.lightmap[0]=0;copy.mr.static_batch=false;
+            if(k==0)it[i]=copy;else {if(n==cap){cap*=2;it=z_realloc(it,sizeof(Item)*(size_t)cap);}it[n++]=copy;}
+        }
     }
     *out = it;
     return n;
@@ -512,10 +570,11 @@ struct Frame3D {
     EnvironmentGPU *environment;
     GLint fbo, viewport[4];
     RenderSurface *surface;
-    ZRenderPipeline pipeline; bool ssao,bloom;
+    ZRenderPipeline pipeline; bool ssao,bloom; ZRenderView3D view; ZMat4 original_projection; bool temporal_valid,gbuffer;
     PipelineBinding bindings[Z_RENDER_PIPELINE_PASSES];
 };
 
+static void post3d_sync(Frame3D *f);
 static void pipeline_callback(void *data) {
     PipelineBinding *binding=data; Frame3D *f=binding->frame; const ZRenderPipelinePass *pass=&f->pipeline.passes[binding->index];
     ZRenderPipelineContext context={0}; context.scene=f->s; context.view=f->v; context.width=f->w; context.height=f->h; memcpy(context.viewport,f->viewport,sizeof context.viewport);
@@ -528,6 +587,7 @@ static void pipeline_callback(void *data) {
     glUseProgram(0); glBindVertexArray(0); glColorMask(GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE);
     glDisable(GL_BLEND); glDisable(GL_DEPTH_TEST); glDisable(GL_CULL_FACE); glDisable(GL_SCISSOR_TEST);
     pass->execute(&context,pass->user);
+    if(!output&&f->surface->ms_samples&&(pass->writes&(Z_RENDER_HDR|Z_RENDER_DEPTH))) post3d_sync(f);
     /* Restore shared engine invariants; every subsequent built-in pass binds its
      * own program, target, textures and draw state. Extensions own their GL objects. */
     glColorMask(GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE); glDepthMask(GL_TRUE); glDisable(GL_SCISSOR_TEST); glDisable(GL_POLYGON_OFFSET_FILL); glDisable(GL_FRAMEBUFFER_SRGB);
@@ -560,6 +620,7 @@ static bool frame_pipeline(Frame3D *f) {
 
 static void mesh_setup(Frame3D *f,GLuint P);
 static bool same_properties(const Item *a,const Item *b,bool color) {
+    if(a->impostor!=b->impostor)return false;
     if(a->material!=b->material||a->color_texture!=b->color_texture||a->normal_texture!=b->normal_texture||a->lightmap!=b->lightmap||a->bones||b->bones) return false;
     if(a->mr.metallic!=b->mr.metallic||a->mr.roughness!=b->mr.roughness||a->mr.double_sided!=b->mr.double_sided||a->mr.unlit!=b->mr.unlit||a->mr.receive_shadow!=b->mr.receive_shadow) return false;
     if(memcmp(&a->mr.emissive,&b->mr.emissive,sizeof(ZColor))||memcmp(&a->mr.uv_scale,&b->mr.uv_scale,sizeof(ZVec2))||a->mr.material_overrides!=b->mr.material_overrides) return false;
@@ -573,6 +634,7 @@ static int item_order(const void *va,const void *vb) {
     for(int k=0;k<5;k++) if(ak[k]!=bk[k]) return ak[k]<bk[k]?-1:1;
     return a->e<b->e?-1:a->e>b->e?1:0;
 }
+#include "scene_opt_render.h"
 static void prepare_materials(Frame3D *f) {
     for(int i=0;i<f->n;i++) {
         Item *it=&f->items[i]; it->material=material_asset(it->mr.material);
@@ -586,13 +648,18 @@ static void prepare_materials(Frame3D *f) {
             if(m->normal_map[0]) { snprintf(it->mr.normal_map,256,"%s",m->normal_map); it->ntex=NULL; }
             it->mr.metallic=m->metallic; it->mr.roughness=m->roughness; it->mr.double_sided|=m->double_sided; it->mr.unlit|=m->unlit;
             it->transparent=m->mode==Z_MATERIAL_TRANSPARENT;
-            for(int k=0;k<4;k++) { const ZTexture *texture=get_tex(m->textures[k]); it->material_textures[k]=texture?texture->id:0; }
+
         } else it->transparent=it->mr.color.a<0.99f;
-        const ZTexture *texture=it->tex?it->tex:get_tex(it->mr.texture); it->color_texture=texture?texture->id:0;
-        texture=it->ntex?it->ntex:get_tex(it->mr.normal_map); it->normal_texture=texture?texture->id:0;
         it->can_static=it->mr.static_batch&&!it->bones&&!it->d->mesh.anim_playing&&(!(it->d->mask&Z_COMP_BODY3D)||it->d->body3d.type==Z_BODY_STATIC);
         if(it->material&&it->material->shader&&(it->material->shader->source.deforms_vertices||it->material->shader->source.object_space)) it->can_static=false;
         if(it->material&&it->material->shader&&it->material->shader->source.deforms_vertices) it->mr.lightmap[0]=0;
+    }
+    prepare_visibility(f);
+    for(int i=0;i<f->n;i++) {
+        Item *it=&f->items[i];if(!it->visible&&!it->mr.cast_shadow)continue;
+        const ZTexture *texture=it->tex?it->tex:item_texture(it,it->mr.texture,f);it->color_texture=texture?texture->id:0;
+        texture=it->ntex?it->ntex:item_texture(it,it->mr.normal_map,f);it->normal_texture=texture?texture->id:0;
+        if(it->material)for(int k=0;k<4;k++){texture=item_texture(it,it->material->asset.textures[k],f);it->material_textures[k]=texture?texture->id:0;}
     }
 }
 static uint64_t batch_hash(Item *const *items,int count) {
@@ -612,20 +679,53 @@ static ZMesh *static_mesh(Item *const *items,int count) {
     if(entry->mesh) z_mesh_free(entry->mesh);
     entry->mesh=mesh; entry->hash=hash; entry->frame=++R3.frame; return mesh;
 }
+static int previous_order(const void *a,const void *b) {
+    const PreviousItem *x=a,*y=b;
+    if(x->entity!=y->entity) return x->entity<y->entity?-1:1;
+    if(x->instance!=y->instance)return x->instance<y->instance?-1:1;
+    uintptr_t xm=(uintptr_t)x->mesh,ym=(uintptr_t)y->mesh;return xm<ym?-1:xm>ym;
+}
+static const PreviousItem *previous_item(Frame3D *f,const Item *item) {
+    PreviousItem key={0};key.entity=item->e;key.mesh=item->mesh;key.instance=item->instance;
+    return f->temporal_valid&&f->surface->previous_count?bsearch(&key,f->surface->previous_items,(size_t)f->surface->previous_count,sizeof key,previous_order):NULL;
+}
+static ZMat4 previous_model(Frame3D *f,const Item *item) {
+    const PreviousItem *p=previous_item(f,item);return p?p->model:item->model;
+}
+static void bind_previous(Frame3D *f,const Item *item,GLuint program) {
+    if(U(program,"uMotionEnabled")<0) return;
+    bool temporal=f->pipeline.settings.post.aa==Z_AA_TAA||f->pipeline.settings.post.motion_blur;
+    const PreviousItem *old=previous_item(f,item);
+    glUniform1i(U(program,"uMotionEnabled"),temporal);
+    glUniform1f(U(program,"uZMPreviousTime"),f->temporal_valid?f->surface->previous_time:f->v->time);
+    set_mat(program,"uPreviousVP",f->temporal_valid?f->surface->previous_vp:z_mat4_mul(f->v->proj,f->v->view));
+    set_mat(program,"uPreviousModel",old?old->model:item->model);
+    set_mat(program,"uPreviousInvProjection",z_mat4_inverse(f->temporal_valid?f->surface->previous_projection:f->v->proj));
+    glUniform1i(U(program,"uPreviousBones"),9); glActiveTexture(GL_TEXTURE0+9); glBindTexture(GL_TEXTURE_2D,R3.previous_bones);
+    if(temporal&&item->bones) {
+        const ZMat4 *bones=old&&old->nbones==item->nbones&&old->bones?old->bones:item->bones;
+        glTexSubImage2D(GL_TEXTURE_2D,0,0,0,4,item->nbones,GL_RGBA,GL_FLOAT,bones[0].m);
+    }
+}
 static void bind_submission(Frame3D *f,const Item *item,GLuint program,bool depth,ZMat4 vp) {
     if(depth) { glUseProgram(program); set_mat(program,"uVP",vp); }
     else { mesh_setup(f,program); glUniform1i(U(program,"uUseAO"),f->ssao&&!item->transparent); }
+    bind_previous(f,item,program);
     item_bind(item,program); material_bind(item,program,f->v->eye,f->v->time);
     glUniform1i(U(program,"uInstanced"),0); R3.stats.material_switches++;
 }
 static void submit_group(Frame3D *f,Item *const *items,int count,bool depth,ZMat4 vp) {
     const Item *first=items[0]; GLuint program=item_program(first,depth); bind_submission(f,first,program,depth,vp);
     bool instancing=f->pipeline.settings.instancing&&!first->bones&&(!first->material||first->material->asset.instancing);
-    bool same_mesh=true,static_allowed=f->pipeline.settings.static_batching;
+    bool temporal=f->pipeline.settings.post.aa==Z_AA_TAA||f->pipeline.settings.post.motion_blur;
+    bool moved=false;
+    if(temporal) for(int i=0;i<count;i++) { ZMat4 previous=previous_model(f,items[i]); if(memcmp(&previous,&items[i]->model,sizeof previous)) moved=true; }
+    if(moved) instancing=false;
+    bool same_mesh=true,static_allowed=!moved&&f->pipeline.settings.static_batching;
     for(int i=0;i<count;i++) { if(items[i]->mesh!=first->mesh) same_mesh=false; if(!items[i]->can_static||!same_properties(first,items[i],true)) static_allowed=false; }
     if(count>1&&static_allowed&&(!same_mesh||!instancing)) {
         ZMesh *batch=static_mesh(items,count);
-        if(batch) { set_mat(program,"uModel",z_mat4_identity()); z_mesh_draw(batch); R3.stats.mesh_draw_calls++; R3.stats.batch_draw_calls++; R3.stats.batched_meshes+=count; return; }
+        if(batch) { set_mat(program,"uPreviousModel",z_mat4_identity()); set_mat(program,"uModel",z_mat4_identity()); z_mesh_draw(batch); R3.stats.mesh_draw_calls++; R3.stats.batch_draw_calls++; R3.stats.batched_meshes+=count; return; }
     }
     if(count>1&&same_mesh&&instancing) {
         ZMeshInstance *instances=z_alloc(sizeof *instances*(size_t)count);
@@ -634,13 +734,23 @@ static void submit_group(Frame3D *f,Item *const *items,int count,bool depth,ZMat
         R3.stats.mesh_draw_calls++; R3.stats.instance_draw_calls++; R3.stats.instances+=count; return;
     }
     for(int i=0;i<count;i++) {
-        if(i) { item_bind(items[i],program); material_bind(items[i],program,f->v->eye,f->v->time); }
+        if(i) { bind_previous(f,items[i],program); item_bind(items[i],program); material_bind(items[i],program,f->v->eye,f->v->time); }
         z_mesh_draw(items[i]->mesh); R3.stats.mesh_draw_calls++;
     }
 }
 static void submit_opaque(Frame3D *f,bool depth,bool shadows,ZMat4 vp) {
     Item **items=z_alloc(sizeof *items*(size_t)(f->n+1)); int count=0;
-    for(int i=0;i<f->n;i++) if(!f->items[i].transparent&&(!shadows||f->items[i].mr.cast_shadow)) items[count++]=&f->items[i];
+    ZFrustum frustum=z_frustum_from_matrix(vp);
+    for(int i=0;i<f->n;i++) {
+        Item *it=&f->items[i];if(it->transparent)continue;
+        if(shadows) {if(!it->mr.cast_shadow)continue;if(it->conservative_bounds&&!z_frustum_aabb(&frustum,it->bounds_min,it->bounds_max))continue;}
+        else if(!it->visible)continue;
+        if(!depth&&!shadows&&it->query) {
+            GLuint ready=0,result=1;glGetQueryObjectuiv(it->query,GL_QUERY_RESULT_AVAILABLE,&ready);
+            if(ready){glGetQueryObjectuiv(it->query,GL_QUERY_RESULT,&result);if(!result){R3.stats.occlusion_culled++;continue;}}
+        }
+        items[count++]=it;
+    }
     qsort(items,(size_t)count,sizeof *items,item_order);
     int limit=f->pipeline.settings.batch_limit;
     for(int i=0;i<count;) {
@@ -669,26 +779,29 @@ static bool hdr_target(ZRenderTarget *rt, int w, int h, bool depth) {
         glGenTextures(1, &fresh.depth); glBindTexture(GL_TEXTURE_2D, fresh.depth);
         glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, w, h, 0, GL_DEPTH_COMPONENT, GL_FLOAT, NULL);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+        glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_EDGE); glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_EDGE);
         glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, fresh.depth, 0);
     }
     if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) { z_rt_destroy(&fresh); Z_ERROR("HDR target incomplete (%dx%d)", w, h); return false; }
     z_rt_destroy(rt); *rt = fresh; return true;
 }
-static RenderSurface *acquire_surface(int w, int h) {
+static RenderSurface *acquire_surface(int w, int h,const ZScene *owner,uint64_t id,GLint output) {
     RenderSurface *oldest = &R3.surfaces[0];
     for (int i = 0; i < MAX_RENDER_SURFACES; i++) {
         RenderSurface *surface = &R3.surfaces[i];
-        if (surface->hdr.fbo && surface->hdr.color.width == w && surface->hdr.color.height == h) {
+        if (surface->hdr.fbo && surface->hdr.color.width == w && surface->hdr.color.height == h && surface->owner==owner && surface->history_id==id && surface->output==output) {
             surface->last_use = ++R3.frame; return surface;
         }
         if (surface->last_use < oldest->last_use) oldest = surface;
     }
-    oldest->last_use = ++R3.frame; return oldest;
+    oldest->history_valid=false; oldest->owner=owner; oldest->history_id=id; oldest->output=output; oldest->last_use = ++R3.frame; return oldest;
 }
 static void scene_target(Frame3D *f) {
-    glBindFramebuffer(GL_FRAMEBUFFER, f->surface->hdr.fbo); glViewport(0, 0, f->w, f->h);
+    glBindFramebuffer(GL_FRAMEBUFFER, f->surface->ms_samples?f->surface->ms_fbo:f->surface->hdr.fbo); glViewport(0, 0, f->w, f->h);
     glEnable(GL_DEPTH_TEST); glDepthFunc(GL_LEQUAL); glCullFace(GL_BACK);
 }
+#include "post3d_render.h"
+
 static void pass_shadows(void *ctx) {
     Frame3D *f = ctx; LightU *L = &f->lights; const ZLighting3D *settings = &f->s->lighting3d;
     int resolution = settings->shadow_resolution;
@@ -757,9 +870,13 @@ static void pass_depth(void *ctx) {
     Frame3D *f = ctx; scene_target(f);
     glDepthMask(GL_TRUE); glDisable(GL_BLEND); glColorMask(GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE);
     glClearColor(f->v->clear.r, f->v->clear.g, f->v->clear.b, 1);
+    GLenum attachments[3]={GL_COLOR_ATTACHMENT0,GL_COLOR_ATTACHMENT1,GL_COLOR_ATTACHMENT2}; glDrawBuffers(f->gbuffer?3:1,attachments);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    float zero[4]={0}; if(f->gbuffer) { glClearBufferfv(GL_COLOR,1,zero); glClearBufferfv(GL_COLOR,2,zero); }
+    glDrawBuffers(1,attachments);
     glColorMask(GL_FALSE,GL_FALSE,GL_FALSE,GL_FALSE); glDepthFunc(GL_LESS);
     if(f->pipeline.settings.depth_prepass) submit_opaque(f,true,false,z_mat4_mul(f->v->proj,f->v->view));
+    issue_occlusion(f);
     glColorMask(GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE); glDepthFunc(GL_LEQUAL);
 }
 static void upload_texture(GLuint texture, GLint format, GLenum external, GLenum type, int w, int h, const void *data, bool fresh) {
@@ -966,12 +1083,14 @@ static void pass_opaque(void *ctx) {
 
 
     glDepthMask(f->pipeline.settings.depth_prepass?GL_FALSE:GL_TRUE);
+    GLenum attachments[3]={GL_COLOR_ATTACHMENT0,GL_COLOR_ATTACHMENT1,GL_COLOR_ATTACHMENT2}; glDrawBuffers(f->gbuffer?3:1,attachments);
     submit_opaque(f,false,false,z_mat4_mul(v->proj,v->view));
+    glDrawBuffers(1,attachments);
 }
 static void pass_transparent(void *ctx) {
-    Frame3D *f = ctx; const ZScene *s = f->s; const ZRenderView3D *v = f->v;
+    Frame3D *f = ctx; const ZScene *s = f->s; const ZRenderView3D *v = f->v; scene_target(f);
     Item *tr = z_alloc(sizeof(Item) * (size_t)(f->n + 1)); int tn = 0;
-    for (int i = 0; i < f->n; i++) if (f->items[i].transparent) tr[tn++] = f->items[i];
+    for (int i = 0; i < f->n; i++) if (f->items[i].transparent && f->items[i].visible) tr[tn++] = f->items[i];
     qsort(tr, (size_t)tn, sizeof(Item), cmp_far_first);
     glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA); glDepthMask(GL_FALSE);
     for (int i = 0; i < tn; i++) { Item *item=&tr[i]; bind_submission(f,item,item_program(item,false),false,z_mat4_mul(v->proj,v->view)); z_mesh_draw(item->mesh); R3.stats.mesh_draw_calls++; }
@@ -1036,15 +1155,27 @@ static void pass_bloom_horizontal(void *ctx) { bloom_axis(ctx, 0); }
 static void pass_bloom_vertical(void *ctx) { bloom_axis(ctx, 1); }
 static void pass_post(void *ctx) {
     Frame3D *f = ctx;
-    glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)f->fbo); glViewport(f->viewport[0], f->viewport[1], f->viewport[2], f->viewport[3]);
+    bool fxaa=f->pipeline.settings.post.aa==Z_AA_FXAA||(f->pipeline.settings.post.aa==Z_AA_TAA&&!f->v->history_id);
+    if(fxaa) { glBindFramebuffer(GL_FRAMEBUFFER,f->surface->effects.fbo); glViewport(0,0,f->w,f->h); }
+    else { glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)f->fbo); glViewport(f->viewport[0], f->viewport[1], f->viewport[2], f->viewport[3]); }
     glDisable(GL_BLEND); glDisable(GL_DEPTH_TEST); glDisable(GL_CULL_FACE); glDepthMask(GL_FALSE);
     glUseProgram(R3.post); glUniform1i(U(R3.post,"uHDR"),0); glUniform1i(U(R3.post,"uBloom"),1);
     glUniform1f(U(R3.post,"uExposure"), (f->v->exposure > 0 ? f->v->exposure : 1)*f->pipeline.settings.exposure);
+    glUniform1i(U(R3.post,"uLUT"),2); glActiveTexture(GL_TEXTURE0+2); glBindTexture(GL_TEXTURE_3D,R3.lut_texture);
+    glUniform1f(U(R3.post,"uLUTStrength"),R3.lut_texture?f->pipeline.settings.post.lut_strength:0);
+    glUniform1f(U(R3.post,"uLUTSize"),(float)R3.lut.size);
+    glUniform3fv(U(R3.post,"uLUTMin"),1,R3.lut.domain_min); glUniform3fv(U(R3.post,"uLUTMax"),1,R3.lut.domain_max);
     glUniform1i(U(R3.post,"uToneMapping"),f->pipeline.settings.tone_mapping);
     glUniform1f(U(R3.post,"uBloomK"), f->bloom ? fmaxf(0, f->v->bloom_intensity) : 0);
     glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D,f->surface->hdr.color.id);
     glActiveTexture(GL_TEXTURE0 + 1); glBindTexture(GL_TEXTURE_2D, f->bloom ? f->surface->bloom[1].color.id : f->surface->hdr.color.id);
     glBindVertexArray(R3.vao); glDrawArrays(GL_TRIANGLES,0,3);
+    if(fxaa) {
+        R3.stats.post_passes++;
+        glBindFramebuffer(GL_FRAMEBUFFER,(GLuint)f->fbo); glViewport(f->viewport[0],f->viewport[1],f->viewport[2],f->viewport[3]);
+        glUseProgram(R3.fxaa_prog); post3d_bind_texture(R3.fxaa_prog,"uSource",0,f->surface->effects.color.id);
+        glUniform2f(U(R3.fxaa_prog,"uPixel"),1.0f/f->w,1.0f/f->h); glUniform1i(U(R3.fxaa_prog,"uEnabled"),1); glDrawArrays(GL_TRIANGLES,0,3);
+    }
     /* Keep caller depth for subsequent world-space overlays. */
     glBindFramebuffer(GL_READ_FRAMEBUFFER,f->surface->hdr.fbo); glBindFramebuffer(GL_DRAW_FRAMEBUFFER,(GLuint)f->fbo);
     glBlitFramebuffer(0,0,f->w,f->h,f->viewport[0],f->viewport[1],f->viewport[0]+f->viewport[2],f->viewport[1]+f->viewport[3],GL_DEPTH_BUFFER_BIT,GL_NEAREST);
@@ -1062,12 +1193,15 @@ void z_render3d_scene(const ZScene *s, const ZRenderView3D *v, int w, int h) {
     glGetIntegerv(GL_FRAMEBUFFER_BINDING,&f->fbo); glGetIntegerv(GL_VIEWPORT,f->viewport);
     GLboolean scissor = glIsEnabled(GL_SCISSOR_TEST), srgb = glIsEnabled(GL_FRAMEBUFFER_SRGB);
     glDisable(GL_SCISSOR_TEST); glDisable(GL_FRAMEBUFFER_SRGB); glColorMask(GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE);
-    f->surface = acquire_surface(w, h);
+    f->surface = acquire_surface(w, h,s,v->history_id,f->fbo);
     if (!hdr_target(&f->surface->hdr,w,h,true)) goto restore;
+    if(!post3d_prepare(f)) goto restore;
     if (f->ssao && (!hdr_target(&f->surface->ao[0], w > 1 ? w/2 : 1, h > 1 ? h/2 : 1, false) || !hdr_target(&f->surface->ao[1], w > 1 ? w/2 : 1, h > 1 ? h/2 : 1, false))) goto restore;
     if (f->bloom && (!hdr_target(&f->surface->bloom[0],w > 1 ? w/2 : 1,h > 1 ? h/2 : 1,false) || !hdr_target(&f->surface->bloom[1],w > 1 ? w/2 : 1,h > 1 ? h/2 : 1,false))) goto restore;
     for(int i=0;i<f->pipeline.pass_count;i++) if((f->pipeline.passes[i].reads|f->pipeline.passes[i].writes)&Z_RENDER_SCRATCH) { if(!hdr_target(&f->surface->scratch,w,h,false)) goto restore; break; }
+    z_texture_stream_begin();
     f->n = collect(s,v->eye,&f->items);
+    select_detail(f);
     prepare_materials(f);
     gather_lights(s, &f->lights);
     if (v->default_light && f->lights.count == 0) {
@@ -1089,10 +1223,13 @@ void z_render3d_scene(const ZScene *s, const ZRenderView3D *v, int w, int h) {
     int indirect=z_rg_resource(&g,"IBL probes lightmaps",false), ao_raw=z_rg_resource(&g,"SSAO raw",false), ao=z_rg_resource(&g,"SSAO filtered",!f->ssao);
     int bloom_x=z_rg_resource(&g,"HDR bloom horizontal",false);
     int bloom=z_rg_resource(&g,"HDR bloom",false), output=z_rg_resource(&g,"caller framebuffer",true);
+    int normals=z_rg_resource(&g,"world normals and roughness",false), motion=z_rg_resource(&g,"motion and metallic",false);
+    int history=z_rg_resource(&g,"previous temporal HDR and depth",true);
     int scratch=z_rg_resource(&g,"extension scratch",false); int resources[6]={hdr,depth,ao,shadow,output,scratch};
     z_rg_pass(&g,"IBL and baked resources",0,Z_RG_BIT(indirect),pass_indirect_resources,f);
     if(f->pipeline.settings.shadows) z_rg_pass(&g,"shadows",0,Z_RG_BIT(shadow),pass_shadows,f);
-    z_rg_pass(&g,"depth prepass",0,Z_RG_BIT(depth)|Z_RG_BIT(hdr),pass_depth,f);
+    z_rg_pass(&g,"depth prepass",0,Z_RG_BIT(depth)|Z_RG_BIT(hdr)|Z_RG_BIT(normals)|Z_RG_BIT(motion),pass_depth,f);
+    if(f->surface->ms_samples) z_rg_pass(&g,"MSAA depth resolve",Z_RG_BIT(depth)|Z_RG_BIT(hdr),Z_RG_BIT(depth)|Z_RG_BIT(hdr),post3d_resolve,f);
     pipeline_stage(&g,f,Z_RENDER_AFTER_DEPTH,resources);
     if(f->ssao) {
         z_rg_pass(&g,"SSAO",Z_RG_BIT(depth),Z_RG_BIT(ao_raw),pass_ssao,f);
@@ -1100,19 +1237,28 @@ void z_render3d_scene(const ZScene *s, const ZRenderView3D *v, int w, int h) {
     }
     z_rg_pass(&g,"Forward+ light lists",Z_RG_BIT(shadow),Z_RG_BIT(lights),pass_lights,f);
     pipeline_stage(&g,f,Z_RENDER_BEFORE_OPAQUE,resources);
-    z_rg_pass(&g,"sky and opaque",Z_RG_BIT(indirect)|(f->ssao?Z_RG_BIT(ao):0)|Z_RG_BIT(hdr)|Z_RG_BIT(depth)|Z_RG_BIT(shadow)|Z_RG_BIT(lights),Z_RG_BIT(hdr),pass_opaque,f);
+    z_rg_pass(&g,"sky and opaque",Z_RG_BIT(indirect)|(f->ssao?Z_RG_BIT(ao):0)|Z_RG_BIT(hdr)|Z_RG_BIT(depth)|Z_RG_BIT(shadow)|Z_RG_BIT(lights),Z_RG_BIT(hdr)|Z_RG_BIT(normals)|Z_RG_BIT(motion)|(!f->pipeline.settings.depth_prepass?Z_RG_BIT(depth):0),pass_opaque,f);
+    if(f->surface->ms_samples) z_rg_pass(&g,"MSAA opaque resolve",Z_RG_BIT(hdr)|Z_RG_BIT(depth),Z_RG_BIT(hdr)|Z_RG_BIT(depth),post3d_resolve,f);
     pipeline_stage(&g,f,Z_RENDER_AFTER_OPAQUE,resources);
     if(f->pipeline.settings.transparent) z_rg_pass(&g,"transparent and particles",Z_RG_BIT(indirect)|Z_RG_BIT(depth)|Z_RG_BIT(shadow)|Z_RG_BIT(lights)|Z_RG_BIT(hdr),Z_RG_BIT(hdr),pass_transparent,f);
+    if(f->surface->ms_samples) z_rg_pass(&g,"MSAA color resolve",Z_RG_BIT(hdr)|Z_RG_BIT(depth),Z_RG_BIT(hdr)|Z_RG_BIT(depth),post3d_resolve,f);
     pipeline_stage(&g,f,Z_RENDER_AFTER_TRANSPARENT,resources);
+    pipeline_stage(&g,f,Z_RENDER_BEFORE_POST,resources);
+    const ZPost3D *post=&f->pipeline.settings.post;
+    uint32_t screen=Z_RG_BIT(hdr)|Z_RG_BIT(depth),geometry=screen|Z_RG_BIT(normals)|Z_RG_BIT(motion);
+    if(post->ssr) z_rg_pass(&g,"screen-space reflections",geometry,Z_RG_BIT(hdr),post3d_ssr,f);
+    if(post->fog) z_rg_pass(&g,"volumetric height fog",screen|Z_RG_BIT(shadow),Z_RG_BIT(hdr),post3d_fog,f);
+    if(post->aa==Z_AA_TAA) z_rg_pass(&g,"TAA reprojection and history",geometry|Z_RG_BIT(history),Z_RG_BIT(hdr)|Z_RG_BIT(history),post3d_taa,f);
+    if(post->motion_blur) z_rg_pass(&g,"motion blur",geometry,Z_RG_BIT(hdr),post3d_motion_blur,f);
+    if(post->dof) z_rg_pass(&g,"depth of field",screen,Z_RG_BIT(hdr),post3d_dof,f);
     if (f->bloom) {
         z_rg_pass(&g,"HDR bloom horizontal",Z_RG_BIT(hdr),Z_RG_BIT(bloom_x),pass_bloom_horizontal,f);
         z_rg_pass(&g,"HDR bloom vertical",Z_RG_BIT(bloom_x),Z_RG_BIT(bloom),pass_bloom_vertical,f);
     }
-    pipeline_stage(&g,f,Z_RENDER_BEFORE_POST,resources);
     z_rg_pass(&g,"post and present",Z_RG_BIT(hdr)|Z_RG_BIT(depth)|(f->bloom?Z_RG_BIT(bloom):0),Z_RG_BIT(output),pass_post,f);
     pipeline_stage(&g,f,Z_RENDER_AFTER_POST,resources);
     if (!z_rg_execute(&g)) Z_ERROR("Render graph: %s",g.error);
-    else R3.stats.passes=g.pass_count;
+    else { R3.stats.passes=g.pass_count; post3d_remember(f); }
 cleanup:;
     Item *items=f->items; int n=f->n;
     for (int i = 0; i < n; i++) {   /* skin matrix arrays are shared between the parts of one entity */
@@ -1122,12 +1268,12 @@ cleanup:;
         z_free(b);
     }
     z_free(items);
-
+    ZTextureStreamStats streaming=z_texture_stream_stats();R3.stats.streamed_texture_bytes=streaming.resident_bytes;R3.stats.streamed_texture_uploads=streaming.uploads;
 
 restore:
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER,(GLuint)f->fbo); glBindFramebuffer(GL_READ_FRAMEBUFFER,(GLuint)read_fbo);
     glViewport(f->viewport[0],f->viewport[1],f->viewport[2],f->viewport[3]);
-    for (int unit=15;unit>=0;unit--) { glActiveTexture(GL_TEXTURE0+(GLenum)unit); glBindTexture(GL_TEXTURE_2D,0); if(unit==6) glBindTexture(GL_TEXTURE_CUBE_MAP,0); if(unit==2) glBindTexture(GL_TEXTURE_2D_ARRAY,0); }
+    for (int unit=15;unit>=0;unit--) { glActiveTexture(GL_TEXTURE0+(GLenum)unit); glBindTexture(GL_TEXTURE_2D,0); if(unit==2) { glBindTexture(GL_TEXTURE_3D,0); glBindTexture(GL_TEXTURE_2D_MULTISAMPLE,0); } if(unit==6) glBindTexture(GL_TEXTURE_CUBE_MAP,0); if(unit==2) glBindTexture(GL_TEXTURE_2D_ARRAY,0); }
     glBindVertexArray(0); glUseProgram(0); glColorMask(GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE); glDepthMask(GL_TRUE); glDepthFunc(GL_LEQUAL);
     glDisable(GL_DEPTH_TEST); glDisable(GL_CULL_FACE); glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);
     if (scissor) glEnable(GL_SCISSOR_TEST);
@@ -1145,6 +1291,7 @@ ZRenderView3D z_render3d_view_from_camera(const ZScene *s, ZEntity cam, float as
     v.proj = z_mat4_mul(z_camera_view_proj(s, cam, aspect), world);
     v.eye = z_v3(world.m[12], world.m[13], world.m[14]);
     v.clear = d ? d->camera.clear_color : (ZColor){0.4f, 0.5f, 0.7f, 1};
+    v.history_id = (uint64_t)cam + 1;
     v.sky = true;
     static double shader_epoch=0; if(shader_epoch==0) shader_epoch=z_time_now(); v.time=(float)(z_time_now()-shader_epoch);
     if (d && d->camera.fx.enabled && d->camera.fx.bloom) {
@@ -1178,9 +1325,21 @@ bool z_entity_mesh_bounds(const ZScene *s, ZEntity e, ZVec3 *bmin, ZVec3 *bmax) 
     }
     const ZMesh *m = z_mesh_get(d->mesh.mesh);
     if (!m) return false;
+    ZVec3 mesh_min=m->bounds_min,mesh_max=m->bounds_max;
+    const ZSceneOptimization *o=&d->mesh.optimization;
+    if(o->vegetation_count>0) {
+        float minscale=isfinite(o->vegetation_scale_min)&&o->vegetation_scale_min>0?o->vegetation_scale_min:1;
+        float scale=isfinite(o->vegetation_scale_max)&&o->vegetation_scale_max>=minscale?o->vegetation_scale_max:minscale;
+        float x=fmaxf(fabsf(mesh_min.x),fabsf(mesh_max.x)),z=fmaxf(fabsf(mesh_min.z),fabsf(mesh_max.z));
+        float r=sqrtf(x*x+z*z)*scale;
+        float ax=isfinite(o->vegetation_area.x)?fmaxf(0,o->vegetation_area.x)*.5f:0;
+        float az=isfinite(o->vegetation_area.y)?fmaxf(0,o->vegetation_area.y)*.5f:0;
+        mesh_min=z_v3(-ax-r,fminf(mesh_min.y*minscale,mesh_min.y*scale),-az-r);
+        mesh_max=z_v3(ax+r,fmaxf(mesh_max.y*minscale,mesh_max.y*scale),az+r);
+    }
     ZVec3 lo = z_v3(1e30f, 1e30f, 1e30f), hi = z_v3(-1e30f, -1e30f, -1e30f);
     for (int c = 0; c < 8; c++) {
-        ZVec3 p = z_mat4_point3(w, z_v3((c & 1) ? m->bounds_max.x : m->bounds_min.x, (c & 2) ? m->bounds_max.y : m->bounds_min.y, (c & 4) ? m->bounds_max.z : m->bounds_min.z));
+        ZVec3 p = z_mat4_point3(w, z_v3((c & 1) ? mesh_max.x : mesh_min.x, (c & 2) ? mesh_max.y : mesh_min.y, (c & 4) ? mesh_max.z : mesh_min.z));
         for (int k = 0; k < 3; k++) { (&lo.x)[k] = fminf((&lo.x)[k], (&p.x)[k]); (&hi.x)[k] = fmaxf((&hi.x)[k], (&p.x)[k]); }
     }
     if (bmin) *bmin = lo;
@@ -1220,10 +1379,14 @@ ZEntity z_scene_pick_mesh(const ZScene *s, ZVec3 origin, ZVec3 dir, float *out) 
         }
         const ZMesh *m = z_mesh_get(d->mesh.mesh);
         if (!m) continue;
-        ZMat4 inv = z_mat4_inverse(z_entity_world_matrix(s, e));
-        ZVec3 lo = z_mat4_point3(inv, origin), ld = z_mat4_dir3(inv, dir);   /* the direction is not renormalised: t stays in world units */
-        float t = z_mesh_raycast(m, lo, ld);
-        if (t > 0 && t < bd) { bd = t; best = e; }
+        ZMat4 world=z_entity_world_matrix(s,e);const ZSceneOptimization *opt=&d->mesh.optimization;
+        int count=opt->vegetation_count>0?opt->vegetation_count:1;if(count>Z_VEGETATION_MAX)count=Z_VEGETATION_MAX;
+        for(int instance=0;instance<count;instance++) {
+            ZMat4 model=opt->vegetation_count>0?z_mat4_mul(world,z_vegetation_transform(opt,instance)):world;
+            ZMat4 inv=z_mat4_inverse(model);
+            ZVec3 lo=z_mat4_point3(inv,origin),ld=z_mat4_dir3(inv,dir); /* preserve world-space t */
+            float t=z_mesh_raycast(m,lo,ld);if(t>0&&t<bd){bd=t;best=e;}
+        }
     }
     if (out) *out = bd;
     return best;

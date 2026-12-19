@@ -1,0 +1,38 @@
+ZSCENE 1
+scene "Instanced forest"
+lighting3d 1 0 1 1 0.600000024 0.0250000004 1 1024 80 0.649999976 0.000699999975 0.00200000009 ""
+renderpolicy 1 1 1 1 1 1 1 1 1024 0 1
+post3d 2 4 0 0 0 0 0.899999976 0.5 32 10 5 8 0.5 30 0.200000003 0.0199999996 0 0.100000001 100 0.200000003 0.5 0.600000024 0.699999988 1 ""
+renderpipeline ""
+entity 0 -1 1 "Ground"
+transform3 0 0 0 160
+transform 0 0 0 160 160
+mesh 0.24 0.32 0.16 1 0 0.6 0 0 0 1 1 0 1 1 0 0 "primitive:plane" "" ""
+meshbatch 0
+meshopt 0 0 0 0
+entity 1 -1 1 "Tree Patch"
+transform 0 0 0 1 1
+mesh 0.2 0.46 0.18 1 0 0.6 0 0 0 1 1 0 1 1 0 0 "examples/scene_optimization/Tree.obj" "" ""
+meshbatch 0
+meshopt 0 1 1 180
+meshlod 0 30 "examples/scene_optimization/TreeLow.obj"
+meshimpostor 65 2.5999999 4 "examples/scene_optimization/Tree.tga"
+meshvegetation 1000 42 120 120 0.699999988 1.5
+entity 2 -1 1 "Grass Patch"
+transform 0 0 0 1 1
+mesh 1 1 1 1 0 0.6 0 0 0 1 1 0 1 1 0 0 "examples/scene_optimization/Grass.obj" "" ""
+material "examples/scene_optimization/Grass.zmat"
+meshbatch 0
+meshopt 0 0 1 45
+meshvegetation 6000 151 90 90 0.5 1.39999998
+entity 3 -1 1 "Sun"
+transform3 0 -50 -30 1
+transform 0 0 0 1 1
+light 3 1 0.95 0.8 1 2 5 1.4 0 70 12 1 0
+lightbaked 0
+entity 4 -1 1 "Camera"
+transform3 20 -18 30 1
+transform 12 8 0 1 1
+camera 0 0 0 0 0 1
+cam3d 60 0.1 250
+camrig 0 0 0 0 0 0 0 0 0 0 0 0 0 ""

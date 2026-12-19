@@ -133,7 +133,8 @@ void draw_helpers(ImDrawList *dl, const Cam &c) {
         ZMat4 w = z_entity_world_matrix(&ed.scene, e);
         ZVec3 pos = z_v3(w.m[12], w.m[13], w.m[14]), fwd = z_v3_norm(z_mat4_dir3(w, z_v3(0, 0, -1))), right = z_v3_norm(z_mat4_dir3(w, z_v3(1, 0, 0))), up = z_v3_norm(z_mat4_dir3(w, z_v3(0, 1, 0)));
         if (sel && (d->mask & Z_COMP_MESH)) {
-            if (z_model_is_path(d->mesh.mesh)) { const ZModel *md = z_model_get(d->mesh.mesh); if (md) draw_box(dl, c, w, md->bounds_min, md->bounds_max, kYellow); }
+            if(d->mesh.optimization.vegetation_count>0&&!z_model_is_path(d->mesh.mesh)) {ZVec3 lo,hi;if(z_entity_mesh_bounds(&ed.scene,e,&lo,&hi))draw_box(dl,c,z_mat4_identity(),lo,hi,kYellow);}
+            else if (z_model_is_path(d->mesh.mesh)) { const ZModel *md = z_model_get(d->mesh.mesh); if (md) draw_box(dl, c, w, md->bounds_min, md->bounds_max, kYellow); }
             else { const ZMesh *m = z_mesh_get(d->mesh.mesh); if (m) draw_box(dl, c, w, m->bounds_min, m->bounds_max, kYellow); }
         }
         if (sel && (d->mask & Z_COMP_COLLIDER3D)) draw_colliders3d(dl, c, e);
@@ -389,6 +390,7 @@ void panel_scene_view_3d() {
         ZRenderView3D v;
         memset(&v, 0, sizeof v);
         static double material_epoch=z_time_now(); v.time=(float)(z_time_now()-material_epoch);
+        v.history_id=UINT64_MAX;
         v.view = c.view; v.proj = c.proj; v.eye = c.eye;
         v.clear = {0.5f, 0.62f, 0.78f, 1}; v.sky = true; v.default_light = true;
         Z_PROF("render scene 3d") z_render3d_scene(&ed.scene, &v, w, h);

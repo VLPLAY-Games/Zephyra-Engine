@@ -33,4 +33,6 @@
 #include "zephyra/project.h"
 #include "zephyra/render_graph.h"
 #include "zephyra/forward_plus.h"
+#include "zephyra/scene_opt.h"
+#include "zephyra/texture_stream.h"
 #endif
