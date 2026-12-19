@@ -131,3 +131,18 @@ set_tests_properties(scene_opt_gl PROPERTIES SKIP_RETURN_CODE 77)
 
 add_executable(scene_opt_example examples/scene_optimization/make_scene.c)
 target_link_libraries(scene_opt_example PRIVATE zephyra)
+
+add_executable(sprite_atlas_pack tools/sprite_atlas_pack.c)
+target_include_directories(sprite_atlas_pack PRIVATE third_party/stb)
+target_link_libraries(sprite_atlas_pack PRIVATE zephyra)
+add_executable(sprite2d_example examples/sprite2d/make_scene.c)
+target_link_libraries(sprite2d_example PRIVATE zephyra)
+add_executable(sprite2d_test tests/sprite2d_test.c)
+target_link_libraries(sprite2d_test PRIVATE zephyra)
+add_test(NAME sprite2d COMMAND sprite2d_test ${CMAKE_SOURCE_DIR} WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+add_executable(sprite2d_gl_test tests/sprite2d_gl_test.c)
+target_link_libraries(sprite2d_gl_test PRIVATE zephyra)
+add_test(NAME sprite2d_gl COMMAND sprite2d_gl_test ${CMAKE_SOURCE_DIR} WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
+set_tests_properties(sprite2d_gl PROPERTIES SKIP_RETURN_CODE 77)
+
+add_test(NAME sprite_atlas_pack COMMAND ${CMAKE_COMMAND} -DPACKER=$<TARGET_FILE:sprite_atlas_pack> -DSOURCE=${CMAKE_SOURCE_DIR} -DBINARY=${CMAKE_BINARY_DIR} -P ${CMAKE_SOURCE_DIR}/tests/sprite_atlas_pack_test.cmake)

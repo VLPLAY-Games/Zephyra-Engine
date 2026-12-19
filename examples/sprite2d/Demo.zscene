@@ -1,0 +1,52 @@
+ZSCENE 1
+scene "2D sprites, sliced panels and skinned meshes"
+lighting3d 1 0 1 1 0.600000024 0.0250000004 1 1024 80 0.649999976 0.000699999975 0.00200000009 ""
+renderpolicy 1 1 1 1 1 1 1 1 1024 0 1
+post3d 0 4 0 0 0 0 0.899999976 0.5 32 10 5 8 0.5 30 0.200000003 0.0199999996 0 0.100000001 100 0.200000003 0.5 0.600000024 0.699999988 1 ""
+renderpipeline ""
+entity 0 -1 1 "Camera"
+transform 0 0 0 1 1
+camera 6 0.025 0.035 0.065 1 1
+camrig 0 0 0 0 0 0 0 0 0 0 0 0 0 ""
+entity 1 -1 1 "9-Slice Panel"
+transform -3.5 1.5 0 1 1
+sprite 1 1 1 1 5 3 32 0 0 0 1 ""
+spriteatlas "examples/sprite2d/Demo.zatlas" "panel"
+spriteslice 12 12 12 12
+entity 2 -1 1 "Small 9-Slice"
+transform -3.5 -1 0 1 1
+sprite 1 1 1 1 2.2 0.6 32 0 0 0 1 ""
+spriteatlas "examples/sprite2d/Demo.zatlas" "panel"
+spriteslice 12 12 12 12
+entity 3 -1 1 "Atlas Badge"
+transform -3.5 1.5 0 1 1
+sprite 1 1 1 1 1.6 1.6 32 1 0 0 1 ""
+spriteatlas "examples/sprite2d/Demo.zatlas" "badge"
+entity 4 -1 1 "Effect 0"
+transform -5.5 -2.5 0 1 1
+sprite 1 1 1 1 1.1 1.1 32 0 0 0 1 ""
+spriteatlas "examples/sprite2d/Demo.zatlas" "badge"
+spriteeffect 0 0.8 0 0 0 "examples/sprite2d/Effects.spriteglsl"
+entity 5 -1 1 "Effect 1"
+transform -4.15 -2.5 0 1 1
+sprite 1 1 1 1 1.1 1.1 32 0 0 0 1 ""
+spriteatlas "examples/sprite2d/Demo.zatlas" "badge"
+spriteeffect 0 0 0.45 0 0 "examples/sprite2d/Effects.spriteglsl"
+entity 6 -1 1 "Effect 2"
+transform -2.8 -2.5 0 1 1
+sprite 1 1 1 1 1.1 1.1 32 0 0 0 1 ""
+spriteatlas "examples/sprite2d/Demo.zatlas" "badge"
+spriteeffect 0 0 0 0.8 0 "examples/sprite2d/Effects.spriteglsl"
+entity 7 -1 1 "Effect 3"
+transform -1.45 -2.5 0 1 1
+sprite 1 1 1 1 1.1 1.1 32 0 0 0 1 ""
+spriteatlas "examples/sprite2d/Demo.zatlas" "badge"
+spriteeffect 0 0 0 0 0.8 "examples/sprite2d/Effects.spriteglsl"
+entity 8 -1 1 "Skinned Robot"
+transform 2.2 -2.5 0 1 1
+sprite 1 1 1 1 0 0 32 0 0 0 1 ""
+spriteskeleton 0.5 0 0 "examples/sprite2d/Robot.zskel2d" "sway" ""
+entity 9 -1 1 "Robot Alternate Skin"
+transform 5.2 -2.5 0 1 1
+sprite 1 1 1 1 0 0 32 0 0 0 1 ""
+spriteskeleton 0.8 0 0 "examples/sprite2d/Robot.zskel2d" "wave" "night"

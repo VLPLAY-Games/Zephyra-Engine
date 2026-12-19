@@ -652,7 +652,7 @@ void z_physics_update(ZPhysicsWorld *w, ZScene *scene, float dt) {
     z_free(bodies);
 
     /* enter / exit events from pair set differences */
-    qsort(w->pairs, (size_t)w->pair_count, sizeof(ZPhysicsPair), cmp_pair);
+    if (w->pair_count > 1) qsort(w->pairs, (size_t)w->pair_count, sizeof(ZPhysicsPair), cmp_pair);
     int u = 0;
     for (int i = 0; i < w->pair_count; i++) {
         if (u > 0 && w->pairs[u - 1].key == w->pairs[i].key) w->pairs[u - 1].trigger |= w->pairs[i].trigger;
@@ -673,7 +673,7 @@ void z_physics_update(ZPhysicsWorld *w, ZScene *scene, float dt) {
         w->prev_cap = w->pair_cap;
         w->prev_pairs = z_realloc(w->prev_pairs, sizeof(ZPhysicsPair) * (size_t)w->prev_cap);
     }
-    memcpy(w->prev_pairs, w->pairs, sizeof(ZPhysicsPair) * (size_t)w->pair_count);
+    if (w->pair_count > 0) memcpy(w->prev_pairs, w->pairs, sizeof(ZPhysicsPair) * (size_t)w->pair_count);
     w->prev_count = w->pair_count;
 }
 

@@ -2,6 +2,7 @@
 #ifndef ZEPHYRA_SCENE_H
 #define ZEPHYRA_SCENE_H
 
+#include "zephyra/sprite2d.h"
 #include "zephyra/renderer.h"
 #include "zephyra/scene_opt.h"
 #include "zephyra/lighting3d_types.h"
@@ -57,6 +58,7 @@ typedef struct ZSprite {
     bool flip_x, flip_y;
     bool unlit;         /* drawn after the lighting pass: not darkened (emissive) */
     char normal_map[256];   /* optional tangent-space normal map (same layout as the texture): lights shade the surface; rotation is ignored */
+    ZSprite2D advanced;
 } ZSprite;
 
 /* Full-screen effects applied to what a camera sees (before the UI is drawn). Neutral values: saturation/contrast 1,
@@ -522,6 +524,8 @@ void z_entity_remove_tilemap(ZEntityData *d);   /* frees the tile buffer */
 ZEntity z_entity_copy_tree(ZScene *dst, const ZScene *src, ZEntity src_root, ZEntity dst_parent);
 /* World-space size of the entity's sprite, taking the current animation frame into account. */
 ZVec2 z_entity_sprite_size(const ZScene *s, ZEntity e);
+/* Posed local bounds, includes skeleton offset and flips. */
+bool z_entity_sprite_bounds(const ZScene *s, ZEntity e, ZRect *bounds);
 
 /* Prefabs: reusable entity trees stored as .zprefab (scene format with one root). */
 bool    z_prefab_save(const ZScene *s, ZEntity root, const char *path);

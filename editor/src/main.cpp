@@ -184,6 +184,11 @@ int main(int argc, char **argv) {
                 }
                 ed.focus_game_tab = true;
             }
+            else if(!strcmp(autotest,"sprite2d")) {
+                z_scene_load(&ed.scene,"examples/sprite2d/Demo.zscene");
+                ed.view3d=false;ed.cam_pos={0,0};ed.cam_zoom=65;
+                ed.selected=z_scene_find_name(&ed.scene,"Skinned Robot");ed.focus_scene_tab=true;
+            }
             else if (!strcmp(autotest, "scene3d") || !strcmp(autotest,"post3d") || !strcmp(autotest,"optimization")) {
                 ed_new_scene();
                 ZEntity c2d = z_scene_primary_camera(&ed.scene);
@@ -365,7 +370,7 @@ int main(int argc, char **argv) {
         z_rt_bind(nullptr, w, h);
         z_renderer_clear({0.07f, 0.07f, 0.08f, 1});
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
-        if(autotest && (!strcmp(autotest,"materials")||!strcmp(autotest,"post3d")||!strcmp(autotest,"optimization")) && frame_no==90) {
+        if(autotest && (!strcmp(autotest,"materials")||!strcmp(autotest,"post3d")||!strcmp(autotest,"optimization")||!strcmp(autotest,"sprite2d")) && frame_no==90) {
             const char *path=getenv("ZEPHYRA_SMOKE_SCREENSHOT");
             if(path) { std::vector<unsigned char> pixels((size_t)w*h*4); glReadPixels(0,0,w,h,GL_RGBA,GL_UNSIGNED_BYTE,pixels.data()); stbi_flip_vertically_on_write(1); stbi_write_png(path,w,h,4,pixels.data(),w*4); stbi_flip_vertically_on_write(0); }
             ed.want_quit=true;

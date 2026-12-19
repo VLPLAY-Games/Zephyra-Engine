@@ -21,6 +21,9 @@ typedef struct ZAnimClip {
     bool loop;
     int frame_count;
     int frames[Z_ANIM_MAX_FRAMES];
+    char atlas[256]; /* optional named-region sequence instead of a grid */
+    int region_count;
+    char regions[Z_ANIM_MAX_FRAMES][64];
 } ZAnimClip;
 
 void z_anim_clip_default(ZAnimClip *c);
@@ -33,6 +36,7 @@ void z_anim_cache_clear(void);
 int   z_anim_clip_length(const ZAnimClip *c);          /* frames in the sequence */
 float z_anim_clip_duration(const ZAnimClip *c);
 int   z_anim_sheet_cell_at(const ZAnimClip *c, float time);  /* sheet cell shown at `time` */
+const char *z_anim_clip_texture(const ZAnimClip *c); /* resolves atlas page when present */
 ZRect z_anim_cell_uv(const ZAnimClip *c, int cell);
 
 /* ---- animator controller (.zctrl): states playing clips, parameters and conditional transitions ---- */

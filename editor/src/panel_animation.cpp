@@ -42,6 +42,17 @@ void panel_animation() {
         ImGui::EndDragDropTarget();
     }
     ImGui::SetNextItemWidth(-FLT_MIN);
+    if(ImGui::InputTextWithHint("##atlas","Atlas (.zatlas)",c.atlas,sizeof c.atlas))dirty();
+    const ZSpriteAtlas *atlas=z_sprite_atlas_get(c.atlas);
+    if(atlas) {
+        if(ImGui::Button("Use all named regions")) {
+            c.region_count=std::min(atlas->count,Z_ANIM_MAX_FRAMES);c.frame_count=0;
+            for(int i=0;i<c.region_count;i++)snprintf(c.regions[i],sizeof c.regions[i],"%s",atlas->regions[i].name);
+            dirty();
+        }
+        ImGui::TextDisabled("%d named regions",c.region_count);
+    }
+    ImGui::SetNextItemWidth(-FLT_MIN);
     if (ImGui::DragInt("##cols", &c.cols, 0.2f, 1, 64, "Columns %d")) { c.cols = std::max(1, c.cols); dirty(); }
     ImGui::SetNextItemWidth(-FLT_MIN);
     if (ImGui::DragInt("##rows", &c.rows, 0.2f, 1, 64, "Rows %d")) { c.rows = std::max(1, c.rows); dirty(); }
@@ -73,7 +84,7 @@ void panel_animation() {
     // ---- sheet + preview
     ImGui::BeginChild("##view", ImVec2(0, 0));
     if (playing) ed.clip_preview_time += ed.dt;
-    const ZTexture *tex = z_texture_cache_get(c.texture);
+    const ZTexture *tex = z_texture_cache_get(z_anim_clip_texture(&c));
 
     ImGui::TextDisabled("PREVIEW");
     ImVec2 box(140, 140), p = ImGui::GetCursorScreenPos();
@@ -101,6 +112,13 @@ void panel_animation() {
     ImVec2 avail = ImGui::GetContentRegionAvail();
     if (!tex) {
         ImGui::TextDisabled("Pick a texture to see the sheet.");
+    } else if(c.atlas[0]) {
+        for(int i=0;i<c.region_count;i++) {
+            ZRect region=z_anim_cell_uv(&c,i);
+            if(ImGui::Selectable(c.regions[i],i==cell)&&c.frame_count<Z_ANIM_MAX_FRAMES){c.frames[c.frame_count++]=i;dirty();}
+            ImGui::SameLine();
+            ImGui::Image(tex_id(*tex),ImVec2(32,32),ImVec2(region.x,region.y),ImVec2(region.x+region.w,region.y+region.h));
+        }
     } else {
         float s = std::min(avail.x / (float)tex->width, avail.y / (float)tex->height);
         s = std::min(s, 4.0f);

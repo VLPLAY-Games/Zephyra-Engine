@@ -78,6 +78,15 @@ static bool begin_props(const char *id) {
     return true;
 }
 
+static bool sprite_asset_row(const char *label,char *path,size_t capacity) {
+    begin_row(label);ImGui::PushID(label);bool changed=ImGui::InputText("##path",path,capacity);
+    if(ImGui::BeginDragDropTarget()) {
+        if(const ImGuiPayload *p=ImGui::AcceptDragDropPayload("ASSET_PATH")){snprintf(path,capacity,"%s",(const char*)p->Data);changed=true;}
+        ImGui::EndDragDropTarget();
+    }
+    ImGui::PopID();return changed;
+}
+
 static void texture_picker(ZSprite *sp) {
     begin_row("Texture");
     const ZTexture *t = z_texture_cache_get(sp->texture);
@@ -392,6 +401,43 @@ void panel_inspector() {
                     for (auto &a : ed.image_assets) if (ImGui::Selectable(a.c_str(), a == sp.normal_map)) { snprintf(sp.normal_map, sizeof sp.normal_map, "%s", a.c_str()); ed_mark_edited(); }
                     ImGui::EndPopup();
                 }
+            }
+            ZSprite2D &a=sp.advanced;
+            if(sprite_asset_row("Atlas (.zatlas)",a.atlas,sizeof a.atlas))ed_mark_edited();
+            const ZSpriteAtlas *atlas=z_sprite_atlas_get(a.atlas);
+            begin_row("Atlas Region");
+            if(atlas) {
+                if(ImGui::BeginCombo("##region",a.region)) {
+                    for(int i=0;i<atlas->count;i++)if(ImGui::Selectable(atlas->regions[i].name,!strcmp(a.region,atlas->regions[i].name))){snprintf(a.region,sizeof a.region,"%s",atlas->regions[i].name);ed_mark_edited();}
+                    ImGui::EndCombo();
+                }
+            } else if(ImGui::InputText("##region",a.region,sizeof a.region))ed_mark_edited();
+            begin_row("9-Slice L/R/T/B");
+            float borders[4]={a.slice.left,a.slice.right,a.slice.top,a.slice.bottom};
+            if(ImGui::DragFloat4("##slice",borders,.25f,0,4096,"%.1f px")){a.slice={borders[0],borders[1],borders[2],borders[3]};ed_mark_edited();}
+            if(sprite_asset_row("Skeleton (.zskel2d)",a.skeleton,sizeof a.skeleton))ed_mark_edited();
+            if(a.skeleton[0]) {
+                const ZSkeleton2D *rig=z_skeleton2d_get(a.skeleton);
+                begin_row("Animation Clip");
+                if(rig&&ImGui::BeginCombo("##rigclip",a.clip[0]?a.clip:"Bind pose")) {
+                    if(ImGui::Selectable("Bind pose",!a.clip[0])){z_sprite2d_play(&a,"",.2f);ed_mark_edited();}
+                    for(int i=0;i<rig->clip_count;i++)if(ImGui::Selectable(rig->clips[i].name,!strcmp(a.clip,rig->clips[i].name))){z_sprite2d_play(&a,rig->clips[i].name,.2f);ed_mark_edited();}
+                    ImGui::EndCombo();
+                }
+                begin_row("Skin");if(ImGui::InputText("##rigskin",a.skin,sizeof a.skin))ed_mark_edited();
+                begin_row("Pose Time");if(ImGui::DragFloat("##rigtime",&a.time,.01f,0,3600,"%.2f s")){a.fade_duration=0;ed_mark_edited();}
+                begin_row("Playback Speed");float speed=a.speed!=0?a.speed:1;
+                if(ImGui::DragFloat("##rigspeed",&speed,.01f,-10,10)){a.speed=speed;ed_mark_edited();}
+                begin_row("Paused");if(ImGui::Checkbox("##rigpaused",&a.paused))ed_mark_edited();
+                begin_row("Rig Info");if(rig)ImGui::Text("%d bones / %d meshes",rig->bone_count,rig->mesh_count);else ImGui::TextUnformatted("Invalid / missing asset");
+            }
+            if(sprite_asset_row("Effect (.spriteglsl)",a.effect.shader,sizeof a.effect.shader))ed_mark_edited();
+            if(a.effect.shader[0]) {
+                begin_row("Effect Parameters");if(ImGui::DragFloat4("##effectparams",a.effect.params,.01f))ed_mark_edited();
+                begin_row("Effect Time");if(ImGui::DragFloat("##effecttime",&a.effect.time,.02f))ed_mark_edited();
+            }
+            if(a.atlas[0]||a.skeleton[0]||a.effect.shader[0]) {
+                begin_row("Reload 2D Assets");if(ImGui::Button("Reload")){z_sprite2d_cache_clear();if(a.effect.shader[0])z_sprite_effect_reload(a.effect.shader);}
             }
             begin_row("Pixels / Unit");
             if (ImGui::DragFloat("##ppu", &sp.pixels_per_unit, 0.5f, 1, 4096, "%.1f")) ed_mark_edited();

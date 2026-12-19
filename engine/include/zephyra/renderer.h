@@ -58,7 +58,7 @@ typedef enum ZBlendMode {
 /* Flushes pending geometry when the mode changes. Reset to alpha by z_renderer_begin. */
 void z_draw_set_blend(ZBlendMode mode);
 
-typedef struct ZRenderStats { int draw_calls, quads, lines; } ZRenderStats;
+typedef struct ZRenderStats { int draw_calls, quads, lines, triangles; } ZRenderStats;
 
 bool z_renderer_init(void);
 void z_renderer_shutdown(void);

@@ -32,6 +32,10 @@ bool z_anim_clip_load(ZAnimClip *c, const char *path) {
             header = true;
         } else if (!strncmp(line, "texture ", 8)) {
             quoted(line, c->texture, sizeof c->texture);
+        } else if (!strncmp(line,"atlas ",6)) {
+            quoted(line,c->atlas,sizeof c->atlas);
+        } else if (!strncmp(line,"region ",7)&&c->region_count<Z_ANIM_MAX_FRAMES) {
+            if(quoted(line,c->regions[c->region_count],sizeof c->regions[0]))c->region_count++;
         } else if (!strncmp(line, "grid ", 5)) {
             sscanf(line + 5, "%d %d", &c->cols, &c->rows);
         } else if (!strncmp(line, "fps ", 4)) {
@@ -47,6 +51,9 @@ bool z_anim_clip_load(ZAnimClip *c, const char *path) {
     z_free(text);
     if (c->cols < 1) c->cols = 1;
     if (c->rows < 1) c->rows = 1;
+    if (c->cols > 4096) c->cols = 4096;
+    if (c->rows > 4096) c->rows = 4096;
+    if(!isfinite(c->fps)) c->fps=10;
     return true;
 }
 
@@ -56,6 +63,10 @@ bool z_anim_clip_save(const ZAnimClip *c, const char *path) {
     fprintf(f, "ZANIM 1\ntexture \"%s\"\ngrid %d %d\nfps %g\nloop %d\nframes", c->texture, c->cols, c->rows, c->fps, c->loop);
     for (int i = 0; i < c->frame_count; i++) fprintf(f, " %d", c->frames[i]);
     fprintf(f, "\n");
+    if(c->atlas[0]) {
+        fprintf(f,"atlas \"%s\"\n",c->atlas);
+        for(int i=0;i<c->region_count;i++)fprintf(f,"region \"%s\"\n",c->regions[i]);
+    }
     fclose(f);
     return true;
 }
@@ -82,6 +93,7 @@ void z_anim_cache_clear(void) {
     for (int i = 0; i < g_cache_count; i++) z_free(g_cache[i]);
     g_cache_count = 0;
     z_anim_ctrl_cache_clear();
+    z_sprite2d_cache_clear();
 }
 
 /* ------------------------------------------------------------- controller */
@@ -258,19 +270,30 @@ static void run_controller(ZAnimator *a) {
 
 /* ---------------------------------------------------------------- playback */
 
-int z_anim_clip_length(const ZAnimClip *c) { return c->frame_count > 0 ? c->frame_count : c->cols * c->rows; }
+int z_anim_clip_length(const ZAnimClip *c) { return c->frame_count > 0 ? c->frame_count : c->atlas[0] ? (c->region_count>0?c->region_count:1) : c->cols * c->rows; }
 
 float z_anim_clip_duration(const ZAnimClip *c) { return c->fps > 0 ? (float)z_anim_clip_length(c) / c->fps : 0; }
 
 int z_anim_sheet_cell_at(const ZAnimClip *c, float time) {
     int n = z_anim_clip_length(c);
-    int idx = c->fps > 0 && time > 0 ? (int)(time * c->fps) : 0;
+    if(n<=0)return 0;
+    double frame=isfinite(c->fps)&&isfinite(time)&&c->fps>0&&time>0?(double)time*c->fps:0;
+    int idx=c->loop?(int)fmod(frame,n):(frame>=n?n-1:(int)frame);
     idx = c->loop ? idx % n : (idx >= n ? n - 1 : idx);
     return c->frame_count > 0 ? c->frames[idx] : idx;
 }
 
+const char *z_anim_clip_texture(const ZAnimClip *c) {
+    if(c->atlas[0]){const ZSpriteAtlas *a=z_sprite_atlas_get(c->atlas);return a?a->texture:"";}
+    return c->texture;
+}
 ZRect z_anim_cell_uv(const ZAnimClip *c, int cell) {
     if (cell < 0) cell = 0;
+    if(c->atlas[0]) {
+        const ZSpriteAtlas *a=z_sprite_atlas_get(c->atlas);
+        const ZAtlasRegion *r=c->region_count>0?z_sprite_atlas_region(a,c->regions[cell%c->region_count]):NULL;
+        return z_sprite_atlas_uv(a,r);
+    }
     cell %= c->cols * c->rows;
     float w = 1.0f / (float)c->cols, h = 1.0f / (float)c->rows;
     return (ZRect){(float)(cell % c->cols) * w, (float)(cell / c->cols) * h, w, h};
@@ -279,6 +302,7 @@ ZRect z_anim_cell_uv(const ZAnimClip *c, int cell) {
 void z_animators_update(ZScene *scene, float dt) {
     for (int i = 0; i < scene->count; i++) {
         ZEntityData *d = &scene->slots[i];
+        if (d->alive && (d->mask & Z_COMP_SPRITE) && z_entity_active_in_hierarchy(scene,z_entity_handle(d,i))) z_sprite2d_update(&d->sprite.advanced,dt);
         if (!d->alive || !(d->mask & Z_COMP_ANIMATOR)) continue;
         if (d->animator.controller[0]) run_controller(&d->animator);
         if (!d->animator.playing) continue;

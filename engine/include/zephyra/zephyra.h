@@ -5,6 +5,7 @@
 #include "zephyra/platform.h"
 #include "zephyra/input.h"
 #include "zephyra/renderer.h"
+#include "zephyra/sprite2d.h"
 #include "zephyra/scene.h"
 #include "zephyra/physics.h"
 #include "zephyra/graph.h"

@@ -448,10 +448,25 @@ void z_entity_add_animator(ZEntityData *d) {
 
 /* ---------------------------------------------------------------- rendering */
 
+static const char *sprite_normal(const ZSprite *sp) {
+    if(sp->advanced.skeleton[0]){const ZSkeleton2D *sk=z_skeleton2d_get(sp->advanced.skeleton);return sk?sk->normal_map:"";}
+    if(sp->normal_map[0])return sp->normal_map;
+    const ZSpriteAtlas *a=z_sprite_atlas_get(sp->advanced.atlas);return a?a->normal_map:"";
+}
+static const char *entity_sprite_normal(const ZEntityData *d){
+    if(!d->sprite.normal_map[0]&&!d->sprite.advanced.skeleton[0]&&(d->mask&Z_COMP_ANIMATOR)) {
+        const ZAnimClip *c=z_anim_clip_get(d->animator.clip);
+        const ZSpriteAtlas *a=c?z_sprite_atlas_get(c->atlas):NULL;if(a&&a->normal_map[0])return a->normal_map;
+    }
+    return sprite_normal(&d->sprite);
+}
 ZVec2 z_sprite_size(const ZSprite *sp) {
+    if(sp->advanced.skeleton[0]){ZRect bounds;const ZSkeleton2D *sk=z_skeleton2d_get(sp->advanced.skeleton);if(z_skeleton2d_bounds(sk,&sp->advanced,&bounds))return z_v2(bounds.w,bounds.h);return z_v2(1,1);}
     if (sp->size.x > 0 && sp->size.y > 0) return sp->size;
-    const ZTexture *t = z_texture_cache_get(sp->texture);
     float ppu = sp->pixels_per_unit > 0 ? sp->pixels_per_unit : 100.0f;
+    const ZSpriteAtlas *a=z_sprite_atlas_get(sp->advanced.atlas);const ZAtlasRegion *r=z_sprite_atlas_region(a,sp->advanced.region);
+    if(r)return z_v2(r->pixels.w/ppu,r->pixels.h/ppu);
+    const ZTexture *t = z_texture_cache_get(sp->texture);
     return t ? z_v2((float)t->width / ppu, (float)t->height / ppu) : z_v2(1, 1);
 }
 
@@ -463,11 +478,16 @@ static SpriteView sprite_view(const ZEntityData *d) {
     SpriteView v = {NULL, {0, 0, 1, 1}, {1, 1}};
     const ZAnimClip *clip = (d->mask & Z_COMP_ANIMATOR) ? z_anim_clip_get(d->animator.clip) : NULL;
     if (clip) {
-        v.tex = z_texture_cache_get(clip->texture[0] ? clip->texture : sp->texture);
+        v.tex = z_texture_cache_get(z_anim_clip_texture(clip)[0] ? z_anim_clip_texture(clip) : sp->texture);
         v.uv = z_anim_cell_uv(clip, z_anim_sheet_cell_at(clip, d->animator.time));
     } else {
-        v.tex = z_texture_cache_get(sp->texture);
+        const ZSpriteAtlas *a=z_sprite_atlas_get(sp->advanced.atlas);
+        const ZAtlasRegion *r=z_sprite_atlas_region(a,sp->advanced.region);
+        if(a&&r){v.tex=z_texture_cache_get(a->texture);v.uv=z_sprite_atlas_uv(a,r);
+            if(v.tex&&(v.tex->width!=a->width||v.tex->height!=a->height))v.tex=NULL;
+        }else v.tex = z_texture_cache_get(sp->texture);
     }
+    if(sp->advanced.skeleton[0]){v.size=z_sprite_size(sp);return v;}
     float ppu = sp->pixels_per_unit > 0 ? sp->pixels_per_unit : 100.0f;
     if (sp->size.x > 0 && sp->size.y > 0) v.size = sp->size;
     else if (v.tex) v.size = z_v2((float)v.tex->width * v.uv.w / ppu, (float)v.tex->height * v.uv.h / ppu);
@@ -477,6 +497,17 @@ static SpriteView sprite_view(const ZEntityData *d) {
 ZVec2 z_entity_sprite_size(const ZScene *s, ZEntity e) {
     const ZEntityData *d = z_entity_get_const(s, e);
     return d ? sprite_view(d).size : z_v2(1, 1);
+}
+
+bool z_entity_sprite_bounds(const ZScene *s,ZEntity e,ZRect *bounds){
+    const ZEntityData *d=z_entity_get_const(s,e);if(!d||!(d->mask&Z_COMP_SPRITE)||!bounds)return false;
+    const ZSprite *sp=&d->sprite;const ZSkeleton2D *sk=z_skeleton2d_get(sp->advanced.skeleton);
+    if(sk&&z_skeleton2d_bounds(sk,&sp->advanced,bounds)){
+        if(sp->flip_x)bounds->x=-bounds->x-bounds->w;
+        if(sp->flip_y)bounds->y=-bounds->y-bounds->h;
+        return true;
+    }
+    ZVec2 size=z_entity_sprite_size(s,e);*bounds=(ZRect){-size.x*.5f,-size.y*.5f,size.x,size.y};return true;
 }
 
 typedef enum DrawKind { DRAW_TILEMAP, DRAW_SPRITE, DRAW_PARTICLES } DrawKind;
@@ -509,7 +540,7 @@ void z_scene_render(const ZScene *s) { z_scene_render_pass(s, Z_PASS_ALL); }
 
 bool z_scene_has_normal_maps(const ZScene *s) {
     for (int i = 0; i < s->count; i++)
-        if (s->slots[i].alive && (s->slots[i].mask & Z_COMP_SPRITE) && s->slots[i].sprite.normal_map[0] && !s->slots[i].sprite.unlit) return true;
+        if (s->slots[i].alive && (s->slots[i].mask & Z_COMP_SPRITE) && entity_sprite_normal(&s->slots[i])[0] && !s->slots[i].sprite.unlit) return true;
     return false;
 }
 
@@ -522,18 +553,40 @@ void z_scene_render_pass(const ZScene *s, int pass) {
         const ZEntityData *d = z_entity_get_const(s, items[i].e);
         bool unlit = items[i].kind == DRAW_SPRITE ? d->sprite.unlit : items[i].kind == DRAW_PARTICLES ? d->particles.unlit : false;
         if ((pass == Z_PASS_LIT && unlit) || (pass == Z_PASS_UNLIT && !unlit)) continue;
-        if (pass == Z_PASS_NORMALS && (items[i].kind != DRAW_SPRITE || unlit || !d->sprite.normal_map[0])) continue;
-        if (items[i].kind == DRAW_TILEMAP) { z_tilemap_render(s, items[i].e); continue; }
-        if (items[i].kind == DRAW_PARTICLES) { z_particles_render(s, items[i].e); continue; }
+        if (pass == Z_PASS_NORMALS && (items[i].kind != DRAW_SPRITE || unlit || !entity_sprite_normal(d)[0])) continue;
+        if (items[i].kind == DRAW_TILEMAP) { z_draw_set_sprite_effect(NULL,(ZRect){0,0,1,1}); z_tilemap_render(s, items[i].e); continue; }
+        if (items[i].kind == DRAW_PARTICLES) { z_draw_set_sprite_effect(NULL,(ZRect){0,0,1,1}); z_particles_render(s, items[i].e); continue; }
+        const ZSprite *sp=&d->sprite;
         SpriteView v = sprite_view(d);
         ZMat4 model = z_entity_world_matrix(s, items[i].e);
-        if (cull) {   /* skip sprites whose bounding circle lies outside the view */
-            float r = 0.5f * hypotf(v.size.x * hypotf(model.m[0], model.m[1]), v.size.y * hypotf(model.m[4], model.m[5]));
+        const ZSkeleton2D *sk=z_skeleton2d_get(sp->advanced.skeleton);
+        if(sk){
+            ZRect bounds;if(z_skeleton2d_bounds(sk,&sp->advanced,&bounds)&&cull){
+                ZVec2 center=z_v2(bounds.x+bounds.w*.5f,bounds.y+bounds.h*.5f);
+                if(sp->flip_x)center.x=-center.x;
+                if(sp->flip_y)center.y=-center.y;
+                center=z_mat4_point(model,center);
+                float r=.5f*(bounds.w*hypotf(model.m[0],model.m[1])+bounds.h*hypotf(model.m[4],model.m[5]));
+                if(center.x+r<view.x||center.x-r>view.x+view.w||center.y+r<view.y||center.y-r>view.y+view.h)continue;
+            }
+            z_draw_set_sprite_effect(&sp->advanced.effect,(ZRect){0,0,1,1});
+            z_draw_skeleton2d(sk,&sp->advanced,model,sp->color,pass==Z_PASS_NORMALS,sp->flip_x,sp->flip_y);
+            continue;
+        }
+        if (cull) {   /* sum of transformed half-axis lengths also covers sheared parents */
+            float r = 0.5f * (v.size.x * hypotf(model.m[0], model.m[1])+v.size.y * hypotf(model.m[4], model.m[5]));
             if (model.m[12] + r < view.x || model.m[12] - r > view.x + view.w || model.m[13] + r < view.y || model.m[13] - r > view.y + view.h) continue;
         }
-        if (pass == Z_PASS_NORMALS) v.tex = z_texture_cache_get(d->sprite.normal_map);
-        z_draw_sprite(v.tex, model, v.size, pass == Z_PASS_NORMALS ? Z_COLOR_WHITE : d->sprite.color, v.uv, d->sprite.flip_x, d->sprite.flip_y);
+        const ZTexture *albedo=v.tex;
+        if(pass==Z_PASS_NORMALS){v.tex=z_texture_cache_get(entity_sprite_normal(d));if(!v.tex)continue;z_draw_set_sprite_normal_source(albedo);}
+        z_draw_set_sprite_effect(&sp->advanced.effect,v.uv);
+        ZSliceBorders borders=sp->advanced.slice;
+        if(borders.left>0||borders.right>0||borders.top>0||borders.bottom>0)
+            z_draw_nine_slice(v.tex,model,v.size,sp->color,v.uv,borders,sp->pixels_per_unit>0?sp->pixels_per_unit:100,sp->flip_x,sp->flip_y);
+        else z_draw_sprite(v.tex,model,v.size,sp->color,v.uv,sp->flip_x,sp->flip_y);
+        z_draw_set_sprite_normal_source(NULL);
     }
+    z_draw_set_sprite_effect(NULL,(ZRect){0,0,1,1});
     z_free(items);
 }
 
@@ -549,6 +602,9 @@ ZEntity z_scene_pick(const ZScene *s, ZVec2 p) {
             continue;
         }
         ZVec2 local = z_mat4_point(z_mat4_inverse_affine(z_entity_world_matrix(s, items[i].e)), p);
+        const ZSprite *sp=&z_entity_get_const(s,items[i].e)->sprite;
+        const ZSkeleton2D *sk=z_skeleton2d_get(sp->advanced.skeleton);
+        if(sk){if(sp->flip_x)local.x=-local.x;if(sp->flip_y)local.y=-local.y;if(z_skeleton2d_hit(sk,&sp->advanced,local))hit=items[i].e;continue;}
         ZVec2 half = z_v2_mul(z_entity_sprite_size(s, items[i].e), 0.5f);
         if (fabsf(local.x) <= half.x && fabsf(local.y) <= half.y) hit = items[i].e;
     }
@@ -644,6 +700,12 @@ static void write_comps(Out *o, const ZEntityData *d, uint32_t only) {
         out_printf(o, "sprite %g %g %g %g %g %g %g %d %d %d %d \"%s\"%s%s%s\n", sp->color.r, sp->color.g, sp->color.b, sp->color.a,
                 sp->size.x, sp->size.y, sp->pixels_per_unit, sp->layer, sp->flip_x, sp->flip_y, sp->unlit, sp->texture,
                 sp->normal_map[0] ? " \"" : "", sp->normal_map, sp->normal_map[0] ? "\"" : "");
+        const ZSprite2D *a=&sp->advanced;
+        if(a->atlas[0])out_printf(o,"spriteatlas \"%s\" \"%s\"\n",a->atlas,a->region);
+        if(a->slice.left||a->slice.right||a->slice.top||a->slice.bottom)out_printf(o,"spriteslice %g %g %g %g\n",a->slice.left,a->slice.right,a->slice.top,a->slice.bottom);
+        if(a->skeleton[0])out_printf(o,"spriteskeleton %g %g %d \"%s\" \"%s\" \"%s\"\n",a->time,a->speed,a->paused,a->skeleton,a->clip,a->skin);
+        if(a->effect.shader[0])out_printf(o,"spriteeffect %g %g %g %g %g \"%s\"\n",a->effect.time,a->effect.params[0],a->effect.params[1],a->effect.params[2],a->effect.params[3],a->effect.shader);
+
     }
     if ((d->mask & Z_COMP_CAMERA) && (!only || only == Z_COMP_CAMERA)) {
         const ZCamera *c = &d->camera;
@@ -935,6 +997,21 @@ bool z_scene_load(ZScene *s, const char *path) {
                 sp->normal_map[0] = 0;
                 read_quoted_n(line, 1, sp->normal_map, sizeof sp->normal_map);
                 d->mask |= Z_COMP_SPRITE;
+            } else if (strncmp(line,"spriteatlas ",12)==0) {
+                read_quoted_n(line,0,d->sprite.advanced.atlas,sizeof d->sprite.advanced.atlas);
+                read_quoted_n(line,1,d->sprite.advanced.region,sizeof d->sprite.advanced.region);
+            } else if (strncmp(line,"spriteslice ",12)==0) {
+                ZSliceBorders b={0};
+                if(sscanf(line+12,"%f %f %f %f",&b.left,&b.right,&b.top,&b.bottom)==4&&isfinite(b.left)&&isfinite(b.right)&&isfinite(b.top)&&isfinite(b.bottom)&&b.left>=0&&b.right>=0&&b.top>=0&&b.bottom>=0)d->sprite.advanced.slice=b;
+            } else if (strncmp(line,"spriteskeleton ",15)==0) {
+                ZSprite2D *a=&d->sprite.advanced;int paused=0;float time=0,speed=0;
+                if(sscanf(line+15,"%f %f %d",&time,&speed,&paused)==3&&isfinite(time)&&isfinite(speed)){a->time=time;a->speed=speed;a->paused=paused!=0;}
+                read_quoted_n(line,0,a->skeleton,sizeof a->skeleton);read_quoted_n(line,1,a->clip,sizeof a->clip);read_quoted_n(line,2,a->skin,sizeof a->skin);
+            } else if (strncmp(line,"spriteeffect ",13)==0) {
+                ZSpriteEffect e={0};
+                if(sscanf(line+13,"%f %f %f %f %f",&e.time,&e.params[0],&e.params[1],&e.params[2],&e.params[3])==5&&isfinite(e.time)&&isfinite(e.params[0])&&isfinite(e.params[1])&&isfinite(e.params[2])&&isfinite(e.params[3])){
+                    read_quoted_n(line,0,e.shader,sizeof e.shader);d->sprite.advanced.effect=e;
+                }
             } else if (strncmp(line, "rigidbody ", 10) == 0) {
                 int type = 1, fixed = 0, cs = 1, cont = 0;
                 z_entity_add_rigidbody(d);

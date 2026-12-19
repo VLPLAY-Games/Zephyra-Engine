@@ -332,8 +332,13 @@ void draw_world_overlays() {
                 z_draw_rect_outline(dm, z_v2(cam.dead_zone.x * 2, cam.dead_zone.y * 2), (ZColor){1, 0.8f, 0.3f, 0.8f});
             }
         }
-        if (sel && (d->mask & Z_COMP_SPRITE))
-            z_draw_rect_outline(z_entity_world_matrix(&ed.scene, e), z_entity_sprite_size(&ed.scene, e), (ZColor){1, 0.78f, 0.2f, 1});
+        if (sel && (d->mask & Z_COMP_SPRITE)) {
+            ZRect bounds;
+            if(z_entity_sprite_bounds(&ed.scene,e,&bounds)) {
+                ZMat4 center=z_mat4_trs(z_v2(bounds.x+bounds.w*.5f,bounds.y+bounds.h*.5f),0,z_v2(1,1));
+                z_draw_rect_outline(z_mat4_mul(z_entity_world_matrix(&ed.scene,e),center),z_v2(bounds.w,bounds.h),(ZColor){1,.78f,.2f,1});
+            }
+        }
     }
 }
 
@@ -590,7 +595,7 @@ void panel_game_view() {
     }
     if (ed.show_stats) {
         char s[128];
-        snprintf(s, sizeof s, "%.0f FPS\nDraw calls: %d\nQuads: %d\nLines: %d\nPlay time: %.1fs", ed.fps, gs.draw_calls, gs.quads, gs.lines, ed.play_time);
+        snprintf(s, sizeof s, "%.0f FPS\nDraw calls: %d\nQuads: %d\nMesh triangles: %d\nLines: %d\nPlay time: %.1fs", ed.fps, gs.draw_calls, gs.quads, gs.triangles, gs.lines, ed.play_time);
         ImVec2 ts = ImGui::CalcTextSize(s);
         dl->AddRectFilled(ImVec2(origin.x + 8, origin.y + 8), ImVec2(origin.x + ts.x + 24, origin.y + ts.y + 20), IM_COL32(0, 0, 0, 150), 4);
         dl->AddText(ImVec2(origin.x + 16, origin.y + 14), IM_COL32(230, 230, 235, 255), s);

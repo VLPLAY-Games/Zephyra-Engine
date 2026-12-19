@@ -1247,7 +1247,15 @@ static void hot_reload_poll() {
         std::string p = it->path().generic_string(), ext = it->path().extension().string();
         auto t = it->last_write_time(ec);
         auto f = seen.find(p);
-        if (f == seen.end()) { seen[p] = t; if (primed) ed.assets_scanned_at = -100; continue; }
+        if (f == seen.end()) {
+            seen[p] = t;
+            if (primed) {
+                ed.assets_scanned_at = -100;
+                if(ext==".zatlas"||ext==".zskel2d")z_sprite2d_cache_clear();
+                else if(ext==".spriteglsl")z_sprite_effect_reload(p.c_str());
+            }
+            continue;
+        }
         if (f->second == t) continue;
         f->second = t;
         if (!primed) continue;
@@ -1257,6 +1265,8 @@ static void hot_reload_poll() {
             z_texture_cache_invalidate(img.c_str());
         }
         else if (ext == ".zanim" || ext == ".zctrl") z_anim_cache_clear();
+        else if (ext == ".zatlas" || ext == ".zskel2d") z_sprite2d_cache_clear();
+        else if (ext == ".spriteglsl") z_sprite_effect_reload(p.c_str());
         else if (ext == ".zgraph") { if (!(ed.graph_open && ed.graph_dirty)) z_script_cache_clear(); }
         else if (ext == ".wav" || ext == ".ogg") z_audio_clip_invalidate(p.c_str());
         else if (ext == ".zprefab") z_prefab_cache_clear();

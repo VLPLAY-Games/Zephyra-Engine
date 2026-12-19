@@ -1,4 +1,5 @@
 #include "zephyra/renderer.h"
+#include "zephyra/sprite2d.h"
 #include "zephyra/gl.h"
 
 #include <stdio.h>
@@ -15,11 +16,16 @@
 #define MAX_LINES 16384
 
 typedef struct Vertex { float x, y, u, v, r, g, b, a; } Vertex;
-typedef enum Mode { MODE_NONE, MODE_QUADS, MODE_LINES } Mode;
+typedef enum Mode { MODE_NONE, MODE_QUADS, MODE_LINES, MODE_TRIANGLES } Mode;
+
+typedef struct EffectProgram {
+    char path[256]; GLuint program;
+    GLint vp,tex,time,params,region,normal,coverage;
+} EffectProgram;
 
 static struct {
     GLuint program, vao, vbo, ibo;
-    GLint u_vp, u_tex;
+    GLint u_vp, u_tex, u_normal, u_coverage;
     ZTexture white;
     Vertex *verts;
     int count;
@@ -28,6 +34,10 @@ static struct {
     ZMat4 vp;
     ZRenderStats stats;
     ZBlendMode blend;
+    ZSpriteEffect effect;
+    ZRect effect_region;
+    GLuint effect_program, coverage_tex;
+    EffectProgram *effect_binding;
     ZRect view;
     bool in_frame;
     bool ready;
@@ -40,8 +50,8 @@ static const char *VS =
     "void main(){ vUV=aUV; vCol=aCol; gl_Position=uVP*vec4(aPos,0.0,1.0); }\n";
 static const char *FS =
     "#version 330 core\n"
-    "in vec2 vUV; in vec4 vCol; uniform sampler2D uTex; out vec4 oCol;\n"
-    "void main(){ oCol = texture(uTex, vUV) * vCol; }\n";
+    "in vec2 vUV; in vec4 vCol; uniform sampler2D uTex,uCoverage; uniform int uNormalPass; out vec4 oCol;\n"
+    "void main(){ oCol = texture(uTex, vUV) * vCol; if(uNormalPass!=0)oCol=vec4(texture(uTex,vUV).rgb,texture(uCoverage,vUV).a*vCol.a); }\n";
 
 static GLuint compile(GLenum type, const char *src) {
     GLuint s = glCreateShader(type);
@@ -267,6 +277,8 @@ bool z_renderer_init(void) {
     glDeleteShader(fs);
     R.u_vp = glGetUniformLocation(R.program, "uVP");
     R.u_tex = glGetUniformLocation(R.program, "uTex");
+    R.u_normal=glGetUniformLocation(R.program,"uNormalPass");
+    R.u_coverage=glGetUniformLocation(R.program,"uCoverage");
 
     R.verts = z_alloc(sizeof(Vertex) * MAX_QUADS * 4);
     static unsigned short idx[MAX_QUADS * 6];
@@ -298,6 +310,8 @@ bool z_renderer_init(void) {
 
 void z_renderer_shutdown(void) {
     if (!R.ready) return;
+    z_sprite_effect_cache_clear();
+    z_sprite2d_cache_clear();
     z_texture_cache_clear();
     z_texture_destroy(&R.white);
     glDeleteBuffers(1, &R.vbo);
@@ -315,9 +329,19 @@ void z_renderer_clear(ZColor c) {
 
 static void flush(void) {
     if (!R.count) return;
-    glUseProgram(R.program);
-    glUniformMatrix4fv(R.u_vp, 1, GL_FALSE, R.vp.m);
-    glUniform1i(R.u_tex, 0);
+    GLuint program=R.effect_program?R.effect_program:R.program;
+    glUseProgram(program);
+    glUniformMatrix4fv(R.effect_binding?R.effect_binding->vp:R.u_vp, 1, GL_FALSE, R.vp.m);
+    glUniform1i(R.effect_binding?R.effect_binding->tex:R.u_tex, 0);
+    if(R.effect_program){
+        glUniform1f(R.effect_binding->time,R.effect.time);
+        glUniform4fv(R.effect_binding->params,1,R.effect.params);
+        const float region[4]={R.effect_region.x,R.effect_region.y,R.effect_region.w,R.effect_region.h};
+        glUniform4fv(R.effect_binding->region,1,region);
+    }
+    glUniform1i(R.effect_binding?R.effect_binding->normal:R.u_normal,R.coverage_tex?1:0);
+    glUniform1i(R.effect_binding?R.effect_binding->coverage:R.u_coverage,1);
+    glActiveTexture(GL_TEXTURE0+1);glBindTexture(GL_TEXTURE_2D,R.coverage_tex);
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, R.bound_tex);
     switch (R.blend) {
@@ -333,7 +357,7 @@ static void flush(void) {
     if (R.mode == MODE_QUADS) {
         glDrawElements(GL_TRIANGLES, R.count / 4 * 6, GL_UNSIGNED_SHORT, (void *)0);
     } else {
-        glDrawArrays(GL_LINES, 0, R.count);
+        glDrawArrays(R.mode==MODE_LINES?GL_LINES:GL_TRIANGLES, 0, R.count);
     }
     R.stats.draw_calls++;
     R.count = 0;
@@ -360,6 +384,7 @@ bool z_renderer_view_bounds(ZRect *out) {
 
 void z_renderer_begin(ZMat4 vp) {
     R.blend = Z_BLEND_ALPHA;
+    memset(&R.effect,0,sizeof R.effect);R.effect_program=0;R.effect_binding=NULL;R.coverage_tex=0;R.effect_region=(ZRect){0,0,1,1};
     R.vp = vp;
     {   /* AABB of the NDC square in world space */
         ZMat4 inv = z_mat4_inverse_affine(vp);
@@ -396,7 +421,7 @@ void z_renderer_end(void) {
 ZRenderStats z_renderer_stats(void) { return R.stats; }
 
 static Vertex *reserve(Mode mode, GLuint tex, int n) {
-    int limit = mode == MODE_QUADS ? MAX_QUADS * 4 : MAX_LINES * 2;
+    int limit = mode == MODE_LINES ? MAX_LINES * 2 : MAX_QUADS * 4;
     if (mode != R.mode || tex != R.bound_tex || R.count + n > limit) {
         flush();
         R.mode = mode;
@@ -454,3 +479,64 @@ void z_draw_circle_outline(ZVec2 c, float r, ZColor col, int seg) {
 }
 
 float *z_image_load_rgbf(const char *path, int *w, int *h) { int channels; return stbi_loadf(path, w, h, &channels, 3); }
+
+/* Fragment effects are state in the ordinary ordered batch, never reordered by shader. */
+static EffectProgram effects[64];static int effect_count;
+static const char *EFFECT_HEADER=
+    "#version 330 core\n"
+    "in vec2 vUV; in vec4 vCol; uniform sampler2D uTex; out vec4 oCol;\n"
+    "uniform float uTime; uniform vec4 uParams; uniform vec4 uRegion; uniform int uNormalPass; uniform sampler2D uCoverage;\n"
+    "vec4 z_sprite_sample(vec2 uv){ if(any(lessThan(uv,uRegion.xy))||any(greaterThan(uv,uRegion.xy+uRegion.zw)))return vec4(0);"
+    "vec2 halfTexel=.5/vec2(textureSize(uTex,0)); vec2 p=clamp(uv,uRegion.xy+halfTexel,uRegion.xy+uRegion.zw-halfTexel); return (uNormalPass!=0?texture(uCoverage,p):texture(uTex,p))*vCol; }\n"
+    "#line 1\n";
+static GLuint effect_build(const char *path){
+    size_t bytes=0;char *body=z_read_file(path,&bytes);if(!body)return 0;
+    if(bytes>256*1024){z_free(body);return 0;}
+    const char *tail="\nvoid main(){oCol=z_sprite_effect(z_sprite_sample(vUV),vUV,(vUV-uRegion.xy)/uRegion.zw,uTime,uParams); if(uNormalPass!=0)oCol.rgb=texture(uTex,vUV).rgb; }\n";
+    size_t len=strlen(EFFECT_HEADER)+bytes+strlen(tail)+1;char *source=z_alloc(len);
+    snprintf(source,len,"%s%s%s",EFFECT_HEADER,body,tail);z_free(body);
+    GLuint fs=compile(GL_FRAGMENT_SHADER,source);z_free(source);GLint ok=0;glGetShaderiv(fs,GL_COMPILE_STATUS,&ok);
+    if(!ok){glDeleteShader(fs);return 0;}GLuint vs=compile(GL_VERTEX_SHADER,VS),program=glCreateProgram();
+    glAttachShader(program,vs);glAttachShader(program,fs);glLinkProgram(program);glDeleteShader(vs);glDeleteShader(fs);
+    glGetProgramiv(program,GL_LINK_STATUS,&ok);if(!ok){char log[1024];glGetProgramInfoLog(program,sizeof log,NULL,log);Z_ERROR("Sprite effect %s: %s",path,log);glDeleteProgram(program);return 0;}return program;
+}
+static EffectProgram *effect_entry(const char *path){
+    if(!path||!path[0]||strlen(path)>=256)return NULL;
+    for(int i=0;i<effect_count;i++)if(!strcmp(effects[i].path,path))return &effects[i];
+    if(effect_count==64)return NULL;
+    EffectProgram *e=&effects[effect_count++];snprintf(e->path,sizeof e->path,"%s",path);return e;
+}
+static void effect_locations(EffectProgram *e){
+    if(!e||!e->program)return;
+    e->vp=glGetUniformLocation(e->program,"uVP");e->tex=glGetUniformLocation(e->program,"uTex");
+    e->time=glGetUniformLocation(e->program,"uTime");e->params=glGetUniformLocation(e->program,"uParams");
+    e->region=glGetUniformLocation(e->program,"uRegion");e->normal=glGetUniformLocation(e->program,"uNormalPass");
+    e->coverage=glGetUniformLocation(e->program,"uCoverage");
+}
+bool z_sprite_effect_reload(const char *path){
+    EffectProgram *e=effect_entry(path);if(!e)return false;
+    flush();GLuint program=effect_build(path);if(!program)return false;
+    bool active=!strcmp(R.effect.shader,path);if(e->program)glDeleteProgram(e->program);e->program=program;effect_locations(e);if(active){R.effect_program=program;R.effect_binding=e;}return true;
+}
+void z_draw_set_sprite_effect(const ZSpriteEffect *effect,ZRect region){
+    ZSpriteEffect next={0};if(effect)next=*effect;
+    if(!next.shader[0]){next=(ZSpriteEffect){0};region=(ZRect){0,0,1,1};}
+    if(!strcmp(next.shader,R.effect.shader)&&next.time==R.effect.time&&!memcmp(next.params,R.effect.params,sizeof next.params)&&!memcmp(&region,&R.effect_region,sizeof region))return;
+    flush();R.effect=next;R.effect_region=region;R.effect_program=0;R.effect_binding=NULL;
+    if(next.shader[0]){EffectProgram *e=NULL;for(int i=0;i<effect_count;i++)if(!strcmp(effects[i].path,next.shader))e=&effects[i];
+        if(!e){e=effect_entry(next.shader);if(e){e->program=effect_build(next.shader);effect_locations(e);}}if(e&&e->program){R.effect_program=e->program;R.effect_binding=e;}}
+}
+void z_sprite_effect_cache_clear(void){
+    flush();for(int i=0;i<effect_count;i++)if(effects[i].program)glDeleteProgram(effects[i].program);
+    memset(effects,0,sizeof effects);effect_count=0;memset(&R.effect,0,sizeof R.effect);R.effect_program=0;R.effect_binding=NULL;
+}
+bool z_draw_sprite_mesh(const ZTexture *tex,ZMat4 model,const ZVec2 *positions,const ZVec2 *uv,int vc,const uint16_t *indices,int ic,ZColor c){
+    if(!positions||!uv||!indices||vc<=0||vc>65536||ic<0||ic%3)return false;
+    for(int i=0;i<vc;i++)if(!isfinite(positions[i].x)||!isfinite(positions[i].y)||!isfinite(uv[i].x)||!isfinite(uv[i].y))return false;
+    for(int i=0;i<ic;i++)if(indices[i]>=vc)return false;
+    for(int i=0;i<ic;i+=3){Vertex *v=reserve(MODE_TRIANGLES,tex?tex->id:R.white.id,3);
+        for(int j=0;j<3;j++){int k=indices[i+j];ZVec2 p=z_mat4_point(model,positions[k]);v[j]=(Vertex){p.x,p.y,uv[k].x,uv[k].y,c.r,c.g,c.b,c.a};}R.stats.triangles++;}
+    return true;
+}
+
+void z_draw_set_sprite_normal_source(const ZTexture *albedo){GLuint id=albedo?albedo->id:0;if(id==R.coverage_tex)return;flush();R.coverage_tex=id;}

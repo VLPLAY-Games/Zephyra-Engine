@@ -22,6 +22,17 @@ Linux needs X11 + OpenGL development headers. Windows (Win32/WGL) code is writte
 - `editor/` - editor: hierarchy, inspector, scene/game views with gizmos, content browser, console, undo/redo, play mode
 - `third_party/` - Dear ImGui (docking), stb
 
+## 2D sprites and skeletal meshes
+
+Sprite Renderer supports named sprite atlases (including matching normal pages), atlas animation clips,
+9-slice borders, native skeletal 2D rigs with weighted meshes/skins and crossfades, and custom GLSL
+fragment effects with per-sprite parameters and last-good hot reload. Atlas regions and skinned triangles
+use the ordered 2D batch renderer. The inspector exposes asset selection, slicing, pose scrubbing and
+shader controls. Build `sprite_atlas_pack` to pack extruded PNG pages from source images.
+
+See [the 2D example and format/API guide](examples/sprite2d/README.md) for the demo scene, commands,
+asset formats and current limits (including no direct Spine import or visual rig authoring yet).
+
 ## 3D
 
 Scenes become 3D when the primary camera is **Perspective**. Same entities, hierarchy, prefabs, scripts and UI as in 2D: the transform

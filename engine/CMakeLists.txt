@@ -40,6 +40,8 @@ add_library(zephyra STATIC
   src/save.c
   src/project.c
   src/platform_win32.c
+  src/sprite2d.c
+  src/skeleton2d.c
   src/renderer.c
   src/scene.c
   src/prefab.c)
