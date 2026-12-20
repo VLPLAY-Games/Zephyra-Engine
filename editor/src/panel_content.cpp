@@ -115,6 +115,8 @@ void panel_content() {
     for (auto &c : filter) c = (char)tolower((unsigned char)c);
     for (fs::directory_iterator it(ed.content_dir, ec), end; !ec && it != end; it.increment(ec)) {
         std::string n = it->path().filename().string();
+        // Import metadata and generated manifests are internal files, not user assets.
+        if ((!n.empty() && n[0] == '.') || it->path().extension() == ".zmeta" || it->path().extension() == ".zimport") continue;
         std::string ln = n;
         for (auto &c : ln) c = (char)tolower((unsigned char)c);
         if (!filter.empty() && ln.find(filter) == std::string::npos) continue;

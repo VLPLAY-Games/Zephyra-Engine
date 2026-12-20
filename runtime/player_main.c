@@ -13,6 +13,7 @@ extern void zg_register_all(void);
 
 int main(void) {
     z_pak_mount("data.zpak");   /* packed builds keep their assets here; a plain Assets folder works without it */
+    z_assets_load("Assets/.zassets");
     ZProjectSettings st;
     z_project_settings_default(&st);
     if (!z_project_settings_load(&st, "game.zproject")) snprintf(st.start_scene, sizeof st.start_scene, "%s", ZG_START_SCENE);
@@ -122,6 +123,7 @@ int main(void) {
     z_font_cache_clear();
     z_audio_shutdown();
     z_renderer_shutdown();
+    z_assets_clear();
     z_window_destroy(win);
     return 0;
 }

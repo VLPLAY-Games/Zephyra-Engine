@@ -1,5 +1,6 @@
 // Zephyra Editor entry point.
 #include "editor.h"
+#include "asset_import.h"
 #include "zephyra/gl.h"
 #include "stb_image_write.h"
 #include "project.h"
@@ -54,6 +55,12 @@ static void build_default_layout(ImGuiID dock) {
 int main(int argc, char **argv) {
     ed.exe_dir = executable_dir();
 
+    if(argc>2 && !strcmp(argv[1],"--import-assets")) {
+        std::error_code ec;fs::current_path(argv[2],ec);if(ec)return 1;
+        std::vector<std::string> args={"import","--codec",ZEPHYRA_ASSET_CODEC};
+        for(int i=3;i<argc;i++)args.emplace_back(argv[i]);
+        return asset_pipeline_command(args,[](const char *line,void*){puts(line);},nullptr)?0:1;
+    }
     // Headless build: zephyra_editor --build <project> [start_scene]
     if (argc > 2 && strcmp(argv[1], "--build") == 0) {
         std::error_code bec;
@@ -96,10 +103,13 @@ int main(int argc, char **argv) {
     ImGui_ImplOpenGL3_Init("#version 330 core");
 
     ed_init();
+    if(getenv("ZEPHYRA_AUTOTEST")&&!strcmp(getenv("ZEPHYRA_AUTOTEST"),"assetimport"))show_asset_import=true;
+    z_assets_load("Assets/.zassets");
 
     double last = z_time_now();
     bool first_frame = true;
     while (!ed.want_quit) {
+        asset_import_poll();
         double now = z_time_now();
         float dt = (float)(now - last);
         last = now;
@@ -363,6 +373,7 @@ int main(int argc, char **argv) {
         panel_scene_view();
         panel_game_view();
         panel_content();
+        panel_asset_import();
         panel_console();
         panel_graph();
         panel_material();
@@ -387,7 +398,7 @@ int main(int argc, char **argv) {
         z_rt_bind(nullptr, w, h);
         z_renderer_clear({0.07f, 0.07f, 0.08f, 1});
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
-        if(autotest && (!strcmp(autotest,"materials")||!strcmp(autotest,"post3d")||!strcmp(autotest,"optimization")||!strcmp(autotest,"sprite2d")||!strcmp(autotest,"animation3d")||!strcmp(autotest,"aiaudio")||!strcmp(autotest,"runtimeui")) && frame_no==90) {
+        if(autotest && (!strcmp(autotest,"materials")||!strcmp(autotest,"post3d")||!strcmp(autotest,"optimization")||!strcmp(autotest,"sprite2d")||!strcmp(autotest,"animation3d")||!strcmp(autotest,"aiaudio")||!strcmp(autotest,"runtimeui")||!strcmp(autotest,"assetimport")) && frame_no==90) {
             const char *path=getenv("ZEPHYRA_SMOKE_SCREENSHOT");
             if(path) { std::vector<unsigned char> pixels((size_t)w*h*4); glReadPixels(0,0,w,h,GL_RGBA,GL_UNSIGNED_BYTE,pixels.data()); stbi_flip_vertically_on_write(1); stbi_write_png(path,w,h,4,pixels.data(),w*4); stbi_flip_vertically_on_write(0); }
             ed.want_quit=true;
@@ -397,6 +408,7 @@ int main(int argc, char **argv) {
     }
 
     panel_material_shutdown();
+    asset_import_shutdown();
     ed_shutdown();
     ImGui_ImplOpenGL3_Shutdown();
     ImGui::DestroyContext();
@@ -406,6 +418,7 @@ int main(int argc, char **argv) {
     z_postfx_shutdown();
     z_render3d_shutdown();
     z_renderer_shutdown();
+    z_assets_clear();
     z_window_destroy(ed.window);
 #ifndef _WIN32
     if (ed.relaunch) {   // back to the project hub

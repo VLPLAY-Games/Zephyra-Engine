@@ -390,3 +390,5 @@ Runtime UI now supports flex layout, themes/state transitions, typed data bindin
 keyboard/gamepad focus, Unicode text clusters/IME preedit and plural localization.
 See the [combined stage-2 runtime UI example](examples/runtime_ui/README.md) for
 formats, APIs, export instructions, dependency licenses and platform limitations.
+
+Offline asset import, platform texture profiles, Library cache and static mesh LODs: [Asset pipeline guide](docs/ASSET_PIPELINE.md).

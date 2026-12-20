@@ -1,0 +1,201 @@
+#usda 1.0
+(
+    defaultPrim = "root"
+    doc = "Blender v4.2.0"
+    endTimeCode = 24
+    metersPerUnit = 1
+    startTimeCode = 1
+    timeCodesPerSecond = 24
+    upAxis = "Z"
+)
+
+def Xform "root" (
+    customData = {
+        dictionary Blender = {
+            bool generated = 1
+        }
+    }
+)
+{
+    def SkelRoot "FixtureRig"
+    {
+        custom string userProperties:blender:object_name = "FixtureRig"
+        float3 xformOp:rotateXYZ.timeSamples = {
+            1: (0, -0, 0),
+        }
+        float3 xformOp:scale.timeSamples = {
+            1: (1, 1, 1),
+        }
+        double3 xformOp:translate.timeSamples = {
+            1: (0, 0, 0),
+        }
+        uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+
+        def Skeleton "Armature" (
+            prepend apiSchemas = ["SkelBindingAPI"]
+        )
+        {
+            uniform matrix4d[] bindTransforms = [( (1, 0, 0, 0), (0, 0, 1, 0), (0, -1, 0, 0), (0, 0, 0, 1) ), ( (1, 0, 0, 0), (0, 0, 1, 0), (0, -1, 0, 0), (0, 0, 1, 1) )]
+            uniform token[] joints = ["Root", "Root/Tip"]
+            uniform matrix4d[] restTransforms = [( (1, 0, 0, 0), (0, 0, 1, 0), (0, -1, 0, 0), (0, 0, 0, 1) ), ( (1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 1, 0), (0, 1, 0, 1) )]
+            rel skel:animationSource = </root/FixtureRig/Armature/Anim>
+
+            def SkelAnimation "Anim"
+            {
+                uniform token[] joints = ["Root", "Root/Tip"]
+                quatf[] rotations.timeSamples = {
+                    1: [(0.70710677, 0.70710677, 0, 0), (1, 0, 0, 0)],
+                    2: [(0.70710677, 0.70710677, 0, 0), (0.99997556, 0, 0.00698717, 0)],
+                    3: [(0.70710677, 0.70710677, 0, 0), (0.9996582, 0, 0.026142774, 0)],
+                    4: [(0.70710677, 0.70710677, 0, 0), (0.99850047, 0, 0.05474346, 0)],
+                    5: [(0.70710677, 0.70710677, 0, 0), (0.99593854, 0, 0.09003568, 0)],
+                    6: [(0.70710677, 0.70710677, 0, 0), (0.99161345, 0, 0.1292393, 0)],
+                    7: [(0.70710677, 0.70710677, 0, 0), (0.9855173, 0, 0.1695748, 0)],
+                    8: [(0.70710677, 0.70710677, 0, 0), (0.97806376, 0, 0.20830561, 0)],
+                    9: [(0.70710677, 0.70710677, 0, 0), (0.9700817, 0, 0.24277866, 0)],
+                    10: [(0.70710677, 0.70710677, 0, 0), (0.9627357, 0, 0.2704441, 0)],
+                    11: [(0.70710677, 0.70710677, 0, 0), (0.957378, 0, 0.28883797, 0)],
+                    12: [(0.70710677, 0.70710677, 0, 0), (0.9553365, 0, 0.29552022, 0)],
+                    13: [(0.70710677, 0.70710677, 0, 0), (0.9570642, 0, 0.28987595, 0)],
+                    14: [(0.70710677, 0.70710677, 0, 0), (0.9616672, 0, 0.2742193, 0)],
+                    15: [(0.70710677, 0.70710677, 0, 0), (0.9681345, 0, 0.2504306, 0)],
+                    16: [(0.70710677, 0.70710677, 0, 0), (0.9754101, 0, 0.22039776, 0)],
+                    17: [(0.70710677, 0.70710677, 0, 0), (0.982538, 0, 0.18606216, 0)],
+                    18: [(0.70710677, 0.70710677, 0, 0), (0.9887711, 0, 0.14943813, 0)],
+                    19: [(0.70710677, 0.70710677, 0, 0), (0.9936395, 0, 0.11260787, 0)],
+                    20: [(0.70710677, 0.70710677, 0, 0), (0.99697685, 0, 0.077699386, 0)],
+                    21: [(0.70710677, 0.70710677, 0, 0), (0.99890155, 0, 0.046857834, 0)],
+                    22: [(0.70710677, 0.70710677, 0, 0), (0.9997531, 0, 0.022220392, 0)],
+                    23: [(0.70710677, 0.70710677, 0, 0), (0.9999826, 0, 0.005902763, 0)],
+                    24: [(0.70710677, 0.70710677, 0, 0), (1, 0, 0, 0)],
+                }
+                half3[] scales.timeSamples = {
+                    1: [(1, 1, 1), (1, 1, 1)],
+                    2: [(1, 1, 1), (1, 1, 1)],
+                    3: [(1, 1, 1), (1, 1, 1)],
+                    4: [(1, 1, 1), (1, 1, 1)],
+                    5: [(1, 1, 1), (1, 1, 1)],
+                    6: [(1, 1, 1), (1, 1, 1)],
+                    7: [(1, 1, 1), (1, 1, 1)],
+                    8: [(1, 1, 1), (1, 1, 1)],
+                    9: [(1, 1, 1), (1, 1, 1)],
+                    10: [(1, 1, 1), (1, 1, 1)],
+                    11: [(1, 1, 1), (1, 1, 1)],
+                    12: [(1, 1, 1), (1, 1, 1)],
+                    13: [(1, 1, 1), (1, 1, 1)],
+                    14: [(1, 1, 1), (1, 1, 1)],
+                    15: [(1, 1, 1), (1, 1, 1)],
+                    16: [(1, 1, 1), (1, 1, 1)],
+                    17: [(1, 1, 1), (1, 1, 1)],
+                    18: [(1, 1, 1), (1, 1, 1)],
+                    19: [(1, 1, 1), (1, 1, 1)],
+                    20: [(1, 1, 1), (1, 1, 1)],
+                    21: [(1, 1, 1), (1, 1, 1)],
+                    22: [(1, 1, 1), (1, 1, 1)],
+                    23: [(1, 1, 1), (1, 1, 1)],
+                    24: [(1, 1, 1), (1, 1, 1)],
+                }
+                float3[] translations.timeSamples = {
+                    1: [(0, 0, 0), (0, 1, 0)],
+                    2: [(0, 0, 0), (0, 1, 0)],
+                    3: [(0, 0, 0), (0, 1, 0)],
+                    4: [(0, 0, 0), (0, 1, 0)],
+                    5: [(0, 0, 0), (0, 1, 0)],
+                    6: [(0, 0, 0), (0, 1, 0)],
+                    7: [(0, 0, 0), (0, 1, 0)],
+                    8: [(0, 0, 0), (0, 1, 0)],
+                    9: [(0, 0, 0), (0, 1, 0)],
+                    10: [(0, 0, 0), (0, 1, 0)],
+                    11: [(0, 0, 0), (0, 1, 0)],
+                    12: [(0, 0, 0), (0, 1, 0)],
+                    13: [(0, 0, 0), (0, 1, 0)],
+                    14: [(0, 0, 0), (0, 1, 0)],
+                    15: [(0, 0, 0), (0, 1, 0)],
+                    16: [(0, 0, 0), (0, 1, 0)],
+                    17: [(0, 0, 0), (0, 1, 0)],
+                    18: [(0, 0, 0), (0, 1, 0)],
+                    19: [(0, 0, 0), (0, 1, 0)],
+                    20: [(0, 0, 0), (0, 1, 0)],
+                    21: [(0, 0, 0), (0, 1, 0)],
+                    22: [(0, 0, 0), (0, 1, 0)],
+                    23: [(0, 0, 0), (0, 1, 0)],
+                    24: [(0, 0, 0), (0, 1, 0)],
+                }
+            }
+        }
+
+        def Xform "WeightedCube"
+        {
+            custom string userProperties:blender:object_name = "WeightedCube"
+            float3 xformOp:rotateXYZ = (0, -0, 0)
+            float3 xformOp:scale = (1, 1, 1)
+            double3 xformOp:translate = (0, 0, 1)
+            uniform token[] xformOpOrder = ["xformOp:translate", "xformOp:rotateXYZ", "xformOp:scale"]
+
+            def Mesh "Cube_001" (
+                active = true
+                prepend apiSchemas = ["MaterialBindingAPI", "SkelBindingAPI"]
+            )
+            {
+                uniform bool doubleSided = 1
+                float3[] extent = [(-0.5, -0.5, -0.5), (0.5, 0.5, 0.5)]
+                int[] faceVertexCounts = [4, 4, 4, 4, 4, 4]
+                int[] faceVertexIndices = [0, 1, 3, 2, 2, 3, 7, 6, 6, 7, 5, 4, 4, 5, 1, 0, 2, 6, 4, 0, 7, 3, 1, 5]
+                rel material:binding = </root/_materials/FixturePBR>
+                normal3f[] normals = [(-1, 0, 0), (-1, 0, 0), (-1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, 1, 0), (0, 1, 0), (0, 1, 0), (1, 0, 0), (1, 0, 0), (1, 0, 0), (1, 0, 0), (0, -1, 0), (0, -1, 0), (0, -1, 0), (0, -1, 0), (0, 0, -1), (0, 0, -1), (0, 0, -1), (0, 0, -1), (0, 0, 1), (0, 0, 1), (0, 0, 1), (0, 0, 1)] (
+                    interpolation = "faceVarying"
+                )
+                point3f[] points = [(-0.5, -0.5, -0.5), (-0.5, -0.5, 0.5), (-0.5, 0.5, -0.5), (-0.5, 0.5, 0.5), (0.5, -0.5, -0.5), (0.5, -0.5, 0.5), (0.5, 0.5, -0.5), (0.5, 0.5, 0.5)]
+                bool[] primvars:sharp_face = [1, 1, 1, 1, 1, 1] (
+                    interpolation = "uniform"
+                )
+                matrix4d primvars:skel:geomBindTransform = ( (1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 1, 0), (0, 0, 1, 1) )
+                int[] primvars:skel:jointIndices = [0, 1, 0, 1, 0, 1, 0, 1] (
+                    elementSize = 1
+                    interpolation = "vertex"
+                )
+                float[] primvars:skel:jointWeights = [1, 1, 1, 1, 1, 1, 1, 1] (
+                    elementSize = 1
+                    interpolation = "vertex"
+                )
+                texCoord2f[] primvars:st = [(0.375, 0), (0.625, 0), (0.625, 0.25), (0.375, 0.25), (0.375, 0.25), (0.625, 0.25), (0.625, 0.5), (0.375, 0.5), (0.375, 0.5), (0.625, 0.5), (0.625, 0.75), (0.375, 0.75), (0.375, 0.75), (0.625, 0.75), (0.625, 1), (0.375, 1), (0.125, 0.5), (0.375, 0.5), (0.375, 0.75), (0.125, 0.75), (0.625, 0.5), (0.875, 0.5), (0.875, 0.75), (0.625, 0.75)] (
+                    interpolation = "faceVarying"
+                )
+                rel skel:skeleton = </root/FixtureRig/Armature>
+                uniform token subdivisionScheme = "none"
+                custom string userProperties:blender:data_name = "Cube.001"
+            }
+        }
+    }
+
+    def Scope "_materials"
+    {
+        def Material "FixturePBR"
+        {
+            token outputs:surface.connect = </root/_materials/FixturePBR/Principled_BSDF.outputs:surface>
+            custom string userProperties:blender:data_name = "FixturePBR"
+
+            def Shader "Principled_BSDF"
+            {
+                uniform token info:id = "UsdPreviewSurface"
+                float inputs:clearcoat = 0
+                float inputs:clearcoatRoughness = 0.03
+                color3f inputs:diffuseColor = (0.8, 0.8, 0.8)
+                float inputs:ior = 1.5
+                float inputs:metallic = 0
+                float inputs:opacity = 1
+                float inputs:roughness = 0.5
+                float inputs:specular = 0.5
+                token outputs:surface
+            }
+        }
+    }
+
+    def DomeLight "env_light"
+    {
+        float inputs:intensity = 1
+        asset inputs:texture:file = @./textures/color_121212.hdr@
+        float3 xformOp:rotateXYZ = (90, -0, 90)
+        uniform token[] xformOpOrder = ["xformOp:rotateXYZ"]
+    }
+}

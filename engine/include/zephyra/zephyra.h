@@ -1,6 +1,7 @@
 /* Zephyra Engine - umbrella header. */
 #ifndef ZEPHYRA_H
 #define ZEPHYRA_H
+#include "zephyra/assets.h"
 #include "zephyra/core.h"
 #include "zephyra/platform.h"
 #include "zephyra/input.h"

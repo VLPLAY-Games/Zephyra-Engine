@@ -1,3 +1,4 @@
+#include "zephyra/assets.h"
 #include "zephyra/ui_runtime.h"
 #include "zephyra/ai.h"
 #include "zephyra/script.h"
@@ -550,6 +551,8 @@ void z_script_cache_clear(void) {
 }
 
 static const ZScriptVTable *find_compiled(const char *path) {
+    path=z_asset_source(path);
+    if(!path)return NULL;
     for (int i = 0; i < g_compiled_count; i++) if (strcmp(g_compiled[i]->path, path) == 0) return g_compiled[i];
     return NULL;
 }

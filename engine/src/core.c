@@ -1,4 +1,5 @@
 #include "zephyra/core.h"
+#include "zephyra/assets.h"
 
 #include <stdarg.h>
 #include <stdio.h>
@@ -125,6 +126,8 @@ static const PakEntry *pak_find(const char *path, Pak **owner) {
 /* Independent file cursor for decoder workers. Mount/unmount only on control thread.
  * Reopening avoids sharing stdio position with z_read_file or another decoder. */
 FILE *z_asset_fopen_section(const char *path, uint64_t *length) {
+    path=z_asset_resolve(path,NULL);
+    if(!path)return NULL;
     if (!path || !length) return NULL;
     Pak *owner = NULL;
     const PakEntry *pe = pak_find(path, &owner);
@@ -194,12 +197,16 @@ bool z_pak_end(ZPakWriter *w) {
 }
 
 char *z_read_file(const char *path, size_t *out_size) {
+    path=z_asset_resolve(path,NULL);
+    if(!path){if(out_size)*out_size=0;return NULL;}
     Pak *owner = NULL;
     const PakEntry *pe = pak_find(path, &owner);
     if (pe) {
         char *buf = z_alloc((size_t)pe->size + 1);
-        fseek(owner->f, (long)pe->offset, SEEK_SET);
-        size_t got = fread(buf, 1, (size_t)pe->size, owner->f);
+        FILE *section=fopen(owner->path,"rb");
+        if(!section||fseek(section,(long)pe->offset,SEEK_SET)!=0){if(section)fclose(section);z_free(buf);return NULL;}
+        size_t got = fread(buf, 1, (size_t)pe->size, section);
+        fclose(section);
         buf[got] = 0;
         if (out_size) *out_size = got;
         return buf;
@@ -234,6 +241,8 @@ bool z_replace_file(const char *temporary, const char *destination) {
 }
 
 bool z_file_exists(const char *path) {
+    path=z_asset_resolve(path,NULL);
+    if(!path)return false;
     Pak *owner = NULL;
     if (pak_find(path, &owner)) return true;
     FILE *f = fopen(path, "rb");

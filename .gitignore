@@ -13,3 +13,8 @@ third_party/imgui/backends/*
 !third_party/imgui/backends/imgui_impl_opengl3.cpp
 !third_party/imgui/backends/imgui_impl_opengl3.h
 !third_party/imgui/backends/imgui_impl_opengl3_loader.h
+
+# Offline asset derivatives; stable *.zmeta sidecars stay versioned.
+Library/
+__pycache__/
+*.pyc

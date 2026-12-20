@@ -1,6 +1,7 @@
 // "Build Game": compiles every visual script to C, generates a CMake project
 // around the player runtime and builds a standalone executable in <project>/Build.
 #include "editor.h"
+#include "asset_import.h"
 
 #include <cstdio>
 #include <filesystem>
@@ -58,13 +59,22 @@ bool build_project(const std::string &start_override, LogFn log, void *user) {
     fs::remove_all(gen, ec);
     fs::create_directories(gen, ec);
 
+    log("== Build: importing desktop asset profile ==",user);
+    std::vector<std::string> import_args={"import","--profile","desktop","--codec",ZEPHYRA_ASSET_CODEC};
+    const char *blender_tool=getenv("ZEPHYRA_BLENDER");
+    if(blender_tool&&blender_tool[0]){import_args.push_back("--blender");import_args.push_back(blender_tool);}
+    if(!asset_pipeline_command(import_args,log,user))return false;
+    fs::path cooked=gen/"cooked";
+    if(!asset_pipeline_command({"export","--profile","desktop","--destination",fs::absolute(cooked).string()},log,user))return false;
+
     std::vector<std::string> idents;
     for (fs::recursive_directory_iterator it("Assets", ec), end; !ec && it != end; it.increment(ec)) {
         if (!it->is_regular_file() || it->path().extension() != ".zgraph") continue;
         std::string path = it->path().generic_string();
         ZGraph g;
         z_graph_init(&g, "Graph");
-        if (!z_graph_load(&g, path.c_str())) { z_graph_free(&g); log(("Failed to load " + path).c_str(), user); return false; }
+        if (!z_graph_load(&g, ("./"+path).c_str())) { z_graph_free(&g); log(("Failed to load " + path).c_str(), user); return false; }
+        snprintf(g.path,sizeof g.path,"%s",path.c_str());
         std::string id = identifier_for(path);
         char *code = z_graph_to_c(&g, id.c_str());
         z_write_file((gen / (id + ".c")).string().c_str(), code, strlen(code));
@@ -89,13 +99,14 @@ bool build_project(const std::string &start_override, LogFn log, void *user) {
         ZPakWriter *pw = z_pak_begin((build / "data.zpak").string().c_str());
         if (!pw) { log("Cannot create data.zpak", user); return false; }
         int packed = 0;
-        for (fs::recursive_directory_iterator it("Assets", ec), end; !ec && it != end; it.increment(ec)) {
+        for (fs::recursive_directory_iterator it(cooked/"Assets", ec), end; !ec && it != end; it.increment(ec)) {
             if (!it->is_regular_file()) continue;
             std::string p = it->path().generic_string();
             size_t sz = 0;
             char *data = z_read_file(p.c_str(), &sz);
             if (!data) continue;
-            z_pak_add(pw, p.c_str(), data, sz);
+            std::string logical=fs::relative(it->path(),cooked).generic_string();
+            z_pak_add(pw, logical.c_str(), data, sz);
             z_free(data);
             packed++;
         }
@@ -103,7 +114,7 @@ bool build_project(const std::string &start_override, LogFn log, void *user) {
         log(("  packed " + std::to_string(packed) + " files").c_str(), user);
     } else {
         log("== Build: copying assets ==", user);
-        fs::copy("Assets", assets_out, fs::copy_options::recursive, ec);
+        fs::copy(cooked/"Assets", assets_out, fs::copy_options::recursive, ec);
         if (ec) { log(("Asset copy failed: " + ec.message()).c_str(), user); return false; }
     }
 

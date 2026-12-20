@@ -16,6 +16,7 @@ endif()
 
 add_executable(zephyra_editor
   src/main.cpp
+  src/asset_import.cpp
   src/editor.cpp
   src/build.cpp
   src/hub.cpp
@@ -49,3 +50,15 @@ endif()
 # Ship editor assets (fonts, ...) next to the executable.
 add_custom_command(TARGET zephyra_editor POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_CURRENT_SOURCE_DIR}/assets $<TARGET_FILE_DIR:zephyra_editor>/assets)
+
+# Ship offline import tooling beside the editor; runtime games need no Python or converter.
+set_property(TARGET zephyra_editor APPEND PROPERTY LINK_DEPENDS
+  ${CMAKE_SOURCE_DIR}/tools/asset_pipeline/pipeline.py
+  ${CMAKE_SOURCE_DIR}/tools/asset_pipeline/blender_adapter.py)
+add_custom_command(TARGET zephyra_editor POST_BUILD
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:zephyra_asset_codec> $<TARGET_FILE_DIR:zephyra_editor>
+  COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:zephyra_editor>/asset_pipeline
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different
+    ${CMAKE_SOURCE_DIR}/tools/asset_pipeline/pipeline.py
+    ${CMAKE_SOURCE_DIR}/tools/asset_pipeline/blender_adapter.py
+    $<TARGET_FILE_DIR:zephyra_editor>/asset_pipeline)

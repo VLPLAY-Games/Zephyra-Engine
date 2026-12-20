@@ -1,3 +1,4 @@
+#include "zephyra/assets.h"
 #include "zephyra/animation3d.h"
 #include "zephyra/render3d.h"
 #include "zephyra/render_graph.h"
@@ -422,6 +423,18 @@ static int collect(const ZScene *s, ZVec3 eye, Item **out) {
         if ((d->mask & Z_COMP_MESH) && z_model_is_path(d->mesh.mesh)) {   /* glTF: one item per primitive, posed by the clip */
             const ZModel *md = z_model_get(d->mesh.mesh);
             if (!md) continue;
+            if(md->skin_count==0&&md->anim_count==0){
+                ZSceneOptimization imported;
+                const ZSceneOptimization *lods=&d->mesh.optimization;
+                if(!lods->lod_mesh[0][0]&&!lods->lod_mesh[1][0]&&!lods->lod_mesh[2][0]&&z_asset_lods(d->mesh.mesh,&imported))lods=&imported;
+                ZVec3 center=z_v3_mul(z_v3_add(md->bounds_min,md->bounds_max),.5f);
+                center=z_mat4_point3(z_entity_world_matrix(s,e),center);
+                int level=z_scene_lod(lods,z_v3_len(z_v3_sub(center,eye)));
+                if(level>=0&&z_model_is_path(lods->lod_mesh[level])){
+                    const ZModel *lower=z_model_get(lods->lod_mesh[level]);
+                    if(lower&&lower->skin_count==0&&lower->anim_count==0){md=lower;R3.stats.lod_items++;}
+                }
+            }
             ZMat4 *world_nodes = z_alloc(sizeof(ZMat4) * (size_t)(md->node_count + 1));
             if(!z_anim3d_entity_world(s,e,md,world_nodes)) z_model_pose(md, d->mesh.anim[0] ? z_model_anim_index(md, d->mesh.anim) : -1, d->mesh.anim_time, d->mesh.anim_loop, world_nodes);
             ZMat4 ew = z_entity_world_matrix(s, e);

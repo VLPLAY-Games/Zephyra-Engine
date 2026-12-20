@@ -1,3 +1,4 @@
+#include "zephyra/assets.h"
 #include "zephyra/renderer.h"
 #include "zephyra/sprite2d.h"
 #include "zephyra/gl.h"
@@ -115,6 +116,8 @@ ZTexture z_texture_create_ex(const void *rgba, int w, int h, ZTextureImport st) 
 
 ZTextureImport z_texture_import_get(const char *path) {
     ZTextureImport st = {false, false, false};
+    path=z_asset_source(path);
+    if(!path)return st;
     char side[300];
     snprintf(side, sizeof side, "%s.zimport", path);
     char *txt = z_read_file(side, NULL);
@@ -154,11 +157,30 @@ void z_texture_destroy(ZTexture *t) {
     *t = (ZTexture){0};
 }
 
+/* Cooked mip levels use logical source paths, so the same loader works from
+ * Library aliases, loose builds and archives. Missing chains retain GL-generated mips. */
+static void upload_cooked_mips(const char *path, int width, int height) {
+    path=z_asset_source(path);
+    if(!path)return;
+    int level=1;
+    while(width>1||height>1){
+        width=width>1?width/2:1;height=height>1?height/2:1;
+        char mip[320];snprintf(mip,sizeof mip,"%s.mip%d.png",path,level);
+        if(!z_file_exists(mip))break;
+        int w,h;unsigned char *px=z_image_load_rgba(mip,&w,&h);
+        if(!px)break;
+        if(w!=width||h!=height){z_image_free(px);break;}
+        glTexImage2D(GL_TEXTURE_2D,level,GL_RGBA8,w,h,0,GL_RGBA,GL_UNSIGNED_BYTE,px);
+        z_image_free(px);level++;
+    }
+}
 static ZTexture load_with_import(const char *path) {
     int w, h;
     unsigned char *px = z_image_load_rgba(path, &w, &h);
     if (!px) { Z_ERROR("Texture '%s' cannot be loaded", path); return (ZTexture){0}; }
-    ZTexture t = z_texture_create_ex(px, w, h, z_texture_import_get(path));
+    ZTextureImport settings=z_texture_import_get(path);
+    ZTexture t = z_texture_create_ex(px, w, h, settings);
+    if(settings.mipmaps)upload_cooked_mips(path,w,h);
     stbi_image_free(px);
     return t;
 }

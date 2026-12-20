@@ -20,8 +20,11 @@ static void select_detail(Frame3D *f) {
             snprintf(it->mr.texture,256,"%s",o->impostor);it->mr.color=Z_COLOR_WHITE;it->mr.emissive=(ZColor){0};it->mr.metallic=0;it->mr.roughness=1;it->mr.unlit=true;it->mr.double_sided=true;it->mr.cast_shadow=false;it->mr.static_batch=false;it->mr.uv_scale=z_v2(1,1);
             it->impostor=true;R3.stats.impostors++;
         } else {
-            int level=z_scene_lod(o,it->dist);
-            if(level>=0) {const ZMesh *mesh=z_mesh_get(o->lod_mesh[level]);if(mesh){it->mesh=mesh;it->mr.lightmap[0]=0;R3.stats.lod_items++;}}
+            ZSceneOptimization imported;
+            const ZSceneOptimization *lods=o;
+            if(!o->lod_mesh[0][0]&&!o->lod_mesh[1][0]&&!o->lod_mesh[2][0]&&z_asset_lods(it->d->mesh.mesh,&imported))lods=&imported;
+            int level=z_scene_lod(lods,it->dist);
+            if(level>=0) {const ZMesh *mesh=z_mesh_get(lods->lod_mesh[level]);if(mesh){it->mesh=mesh;it->mr.lightmap[0]=0;R3.stats.lod_items++;}}
         }
     }
 }

@@ -44,11 +44,8 @@ static void wait_worker(void){
 /* Downsample the decoded image before handing ownership to the render thread.
  * Full image CPU memory exists only during one worker job. */
 static unsigned char *decode(const char *path,int size,int *w,int *h) {
-    FILE *file=fopen(path,"rb");if(!file)return NULL;
-    if(fseek(file,0,SEEK_END)!=0){fclose(file);return NULL;}long length=ftell(file);
-    if(length<=0||(size_t)length>256*MIB||fseek(file,0,SEEK_SET)!=0){fclose(file);return NULL;}
-    size_t bytes=(size_t)length;char *data=z_alloc(bytes);int channels;
-    if(fread(data,1,bytes,file)!=bytes){fclose(file);z_free(data);return NULL;}fclose(file);
+    size_t bytes=0;char *data=z_read_file(path,&bytes);int channels;
+    if(!data)return NULL;
     if(bytes>256*MIB || bytes>INT_MAX || !stbi_info_from_memory((const unsigned char *)data,(int)bytes,w,h,&channels) || *w<=0 || *h<=0 || *w>8192 || *h>8192) { z_free(data);return NULL; }
     unsigned char *pixels=stbi_load_from_memory((const unsigned char *)data,(int)bytes,w,h,&channels,4);z_free(data);
     if(!pixels) return NULL;

@@ -1,3 +1,4 @@
+#include "zephyra/assets.h"
 #include "zephyra/model.h"
 #include "zephyra/animation3d.h"
 
@@ -219,6 +220,8 @@ static void mat_to_quat(ZMat4 m, ZVec3 *t, ZVec3 *s, float *q) {
 }
 
 bool z_model_is_path(const char *p) {
+    p=z_asset_resolve(p,NULL);
+    if(!p)return false;
     size_t n = strlen(p);
     return (n > 5 && !strcasecmp(p + n - 5, ".gltf")) || (n > 4 && !strcasecmp(p + n - 4, ".glb"));
 }
@@ -256,6 +259,8 @@ void z_model_free(ZModel *m) {
 }
 
 static ZModel *model_load(const char *path, bool cpu_only) {
+    path=z_asset_resolve(path,NULL);
+    if(!path)return NULL;
     size_t size;
     unsigned char *file = (unsigned char *)z_read_file(path, &size);
     if (!file) return NULL;

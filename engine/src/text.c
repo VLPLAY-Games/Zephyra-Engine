@@ -1,3 +1,4 @@
+#include "zephyra/assets.h"
 #include "zephyra/text.h"
 #include "zephyra/gl.h"
 #include "hb.h"
@@ -95,6 +96,7 @@ static uint32_t decode(const char *s, int n, int *offset) {
     return cp;
 }
 ZFont *z_font_get(const char *path, float size) {
+    path=z_asset_resolve(path,NULL);
     if (!path || !*path || !isfinite(size))
         return NULL;
     size = floorf(fmaxf(6, fminf(128, size)) + .5f);

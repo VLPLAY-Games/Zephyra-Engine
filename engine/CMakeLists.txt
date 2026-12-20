@@ -7,6 +7,7 @@ file(GLOB RECAST_SOURCES CONFIGURE_DEPENDS
   ../third_party/recast/DetourCrowd/Source/*.cpp)
 add_library(zephyra STATIC
   src/core.c
+  src/assets.c
   src/gl.c
   src/platform_common.c
   src/input.c
