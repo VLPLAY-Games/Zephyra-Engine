@@ -43,7 +43,7 @@ int  z_audio_active_voices(void);
 void z_audio_set_master_volume(float v);
 
 /* ---- buses, panning, fades, music ---- */
-typedef enum ZAudioBus { Z_BUS_SFX, Z_BUS_MUSIC, Z_BUS_UI, Z_BUS_VOICE, Z_BUS_COUNT } ZAudioBus;
+typedef enum ZAudioBus { Z_BUS_SFX, Z_BUS_MUSIC, Z_BUS_UI, Z_BUS_VOICE, Z_BUS_EDITOR, Z_BUS_COUNT } ZAudioBus;
 
 typedef struct ZAudioPlay {
     float volume, pitch, pan;   /* pan: -1 left .. 1 right */
@@ -56,7 +56,7 @@ ZAudioPlay z_audio_play_defaults(void);
 int  z_audio_play_ex(const ZAudioClip *clip, ZAudioPlay p);
 void z_audio_set_bus_volume(int bus, float v);
 float z_audio_bus_volume(int bus);
-int  z_audio_bus_from_name(const char *name);            /* "sfx", "music", "ui", "voice" (any case); -1 if unknown */
+int  z_audio_bus_from_name(const char *name);            /* "sfx", "music", "ui", "voice", "editor" (any case); -1 if unknown */
 void z_audio_voice_set_volume(int voice, float v);
 void z_audio_voice_set_pan(int voice, float pan);
 void z_audio_voice_fade(int voice, float target, float seconds, bool stop_at_end);   /* ramps the voice volume */
@@ -81,7 +81,8 @@ typedef struct ZAudioBusFX {
 typedef struct ZAudioStats { unsigned commands_dropped, underruns; int real_voices, virtual_voices; } ZAudioStats;
 bool z_audio_bus_fx(int bus, ZAudioBusFX);
 void z_audio_reverb(float wet, float decay, float damping);
-void z_audio_snapshot(const float volumes[Z_BUS_COUNT],float seconds);
+/* Snapshots affect the four gameplay buses; editor preview stays independent. */
+void z_audio_snapshot(const float volumes[Z_BUS_EDITOR],float seconds);
 void z_audio_voice_priority(int voice,int priority);
 void z_audio_real_voice_limit(int limit); /* 1..64; up to 256 logical voices */
 /* Listener-local direction, +X right/+Y up/-Z forward. Built-in synthetic

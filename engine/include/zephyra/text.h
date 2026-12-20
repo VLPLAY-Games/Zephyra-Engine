@@ -25,6 +25,11 @@ ZVec2 z_text_caret(const ZTextLayout *layout, int byte);
 int z_text_cluster(const ZTextLayout *layout, int byte, int direction);
 void z_text_draw(const ZTextLayout *layout, float x, float y, ZColor color);
 size_t z_font_cache_bytes(void);
+/* Font inspector data; fallback index 0 is the primary face. */
+bool z_font_face_name(const ZFont *font, bool style, char *out, size_t capacity);
+int z_font_glyph_total(const ZFont *font);
+const char *z_font_face_path(const ZFont *font, int fallback);
+bool z_font_has_codepoint(const ZFont *font, unsigned codepoint);
 int z_text_grapheme(const char *utf8, int byte, int direction);
 #ifdef __cplusplus
 }

@@ -12,6 +12,7 @@ typedef struct ZTexture { uint32_t id; int width, height; } ZTexture;
 
 /* Decodes an image file to 8-bit RGBA (top row first); free with z_image_free. NULL on failure. */
 unsigned char *z_image_load_rgba(const char *path, int *width, int *height);
+bool z_image_info(const void *data, size_t size, int *width, int *height);
 unsigned char *z_image_decode_rgba(const void *data, size_t size, int *width, int *height);   /* PNG / JPEG / BMP / TGA from memory */
 void z_image_free(unsigned char *pixels);
 /* Linear RGB floats, including Radiance .hdr; release with z_image_free. */

@@ -485,7 +485,7 @@ float z_audio_bus_volume(int bus) {
     return bus >= 0 && bus < Z_BUS_COUNT ? A.control_buses[bus] : 0;
 }
 int z_audio_bus_from_name(const char *name) {
-    static const char *names[] = {"sfx", "music", "ui", "voice"};
+    static const char *names[] = {"sfx", "music", "ui", "voice", "editor"};
     if (!name)
         return -1;
     for (int i = 0; i < Z_BUS_COUNT; i++) {
@@ -517,18 +517,18 @@ void z_audio_reverb(float wet, float decay, float damping) {
         submit((Command){
             .kind = REVERB, .a = z_clamp(wet, 0, 1), .b = z_clamp(decay, 0, 0.98f), .c = z_clamp(damping, 0, 0.99f)});
 }
-void z_audio_snapshot(const float volumes[Z_BUS_COUNT], float seconds) {
+void z_audio_snapshot(const float volumes[Z_BUS_EDITOR], float seconds) {
     ensure_lock();
     if (!volumes || !isfinite(seconds))
         return;
     Command c = {.kind = SNAPSHOT, .a = z_clamp(seconds, 0, 3600)};
-    for (int i = 0; i < Z_BUS_COUNT; i++) {
+    for (int i = 0; i < Z_BUS_EDITOR; i++) {
         if (!isfinite(volumes[i]))
             return;
         c.values[i] = z_clamp(volumes[i], 0, 2);
     }
     if (submit(c))
-        for (int i = 0; i < Z_BUS_COUNT; i++)
+        for (int i = 0; i < Z_BUS_EDITOR; i++)
             A.control_buses[i] = c.values[i];
 }
 bool z_audio_voice_direction(int id, ZVec3 dir, bool hrtf) {
@@ -664,7 +664,7 @@ static void consume(unsigned end) {
             A.reverb_damping = c->c;
             break;
         case SNAPSHOT:
-            for (int i = 0; i < Z_BUS_COUNT; i++) {
+            for (int i = 0; i < Z_BUS_EDITOR; i++) {
                 BusState *b = &A.buses[i];
                 b->target = c->values[i];
                 b->step = c->a > 0 ? (b->target - b->volume) / (c->a * A.rate) : 0;

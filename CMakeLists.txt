@@ -231,3 +231,12 @@ add_executable(asset_import_gl_test tests/asset_import_gl_test.c)
 target_link_libraries(asset_import_gl_test PRIVATE zephyra)
 add_test(NAME asset_import_gl COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/asset_import_gl_test.py $<TARGET_FILE:zephyra_asset_codec> $<TARGET_FILE:asset_import_gl_test>)
 set_tests_properties(asset_import_gl PROPERTIES SKIP_RETURN_CODE 77 LABELS gl)
+
+# Content Browser reference transactions and editor-only ICO decoding.
+add_test(NAME content_browser COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/content_browser_test.py)
+add_executable(ico_decode_test tests/ico_decode_test.cpp)
+target_include_directories(ico_decode_test PRIVATE editor/src)
+add_test(NAME ico_decode COMMAND ico_decode_test)
+add_executable(content_assets_test tests/content_assets_test.c)
+target_link_libraries(content_assets_test PRIVATE zephyra)
+add_test(NAME content_assets COMMAND ${Python3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/content_assets_test.py $<TARGET_FILE:zephyra_asset_codec> $<TARGET_FILE:content_assets_test>)

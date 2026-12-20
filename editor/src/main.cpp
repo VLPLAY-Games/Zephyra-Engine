@@ -1,6 +1,8 @@
 // Zephyra Editor entry point.
 #include "editor.h"
 #include "asset_import.h"
+#include "content_browser.h"
+#include "content_preview.h"
 #include "zephyra/gl.h"
 #include "stb_image_write.h"
 #include "project.h"
@@ -105,11 +107,14 @@ int main(int argc, char **argv) {
     ed_init();
     if(getenv("ZEPHYRA_AUTOTEST")&&!strcmp(getenv("ZEPHYRA_AUTOTEST"),"assetimport"))show_asset_import=true;
     z_assets_load("Assets/.zassets");
+    if(const char *preview=getenv("ZEPHYRA_PREVIEW_ASSET"))content_preview_open(preview);
+    if(const char *dir=getenv("ZEPHYRA_CONTENT_DIR"))ed.content_dir=dir;
 
     double last = z_time_now();
     bool first_frame = true;
     while (!ed.want_quit) {
         asset_import_poll();
+        content_browser_poll();
         double now = z_time_now();
         float dt = (float)(now - last);
         last = now;
@@ -339,58 +344,78 @@ int main(int argc, char **argv) {
         ImGui::NewFrame();
         imgui_platform_apply_cursor();
 
-        ed_update_game_input();
-        if (autotest && !strcmp(autotest, "play") && (frame_no == 100 || frame_no == 118)) ed.game_input.key_pressed[Z_KEY_E] = true;
-        if (autotest && !strcmp(autotest, "play") && frame_no > 60 && frame_no < 140) ed.game_input.key_down[Z_KEY_RIGHT] = true;
         z_prof_frame_begin();
-        ed_tick(dt);
-        ed_handle_shortcuts();
-        ed_draw_menu_bar();
+        if (content_browser_working()) {
+            ImGui::SetNextWindowSize(ImVec2(430, 145), ImGuiCond_Always);
+            ImGui::Begin("Content Browser operation", nullptr, ImGuiWindowFlags_NoCollapse);
+            ImGui::TextWrapped("Updating the asset database. File changes are validated before publication.");
+            ImGui::Text("Working%s", int(z_time_now() * 2) % 2 ? "..." : "");
+            if (ImGui::Button("Cancel operation"))
+                content_browser_cancel();
+            ImGui::End();
+        } else {
+            ed_update_game_input();
+            if (autotest && !strcmp(autotest, "play") && (frame_no == 100 || frame_no == 118))
+                ed.game_input.key_pressed[Z_KEY_E] = true;
+            if (autotest && !strcmp(autotest, "play") && frame_no > 60 && frame_no < 140)
+                ed.game_input.key_down[Z_KEY_RIGHT] = true;
+            ed_tick(dt);
+            ed_handle_shortcuts();
+            ed_draw_menu_bar();
 
-        const float toolbar_h = 40, status_h = 26;
-        ed_draw_toolbar(toolbar_h);
+            const float toolbar_h = 40, status_h = 26;
+            ed_draw_toolbar(toolbar_h);
 
-        ImGuiViewport *vp = ImGui::GetMainViewport();
-        ImGui::SetNextWindowPos(ImVec2(vp->WorkPos.x, vp->WorkPos.y + toolbar_h));
-        ImGui::SetNextWindowSize(ImVec2(vp->WorkSize.x, vp->WorkSize.y - toolbar_h - status_h));
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0);
-        ImGui::Begin("##DockHost", nullptr,
-                     ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoSavedSettings |
-                         ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoNavFocus | ImGuiWindowFlags_NoBackground);
-        ImGui::PopStyleVar(2);
-        ImGuiID dock = ImGui::GetID("ZephyraDockSpace");
-        if (first_frame || ed.reset_layout || !ImGui::DockBuilderGetNode(dock)) {
-            if (first_frame ? !ImGui::DockBuilderGetNode(dock) || ed.reset_layout : true) build_default_layout(dock);
-            ed.reset_layout = false;
+            ImGuiViewport *vp = ImGui::GetMainViewport();
+            ImGui::SetNextWindowPos(ImVec2(vp->WorkPos.x, vp->WorkPos.y + toolbar_h));
+            ImGui::SetNextWindowSize(ImVec2(vp->WorkSize.x, vp->WorkSize.y - toolbar_h - status_h));
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 0);
+            ImGui::Begin("##DockHost", nullptr,
+                         ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoDocking |
+                             ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBringToFrontOnFocus |
+                             ImGuiWindowFlags_NoNavFocus | ImGuiWindowFlags_NoBackground);
+            ImGui::PopStyleVar(2);
+            ImGuiID dock = ImGui::GetID("ZephyraDockSpace");
+            if (first_frame || ed.reset_layout || !ImGui::DockBuilderGetNode(dock)) {
+                if (first_frame ? !ImGui::DockBuilderGetNode(dock) || ed.reset_layout : true)
+                    build_default_layout(dock);
+                ed.reset_layout = false;
+            }
+            ImGui::DockSpace(dock, ImVec2(0, 0), ImGuiDockNodeFlags_None);
+            ImGui::End();
+            first_frame = false;
+
+            panel_hierarchy();
+            panel_inspector();
+            panel_scene_view();
+            panel_game_view();
+            panel_content();
+            content_preview_panel();
+            panel_asset_import();
+            panel_console();
+            panel_graph();
+            panel_material();
+            panel_animation();
+            panel_controller();
+            panel_profiler();
+            panel_timeline();
+            panel_settings();
+            if (ed.show_demo)
+                ImGui::ShowDemoWindow(&ed.show_demo);
+
+            ed_draw_status_bar(status_h);
+            ed_commit_if_idle();
         }
-        ImGui::DockSpace(dock, ImVec2(0, 0), ImGuiDockNodeFlags_None);
-        ImGui::End();
-        first_frame = false;
-
-        panel_hierarchy();
-        panel_inspector();
-        panel_scene_view();
-        panel_game_view();
-        panel_content();
-        panel_asset_import();
-        panel_console();
-        panel_graph();
-        panel_material();
-        panel_animation();
-        panel_controller();
-        panel_profiler();
-        panel_timeline();
-        panel_settings();
-        if (ed.show_demo) ImGui::ShowDemoWindow(&ed.show_demo);
-
-        ed_draw_status_bar(status_h);
-        ed_commit_if_idle();
 
         char title[256];
-        snprintf(title, sizeof title, "Zephyra Editor - %s - %s%s", ed.project_name.c_str(), ed.scene.name, ed.dirty ? "*" : "");
+        snprintf(title, sizeof title, "Zephyra Editor - %s - %s%s", ed.project_name.c_str(), ed.scene.name,
+                 ed.dirty ? "*" : "");
         static char last_title[256];
-        if (strcmp(title, last_title) != 0) { z_window_set_title(ed.window, title); strcpy(last_title, title); }
+        if (strcmp(title, last_title) != 0) {
+            z_window_set_title(ed.window, title);
+            strcpy(last_title, title);
+        }
 
         ImGui::Render();
         int w, h;
@@ -398,15 +423,27 @@ int main(int argc, char **argv) {
         z_rt_bind(nullptr, w, h);
         z_renderer_clear({0.07f, 0.07f, 0.08f, 1});
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
-        if(autotest && (!strcmp(autotest,"materials")||!strcmp(autotest,"post3d")||!strcmp(autotest,"optimization")||!strcmp(autotest,"sprite2d")||!strcmp(autotest,"animation3d")||!strcmp(autotest,"aiaudio")||!strcmp(autotest,"runtimeui")||!strcmp(autotest,"assetimport")) && frame_no==90) {
-            const char *path=getenv("ZEPHYRA_SMOKE_SCREENSHOT");
-            if(path) { std::vector<unsigned char> pixels((size_t)w*h*4); glReadPixels(0,0,w,h,GL_RGBA,GL_UNSIGNED_BYTE,pixels.data()); stbi_flip_vertically_on_write(1); stbi_write_png(path,w,h,4,pixels.data(),w*4); stbi_flip_vertically_on_write(0); }
-            ed.want_quit=true;
+        if (autotest &&
+            (!strcmp(autotest, "materials") || !strcmp(autotest, "post3d") || !strcmp(autotest, "optimization") ||
+             !strcmp(autotest, "sprite2d") || !strcmp(autotest, "animation3d") || !strcmp(autotest, "aiaudio") ||
+             !strcmp(autotest, "runtimeui") || !strcmp(autotest, "assetimport") || !strcmp(autotest, "content")) &&
+            frame_no == 90) {
+            const char *path = getenv("ZEPHYRA_SMOKE_SCREENSHOT");
+            if (path) {
+                std::vector<unsigned char> pixels((size_t)w * h * 4);
+                glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+                stbi_flip_vertically_on_write(1);
+                stbi_write_png(path, w, h, 4, pixels.data(), w * 4);
+                stbi_flip_vertically_on_write(0);
+            }
+            ed.want_quit = true;
         }
         z_prof_frame_end();
         z_window_swap(ed.window);
     }
 
+    content_browser_shutdown();
+    content_preview_shutdown();
     panel_material_shutdown();
     asset_import_shutdown();
     ed_shutdown();

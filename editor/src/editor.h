@@ -268,3 +268,6 @@ void ed_draw_create_menu(ZEntity parent);
 void panel_material();
 void panel_material_shutdown();
 bool ed_open_material(const std::string &path);
+
+bool panel_material_dirty();
+void panel_material_close_document();

@@ -80,6 +80,10 @@ unsigned char *z_image_load_rgba(const char *path, int *w, int *h) {
     return px;
 }
 
+bool z_image_info(const void *data, size_t size, int *w, int *h) {
+    int channels;
+    return data && size <= 0x7fffffff && stbi_info_from_memory(data,(int)size,w,h,&channels) != 0;
+}
 unsigned char *z_image_decode_rgba(const void *data, size_t size, int *w, int *h) {
     int n;
     return stbi_load_from_memory((const unsigned char *)data, (int)size, w, h, &n, 4);

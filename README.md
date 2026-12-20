@@ -392,3 +392,5 @@ See the [combined stage-2 runtime UI example](examples/runtime_ui/README.md) for
 formats, APIs, export instructions, dependency licenses and platform limitations.
 
 Offline asset import, platform texture profiles, Library cache and static mesh LODs: [Asset pipeline guide](docs/ASSET_PIPELINE.md).
+
+Asset search/tags/references, transactional moves/deletion, extensible creation menus and image/font/audio previews: [Content Browser guide](docs/CONTENT_BROWSER.md).

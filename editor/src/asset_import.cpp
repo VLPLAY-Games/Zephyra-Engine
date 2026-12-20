@@ -442,3 +442,40 @@ void panel_asset_import() {
     ImGui::EndChild();
     ImGui::End();
 }
+
+bool asset_import_busy() { return busy; }
+void asset_import_request() {
+    std::vector<std::string> args = {
+        "import", "--profile", profiles[profile], "--codec", ZEPHYRA_ASSET_CODEC, "--jobs", std::to_string(job_count)};
+    if (blender[0]) {
+        args.push_back("--blender");
+        args.push_back(blender);
+    }
+    start(args);
+}
+
+void asset_import_select(const std::string &path) {
+    show_asset_import = true;
+    if (busy)
+        return;
+    selection.clear();
+    selection.insert(path);
+    preview_source = path;
+    start({"inspect", path, "--profile", profiles[profile]});
+}
+
+void asset_import_content_changed(const std::string &source, const std::string &destination) {
+    auto remap = [&](const std::string &path) {
+        if (path == source || path.find(source + "/") == 0)
+            return destination.empty() ? std::string{} : destination + path.substr(source.size());
+        return path;
+    };
+    std::set<std::string> next;
+    for (const auto &path : selection) {
+        auto n = remap(path);
+        if (!n.empty())
+            next.insert(n);
+    }
+    selection = std::move(next);
+    preview_source = remap(preview_source);
+}

@@ -34,6 +34,7 @@ add_executable(zephyra_editor
   src/panel_hierarchy.cpp
   src/panel_inspector.cpp
   src/panel_viewport.cpp
+  src/content_preview.cpp
   src/panel_content.cpp
   src/panel_console.cpp)
 find_package(Threads REQUIRED)
@@ -54,11 +55,13 @@ add_custom_command(TARGET zephyra_editor POST_BUILD
 # Ship offline import tooling beside the editor; runtime games need no Python or converter.
 set_property(TARGET zephyra_editor APPEND PROPERTY LINK_DEPENDS
   ${CMAKE_SOURCE_DIR}/tools/asset_pipeline/pipeline.py
+  ${CMAKE_SOURCE_DIR}/tools/asset_pipeline/browser.py
   ${CMAKE_SOURCE_DIR}/tools/asset_pipeline/blender_adapter.py)
 add_custom_command(TARGET zephyra_editor POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:zephyra_asset_codec> $<TARGET_FILE_DIR:zephyra_editor>
   COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:zephyra_editor>/asset_pipeline
   COMMAND ${CMAKE_COMMAND} -E copy_if_different
     ${CMAKE_SOURCE_DIR}/tools/asset_pipeline/pipeline.py
+    ${CMAKE_SOURCE_DIR}/tools/asset_pipeline/browser.py
     ${CMAKE_SOURCE_DIR}/tools/asset_pipeline/blender_adapter.py
     $<TARGET_FILE_DIR:zephyra_editor>/asset_pipeline)

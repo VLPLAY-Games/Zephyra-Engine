@@ -7,6 +7,7 @@
 #include "graphemebreak.h"
 #include "linebreak.h"
 #include <stdio.h>
+#include <limits.h>
 #define STB_TRUETYPE_IMPLEMENTATION
 #include "stb_truetype.h"
 #define PAGE 1024
@@ -608,4 +609,24 @@ void z_font_cache_clear(void) {
         z_free(f);
     }
     font_count = 0;
+}
+
+int z_font_glyph_total(const ZFont *font) { return font ? font->stb.numGlyphs : 0; }
+const char *z_font_face_path(const ZFont *font, int fallback) {
+    if (!font || fallback < 0 || fallback > font->fallbacks)
+        return NULL;
+    return fallback ? font->fallback[fallback - 1]->path : font->path;
+}
+bool z_font_has_codepoint(const ZFont *font, unsigned cp) {
+    return font && cp <= 0x10ffff && stbtt_FindGlyphIndex(&font->stb, (int)cp) != 0;
+}
+
+bool z_font_face_name(const ZFont *font, bool style, char *out, size_t capacity) {
+    if (!font || !out || capacity < 2 || capacity > UINT_MAX)
+        return false;
+    unsigned n = (unsigned)capacity - 1;
+    hb_ot_name_get_utf8(hb_font_get_face(font->hb), style ? HB_OT_NAME_ID_FONT_SUBFAMILY : HB_OT_NAME_ID_FONT_FAMILY,
+                        HB_LANGUAGE_INVALID, &n, out);
+    out[n] = 0;
+    return n > 0;
 }

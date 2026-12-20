@@ -1,4 +1,5 @@
 #include "zephyra/audio.h"
+#include "zephyra/assets.h"
 #include "text_asset.h"
 #include <stdio.h>
 /* ZAUDIOEVENT 1 <layers> <concurrency 1..16> <cooldown seconds> <seed>
@@ -19,8 +20,11 @@ bool z_audio_event_load(ZAudioEvent *out, const char *path) {
               version == 1 && event.count > 0 && event.count <= 4 && event.concurrency > 0 && event.concurrency <= 16 &&
               isfinite(event.cooldown) && event.cooldown >= 0;
     char *p = text + used;
-    const char *slash = strrchr(path, '/');
-    size_t prefix = slash ? (size_t)(slash - path) + 1 : 0;
+    const char *logical = z_asset_source(path);
+    if (!logical)
+        logical = path;
+    const char *slash = strrchr(logical, '/');
+    size_t prefix = slash ? (size_t)(slash - logical) + 1 : 0;
     for (int l = 0; l < event.count && ok; l++) {
         ZAudioEventLayer *e = &event.layers[l];
         used = 0;
@@ -51,8 +55,12 @@ bool z_audio_event_load(ZAudioEvent *out, const char *path) {
                 ok = false;
                 break;
             }
-            memcpy(full, path, prefix);
-            strcpy(full + prefix, clip);
+            if (!strncmp(clip, "Assets/", 7) || !strncmp(clip, "asset:", 6))
+                snprintf(full, sizeof full, "%s", clip);
+            else {
+                memcpy(full, logical, prefix);
+                strcpy(full + prefix, clip);
+            }
             e->clips[i] = z_audio_clip_get(full);
             if (!e->clips[i])
                 ok = false;

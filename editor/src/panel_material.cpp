@@ -267,3 +267,11 @@ void panel_material() {
     ImGui::End();
 }
 void panel_material_shutdown() { if(sphere) z_scene_free(&preview); sphere=0; z_rt_destroy(&target); z_material_source_free(&source); }
+
+bool panel_material_dirty() { return dirty; }
+void panel_material_close_document() {
+    ed.show_material = false;
+    dirty = false;
+    undo_stack.clear();
+    redo_stack.clear();
+}

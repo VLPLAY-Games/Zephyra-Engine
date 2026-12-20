@@ -23,6 +23,9 @@ import urllib.parse
 import wave
 import zlib
 
+if __name__ == "__main__":
+    sys.modules["pipeline"] = sys.modules[__name__]
+
 VERSION = 1
 IMPORTER = 'zephyra-cooker-1'
 MAX_SOURCE = 512 * 1024 * 1024
@@ -87,6 +90,25 @@ def load_json(path):
         raise AssetError('%s: invalid JSON: %s' % (path, e)) from e
 
 
+def recover_content_transaction(root):
+    """Called under the project writer lock before import, export, or browser edits."""
+    journal = root / 'Library/content-transaction'
+    manifest = journal / 'journal.json'
+    if not manifest.exists():
+        if journal.exists(): shutil.rmtree(journal)  # Backup preparation did not mutate sources.
+        return
+    state = load_json(manifest)
+    if not state.get('committed'):
+        for i, name in enumerate(state['files']):
+            target = root / name
+            try: target.resolve().relative_to(root)
+            except ValueError: raise AssetError('Content recovery path escapes project')
+            backup = journal / str(i)
+            if backup.exists(): atomic(target, backup.read_bytes())
+            elif target.exists(): target.unlink()
+    shutil.rmtree(journal)
+
+
 @contextlib.contextmanager
 def project_lock(root):
     """OS advisory lock releases on normal exit, cancellation and crash; no stale PID lock."""
@@ -106,6 +128,7 @@ def project_lock(root):
         except OSError as e:
             raise AssetError('Another importer owns this project; retry after it finishes') from e
         try:
+            recover_content_transaction(root)
             yield
         finally:
             if os.name == 'nt':
@@ -203,6 +226,9 @@ class Database:
                 raise AssetError('Import settings/profiles must be objects: ' + name)
             if not isinstance(meta.get('dependencies_explicit',[]),list) or any(not isinstance(ref,str) for ref in meta.get('dependencies_explicit',[])):
                 raise AssetError('dependencies_explicit must be a list of references: ' + name)
+            tags=meta.get('tags',[])
+            if not isinstance(tags,list) or len(tags)>32 or any(not isinstance(t,str) or len(t)>64 or any(ord(c)<32 or c in '|"\\' for c in t) for t in tags):
+                raise AssetError('Invalid content tags: '+name)
             aid = meta.get('id', '')
             if not isinstance(aid,str) or len(aid) != 32 or any(c not in '0123456789abcdef' for c in aid):
                 raise AssetError('Invalid asset ID: ' + name)
@@ -247,8 +273,13 @@ class Database:
         explicit = self.entries[name].get('dependencies_explicit', [])
         for ref in explicit:
             deps.add(self.resolve(ref))
-        if ext == '.gltf':
-            doc = load_json(p)
+        if ext in ('.gltf','.glb'):
+            if ext == '.gltf': doc = load_json(p)
+            else:
+                raw=p.read_bytes()
+                if len(raw)<20 or raw[:4]!=b'glTF' or struct.unpack_from('<I',raw,4)[0]!=2 or struct.unpack_from('<I',raw,12)[0]>len(raw)-20 or raw[16:20]!=b'JSON':
+                    raise AssetError('Invalid GLB header: '+name)
+                doc=json.loads(raw[20:20+struct.unpack_from('<I',raw,12)[0]].decode('utf-8'))
             for block in ('buffers', 'images'):
                 for obj in doc.get(block, []):
                     uri = obj.get('uri', '')
@@ -297,6 +328,11 @@ class Database:
                     if len(values)<3 or field!='node' or values[2] not in ('play_sound','play_music','play_animation','spawn_prefab','load_scene'):
                         continue
                     values = quoted[:1]
+                elif ext == '.zaudioevent' and field == 'clip':
+                    for value in quoted:
+                        if value.startswith(('Assets/','asset:')): deps.add(self.resolve(value))
+                        else: deps.add(self.resolve((p.parent/value).relative_to(self.root).as_posix()))
+                    continue
                 elif field in ('name','var'):
                     continue
                 for value in values:
@@ -1145,12 +1181,20 @@ def main(argv=None):
     preview.add_argument('--mode', choices=('srgb', 'linear', 'normal'), default='srgb')
     apply = sub.add_parser('apply-source')
     apply.add_argument('receipt')
+    browser = sub.add_parser('browser')
+    browser.add_argument('action', choices=('list','move','delete','tags','duplicate','copy-in','template','create'))
+    browser.add_argument('source', nargs='?', default='')
+    browser.add_argument('--destination', default='')
+    browser.add_argument('--tags', default='')
     sub.add_parser('scan')
     args = parser.parse_args(argv)
     global CANCEL_FILE
     CANCEL_FILE = args.cancel_file
     try:
-        if args.command == 'import':
+        if args.command == 'browser':
+            from browser import operate
+            operate(args.project,args.action,args.source,args.destination,args.tags)
+        elif args.command == 'import':
             if not 1 <= args.jobs <= 64:
                 raise AssetError('--jobs must be 1..64')
             index = import_project(args.project, args.profile, args.codec, args.blender, args.jobs, args.force)
