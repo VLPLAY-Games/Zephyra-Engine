@@ -1,3 +1,4 @@
+#include "zephyra/ui_runtime.h"
 #include "zephyra/ai.h"
 #include "zephyra/script.h"
 #include "zephyra/audio.h"
@@ -601,6 +602,7 @@ static void init_script(ZRuntime *rt, ZEntityData *d) {
 void z_runtime_init(ZRuntime *rt, ZScene *scene, const ZInput *input) {
     memset(rt, 0, sizeof *rt);
     rt->scene = scene;
+    rt->ui=z_ui_runtime_create(scene);
     rt->ai=z_ai_runtime_create();
     rt->input = input;
     rt->rng = 0x2545F491u;
@@ -616,6 +618,7 @@ void z_runtime_apply_settings(ZRuntime *rt, const ZProjectSettings *st) {
 }
 
 void z_runtime_free(ZRuntime *rt) {
+    z_ui_runtime_free(rt->ui);
     z_ai_runtime_free(rt->ai);
     for(int i=0;i<rt->scene->count;i++){ZEntityData *d=&rt->scene->slots[i];if(d->audio.stream){z_audio_stream_close(d->audio.stream);d->audio.stream=NULL;}}
     z_audio_stop_all();
@@ -640,6 +643,7 @@ static void flush_destroys(ZRuntime *rt) {
 }
 
 void z_runtime_scene_changed(ZRuntime *rt) {
+    z_ui_runtime_free(rt->ui);rt->ui=z_ui_runtime_create(rt->scene);z_ui_layout_invalidate();
     z_ai_runtime_free(rt->ai);rt->ai=z_ai_runtime_create();
     rt->timer_count = 0;
     rt->destroy_count = 0;
@@ -717,6 +721,7 @@ void z_runtime_update(ZRuntime *rt, float dt) {
         ZEntityData *d = &s->slots[i];
         if (d->alive && d->active && (d->mask & Z_COMP_SCRIPT) && d->script.started) dispatch(rt, z_entity_handle(d, i), EV_UPDATE, Z_NULL_ENTITY, 0);
     }
+    z_ui_runtime_update(rt->ui,dt,rt->view_w,rt->view_h);
     if (rt->view_w > 0 && rt->view_h > 0) {   // UI buttons -> "On UI Click"
         if (rt->mouse_wheel != 0) z_ui_scroll(s, rt->view_w, rt->view_h, rt->mouse, rt->mouse_wheel);
         ZEntity clicked[16];
@@ -725,6 +730,21 @@ void z_runtime_update(ZRuntime *rt, float dt) {
         bool press_edge = rt->mouse_down && !rt->prev_mouse_down;
         ZEntity sub = z_ui_text_input(s, rt->view_w, rt->view_h, rt->mouse, press_edge, rt->input);
         if (sub) dispatch(rt, sub, EV_UI_CLICK, Z_NULL_ENTITY, 0);   /* Enter in a text input counts as a click on it */
+        ZUINavigation nav={0};
+        if(rt->input && !rt->input->composing && !rt->input->composition_changed){
+            nav.next=rt->input->key_pressed[Z_KEY_TAB]&&!(rt->input->mods&Z_MOD_SHIFT);
+            nav.previous=rt->input->key_pressed[Z_KEY_TAB]&&(rt->input->mods&Z_MOD_SHIFT);
+            nav.submit=!sub&&rt->input->key_pressed[Z_KEY_ENTER];nav.cancel=rt->input->key_pressed[Z_KEY_ESCAPE];
+        }
+        if(rt->actions){const char *names[]={"UI.Next","UI.Previous","UI.Left","UI.Right","UI.Up","UI.Down","UI.Submit","UI.Cancel"};
+            bool *fields[]={&nav.next,&nav.previous,&nav.left,&nav.right,&nav.up,&nav.down,&nav.submit,&nav.cancel};
+            for(int i=0;i<8;i++){ZInputAction *a=z_input_action_find(rt->actions,names[i]);if(a&&a->pressed)*fields[i]=true;}}
+        if(sub)nav.submit=false;
+        if(rt->input&&(rt->input->composing||rt->input->composition_changed))memset(&nav,0,sizeof nav);
+        if(press_edge)z_ui_focus_set(rt->ui,z_ui_pick(s,rt->view_w,rt->view_h,rt->mouse));
+        ZEntity activated=z_ui_navigate(rt->ui,nav,rt->view_w,rt->view_h);
+        if(activated)dispatch(rt,activated,EV_UI_CLICK,Z_NULL_ENTITY,0);
+        z_ui_runtime_feedback(rt->ui);
         rt->prev_mouse_down = rt->mouse_down;
     }
     run_timers(rt, dt);

@@ -11,7 +11,8 @@ extern "C" {
 
 typedef struct ZFont ZFont;
 
-/* TrueType font baked at a pixel size (ASCII + Cyrillic). Cached per path/size; NULL when the file is missing. */
+/* TTF/OTF/TTC face 0 or .zfont fallback asset. Unicode shaping and lazy glyph atlases.
+ * Cached per path/size (6..128px); NULL on loading failure. */
 ZFont *z_font_get(const char *path, float size);
 float  z_font_text_width(ZFont *f, const char *utf8);
 float  z_font_line_height(ZFont *f);

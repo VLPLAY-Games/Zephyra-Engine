@@ -1,4 +1,5 @@
 #include "zephyra/scene.h"
+#include "zephyra/ui_runtime.h"
 #include "zephyra/audio.h"
 #include "zephyra/lighting3d.h"
 #include "scene_internal.h"
@@ -22,6 +23,7 @@ void z_scene_init(ZScene *s, const char *name) {
 }
 
 void z_scene_free(ZScene *s) {
+    z_ui_layout_cache_clear();
     z_anim3d_scene_free(s);
     for (int i = 0; i < s->count; i++) {
         if(s->slots[i].audio.stream)z_audio_stream_close(s->slots[i].audio.stream);
@@ -46,6 +48,7 @@ void z_scene_copy(ZScene *dst, const ZScene *src) {
     dst->slots = z_alloc(sizeof(ZEntityData) * (size_t)(src->capacity ? src->capacity : 1));
     if (src->count) memcpy(dst->slots, src->slots, sizeof(ZEntityData) * (size_t)src->count);
     for (int i = 0; i < src->count; i++) {   /* tile buffers are owned per scene */
+        dst->slots[i].ui.focused=dst->slots[i].ui.hovered=dst->slots[i].ui.pressed=false;dst->slots[i].ui.preedit[0]=0;dst->slots[i].ui.caret=0;dst->slots[i].ui.text_scroll=0;
         dst->slots[i].audio.stream=NULL;dst->slots[i].audio.voice=0;dst->slots[i].audio.started=false;
         const ZTilemap *t = &src->slots[i].tilemap;
         if (!t->tiles) continue;
@@ -160,7 +163,7 @@ ZEntity z_entity_copy_tree(ZScene *dst, const ZScene *src, ZEntity src_root, ZEn
     d->sprite = copy.sprite; d->camera = copy.camera; d->body = copy.body; d->collider = copy.collider;
     d->script = copy.script; d->script.started = false;
     d->audio = copy.audio; d->audio.started = false; d->audio.voice = 0; d->audio.stream = NULL;
-    d->animator = copy.animator; d->animator.ctrl_init = false; d->ui = copy.ui; d->ui.hovered = d->ui.pressed = d->ui.focused = false;
+    d->animator = copy.animator; d->animator.ctrl_init = false; d->ui = copy.ui; d->ui.hovered = d->ui.pressed = d->ui.focused = false;d->ui.caret=0;d->ui.text_scroll=0;d->ui.preedit[0]=0;
     memcpy(d->prefab, copy.prefab, sizeof d->prefab);
     memcpy(d->tag, copy.tag, sizeof d->tag);
     d->override_mask = copy.override_mask;
@@ -858,6 +861,9 @@ static void write_comps(Out *o, const ZEntityData *d, uint32_t only) {
         if (u->type >= Z_UI_SLIDER || u->wrap || u->border > 0)
             out_printf(o, "uiw %g %g %g %d %d %g %g %g %g %g\n", u->value, u->min_value, u->max_value, u->checked, u->wrap, u->border,
                        u->fill_color.r, u->fill_color.g, u->fill_color.b, u->fill_color.a);
+        out_printf(o,"uistyle %u \"%s\"\n",u->style_overrides,u->style_name);
+        out_printf(o, "uiflex %g %g %g %g %g %g %g %g %g %d %d %d %d\n", u->flex_grow,u->flex_shrink,u->flex_basis,
+                   u->min_size.x,u->min_size.y,u->max_size.x,u->max_size.y,u->margin.x,u->margin.y,u->flex_wrap,u->justify,u->cross_align,u->align_self);
         out_printf(o, "uilayout %d %g %g %g %g %g %d %d\n", u->layout, u->spacing, u->padding.x, u->padding.y, u->cell.x, u->cell.y, u->columns, u->fit_children);
     }
     if ((d->mask & Z_COMP_AUDIO) && (!only || only == Z_COMP_AUDIO))
@@ -1243,6 +1249,13 @@ bool z_scene_load(ZScene *s, const char *path) {
                 sscanf(line + 4, "%f %f %f %d %d %f %f %f %f %f", &u->value, &u->min_value, &u->max_value, &ck, &wr, &u->border,
                        &u->fill_color.r, &u->fill_color.g, &u->fill_color.b, &u->fill_color.a);
                 u->checked = ck != 0; u->wrap = wr != 0;
+            } else if (strncmp(line,"uistyle ",8)==0) {
+                sscanf(line+8,"%u",&d->ui.style_overrides);read_quoted(line,d->ui.style_name,sizeof d->ui.style_name);
+            } else if (strncmp(line, "uiflex ", 7) == 0) {
+                ZUI *u=&d->ui;int wrap=0;
+                sscanf(line+7,"%f %f %f %f %f %f %f %f %f %d %d %d %d", &u->flex_grow,&u->flex_shrink,&u->flex_basis,
+                    &u->min_size.x,&u->min_size.y,&u->max_size.x,&u->max_size.y,&u->margin.x,&u->margin.y,&wrap,&u->justify,&u->cross_align,&u->align_self);
+                u->flex_wrap=wrap!=0;
             } else if (strncmp(line, "uilayout ", 9) == 0) {
                 ZUI *u = &d->ui;
                 int fit = 1;

@@ -105,7 +105,7 @@ static void copy_part(ZEntityData *dst, const ZEntityData *src, uint32_t bit) {
     case Z_COMP_SCRIPT: dst->script = src->script; dst->script.started = false; break;
     case Z_COMP_AUDIO: if(dst->audio.stream)z_audio_stream_close(dst->audio.stream);dst->audio = src->audio; dst->audio.started = false; dst->audio.voice = 0;dst->audio.stream=NULL;break;
     case Z_COMP_ANIMATOR: dst->animator = src->animator; break;
-    case Z_COMP_UI: dst->ui = src->ui; dst->ui.hovered = dst->ui.pressed = false; break;
+    case Z_COMP_UI: dst->ui = src->ui; dst->ui.hovered = dst->ui.pressed = dst->ui.focused = false;dst->ui.caret=0;dst->ui.text_scroll=0;dst->ui.preedit[0]=0; break;
     case Z_COMP_PARTICLES: dst->particles = src->particles; dst->particles.pending_burst = 0; break;
     case Z_COMP_LIGHT: dst->light = src->light; break;
     case Z_COMP_JOINT: dst->joint = src->joint; break;

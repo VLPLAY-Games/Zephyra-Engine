@@ -177,9 +177,9 @@ physics and sprite nodes.
 ## In-game UI
 
 Screen-space UI elements (`UI Element` component: Panel, Text, Image, Button) laid out by anchors (9 presets + stretch),
-pixel offset/size/pivot, nested inside each other. Text uses TrueType fonts (Latin + Cyrillic) from `Assets/Fonts/`
+pixel offset/size/pivot, nested inside each other. Text uses Unicode OpenType shaping, bidi and fallback font assets from `Assets/Fonts/`
 (`default.ttf` is installed into every project). Edit UI right in the Game view: click to select, drag to move.
-Elements can arrange their children automatically (**vertical / horizontal / grid layouts**) and **scroll views** clip and scroll
+Elements can arrange their children automatically (**vertical / horizontal / grid / flex layouts**) and **scroll views** clip and scroll
 long lists (mouse wheel, scroll bar). Buttons raise *On UI Click*; nodes *Set UI Text*, *Set Active By Name*, *Load Scene*, *Quit Game*.
 
 ## Prefabs
@@ -384,3 +384,9 @@ adds blend trees, state transitions, masked/additive layers, IK, retargeting, ro
 and queued animation events over glTF skinning. See the [gameplay example and API guide](examples/gameplay/README.md).
 
 The remaining work and stage order are tracked in [ROADMAP.md](ROADMAP.md).
+
+
+Runtime UI now supports flex layout, themes/state transitions, typed data bindings,
+keyboard/gamepad focus, Unicode text clusters/IME preedit and plural localization.
+See the [combined stage-2 runtime UI example](examples/runtime_ui/README.md) for
+formats, APIs, export instructions, dependency licenses and platform limitations.

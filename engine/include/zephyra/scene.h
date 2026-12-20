@@ -177,7 +177,8 @@ typedef enum ZUIType { Z_UI_PANEL, Z_UI_TEXT, Z_UI_IMAGE, Z_UI_BUTTON, Z_UI_SCRO
                 Z_UI_SLIDER, Z_UI_TOGGLE, Z_UI_PROGRESS, Z_UI_INPUT } ZUIType;
 
 /* Automatic arrangement of an element's UI children (their own anchor/offset/pivot are then ignored). */
-typedef enum ZUILayout { Z_LAYOUT_NONE, Z_LAYOUT_VERTICAL, Z_LAYOUT_HORIZONTAL, Z_LAYOUT_GRID } ZUILayout;
+typedef enum ZUILayout { Z_LAYOUT_NONE, Z_LAYOUT_VERTICAL, Z_LAYOUT_HORIZONTAL, Z_LAYOUT_GRID,
+    Z_LAYOUT_FLEX_ROW, Z_LAYOUT_FLEX_COLUMN } ZUILayout;
 
 /* Anchor presets, laid out like a numpad grid. Stretch fills the parent minus `offset` margins. */
 typedef enum ZUIAnchor {
@@ -219,6 +220,19 @@ typedef struct ZUI {
     char hint[48];          /* text input: greyed text while empty */
     bool focused;           /* runtime: text input has the keyboard */
     bool hovered, pressed;  /* runtime */
+    /* Flex subset: basis <= 0 uses size; max <= 0 is unbounded; logical pixels. */
+    float flex_grow, flex_shrink, flex_basis;
+    ZVec2 min_size, max_size, margin;
+    bool flex_wrap;
+    int justify; /* 0 start, 1 center, 2 end, 3 space-between, 4 space-around */
+    int cross_align; /* 0 start, 1 center, 2 end, 3 stretch */
+    int align_self; /* 0 inherit, 1 start, 2 center, 3 end, 4 stretch */
+    int caret; /* runtime UTF-8 byte offset, clamped to shaped cluster */
+    char style_name[48];
+    unsigned style_overrides;
+    char preedit[256]; /* runtime only; never committed to text until IME commit */
+    int preedit_cursor;
+    float text_scroll; /* runtime caret-following offset in display pixels */
 } ZUI;
 
 /* Particle emitter. Runtime particles live in the engine (see particles.h), not in the scene. */

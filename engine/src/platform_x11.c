@@ -1,6 +1,7 @@
 #if defined(__linux__) || defined(__unix__)
 
 #include "platform_internal.h"
+#include <wchar.h>
 /* zephyra/gl.h is not included here: GLX pulls in the system GL headers. */
 
 #include <X11/XKBlib.h>
@@ -29,6 +30,8 @@ struct ZWindow {
     GLXContext ctx;
     XIM im;
     XIC ic;
+    wchar_t preedit[256];
+    int preedit_length;
     Atom wm_delete, net_wm_name, utf8, clipboard, targets, sel_prop;
     int width, height;
     bool focused, fullscreen, resizable;
@@ -111,6 +114,29 @@ static void push_utf8(ZWindow *w, const char *s, int n) {
     }
 }
 
+/* XIM preedit is transient: commit remains exclusively Xutf8LookupString. */
+static void preedit_emit(ZWindow *w,int caret,bool active){
+    ZEvent e={.type=Z_EVENT_COMPOSITION,.down=active,.cursor=caret};int out=0;
+    for(int i=0;i<w->preedit_length && out<251;i++){uint32_t c=(uint32_t)w->preedit[i];
+        if(c<128)e.text[out++]=(char)c;
+        else if(c<2048){e.text[out++]=(char)(192|(c>>6));e.text[out++]=(char)(128|(c&63));}
+        else if(c<65536){e.text[out++]=(char)(224|(c>>12));e.text[out++]=(char)(128|((c>>6)&63));e.text[out++]=(char)(128|(c&63));}
+        else {e.text[out++]=(char)(240|(c>>18));e.text[out++]=(char)(128|((c>>12)&63));e.text[out++]=(char)(128|((c>>6)&63));e.text[out++]=(char)(128|(c&63));}}
+    push(w,e);
+}
+static int preedit_start(XIC ic,XPointer client,XPointer data){(void)ic;(void)data;ZWindow *w=(ZWindow*)client;w->preedit_length=0;preedit_emit(w,0,true);return 255;}
+static void preedit_done(XIC ic,XPointer client,XPointer data){(void)ic;(void)data;ZWindow *w=(ZWindow*)client;w->preedit_length=0;preedit_emit(w,0,false);}
+static void preedit_draw(XIC ic,XPointer client,XPointer call){(void)ic;ZWindow *w=(ZWindow*)client;XIMPreeditDrawCallbackStruct *d=(XIMPreeditDrawCallbackStruct*)call;
+    if(!d)return;int first=d->chg_first,removed=d->chg_length;if(first<0||first>w->preedit_length||removed<0)return;
+    if(removed>w->preedit_length-first)removed=w->preedit_length-first;
+    wchar_t inserted[256];int n=0;if(d->text){if(d->text->encoding_is_wchar){n=d->text->length;if(n>255)n=255;memcpy(inserted,d->text->string.wide_char,(size_t)n*sizeof(wchar_t));}
+        else if(d->text->string.multi_byte){mbstate_t state={0};const char *p=d->text->string.multi_byte;size_t left=(size_t)d->text->length*MB_CUR_MAX;
+            while(left&&n<d->text->length&&n<255){wchar_t c;size_t size=mbrtowc(&c,p,left,&state);if(size==(size_t)-1||size==(size_t)-2||!size)break;inserted[n++]=c;p+=size;left-=size;}}}
+    int tail=w->preedit_length-first-removed;if(n>255-first-tail)n=255-first-tail;
+    memmove(w->preedit+first+n,w->preedit+first+removed,(size_t)tail*sizeof(wchar_t));memcpy(w->preedit+first,inserted,(size_t)n*sizeof(wchar_t));w->preedit_length=first+n+tail;preedit_emit(w,d->caret,true);
+}
+static void preedit_caret(XIC ic,XPointer client,XPointer call){(void)ic;ZWindow *w=(ZWindow*)client;XIMPreeditCaretCallbackStruct *c=(XIMPreeditCaretCallbackStruct*)call;if(c)preedit_emit(w,c->position,true);}
+
 static void *gl_loader(const char *name) { return (void *)glXGetProcAddressARB((const GLubyte *)name); }
 
 static int x_error_handler(Display *d, XErrorEvent *e) { (void)d; (void)e; return 0; }
@@ -174,9 +200,17 @@ ZWindow *z_window_create(const char *title, int width, int height) {
     /* Input method for UTF-8 text entry. */
     XSetLocaleModifiers("");
     w->im = XOpenIM(w->dpy, NULL, NULL, NULL);
-    if (w->im)
-        w->ic = XCreateIC(w->im, XNInputStyle, XIMPreeditNothing | XIMStatusNothing, XNClientWindow, w->win,
-                          XNFocusWindow, w->win, NULL);
+    if(w->im){
+        XIMStyles *styles=NULL;bool callbacks=false;
+        if(!XGetIMValues(w->im,XNQueryInputStyle,&styles,NULL)&&styles){for(unsigned i=0;i<styles->count_styles;i++)
+            if(styles->supported_styles[i]==(XIMPreeditCallbacks|XIMStatusNothing))callbacks=true;XFree(styles);}
+        if(callbacks){
+            XIMCallback start={(XPointer)w,(XIMProc)preedit_start},done={(XPointer)w,(XIMProc)preedit_done},draw={(XPointer)w,(XIMProc)preedit_draw},caret={(XPointer)w,(XIMProc)preedit_caret};
+            XVaNestedList attrs=XVaCreateNestedList(0,XNPreeditStartCallback,&start,XNPreeditDoneCallback,&done,XNPreeditDrawCallback,&draw,XNPreeditCaretCallback,&caret,NULL);
+            w->ic=XCreateIC(w->im,XNInputStyle,XIMPreeditCallbacks|XIMStatusNothing,XNClientWindow,w->win,XNFocusWindow,w->win,XNPreeditAttributes,attrs,NULL);XFree(attrs);
+        }
+        if(!w->ic)w->ic=XCreateIC(w->im,XNInputStyle,XIMPreeditNothing|XIMStatusNothing,XNClientWindow,w->win,XNFocusWindow,w->win,NULL);
+    }
 
     static const unsigned shapes[] = {XC_left_ptr, XC_xterm, XC_hand2, XC_sb_h_double_arrow,
                                       XC_sb_v_double_arrow, XC_fleur, XC_crosshair, XC_X_cursor};
@@ -364,7 +398,9 @@ static void process_event(ZWindow *w, XEvent *ev) {
         if (down && w->ic) {
             char buf[64]; Status st;
             int n = Xutf8LookupString(w->ic, &ev->xkey, buf, sizeof buf, NULL, &st);
-            if (n > 0 && (st == XLookupChars || st == XLookupBoth)) push_utf8(w, buf, n);
+            if(st==XBufferOverflow && n>0 && n<=4096){char *large=z_alloc((size_t)n+1);int actual=Xutf8LookupString(w->ic,&ev->xkey,large,n+1,NULL,&st);
+                if(actual>0&&(st==XLookupChars||st==XLookupBoth))push_utf8(w,large,actual);z_free(large);
+            }else if (n > 0 && (st == XLookupChars || st == XLookupBoth)) push_utf8(w, buf, n);
         } else if (down) {
             char buf[16];
             int n = XLookupString(&ev->xkey, buf, sizeof buf, NULL, NULL);

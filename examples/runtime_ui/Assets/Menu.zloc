@@ -1,0 +1,9 @@
+ZLOC 1
+languages en ru ar zh
+"title" "Runtime settings" "Настройки игры" "إعدادات اللعبة" "游戏设置"
+"language" "Language" "Язык" "اللغة" "语言"
+"volume" "Music volume" "Громкость музыки" "مستوى الموسيقى" "音乐音量"
+"name" "Your name / IME" "Ваше имя / IME" "الاسم" "姓名 / 输入法"
+"rebind" "Remap Wave action" "Переназначить взмах" "تغيير زر الحركة" "重新绑定动作"
+"wave" "Wave" "Взмах" "الحركة" "挥手"
+"hint" "Tab / D-pad: focus · Enter / A: activate" "Tab / крестовина: фокус · Enter / A: выбрать" "اختر باستخدام لوحة التحكم" "Tab / 方向键选择 · Enter / A 确认"

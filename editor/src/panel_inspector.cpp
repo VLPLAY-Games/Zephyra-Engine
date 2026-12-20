@@ -713,8 +713,8 @@ void panel_inspector() {
             }   // !laid_out
             {   // layout of this element's children
                 begin_row("Child Layout");
-                const char *layouts[] = {"None", "Vertical", "Horizontal", "Grid"};
-                if (ImGui::Combo("##uilay", &u.layout, layouts, 4)) ed_mark_edited();
+                const char *layouts[] = {"None", "Vertical", "Horizontal", "Grid", "Flex Row", "Flex Column"};
+                if (ImGui::Combo("##uilay", &u.layout, layouts, 6)) ed_mark_edited();
                 if (u.layout != Z_LAYOUT_NONE) {
                     begin_row("Spacing");
                     if (ImGui::DragFloat("##uisp", &u.spacing, 0.2f, 0, 200, "%.0f px")) ed_mark_edited();
@@ -723,6 +723,12 @@ void panel_inspector() {
                         if (vec2_row("Cell Size", &u.cell.x, 0.5f, 80, "%.0f")) ed_mark_edited();
                         begin_row("Columns (0 = auto)");
                         if (ImGui::DragInt("##uicol", &u.columns, 0.1f, 0, 32)) ed_mark_edited();
+                    } else if (u.layout >= Z_LAYOUT_FLEX_ROW) {
+                        begin_row("Flex Wrap"); if(ImGui::Checkbox("##uifwrap",&u.flex_wrap)) ed_mark_edited();
+                        const char *justify[]={"Start","Center","End","Space Between","Space Around"};
+                        begin_row("Justify"); if(ImGui::Combo("##uijustify",&u.justify,justify,5)) ed_mark_edited();
+                        const char *align[]={"Start","Center","End","Stretch"};
+                        begin_row("Align"); if(ImGui::Combo("##uialign",&u.cross_align,align,4)) ed_mark_edited();
                     } else {
                         begin_row("Children Fill Width");
                         if (ImGui::Checkbox("##uifit", &u.fit_children)) ed_mark_edited();
@@ -732,6 +738,12 @@ void panel_inspector() {
                     if (vec2_row("Scroll Preview", &u.scroll_x, 1.0f, 0, "%.0f")) ed_mark_edited();
                 }
             }
+            if(vec2_row("Flex Min Size",&u.min_size.x,.5f,0,"%.0f")) ed_mark_edited();
+            if(vec2_row("Flex Max (0=none)",&u.max_size.x,.5f,0,"%.0f")) ed_mark_edited();
+            if(vec2_row("Flex Margin",&u.margin.x,.5f,0,"%.0f")) ed_mark_edited();
+            begin_row("Flex Grow / Shrink"); float weights[]={u.flex_grow,u.flex_shrink};
+            if(ImGui::DragFloat2("##uifweights",weights,.05f,0,100)){u.flex_grow=weights[0];u.flex_shrink=weights[1];ed_mark_edited();}
+            begin_row("Flex Basis (0=auto)"); if(ImGui::DragFloat("##uifbasis",&u.flex_basis,.5f,0,10000)) ed_mark_edited();
             begin_row(u.type == Z_UI_TEXT ? "Text Color" : "Color");
             if (ImGui::ColorEdit4("##uicol", &u.color.r, ImGuiColorEditFlags_AlphaBar)) ed_mark_edited();
             if (u.type >= Z_UI_SLIDER) {

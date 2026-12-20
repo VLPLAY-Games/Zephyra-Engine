@@ -13,6 +13,8 @@
 #include "zephyra/audio.h"
 #include "zephyra/animation.h"
 #include "zephyra/ui.h"
+#include "zephyra/text.h"
+#include "zephyra/ui_runtime.h"
 #include "zephyra/tilemap.h"
 #include "zephyra/particles.h"
 #include "zephyra/timeline.h"

@@ -43,7 +43,8 @@ typedef enum ZEventType {
     Z_EVENT_MOUSE_MOVE,   /* x,y */
     Z_EVENT_MOUSE_BUTTON, /* button, down */
     Z_EVENT_SCROLL,       /* x,y = horizontal / vertical wheel steps */
-    Z_EVENT_FOCUS         /* down = focused */
+    Z_EVENT_FOCUS,        /* down = focused */
+    Z_EVENT_COMPOSITION   /* text = UTF-8 preedit; down = active; cursor = codepoint index */
 } ZEventType;
 
 typedef struct ZEvent {
@@ -52,6 +53,8 @@ typedef struct ZEvent {
     bool down, repeat;
     uint32_t codepoint;
     float x, y;
+    char text[256];
+    int cursor;
 } ZEvent;
 
 /* Polled input state; updated by z_window_poll(). Call z_window_new_frame()
@@ -59,8 +62,11 @@ typedef struct ZEvent {
 typedef struct ZInput {
     bool key_down[Z_KEY_COUNT], key_pressed[Z_KEY_COUNT], key_released[Z_KEY_COUNT];
     bool key_typed[Z_KEY_COUNT];    /* pressed or auto-repeating this frame (text editing) */
-    uint32_t chars[16];             /* characters typed this frame (Unicode code points) */
+    uint32_t chars[64];             /* characters typed this frame (Unicode code points) */
     int char_count;
+    char composition[256];
+    int composition_cursor;
+    bool composing, composition_changed;
     bool mouse_down[Z_MOUSE_COUNT], mouse_pressed[Z_MOUSE_COUNT], mouse_released[Z_MOUSE_COUNT];
     float mouse_x, mouse_y, scroll_x, scroll_y;
     int mods;

@@ -71,7 +71,7 @@ else()
 endif()
 
 if(WIN32)
-  target_link_libraries(zephyra PUBLIC opengl32 gdi32 user32 winmm)
+  target_link_libraries(zephyra PUBLIC opengl32 gdi32 user32 winmm imm32)
 else()
   target_compile_definitions(zephyra PRIVATE _GNU_SOURCE)
   find_package(Threads REQUIRED)
@@ -81,3 +81,14 @@ else()
 endif()
 
 target_include_directories(zephyra PRIVATE ../third_party/recast/Recast/Include ../third_party/recast/Detour/Include ../third_party/recast/DetourCrowd/Include)
+
+# Pinned Unicode implementations, built into libzephyra for exported games.
+file(GLOB UNIBREAK_SOURCES ../third_party/unibreak/*.c)
+list(FILTER UNIBREAK_SOURCES EXCLUDE REGEX "/tests.c$")
+target_sources(zephyra PRIVATE src/ui_runtime.c src/text.c ../third_party/harfbuzz/src/harfbuzz.cc
+  ../third_party/sheenbidi/Source/SheenBidi.c ${UNIBREAK_SOURCES})
+target_include_directories(zephyra PRIVATE ../third_party/harfbuzz/src
+  ../third_party/sheenbidi/Headers ../third_party/unibreak)
+set_source_files_properties(../third_party/harfbuzz/src/harfbuzz.cc PROPERTIES
+  COMPILE_DEFINITIONS "HB_NO_SUBSET;HB_NO_MT;HB_NO_MMAP;HB_NO_OPEN;HB_NO_SETLOCALE;HB_NO_GETENV")
+set_source_files_properties(../third_party/sheenbidi/Source/SheenBidi.c PROPERTIES COMPILE_DEFINITIONS SB_CONFIG_UNITY)

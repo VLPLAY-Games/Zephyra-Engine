@@ -7,6 +7,7 @@
 #define NOMINMAX
 #include <windows.h>
 #include <windowsx.h>
+#include <imm.h>
 
 #define WGL_CONTEXT_MAJOR_VERSION_ARB 0x2091
 #define WGL_CONTEXT_MINOR_VERSION_ARB 0x2092
@@ -124,6 +125,21 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         bool repeat = down && (HIWORD(lp) & KF_REPEAT);
         push(w, (ZEvent){.type = Z_EVENT_KEY, .key = translate_key(wp, lp), .down = down, .repeat = repeat, .mods = current_mods()});
         if (msg == WM_SYSKEYDOWN || msg == WM_SYSKEYUP) return 0; /* keep Alt from stealing focus */
+        break;
+    }
+    case WM_IME_STARTCOMPOSITION:
+        push(w,(ZEvent){.type=Z_EVENT_COMPOSITION,.down=true});return 0;
+    case WM_IME_ENDCOMPOSITION:
+        push(w,(ZEvent){.type=Z_EVENT_COMPOSITION,.down=false});return 0;
+    case WM_IME_COMPOSITION: {
+        HIMC context=ImmGetContext(hwnd);if(context){
+            if(lp&GCS_COMPSTR){wchar_t wide[128]={0};LONG bytes=ImmGetCompositionStringW(context,GCS_COMPSTR,NULL,0);
+                ZEvent e={.type=Z_EVENT_COMPOSITION,.down=true};if(bytes>0&&bytes<(LONG)sizeof wide){ImmGetCompositionStringW(context,GCS_COMPSTR,wide,(DWORD)bytes);
+                    WideCharToMultiByte(CP_UTF8,0,wide,(int)(bytes/sizeof(wchar_t)),e.text,sizeof e.text-1,NULL,NULL);}
+                e.cursor=(int)ImmGetCompositionStringW(context,GCS_CURSORPOS,NULL,0);push(w,e);
+            }ImmReleaseContext(hwnd,context);
+        }
+        /* Default IME handling sends committed characters through WM_CHAR. */
         break;
     }
     case WM_CHAR: {

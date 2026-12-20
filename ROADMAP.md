@@ -1,6 +1,6 @@
 # Zephyra: план этапов 2–4 до версии 1.0.0
 
-Статус: план принят к выполнению по два пункта за подход, строго по порядку этапов. Пакеты 2.1–2.2 и 2.3–2.4 реализованы и проверены в описанных ниже пределах. Следующий пункт: 2.5 (последний в этапе 2).
+Статус: план принят к выполнению по два пункта за подход, строго по порядку этапов. Пункты 2.1–2.5 реализованы в документированных пределах общего runtime. Этап 2 завершён; этап 3 ещё не начат и в текущем пакете не выполняется.
 Это порядок будущей работы, а не список уже реализованных возможностей.
 Размеры S/M/L — относительная сложность, не обещание сроков.
 
@@ -83,6 +83,10 @@
 Готово: музыка не декодируется целиком в RAM; эффекты/пространство слышимы и проверяемы; перегрузка голосов управляемая; события работают в standalone игре.
 
 ### 2.5. Runtime UI и локализованный текст — L
+
+Статус: реализован общий runtime. HarfBuzz 8.3.0 + SheenBidi 2.6 + libunibreak 6.1 встроены в libzephyra; Unicode shaping/bidi, fallback `.zfont` v1, динамические атласы, кластеры/caret/hit testing, XIM/IMM preedit API. Flex row/column/wrap с min/max и grow/shrink, retained geometry cache, display scale, стили/темы и transitions, типизированные двухсторонние bindings с generation handles, UI.* action navigation, scroll/clipping, анимации value/size/offset/alpha, transactional `.zloc` v1 с plural/named formatting. Старые Canvas и сцены читаются. Минимальный инспектор показывает flex; полноценные UI/theme authoring tools не начинались. [Пример, API, форматы и ограничения](examples/runtime_ui/README.md).
+
+Границы: документированное фиксированное CSS-подмножество; 127 байт legacy widget text; integer plural rules для перечисленных языков вместо полного ICU MessageFormat; нет color emoji/variable font axes/OS accessibility. Native XIM/IMM composition требует отдельной проверки с действующим IME-сервисом; здесь проверен общий preedit/commit поток и отсутствие случайного submit при IME Enter. Windows runtime и аппаратный gamepad/Switch остаются проверками этапа 4. Обычный экспорт примера исполняет языковые/аудио графы и UI input actions; custom C host-кнопки Remap/Wave доступны в standalone примере и отключены в обычном экспортном fixture.
 
 1. Сначала текст: Unicode, font fallback и динамический кэш глифов; кандидаты FreeType + HarfBuzz + Unicode bidi/line-break библиотека, с проверкой лицензий и размера.
 2. Shaping, bidi, переносы, hit testing и caret по текстовым кластерам; IME composition через платформенный интерфейс. CJK, арабский/RTL и смешанный текст, а не просто расширенный набор символов.
@@ -219,7 +223,7 @@ Release candidate → проверка end-to-end проектов на целе
 
 ## Как возвращаться к этому плану
 
-При следующей команде начать с первого незавершённого пункта текущего этапа. После каждого законченного пункта дописывать сюда краткий статус, ссылки на примеры/тесты, измерения и оставшиеся ограничения. Пакеты 2.1–2.2 и 2.3–2.4 завершены в документированных пределах. Далее — 2.5 «Runtime UI и локализованный текст», последний пункт этапа 2; этап 3 не начинать до его закрытия. Новые пожелания по Actor/наследованию, настройкам и preview аудио добавлены в этап 3 и не меняют порядок этапов.
+При следующей команде начать с первого незавершённого пункта текущего этапа. После каждого законченного пункта дописывать сюда краткий статус, ссылки на примеры/тесты, измерения и оставшиеся ограничения. Пункты 2.1–2.5 завершены в документированных пределах. Следующий пакет по новой команде — 3.1–3.2; по текущему указанию владельца после 2.5 остановиться, этап 3 не начинать. Новые пожелания по Actor/наследованию, настройкам и preview аудио добавлены в этап 3 и не меняют порядок этапов.
 
 ## Проверки пакета 2.1–2.2
 
@@ -247,3 +251,18 @@ Release candidate → проверка end-to-end проектов на целе
 - Сборщик создал стандартную Release-игру с `.zpak`; настоящий player открыл окно, отрисовывал сцену и штатно закрылся с кодом 0. Все новые runtime-ассеты доступны через существующий asset IO.
 - Исправлен UB signed overflow в hashPos2 vendored DetourCrowd, отмечено как локальный patch в third_party/recast/README.zephyra.md; остальные upstream implementation files сохранены. Лицензия Zlib сохранена.
 - Более точный измеренный/персонализированный HRTF, middleware bank compatibility, live navmesh carving и полноценные визуальные редакторы не объявляются реализованными. Пределы и правила владения описаны в examples/ai_audio/README.md.
+
+
+## Проверки пакета 2.5
+
+- Сборка ядра, редактора, Unicode-тестов и общего `runtime_ui_example` выполняется автономно из vendored исходников. Export включает license notices HarfBuzz/SheenBidi/libunibreak.
+- `ui_runtime_unicode`: shaping/fallback Latin/кириллица/CJK/Arabic, bidi-кластеры, combining marks, переносы, trailing newline, caret/hit testing, пустые/повреждённые UTF-8 строки; flex min/max freezing, shrink/wrap/scale/picking, кэш, binding types/lifetime/feedback, style inheritance/cycles/overrides, навигация, transitions/layout invalidation, scene round-trip, IME preedit/commit и caret-follow scroll, plural/format/rollback загрузки.
+- В прогретом цикле 2000 обновлений layout/binding/text проверяется отсутствие engine `z_alloc/z_realloc`. Замер на Linux VM RelWithDebInfo ~0.00062 мс/update для маленькой CPU-fixture, без рендера; это не FPS игры и не большой UI benchmark.
+- `ui_unicode_gl`: реальный FBO-рендер Latin/кириллица, CJK и арабского текста; проверка видимых пикселей и неизменности изображения после добавления глифов в атласы. Skip не считается исполненным GL-покрытием.
+- Общий пример объединяет 24 AI-агента/navmesh, streaming music, анимированный glTF-персонаж и локализованное меню. Проверены окна 1280×720 и 800×720, русский и арабский UI; узкое окно использует перенос и scroll. Сцена открывается в редакторе, flex-параметры видны в инспекторе; контрольные кадры просмотрены.
+- Font CPU cache меню ~17.37 МБ (исходные font bytes, три RGBA atlas backing pages и glyph records); GPU atlas pages дополнительно ~12 МиБ. На прогоне 800×720 Arabic / 120 кадров общий runtime update AI/animation/UI ~0.416 мс, средний кадр с рендером/swap ~41.658 мс (включая холодный старт). При 1280×720 во время параллельных регрессий: ~0.448 мс update / ~63.568 мс frame; это не чистый performance benchmark. Локальная VM Mesa/SVGA3D GL 3.3, VSync включён; FPS пустой игры этим не измерялся. `sizeof(ZUI)` — 1240 байт на этой ABI.
+- ASAN выявил недопустимый zero-length вызов libunibreak при пустом IME preedit: адаптер пропускает пустые массивы и передаёт только проверенные UTF-32 codepoints; upstream не изменён. Добавлены пустые строки, все одиночные high-byte последовательности и детерминированные malformed UTF-8 fixtures.
+
+- Итоговая обычная сборка: успешно; CTest **46/46**, включая **8** выполненных OpenGL-тестов, без skip. ASAN/UBSAN: **38/38** CPU-тестов успешно; новый Unicode OpenGL-тест отдельно также прошёл под ASAN/UBSAN. LeakSanitizer: четыре UI/localization-теста прошли отдельно вне sandbox ptrace-ограничений.
+- Итоговый стандартный Release-export с `.zpak` собран; настоящий player открыл окно, отрисовывал сцену и штатно закрылся через WM_DELETE_WINDOW с кодом 0. Кириллица, CJK и Arabic рендерятся из упакованных font assets. Редакторный smoke и отдельные кадры русского/арабского UI выполнены и просмотрены.
+- Общий runtime этапа 2 закрыт в указанных пределах. Подтверждение native IME на реальных сервисах, Windows/Switch и физических контроллерах остаётся явно обозначенным платформенным gate этапа 4. По указанию владельца после этого коммита работа останавливается; этап 3 не начат.

@@ -6,6 +6,7 @@
 #include <filesystem>
 #include <mutex>
 #include <thread>
+#include <utility>
 
 namespace fs = std::filesystem;
 
@@ -107,6 +108,17 @@ bool build_project(const std::string &start_override, LogFn log, void *user) {
     }
 
     std::string src = ZEPHYRA_SOURCE_DIR;
+    // Runtime Unicode dependencies are statically linked; ship their notices.
+    fs::create_directories(build / "licenses",ec);
+    const std::pair<const char*,const char*> unicode_notices[]={
+        {"third_party/harfbuzz/COPYING","HarfBuzz.txt"},
+        {"third_party/sheenbidi/LICENSE","SheenBidi.txt"},
+        {"third_party/unibreak/LICENCE","libunibreak.txt"}};
+    for(const auto &notice:unicode_notices){
+        fs::copy_file(fs::path(src)/notice.first,build/"licenses"/notice.second,fs::copy_options::overwrite_existing,ec);
+        if(ec){log(("License copy failed: "+ec.message()).c_str(),user);return false;}
+    }
+
     std::string cm = "cmake_minimum_required(VERSION 3.16)\nproject(Game C CXX)\nset(CMAKE_CXX_STANDARD 17)\nset(CMAKE_C_STANDARD 11)\n";
     cm += "add_subdirectory(\"" + src + "/engine\" zephyra_engine)\n";
     cm += "file(GLOB GENERATED generated/*.c)\n";

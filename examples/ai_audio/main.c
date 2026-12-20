@@ -120,6 +120,7 @@ static bool generate(ZScene *s) {
     z_project_settings_save(&project, "AI-Audio.zproject");
     return z_scene_save(s, "Assets/Main.zscene");
 }
+#ifndef Z_AI_AUDIO_GENERATOR_ONLY
 int main(int argc, char **argv) {
     ZScene scene;
     if (!generate(&scene)) {
@@ -189,3 +190,5 @@ int main(int argc, char **argv) {
     z_window_destroy(window);
     return 0;
 }
+
+#endif
