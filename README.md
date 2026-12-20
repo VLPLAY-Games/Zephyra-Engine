@@ -371,3 +371,12 @@ rigid-mesh LOD levels, distant RGBA impostors, deterministic grass/tree patches
 using GPU instancing, and asynchronous texture residency with a memory budget.
 Configure them in **Mesh Renderer → Scene Optimization** and inspect counters in
 **Profiler → Last 3D View**. See the [forest example and implementation limits](examples/scene_optimization/README.md).
+
+## Input and 3D animation
+
+Unified input supports per-player devices, contexts, vector composites, runtime remapping,
+mouse axes, deadzones and optional SDL2 controller hot-plug/rumble. The 3D animation runtime
+adds blend trees, state transitions, masked/additive layers, IK, retargeting, root motion
+and queued animation events over glTF skinning. See the [gameplay example and API guide](examples/gameplay/README.md).
+
+The remaining work and stage order are tracked in [ROADMAP.md](ROADMAP.md).

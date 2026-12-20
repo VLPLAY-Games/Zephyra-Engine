@@ -34,6 +34,7 @@ struct Editor {
     std::vector<ZEntity> multi;     // extra selected entities besides `selected` (valid while multi_for == selected)
     ZEntity multi_for = Z_NULL_ENTITY;
     ZScene clipboard{};             // copied entity trees
+    ZInputSystem input_system{};
     ZInputMap actions{};            // Assets/input.zinput
     bool actions_dirty = false;
     bool settings_dirty = false, show_settings = false, focus_settings = false;

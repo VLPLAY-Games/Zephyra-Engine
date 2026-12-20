@@ -1,3 +1,4 @@
+#include "zephyra/animation3d.h"
 #include "zephyra/render3d.h"
 #include "zephyra/render_graph.h"
 #include "zephyra/forward_plus.h"
@@ -422,7 +423,7 @@ static int collect(const ZScene *s, ZVec3 eye, Item **out) {
             const ZModel *md = z_model_get(d->mesh.mesh);
             if (!md) continue;
             ZMat4 *world_nodes = z_alloc(sizeof(ZMat4) * (size_t)(md->node_count + 1));
-            z_model_pose(md, d->mesh.anim[0] ? z_model_anim_index(md, d->mesh.anim) : -1, d->mesh.anim_time, d->mesh.anim_loop, world_nodes);
+            if(!z_anim3d_entity_world(s,e,md,world_nodes)) z_model_pose(md, d->mesh.anim[0] ? z_model_anim_index(md, d->mesh.anim) : -1, d->mesh.anim_time, d->mesh.anim_loop, world_nodes);
             ZMat4 ew = z_entity_world_matrix(s, e);
             ZMat4 *skin_mats[8] = {0};
             for (int pi = 0; pi < md->part_count; pi++) {

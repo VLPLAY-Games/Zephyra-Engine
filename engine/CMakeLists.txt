@@ -4,6 +4,8 @@ add_library(zephyra STATIC
   src/gl.c
   src/platform_common.c
   src/input.c
+  src/input_devices.c
+  src/input_libnx.c
   src/platform_x11.c
   src/physics.c
   src/graph.c
@@ -13,6 +15,8 @@ add_library(zephyra STATIC
   src/audio_alsa.c
   src/audio_win32.c
   src/animation.c
+  src/animation3d.c
+  src/animation3d_asset.c
   src/ui.c
   src/tilemap.c
   src/particles.c

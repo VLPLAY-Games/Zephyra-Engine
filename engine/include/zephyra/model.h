@@ -29,7 +29,7 @@ typedef struct ZModelPart {
     ZTexture *color_tex, *normal_tex;
 } ZModelPart;
 
-typedef struct ZModelChannel { int node, path, linear; int count; float *times, *values; } ZModelChannel;   /* path: 0 translation, 1 rotation, 2 scale */
+typedef struct ZModelChannel { int node, path, linear; int count; float *times, *values; } ZModelChannel;   /* path: 0 translation, 1 rotation, 2 scale; linear: 0 STEP, 1 LINEAR, 2 CUBICSPLINE (triplet tangents/value) */
 typedef struct ZModelAnim { char name[48]; float duration; ZModelChannel *channels; int channel_count; } ZModelAnim;
 
 typedef struct ZModel {

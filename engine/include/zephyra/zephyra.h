@@ -24,6 +24,7 @@
 #include "zephyra/render_pipeline.h"
 #include "zephyra/lighting3d.h"
 #include "zephyra/model.h"
+#include "zephyra/animation3d.h"
 #include "zephyra/nav.h"
 #include "zephyra/physics3d.h"
 #include "zephyra/terrain.h"

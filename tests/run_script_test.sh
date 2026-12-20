@@ -8,9 +8,9 @@ WORK=${2:-$(mktemp -d)}
 mkdir -p "$WORK" && cd "$WORK"
 INC="-I$ROOT/engine/include -I$ROOT/tests"
 LIBS="$LIB -lX11 -lGL -lm"
-cc -std=gnu11 -Wall $INC "$ROOT/tests/script_test.c" $LIBS -o script_test
+${CC:-cc} ${CFLAGS:-} -std=gnu11 -Wall $INC "$ROOT/tests/script_test.c" $LIBS ${LDFLAGS:-} -o script_test
 ./script_test gen.c kitchen.c | tee interp.txt
-cc -std=gnu11 -Wall -Werror $INC -c kitchen.c -o kitchen.o && echo "script: kitchen-sink generated C compiles (all node types)"
-cc -std=gnu11 -Wall $INC "$ROOT/tests/script_compiled.c" gen.c $LIBS -o script_compiled
+${CC:-cc} ${CFLAGS:-} -std=gnu11 -Wall -Werror $INC -c kitchen.c -o kitchen.o && echo "script: kitchen-sink generated C compiles (all node types)"
+${CC:-cc} ${CFLAGS:-} -std=gnu11 -Wall $INC "$ROOT/tests/script_compiled.c" gen.c $LIBS ${LDFLAGS:-} -o script_compiled
 ./script_compiled | tee comp.txt
 [ "$(grep -o 'RESULT.*' interp.txt)" = "$(grep -o 'RESULT.*' comp.txt)" ] && echo "script: interpreter and generated C agree"

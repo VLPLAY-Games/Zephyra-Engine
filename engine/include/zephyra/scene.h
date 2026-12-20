@@ -3,6 +3,7 @@
 #define ZEPHYRA_SCENE_H
 
 #include "zephyra/sprite2d.h"
+#include "zephyra/animation3d_types.h"
 #include "zephyra/renderer.h"
 #include "zephyra/scene_opt.h"
 #include "zephyra/lighting3d_types.h"
@@ -349,6 +350,7 @@ typedef struct ZMeshRenderer {
     float material_parameters[16][4]; /* per-renderer property block; x/xyz/rgba conventions match graphs */
     bool static_batch;         /* explicitly allow merging immutable, non-skinned geometry */
     ZSceneOptimization optimization;
+    ZAnimator3D animator3d;
 } ZMeshRenderer;
 
 /* Heightfield terrain, centred on the entity (x / z in -size/2..size/2), heights 0..height upwards. Heights come from a .zheight file
@@ -438,6 +440,7 @@ typedef struct ZScene {
     int free_count, free_capacity;
     ZEntity root_first;       /* first root entity (linked through next_sibling) */
     ZEntity root_last;
+    void *animation3d_runtime; /* scene-owned transient pose/event cache */
     ZLighting3D lighting3d;
     ZRenderPipelineSettings render_settings;
     char render_pipeline[256];  /* optional .zpipeline; empty uses render_settings */

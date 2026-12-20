@@ -99,7 +99,7 @@ int main(void) {
     CHECK(ld.width == 1920 && ld.height == 1080 && ld.fullscreen && !ld.resizable && !ld.vsync && ld.fps_cap == 144, "display settings round trip");
     CHECK(NEAR(ld.gravity.x, 1.5f) && NEAR(ld.gravity.y, -20) && ld.physics_iterations == 20 && NEAR(ld.physics_step, 1.0f / 120.0f) && ld.default_slot == 3 && !ld.autosave_on_quit, "physics + save settings round trip");
     /* a project file written by the hub (identity only) loads with defaults for everything else */
-    z_write_file("t_old.zproject", "ZPROJECT 1\nname \"Old\"\ntemplate \"empty\"\nengine \"0.1.0\"\n", 58);
+    z_write_file("t_old.zproject", "ZPROJECT 1\nname \"Old\"\ntemplate \"empty\"\nengine \"0.1.0\"\n", sizeof("ZPROJECT 1\nname \"Old\"\ntemplate \"empty\"\nengine \"0.1.0\"\n") - 1);
     CHECK(z_project_settings_load(&ld, "t_old.zproject") && !strcmp(ld.product, "Old") && ld.width == 1280 && ld.vsync && ld.autosave_on_quit && !strcmp(ld.template_id, "empty"), "old project files get defaults, product falls back to the name");
     CHECK(!z_project_settings_load(&ld, "does-not-exist.zproject"), "missing file");
 

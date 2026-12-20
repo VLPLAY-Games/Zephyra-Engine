@@ -44,9 +44,12 @@ int main(void) {
     ZRuntime rt;
     z_runtime_init(&rt, &scene, z_window_input(win));
     z_runtime_apply_settings(&rt, &st);
+    ZInputSystem input_system;
+    bool modern_input=z_input_system_init(&input_system,NULL);
     ZInputMap actions;
     z_input_map_init(&actions, z_window_input(win));
     z_input_map_load(&actions, "Assets/input.zinput");
+    if(modern_input) z_input_map_attach(&actions,&input_system,0);
     rt.actions = &actions;
 
     bool running = true;
@@ -75,6 +78,8 @@ int main(void) {
             rt.mouse_down = in->mouse_down[Z_MOUSE_LEFT];
             rt.mouse_wheel = in->scroll_y;
         }
+        input_system.deadzone=actions.deadzone;
+        if(modern_input) z_input_system_update(&input_system);
         z_input_map_update(&actions);
         z_runtime_update(&rt, dt);
         if (rt.quit_requested) running = false;
@@ -109,6 +114,7 @@ int main(void) {
     z_save_shutdown();
     z_runtime_free(&rt);
     z_input_map_free(&actions);
+    z_input_system_free(&input_system);
     z_scene_free(&scene);
     z_lighting_shutdown();
     z_postfx_shutdown();

@@ -310,6 +310,57 @@ void panel_inspector() {
             };
             if (z_model_is_path(m.mesh)) {
                 const ZModel *md = z_model_get(m.mesh);
+                begin_row("3D Controller");
+                if (ImGui::InputText("##a3ctrl", m.animator3d.controller, sizeof m.animator3d.controller)) {
+                    z_anim3d_cache_clear();
+                    ed_mark_edited();
+                }
+                if (ImGui::BeginDragDropTarget()) {
+                    if (const ImGuiPayload *pl = ImGui::AcceptDragDropPayload("ASSET_PATH")) {
+                        snprintf(m.animator3d.controller, 256, "%s", (const char *)pl->Data);
+                        z_anim3d_cache_clear();
+                        ed_mark_edited();
+                    }
+                    ImGui::EndDragDropTarget();
+                }
+                if (m.animator3d.controller[0]) {
+                    begin_row("Controller paused");
+                    if (ImGui::Checkbox("##a3pause", &m.animator3d.paused))
+                        ed_mark_edited();
+                    begin_row("Root motion");
+                    if (ImGui::Combo("##a3root", &m.animator3d.root_mode,
+                                     "In place\0Extract for controller\0Apply to entity\0"))
+                        ed_mark_edited();
+                    const ZAnim3DAsset *a = z_anim3d_asset_get(m.animator3d.controller);
+                    if (a)
+                        for (int p = 0; p < a->parameter_count; p++) {
+                            begin_row(a->parameters[p]);
+                            ImGui::PushID(p);
+                            float value = (m.animator3d.parameter_overrides & (1u << p))
+                                              ? m.animator3d.parameters[p]
+                                              : a->defaults[p];
+                            if (ImGui::DragFloat("##a3param", &value, .01f)) {
+                                m.animator3d.parameters[p] = value;
+                                m.animator3d.parameter_overrides |= 1u << p;
+                                ed_mark_edited();
+                            }
+                            ImGui::PopID();
+                        }
+                    if (a)
+                        for (int k = 0; k < a->ik_count; k++) {
+                            ImGui::PushID(k + 100);
+                            begin_row("IK weight");
+                            if (ImGui::SliderFloat("##a3ikw", &m.animator3d.ik_weights[k], 0, 1))
+                                ed_mark_edited();
+                            begin_row("IK target (model)");
+                            if (ImGui::DragFloat3("##a3ikt", &m.animator3d.ik_targets[k].x, .01f))
+                                ed_mark_edited();
+                            begin_row("IK pole (model)");
+                            if (ImGui::DragFloat3("##a3ikp", &m.animator3d.ik_poles[k].x, .01f))
+                                ed_mark_edited();
+                            ImGui::PopID();
+                        }
+                }
                 begin_row("Animation");
                 if (ImGui::BeginCombo("##manim", m.anim[0] ? m.anim : "(bind pose)")) {
                     if (ImGui::Selectable("(bind pose)", !m.anim[0])) { m.anim[0] = 0; ed_mark_edited(); }

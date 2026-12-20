@@ -288,17 +288,20 @@ void panel_settings() {
         const ZInput *in = ed.window ? z_window_input(ed.window) : nullptr;
         ZInputMap &m = ed.actions;
         if (listen >= 0 && listen < m.count) {
-            z_gamepad_poll(&m.pad);
+            if(!m.system) z_gamepad_poll(&m.pad);
+            const ZInputDevice *dev=z_input_player_device(m.system,m.player);
+            const bool *buttons=dev?dev->button:m.pad.button;
+            const float *axes=dev?dev->axis:m.pad.axis;
             ZInputAction &a = m.actions[listen];
             bool got = false;
             if (in) {
                 for (int k = 1; k < Z_KEY_COUNT && !got; k++)
                     if (in->key_pressed[k] && k != Z_KEY_ESCAPE) { z_input_action_bind(&a, Z_BIND_KEY, k); got = true; }
             }
-            for (int b = 0; b < Z_PAD_BUTTON_COUNT && !got; b++) if (m.pad.button[b]) { z_input_action_bind(&a, Z_BIND_PAD_BUTTON, b); got = true; }
+            for (int b = 0; b < Z_PAD_BUTTON_COUNT && !got; b++) if (buttons[b]) { z_input_action_bind(&a, Z_BIND_PAD_BUTTON, b); got = true; }
             for (int x = 0; x < Z_PAD_AXIS_COUNT && !got; x++) {
-                if (m.pad.axis[x] > 0.7f) { z_input_action_bind(&a, Z_BIND_PAD_AXIS_POS, x); got = true; }
-                else if (m.pad.axis[x] < -0.7f && x != Z_PAD_LT && x != Z_PAD_RT) { z_input_action_bind(&a, Z_BIND_PAD_AXIS_NEG, x); got = true; }
+                if (axes[x] > 0.7f) { z_input_action_bind(&a, Z_BIND_PAD_AXIS_POS, x); got = true; }
+                else if (axes[x] < -0.7f && x != Z_PAD_LT && x != Z_PAD_RT) { z_input_action_bind(&a, Z_BIND_PAD_AXIS_NEG, x); got = true; }
             }
             if (got || (in && in->key_pressed[Z_KEY_ESCAPE])) { listen = -1; if (got) ed.actions_dirty = true; }
         } else {
@@ -321,6 +324,10 @@ void panel_settings() {
                 case Z_BIND_KEY: snprintf(label, sizeof label, "%s", z_key_name(b.code)); break;
                 case Z_BIND_MOUSE: snprintf(label, sizeof label, "%s", b.code >= 0 && b.code < 3 ? mouse_names[b.code] : "Mouse"); break;
                 case Z_BIND_PAD_BUTTON: snprintf(label, sizeof label, "Pad %s", b.code >= 0 && b.code < Z_PAD_BUTTON_COUNT ? pad_buttons[b.code] : "?"); break;
+                case Z_BIND_MOUSE_DELTA_X: snprintf(label,sizeof label,"Mouse delta X");break;
+                case Z_BIND_MOUSE_DELTA_Y: snprintf(label,sizeof label,"Mouse delta Y");break;
+                case Z_BIND_MOUSE_WHEEL_X: snprintf(label,sizeof label,"Mouse wheel X");break;
+                case Z_BIND_MOUSE_WHEEL_Y: snprintf(label,sizeof label,"Mouse wheel Y");break;
                 default: snprintf(label, sizeof label, "Pad %s%s", b.type == Z_BIND_PAD_AXIS_POS ? "+" : "-", b.code >= 0 && b.code < Z_PAD_AXIS_COUNT ? pad_axes[b.code] : "?"); break;
                 }
                 ImGui::SameLine();
@@ -330,7 +337,7 @@ void panel_settings() {
                 ImGui::PopID();
             }
             if (remove_bind >= 0) {
-                for (int k = remove_bind; k + 1 < a.binding_count; k++) a.bindings[k] = a.bindings[k + 1];
+                for (int k = remove_bind; k + 1 < a.binding_count; k++) {a.bindings[k] = a.bindings[k + 1];a.scales[k]=a.scales[k+1];}
                 a.binding_count--;
                 ed.actions_dirty = true;
             }

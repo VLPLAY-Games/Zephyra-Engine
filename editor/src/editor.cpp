@@ -196,6 +196,8 @@ void ed_debug_install(bool on) { z_script_set_debug_hook(on ? debug_hook : nullp
 void ed_load_actions() {
     z_input_map_free(&ed.actions);
     z_input_map_init(&ed.actions, &ed.game_input);
+    if(!ed.input_system.initialized) z_input_system_init(&ed.input_system,nullptr);
+    if(ed.input_system.initialized) z_input_map_attach(&ed.actions,&ed.input_system,0);
     if (!z_input_map_load(&ed.actions, "Assets/input.zinput")) return;
     ed.actions_dirty = false;
 }
@@ -515,6 +517,8 @@ void ed_init() {
 }
 
 void ed_shutdown() {
+    z_input_map_free(&ed.actions);
+    z_input_system_free(&ed.input_system);
     if (ed.settings_dirty) ed_save_settings();
     z_save_shutdown();
     ed_timeline_preview_end();
@@ -1273,6 +1277,7 @@ static void hot_reload_poll() {
         else if (ext == ".ttf") z_font_cache_clear();
         else if (ext == ".zloc") z_loc_load(p.c_str());
         else if (ext == ".zinput" && !ed.actions_dirty) ed_load_actions();
+        else if (ext == ".zanim3d" || ext == ".zretarget") z_anim3d_cache_clear();
         else if (ext == ".zimport") {}
         else done = false;
         if (done) { Z_INFO("Hot reload: %s", p.c_str()); ed.assets_scanned_at = -100; }
@@ -1281,6 +1286,8 @@ static void hot_reload_poll() {
 }
 
 void ed_tick(float dt) {
+    ed.input_system.deadzone=ed.actions.deadzone;
+    z_input_system_update(&ed.input_system);
     hot_reload_poll();
     if (!z_entity_valid(&ed.scene, ed.selected)) ed.selected = Z_NULL_ENTITY;
     if (ed.multi_for != ed.selected) ed.multi.clear();

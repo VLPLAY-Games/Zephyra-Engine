@@ -2,6 +2,7 @@
 #include "zephyra/lighting3d.h"
 #include "scene_internal.h"
 #include "zephyra/animation.h"
+#include "zephyra/animation3d.h"
 #include "zephyra/tilemap.h"
 #include "zephyra/particles.h"
 
@@ -20,6 +21,7 @@ void z_scene_init(ZScene *s, const char *name) {
 }
 
 void z_scene_free(ZScene *s) {
+    z_anim3d_scene_free(s);
     for (int i = 0; i < s->count; i++) z_free(s->slots[i].tilemap.tiles);
     z_free(s->slots);
     z_free(s->free_list);
@@ -36,8 +38,9 @@ void z_scene_clear(ZScene *s) {
 void z_scene_copy(ZScene *dst, const ZScene *src) {
     z_scene_free(dst);
     *dst = *src;
+    dst->animation3d_runtime = NULL;
     dst->slots = z_alloc(sizeof(ZEntityData) * (size_t)(src->capacity ? src->capacity : 1));
-    memcpy(dst->slots, src->slots, sizeof(ZEntityData) * (size_t)src->count);
+    if (src->count) memcpy(dst->slots, src->slots, sizeof(ZEntityData) * (size_t)src->count);
     for (int i = 0; i < src->count; i++) {   /* tile buffers are owned per scene */
         const ZTilemap *t = &src->slots[i].tilemap;
         if (!t->tiles) continue;
@@ -46,7 +49,7 @@ void z_scene_copy(ZScene *dst, const ZScene *src) {
         memcpy(dst->slots[i].tilemap.tiles, t->tiles, bytes);
     }
     dst->free_list = z_alloc(sizeof(int) * (size_t)(src->free_capacity ? src->free_capacity : 1));
-    memcpy(dst->free_list, src->free_list, sizeof(int) * (size_t)src->free_count);
+    if (src->free_count) memcpy(dst->free_list, src->free_list, sizeof(int) * (size_t)src->free_count);
 }
 
 bool z_entity_valid(const ZScene *s, ZEntity e) {
@@ -799,6 +802,12 @@ static void write_comps(Out *o, const ZEntityData *d, uint32_t only) {
         for(int i=0;i<16;i++) if(m->material_overrides&(1u<<i)) out_printf(o, "materialparam %d %.9g %.9g %.9g %.9g\n",i,m->material_parameters[i][0],m->material_parameters[i][1],m->material_parameters[i][2],m->material_parameters[i][3]);
         if (m->lightmap[0]) out_printf(o, "lightmap \"%s\"\n", m->lightmap);
         if (m->anim[0]) out_printf(o, "meshanim %g %d %d \"%s\"\n", m->anim_speed, m->anim_playing, m->anim_loop, m->anim);
+        const ZAnimator3D *a=&m->animator3d;
+        if(a->controller[0]) {
+            out_printf(o,"animator3d %d %d \"%s\"\n",a->paused,a->root_mode,a->controller);
+            for(int p=0;p<Z_ANIM3D_PARAMS;p++)if(a->parameter_overrides&(1u<<p))out_printf(o,"animator3dparam %d %.9g\n",p,a->parameters[p]);
+            for(int k=0;k<Z_ANIM3D_IK;k++)out_printf(o,"animator3dik %d %.9g %.9g %.9g %.9g %.9g %.9g %.9g\n",k,a->ik_weights[k],a->ik_targets[k].x,a->ik_targets[k].y,a->ik_targets[k].z,a->ik_poles[k].x,a->ik_poles[k].y,a->ik_poles[k].z);
+        }
     }
     if ((d->mask & Z_COMP_JOINT) && (!only || only == Z_COMP_JOINT))
         out_printf(o, "joint %d %g %g %g %g %g %g %g %d %d %g %g %d %g %g \"%s\"\n", d->joint.type, d->joint.anchor.x, d->joint.anchor.y, d->joint.target_anchor.x,
@@ -1025,6 +1034,17 @@ bool z_scene_load(ZScene *s, const char *path) {
                 sscanf(line + 9, "%d %f %f %f %f %f %d %f %f %d", &shape, &d->collider.size.x, &d->collider.size.y, &d->collider.radius,
                        &d->collider.offset.x, &d->collider.offset.y, &trig, &d->collider.friction, &d->collider.restitution, &sh);
                 d->collider.shape = (ZShapeType)shape; d->collider.is_trigger = trig != 0; d->collider.casts_shadow = sh != 0;
+            } else if (strncmp(line,"animator3d ",11)==0) {
+                int paused=0,mode=0;sscanf(line+11,"%d %d",&paused,&mode);
+                d->mesh.animator3d.paused=paused!=0;d->mesh.animator3d.root_mode=mode>=0&&mode<=2?mode:0;
+                read_quoted(line,d->mesh.animator3d.controller,sizeof d->mesh.animator3d.controller);
+            } else if (strncmp(line,"animator3dparam ",16)==0) {
+                int p;float v;if(sscanf(line+16,"%d %f",&p,&v)==2&&p>=0&&p<Z_ANIM3D_PARAMS&&isfinite(v)){
+                    d->mesh.animator3d.parameters[p]=v;d->mesh.animator3d.parameter_overrides|=1u<<p;}
+            } else if (strncmp(line,"animator3dik ",13)==0) {
+                int k;float w,x,y,z,px,py,pz;
+                if(sscanf(line+13,"%d %f %f %f %f %f %f %f",&k,&w,&x,&y,&z,&px,&py,&pz)==8&&k>=0&&k<Z_ANIM3D_IK&&isfinite(w)&&isfinite(x)&&isfinite(y)&&isfinite(z)&&isfinite(px)&&isfinite(py)&&isfinite(pz)){
+                    d->mesh.animator3d.ik_weights[k]=z_clamp(w,0,1);d->mesh.animator3d.ik_targets[k]=z_v3(x,y,z);d->mesh.animator3d.ik_poles[k]=z_v3(px,py,pz);}
             } else if (strncmp(line, "meshanim ", 9) == 0) {
                 int pl = 0, lp = 1;
                 sscanf(line + 9, "%f %d %d", &d->mesh.anim_speed, &pl, &lp);

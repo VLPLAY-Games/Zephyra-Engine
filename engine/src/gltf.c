@@ -1,4 +1,5 @@
 #include "zephyra/model.h"
+#include "zephyra/animation3d.h"
 
 #include <stdio.h>
 
@@ -204,15 +205,6 @@ static int read_accessor(const Ctx *c, int acc, float **out, int *comps_out) {
     *out = dst;
     if (comps_out) *comps_out = comps;
     return count;
-}
-
-static void quat_to_mat(const float *q, ZVec3 t, ZVec3 s, ZMat4 *m) {
-    float x = q[0], y = q[1], z = q[2], w = q[3];
-    *m = z_mat4_identity();
-    m->m[0] = (1 - 2 * (y * y + z * z)) * s.x; m->m[1] = (2 * (x * y + z * w)) * s.x; m->m[2] = (2 * (x * z - y * w)) * s.x;
-    m->m[4] = (2 * (x * y - z * w)) * s.y; m->m[5] = (1 - 2 * (x * x + z * z)) * s.y; m->m[6] = (2 * (y * z + x * w)) * s.y;
-    m->m[8] = (2 * (x * z + y * w)) * s.z; m->m[9] = (2 * (y * z - x * w)) * s.z; m->m[10] = (1 - 2 * (x * x + y * y)) * s.z;
-    m->m[12] = t.x; m->m[13] = t.y; m->m[14] = t.z;
 }
 
 static void mat_to_quat(ZMat4 m, ZVec3 *t, ZVec3 *s, float *q) {
@@ -434,13 +426,17 @@ static ZModel *model_load(const char *path, bool cpu_only) {
             int c1, c2, nt = read_accessor(&c, jint(jget(sm, "input"), 0), &times, &c1), nvv = read_accessor(&c, jint(jget(sm, "output"), 0), &vals, &c2);
             const char *interp = jstr(jget(sm, "interpolation"));
             bool cubic = interp && !strcmp(interp, "CUBICSPLINE");
-            if (!nt || !nvv || (cubic ? nvv != nt * 3 : nvv != nt)) { z_free(times); z_free(vals); continue; }
+            if (!nt || !nvv || c1!=1 || c2!=(pidx==1?4:3) || (cubic ? nvv != nt * 3 : nvv != nt)) { z_free(times); z_free(vals); continue; }
+            bool valid=true;
+            for(int q=0;q<nt;q++)if(!isfinite(times[q])||times[q]<0||(q&&times[q]<=times[q-1]))valid=false;
+            for(int q=0;q<nvv*c2;q++)if(!isfinite(vals[q]))valid=false;
+            if(!valid){z_free(times);z_free(vals);continue;}
             ZModelChannel *mc = &ma->channels[ma->channel_count++];
-            mc->node = jint(jget(tg, "node"), 0); mc->path = pidx; mc->linear = !(interp && !strcmp(interp, "STEP")); mc->count = nt;
+            mc->node = jint(jget(tg, "node"), 0); mc->path = pidx; mc->linear = cubic?2:!(interp && !strcmp(interp, "STEP")); mc->count = nt;
             mc->times = times;
             int stride = pidx == 1 ? 4 : 3;
-            mc->values = z_alloc(sizeof(float) * (size_t)nt * (size_t)stride);
-            for (int q = 0; q < nt; q++) memcpy(mc->values + q * stride, vals + (cubic ? q * 3 + 1 : q) * stride, sizeof(float) * (size_t)stride);
+            mc->values = z_alloc(sizeof(float) * (size_t)nvv * (size_t)stride);
+            memcpy(mc->values,vals,sizeof(float)*(size_t)nvv*(size_t)stride);
             z_free(vals);
             if (times[nt - 1] > ma->duration) ma->duration = times[nt - 1];
         }
@@ -472,56 +468,12 @@ ZModel *z_model_load_cpu(const char *path) { return model_load(path, true); }
 
 /* ---------------------------------------------------------------------- pose */
 
-static void sample_channel(const ZModelChannel *ch, float t, float *out) {
-    int stride = ch->path == 1 ? 4 : 3;
-    if (t <= ch->times[0] || ch->count == 1) { memcpy(out, ch->values, sizeof(float) * (size_t)stride); return; }
-    if (t >= ch->times[ch->count - 1]) { memcpy(out, ch->values + (ch->count - 1) * stride, sizeof(float) * (size_t)stride); return; }
-    int i = 0;
-    while (i + 1 < ch->count && ch->times[i + 1] <= t) i++;
-    float span = ch->times[i + 1] - ch->times[i], f = span > 1e-9f ? (t - ch->times[i]) / span : 0;
-    const float *a = ch->values + i * stride, *b = a + stride;
-    if (!ch->linear) { memcpy(out, a, sizeof(float) * (size_t)stride); return; }
-    if (ch->path == 1) {   /* shortest-path normalised lerp of quaternions */
-        float d = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3], sg = d < 0 ? -1.0f : 1.0f, l = 0;
-        for (int k = 0; k < 4; k++) { out[k] = a[k] * (1 - f) + b[k] * f * sg; l += out[k] * out[k]; }
-        l = sqrtf(l) > 1e-9f ? 1.0f / sqrtf(l) : 1;
-        for (int k = 0; k < 4; k++) out[k] *= l;
-    } else for (int k = 0; k < 3; k++) out[k] = a[k] + (b[k] - a[k]) * f;
-}
-
-void z_model_pose(const ZModel *m, int anim, float time, bool loop, ZMat4 *out) {
-    ZVec3 *T = z_alloc(sizeof(ZVec3) * (size_t)(m->node_count * 2 + 1)), *S = T + m->node_count;
-    float *R = z_alloc(sizeof(float) * 4 * (size_t)(m->node_count + 1));
-    for (int i = 0; i < m->node_count; i++) { T[i] = m->nodes[i].t; S[i] = m->nodes[i].s; memcpy(R + i * 4, m->nodes[i].r, sizeof(float) * 4); }
-    if (anim >= 0 && anim < m->anim_count) {
-        const ZModelAnim *a = &m->anims[anim];
-        if (a->duration > 0) time = loop ? fmodf(time, a->duration) : fminf(time, a->duration);
-        if (time < 0) time = 0;
-        for (int k = 0; k < a->channel_count; k++) {
-            const ZModelChannel *ch = &a->channels[k];
-            if (ch->node < 0 || ch->node >= m->node_count) continue;
-            float v[4];
-            sample_channel(ch, time, v);
-            if (ch->path == 0) T[ch->node] = z_v3(v[0], v[1], v[2]);
-            else if (ch->path == 2) S[ch->node] = z_v3(v[0], v[1], v[2]);
-            else memcpy(R + ch->node * 4, v, sizeof v);
-        }
-    }
-    bool *done = z_alloc((size_t)m->node_count + 1);
-    for (int pass = 0; pass < m->node_count; pass++) {   /* parents before children whatever the node order */
-        bool any = false;
-        for (int i = 0; i < m->node_count; i++) {
-            if (done[i]) continue;
-            int p = m->nodes[i].parent;
-            if (p >= 0 && !done[p]) continue;
-            ZMat4 local;
-            quat_to_mat(R + i * 4, T[i], S[i], &local);
-            out[i] = p >= 0 ? z_mat4_mul(out[p], local) : local;
-            done[i] = true; any = true;
-        }
-        if (!any) break;
-    }
-    z_free(done); z_free(T); z_free(R);
+void z_model_pose(const ZModel *m,int anim,float time,bool loop,ZMat4 *out) {
+    if(!m||!out||m->node_count<1)return;
+    ZPose3 *pose=z_alloc(sizeof *pose*(size_t)m->node_count);unsigned char *scratch=z_alloc((size_t)m->node_count);
+    if(!z_pose3_sample(m,anim,time,loop,pose)||!z_pose3_world(m,pose,out,scratch))
+        for(int i=0;i<m->node_count;i++)out[i]=z_mat4_identity();
+    z_free(pose);z_free(scratch);
 }
 
 void z_model_skin_matrices(const ZModel *m, int skin, const ZMat4 *node_world, ZMat4 *out) {
@@ -552,14 +504,16 @@ const ZModel *z_model_get(const char *path) {
 }
 
 void z_model_cache_clear(void) {
+    z_anim3d_cache_clear();
     for (int i = 0; i < g_count; i++) z_model_free(g_cache[i].m);
     g_count = 0;
 }
 
 void z_models_update(ZScene *scene, float dt) {
+    z_anim3d_update(scene,dt);
     for (int i = 0; i < scene->count; i++) {
         ZEntityData *d = &scene->slots[i];
-        if (!d->alive || !(d->mask & Z_COMP_MESH) || !d->mesh.anim[0] || !d->mesh.anim_playing) continue;
+        if (!d->alive || !(d->mask & Z_COMP_MESH) || d->mesh.animator3d.controller[0] || !d->mesh.anim[0] || !d->mesh.anim_playing) continue;
         d->mesh.anim_time += dt * d->mesh.anim_speed;
         if (!d->mesh.anim_loop) {
             const ZModel *m = z_model_is_path(d->mesh.mesh) ? z_model_get(d->mesh.mesh) : NULL;
