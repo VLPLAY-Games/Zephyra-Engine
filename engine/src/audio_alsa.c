@@ -4,6 +4,7 @@
 
 #include <dlfcn.h>
 #include <pthread.h>
+#include <stdatomic.h>
 
 typedef struct snd_pcm snd_pcm_t;
 static int (*p_open)(snd_pcm_t **, const char *, int, int);
@@ -16,7 +17,7 @@ static int (*p_drain)(snd_pcm_t *);
 static void *g_lib;
 static snd_pcm_t *g_pcm;
 static pthread_t g_thread;
-static volatile int g_run;
+static _Atomic int g_run;
 static ZAudioFill g_fill;
 
 #define PERIOD 512
@@ -29,7 +30,7 @@ static void *thread_main(void *arg) {
         g_fill(mix, PERIOD);
         for (int i = 0; i < PERIOD * 2; i++) out[i] = (short)(mix[i] * 32767.0f);
         long r = p_writei(g_pcm, out, PERIOD);
-        if (r < 0) p_recover(g_pcm, (int)r, 1);
+        if(r<0&&p_recover(g_pcm,(int)r,1)<0){z_audio_device_report_loss();z_sleep_ms(10); }
     }
     return NULL;
 }

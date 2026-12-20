@@ -1,5 +1,9 @@
 # Zephyra Engine
 
+AI/navigation and audio runtime: [guide, runnable example and limits](examples/ai_audio/README.md).
+Polygon Recast/Detour navmeshes, behavior trees/sensors/crowd and scene AI Agents;
+command-queue audio mixer, streaming WAV/OGG, bus FX, analytical HRTF and audio events.
+
 2D game engine for Linux and Windows. Core in pure C11, editor in C++17 on Dear ImGui (docking).
 
 ## Build

@@ -1,4 +1,5 @@
 #include "zephyra/scene.h"
+#include "zephyra/audio.h"
 #include "zephyra/lighting3d.h"
 #include "scene_internal.h"
 #include "zephyra/animation.h"
@@ -22,7 +23,10 @@ void z_scene_init(ZScene *s, const char *name) {
 
 void z_scene_free(ZScene *s) {
     z_anim3d_scene_free(s);
-    for (int i = 0; i < s->count; i++) z_free(s->slots[i].tilemap.tiles);
+    for (int i = 0; i < s->count; i++) {
+        if(s->slots[i].audio.stream)z_audio_stream_close(s->slots[i].audio.stream);
+        z_free(s->slots[i].tilemap.tiles);
+    }
     z_free(s->slots);
     z_free(s->free_list);
     memset(s, 0, sizeof *s);
@@ -42,6 +46,7 @@ void z_scene_copy(ZScene *dst, const ZScene *src) {
     dst->slots = z_alloc(sizeof(ZEntityData) * (size_t)(src->capacity ? src->capacity : 1));
     if (src->count) memcpy(dst->slots, src->slots, sizeof(ZEntityData) * (size_t)src->count);
     for (int i = 0; i < src->count; i++) {   /* tile buffers are owned per scene */
+        dst->slots[i].audio.stream=NULL;dst->slots[i].audio.voice=0;dst->slots[i].audio.started=false;
         const ZTilemap *t = &src->slots[i].tilemap;
         if (!t->tiles) continue;
         size_t bytes = sizeof(int16_t) * (size_t)t->width * (size_t)t->height;
@@ -129,6 +134,8 @@ static void destroy_recursive(ZScene *s, ZEntity e) {
     unlink_entity(s, e);
     int idx = slot_index(e);
     d = &s->slots[idx];
+    if(d->audio.stream){z_audio_stream_close(d->audio.stream);d->audio.stream=NULL;}
+    if(d->audio.voice)z_audio_stop(d->audio.voice);
     z_tilemap_free(&d->tilemap);
     d->alive = false;
     d->gen = (d->gen + 1) & 0xFFFu;
@@ -152,7 +159,7 @@ ZEntity z_entity_copy_tree(ZScene *dst, const ZScene *src, ZEntity src_root, ZEn
     d->active = copy.active; d->mask = copy.mask; d->transform = copy.transform;
     d->sprite = copy.sprite; d->camera = copy.camera; d->body = copy.body; d->collider = copy.collider;
     d->script = copy.script; d->script.started = false;
-    d->audio = copy.audio; d->audio.started = false; d->audio.voice = 0;
+    d->audio = copy.audio; d->audio.started = false; d->audio.voice = 0; d->audio.stream = NULL;
     d->animator = copy.animator; d->animator.ctrl_init = false; d->ui = copy.ui; d->ui.hovered = d->ui.pressed = d->ui.focused = false;
     memcpy(d->prefab, copy.prefab, sizeof d->prefab);
     memcpy(d->tag, copy.tag, sizeof d->tag);
@@ -166,6 +173,7 @@ ZEntity z_entity_copy_tree(ZScene *dst, const ZScene *src, ZEntity src_root, ZEn
     d->body3d = copy.body3d;
     d->terrain = copy.terrain;
     d->navmesh = copy.navmesh;
+    d->ai = copy.ai;
     d->timeline = copy.timeline; d->timeline.started = d->timeline.playing = false; d->timeline.time = 0;
     d->tilemap = copy.tilemap;
     d->tilemap.tiles = NULL;
@@ -296,6 +304,12 @@ void z_entity_add_collider3d(ZEntityData *d, ZShape3D shape) {
     d->collider3d.mask = 0xFFFFFFFFu;
 }
 
+void z_entity_add_ai(ZEntityData *d) {
+    d->mask |= Z_COMP_AI;memset(&d->ai,0,sizeof d->ai);
+    d->ai.speed=3;d->ai.radius=0.3f;d->ai.height=1.8f;d->ai.acceleration=8;
+    d->ai.sight_range=20;d->ai.sight_half_angle=70;d->ai.sensor_interval=0.1f;d->ai.memory=3;d->ai.enabled=true;
+}
+
 void z_entity_add_navmesh(ZEntityData *d) {
     d->mask |= Z_COMP_NAVMESH;
     d->navmesh = (ZNavMeshSettings){{40, 12, 40}, 0.5f, 0.4f, 1.8f, 45.0f, 0.45f};
@@ -350,7 +364,7 @@ void z_entity_add_joint(ZEntityData *d, ZJointType type) {
 
 void z_entity_add_audio(ZEntityData *d) {
     d->mask |= Z_COMP_AUDIO;
-    d->audio = (ZAudioSource){{0}, 1.0f, false, true, false, 0, 0, false, 2.0f, 20.0f};
+    d->audio = (ZAudioSource){.volume=1,.play_on_start=true,.min_dist=2,.max_dist=20};
 }
 
 void z_entity_add_ui(ZEntityData *d, ZUIType type) {
@@ -431,6 +445,8 @@ void z_entity_add_particles(ZEntityData *d) {
 
 void z_entity_add_tilemap(ZEntityData *d, int w, int h) {
     d->mask |= Z_COMP_TILEMAP;
+    if(d->audio.stream){z_audio_stream_close(d->audio.stream);d->audio.stream=NULL;}
+    if(d->audio.voice)z_audio_stop(d->audio.voice);
     z_tilemap_free(&d->tilemap);
     memset(&d->tilemap, 0, sizeof d->tilemap);
     d->tilemap.cell_size = 1.0f;
@@ -440,6 +456,8 @@ void z_entity_add_tilemap(ZEntityData *d, int w, int h) {
 
 void z_entity_remove_tilemap(ZEntityData *d) {
     d->mask &= ~Z_COMP_TILEMAP;
+    if(d->audio.stream){z_audio_stream_close(d->audio.stream);d->audio.stream=NULL;}
+    if(d->audio.voice)z_audio_stop(d->audio.voice);
     z_tilemap_free(&d->tilemap);
 }
 
@@ -778,6 +796,12 @@ static void write_comps(Out *o, const ZEntityData *d, uint32_t only) {
                    t->color_grass.r, t->color_grass.g, t->color_grass.b, t->color_rock.r, t->color_rock.g, t->color_rock.b, t->color_snow.r, t->color_snow.g, t->color_snow.b, 1.0f, 1.0f, 1.0f,
                    t->heightmap, t->texture);
     }
+    if ((d->mask & Z_COMP_AI) && (!only || only==Z_COMP_AI)) {
+        const ZAISettings *a=&d->ai;
+        out_printf(o,"ai %d %g %g %g %g %g %g %g %g %g %g %g \"%s\" \"%s\" \"%s\"\n",a->enabled,
+            a->destination.x,a->destination.y,a->destination.z,a->speed,a->radius,a->height,a->acceleration,a->sight_range,
+            a->sight_half_angle,a->sensor_interval,a->memory,a->behavior,a->navigation,a->target);
+    }
     if ((d->mask & Z_COMP_NAVMESH) && (!only || only == Z_COMP_NAVMESH))
         out_printf(o, "navmesh %g %g %g %g %g %g %g %g\n", d->navmesh.size.x, d->navmesh.size.y, d->navmesh.size.z, d->navmesh.cell, d->navmesh.agent_radius,
                    d->navmesh.agent_height, d->navmesh.max_slope, d->navmesh.step_height);
@@ -839,6 +863,7 @@ static void write_comps(Out *o, const ZEntityData *d, uint32_t only) {
     if ((d->mask & Z_COMP_AUDIO) && (!only || only == Z_COMP_AUDIO))
         out_printf(o, "audio %g %d %d %d %d %g %g \"%s\"\n", d->audio.volume, d->audio.loop, d->audio.play_on_start, d->audio.bus, d->audio.spatial,
                    d->audio.min_dist, d->audio.max_dist, d->audio.clip);
+    if ((d->mask & Z_COMP_AUDIO) && (!only || only==Z_COMP_AUDIO)) out_printf(o, "audioadvanced %d %d\n", d->audio.streaming, d->audio.hrtf);
     if ((d->mask & Z_COMP_ANIMATOR) && (!only || only == Z_COMP_ANIMATOR))
         out_printf(o, "animator %g %d \"%s\" \"%s\"\n", d->animator.speed, d->animator.playing, d->animator.clip, d->animator.controller);
     if ((d->mask & Z_COMP_SCRIPT) && (!only || only == Z_COMP_SCRIPT)) out_printf(o, "script \"%s\"\n", d->script.graph);
@@ -1067,6 +1092,11 @@ bool z_scene_load(ZScene *s, const char *path) {
                        &dummy[0], &dummy[1], &dummy[2]);
                 read_quoted_n(line, 0, t->heightmap, sizeof t->heightmap);
                 read_quoted_n(line, 1, t->texture, sizeof t->texture);
+            } else if (strncmp(line, "ai ", 3) == 0) {
+                z_entity_add_ai(d);ZAISettings *a=&d->ai;int enabled=1;
+                sscanf(line+3,"%d %f %f %f %f %f %f %f %f %f %f %f",&enabled,&a->destination.x,&a->destination.y,&a->destination.z,
+                    &a->speed,&a->radius,&a->height,&a->acceleration,&a->sight_range,&a->sight_half_angle,&a->sensor_interval,&a->memory);
+                a->enabled=enabled!=0;read_quoted_n(line,0,a->behavior,sizeof a->behavior);read_quoted_n(line,1,a->navigation,sizeof a->navigation);read_quoted_n(line,2,a->target,sizeof a->target);
             } else if (strncmp(line, "navmesh ", 8) == 0) {
                 ZNavMeshSettings *nm = &d->navmesh;
                 z_entity_add_navmesh(d);
@@ -1218,6 +1248,8 @@ bool z_scene_load(ZScene *s, const char *path) {
                 int fit = 1;
                 sscanf(line + 9, "%d %f %f %f %f %f %d %d", &u->layout, &u->spacing, &u->padding.x, &u->padding.y, &u->cell.x, &u->cell.y, &u->columns, &fit);
                 u->fit_children = fit != 0;
+            } else if (strncmp(line, "audioadvanced ", 14) == 0) {
+                int stream=0,hrtf=0;sscanf(line+14,"%d %d",&stream,&hrtf);d->audio.streaming=stream!=0;d->audio.hrtf=hrtf!=0;
             } else if (strncmp(line, "audio ", 6) == 0) {
                 int lp = 0, pos = 1;
                 z_entity_add_audio(d);

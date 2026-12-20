@@ -107,7 +107,7 @@ bool build_project(const std::string &start_override, LogFn log, void *user) {
     }
 
     std::string src = ZEPHYRA_SOURCE_DIR;
-    std::string cm = "cmake_minimum_required(VERSION 3.16)\nproject(Game C)\nset(CMAKE_C_STANDARD 11)\n";
+    std::string cm = "cmake_minimum_required(VERSION 3.16)\nproject(Game C CXX)\nset(CMAKE_CXX_STANDARD 17)\nset(CMAKE_C_STANDARD 11)\n";
     cm += "add_subdirectory(\"" + src + "/engine\" zephyra_engine)\n";
     cm += "file(GLOB GENERATED generated/*.c)\n";
     cm += "add_executable(game \"" + src + "/runtime/player_main.c\" ${GENERATED})\n";

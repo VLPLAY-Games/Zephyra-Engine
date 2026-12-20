@@ -7,7 +7,7 @@ LIB=${1:?path to libzephyra.a}
 WORK=${2:-$(mktemp -d)}
 mkdir -p "$WORK" && cd "$WORK"
 INC="-I$ROOT/engine/include -I$ROOT/tests"
-LIBS="$LIB -lX11 -lGL -lm"
+LIBS="$LIB -lX11 -lGL -lm -lstdc++"
 ${CC:-cc} ${CFLAGS:-} -std=gnu11 -Wall $INC "$ROOT/tests/script_test.c" $LIBS ${LDFLAGS:-} -o script_test
 ./script_test gen.c kitchen.c | tee interp.txt
 ${CC:-cc} ${CFLAGS:-} -std=gnu11 -Wall -Werror $INC -c kitchen.c -o kitchen.o && echo "script: kitchen-sink generated C compiles (all node types)"

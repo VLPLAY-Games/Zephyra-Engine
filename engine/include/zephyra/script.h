@@ -15,6 +15,7 @@ extern "C" {
 
 typedef struct ZRuntime {
     ZScene *scene;
+    struct ZAIRuntime *ai;
     ZPhysicsWorld physics;
     ZPhysics3DWorld physics3d;
     const ZInput *input;

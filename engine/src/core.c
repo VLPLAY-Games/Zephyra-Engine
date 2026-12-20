@@ -2,6 +2,7 @@
 
 #include <stdarg.h>
 #include <stdio.h>
+#include <limits.h>
 #include <time.h>
 
 #ifdef _WIN32
@@ -45,7 +46,7 @@ void z_free(void *p) { free(p); }
 /* ------------------------------------------------------------- asset archives */
 
 typedef struct PakEntry { char *name; uint64_t offset, size; } PakEntry;
-typedef struct Pak { FILE *f; PakEntry *entries; uint32_t count; } Pak;
+typedef struct Pak { char path[1024]; FILE *f; PakEntry *entries; uint32_t count; } Pak;
 static Pak g_paks[4];
 static int g_pak_count;
 
@@ -86,6 +87,7 @@ bool z_pak_mount(const char *pak_path) {
         p->entries[i].size = get_u64(t + 8);
         p->count = i + 1;
     }
+    snprintf(p->path, sizeof p->path, "%s", pak_path);
     p->f = f;
     g_pak_count++;
     return true;
@@ -118,6 +120,26 @@ static const PakEntry *pak_find(const char *path, Pak **owner) {
         for (uint32_t k = 0; k < g_paks[i].count; k++)
             if (!strcmp(g_paks[i].entries[k].name, n)) { *owner = &g_paks[i]; return &g_paks[i].entries[k]; }
     return NULL;
+}
+
+/* Independent file cursor for decoder workers. Mount/unmount only on control thread.
+ * Reopening avoids sharing stdio position with z_read_file or another decoder. */
+FILE *z_asset_fopen_section(const char *path, uint64_t *length) {
+    if (!path || !length) return NULL;
+    Pak *owner = NULL;
+    const PakEntry *pe = pak_find(path, &owner);
+    FILE *f = fopen(pe ? owner->path : path, "rb");
+    if (!f) return NULL;
+    if (pe) {
+        if (pe->offset > LONG_MAX || fseek(f, (long)pe->offset, SEEK_SET)) { fclose(f); return NULL; }
+        *length = pe->size;
+    } else {
+        if (fseek(f, 0, SEEK_END)) { fclose(f); return NULL; }
+        long len = ftell(f);
+        if (len < 0 || fseek(f, 0, SEEK_SET)) { fclose(f); return NULL; }
+        *length = (uint64_t)len;
+    }
+    return f;
 }
 
 struct ZPakWriter { FILE *f; PakEntry *entries; uint32_t count, cap; uint64_t pos; };

@@ -1,5 +1,6 @@
 // Inspector panel: name/active, transform and component editors.
 #include "editor.h"
+#include "zephyra/nav_poly.h"
 
 #include <algorithm>
 #include <filesystem>
@@ -1205,6 +1206,24 @@ void panel_inspector() {
             if (regen) ed_mark_edited();
         }
     }
+    if(d->mask&Z_COMP_AI){
+        bool remove=false;
+        if(component_header("AI Agent",&remove,Icon::Move,Z_COMP_AI)&&begin_props("##aiagent")){
+            ZAISettings &a=d->ai;
+            begin_row("Enabled");if(ImGui::Checkbox("##aienabled",&a.enabled))ed_mark_edited();
+            begin_row("Behavior .zbt");if(ImGui::InputText("##aitree",a.behavior,sizeof a.behavior))ed_mark_edited();
+            begin_row("Navmesh .znav");if(ImGui::InputText("##ainav",a.navigation,sizeof a.navigation))ed_mark_edited();
+            begin_row("Target entity");if(ImGui::InputText("##aitarget",a.target,sizeof a.target))ed_mark_edited();
+            begin_row("Destination");if(ImGui::DragFloat3("##aigoal",&a.destination.x,0.1f))ed_mark_edited();
+            begin_row("Speed");if(ImGui::DragFloat("##aispeed",&a.speed,0.1f,0,100))ed_mark_edited();
+            begin_row("Radius / Height");float dims[]={a.radius,a.height};if(ImGui::DragFloat2("##aidims",dims,0.01f,0.05f,4)){a.radius=dims[0];a.height=dims[1];ed_mark_edited();}
+            begin_row("Acceleration");if(ImGui::DragFloat("##aiaccel",&a.acceleration,0.1f,0.1f,100))ed_mark_edited();
+            begin_row("Sight range / angle");float sight[]={a.sight_range,a.sight_half_angle};if(ImGui::DragFloat2("##aisight",sight,0.1f,0,180)){a.sight_range=sight[0];a.sight_half_angle=sight[1];ed_mark_edited();}
+            begin_row("Sensor interval / memory");float timing[]={a.sensor_interval,a.memory};if(ImGui::DragFloat2("##aitiming",timing,0.01f,0.01f,60)){a.sensor_interval=timing[0];a.memory=timing[1];ed_mark_edited();}
+            ImGui::EndTable();
+        }
+        if(remove){d->mask&=~Z_COMP_AI;ed_mark_edited();}
+    }
     if (d->mask & Z_COMP_NAVMESH) {
         if (component_header("Navigation Mesh", &remove_nav, Icon::Move, Z_COMP_NAVMESH) && begin_props("##nav")) {
             ZNavMeshSettings &nm = d->navmesh;
@@ -1222,6 +1241,20 @@ void panel_inspector() {
             begin_row("Bake");
             if (ImGui::Button("Bake Now", ImVec2(-FLT_MIN, 0))) { z_navmesh_invalidate(); z_navmesh_for(&ed.scene, ed.selected); ed.show_nav = true; }
             ImGui::TextDisabled("The mesh is baked from Collider 3D / Terrain shapes; scripts use the Move Along Nav Mesh node.");
+            begin_row("Polygon Navmesh Asset");
+            static char nav_output[256]="Assets/Navigation.znav";
+            ImGui::InputText("##polygonnavfile",nav_output,sizeof nav_output);
+            begin_row("Recast Bake");
+            static std::string nav_result;
+            if(ImGui::Button("Bake Polygon Asset",ImVec2(-FLT_MIN,0))){
+                ZNavBuild config=z_poly_nav_defaults();config.cell=nm.cell;config.height=nm.agent_height;config.radius=nm.agent_radius;config.climb=nm.step_height;config.slope=nm.max_slope;
+                ZPolyNav *nav=z_poly_nav_build_scene(&ed.scene,config);
+                if(nav&&z_poly_nav_save(nav,nav_output))nav_result="Saved "+std::to_string(z_poly_nav_tiles(nav))+" tiles ("+std::to_string(z_poly_nav_bytes(nav))+" bytes)";
+                else nav_result="Bake/save failed: check static geometry, settings and output path";
+                z_poly_nav_free(nav);
+            }
+            ImGui::TextWrapped("%s",nav_result.c_str());
+            ImGui::TextDisabled("Polygon bake uses static world meshes/terrain. Assign the asset to an AI Agent.");
             ImGui::EndTable();
         }
     }
@@ -1387,6 +1420,10 @@ void panel_inspector() {
             if (ImGui::SliderFloat("##vol", &au.volume, 0, 1, "%.2f")) ed_mark_edited();
             begin_row("Bus");
             { const char *buses[] = {"SFX", "Music", "UI", "Voice"}; if (ImGui::Combo("##bus", &au.bus, buses, 4)) ed_mark_edited(); }
+            begin_row("Streaming WAV/OGG");
+            if(ImGui::Checkbox("##streaming",&au.streaming))ed_mark_edited();
+            begin_row("HRTF (headphones)");
+            if(ImGui::Checkbox("##hrtf",&au.hrtf))ed_mark_edited();
             begin_row("Positional");
             if (ImGui::Checkbox("##spatial", &au.spatial)) ed_mark_edited();
             if (au.spatial) {
@@ -1489,6 +1526,7 @@ void panel_inspector() {
         }
         if (ImGui::MenuItem("Rigidbody 3D", nullptr, false, !(d->mask & Z_COMP_BODY3D))) { z_entity_add_body3d(d); ed_mark_edited(); }
         if (ImGui::MenuItem("Terrain", nullptr, false, !(d->mask & Z_COMP_TERRAIN))) { z_entity_add_terrain(d); ed_mark_edited(); }
+        if(ImGui::MenuItem("AI Agent",nullptr,false,!(d->mask&Z_COMP_AI))){z_entity_add_ai(d);ed_mark_edited();}
         if (ImGui::MenuItem("Navigation Mesh", nullptr, false, !(d->mask & Z_COMP_NAVMESH))) { z_entity_add_navmesh(d); ed_mark_edited(); }
         if (ImGui::BeginMenu("Joint 2D", !(d->mask & Z_COMP_JOINT))) {
             if (ImGui::MenuItem("Distance / Spring")) { z_entity_add_joint(d, Z_JOINT_DISTANCE); ed_mark_edited(); }

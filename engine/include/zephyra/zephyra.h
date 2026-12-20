@@ -26,6 +26,8 @@
 #include "zephyra/model.h"
 #include "zephyra/animation3d.h"
 #include "zephyra/nav.h"
+#include "zephyra/nav_poly.h"
+#include "zephyra/ai.h"
 #include "zephyra/physics3d.h"
 #include "zephyra/terrain.h"
 #include "zephyra/profiler.h"

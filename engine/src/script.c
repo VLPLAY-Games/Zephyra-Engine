@@ -1,3 +1,4 @@
+#include "zephyra/ai.h"
 #include "zephyra/script.h"
 #include "zephyra/audio.h"
 #include "zephyra/animation.h"
@@ -600,6 +601,7 @@ static void init_script(ZRuntime *rt, ZEntityData *d) {
 void z_runtime_init(ZRuntime *rt, ZScene *scene, const ZInput *input) {
     memset(rt, 0, sizeof *rt);
     rt->scene = scene;
+    rt->ai=z_ai_runtime_create();
     rt->input = input;
     rt->rng = 0x2545F491u;
     rt->fullscreen_request = -1;
@@ -614,6 +616,8 @@ void z_runtime_apply_settings(ZRuntime *rt, const ZProjectSettings *st) {
 }
 
 void z_runtime_free(ZRuntime *rt) {
+    z_ai_runtime_free(rt->ai);
+    for(int i=0;i<rt->scene->count;i++){ZEntityData *d=&rt->scene->slots[i];if(d->audio.stream){z_audio_stream_close(d->audio.stream);d->audio.stream=NULL;}}
     z_audio_stop_all();
     z_particles_reset();
     z_physics_free(&rt->physics);
@@ -636,6 +640,7 @@ static void flush_destroys(ZRuntime *rt) {
 }
 
 void z_runtime_scene_changed(ZRuntime *rt) {
+    z_ai_runtime_free(rt->ai);rt->ai=z_ai_runtime_create();
     rt->timer_count = 0;
     rt->destroy_count = 0;
     rt->spawn_count = 0;
@@ -675,7 +680,8 @@ void z_runtime_update(ZRuntime *rt, float dt) {
         if (d->audio.play_on_start) {
             ZAudioPlay pl = z_audio_play_defaults();
             pl.volume = d->audio.volume; pl.loop = d->audio.loop; pl.bus = d->audio.bus;
-            d->audio.voice = z_audio_play_ex(z_audio_clip_get(d->audio.clip), pl);
+            if(d->audio.streaming){d->audio.stream=z_audio_stream_open(d->audio.clip,d->audio.loop);d->audio.voice=z_audio_stream_play(d->audio.stream,d->audio.volume,0);}
+            else d->audio.voice = z_audio_play_ex(z_audio_clip_get(d->audio.clip), pl);
         }
     }
     {   /* positional sources follow the listener (primary camera) */
@@ -693,6 +699,8 @@ void z_runtime_update(ZRuntime *rt, float dt) {
                 else z_audio_spatial(z_v2(cm.m[12], cm.m[13]), z_v2(sm.m[12], sm.m[13]), d->audio.min_dist, d->audio.max_dist, &vol, &pan);
                 z_audio_voice_set_volume(d->audio.voice, d->audio.volume * vol);
                 z_audio_voice_set_pan(d->audio.voice, pan);
+                if(three_d&&d->audio.hrtf){ZVec3 delta=z_v3_sub(z_v3(sm.m[12],sm.m[13],sm.m[14]),lpos);ZVec3 up=z_v3_norm(z_mat4_dir3(cm,z_v3(0,1,0))),back=z_v3_norm(z_mat4_dir3(cm,z_v3(0,0,1)));
+                    z_audio_voice_direction(d->audio.voice,z_v3(z_v3_dot(delta,lright),z_v3_dot(delta,up),z_v3_dot(delta,back)),true); }
             }
         }
     }
@@ -723,6 +731,7 @@ void z_runtime_update(ZRuntime *rt, float dt) {
     z_cameras_update(s, dt, rt->view_h > 0 ? (float)rt->view_w / (float)rt->view_h : 16.0f / 9.0f);
     Z_PROF("timelines") z_timelines_update(s, dt);
     flush_destroys(rt);
+    Z_PROF("AI") z_ai_runtime_update(rt->ai,s,dt,rt->time);
     Z_PROF("animation") { z_animators_update(s, dt); z_models_update(s, dt); }
     Z_PROF("particles") z_particles_update(s, dt, true);
 

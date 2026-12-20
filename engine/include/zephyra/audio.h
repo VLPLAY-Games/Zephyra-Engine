@@ -71,6 +71,53 @@ void z_audio_spatial(ZVec2 listener, ZVec2 source, float min_dist, float max_dis
  * pan to the centre, a source at the listener's side pans fully). */
 void z_audio_spatial3(ZVec3 listener, ZVec3 listener_right, ZVec3 source, float min_dist, float max_dist, float *volume, float *pan);
 
+/* Advanced mixer: control APIs are serialized on the host/control thread. The
+ * device callback consumes a bounded SPSC command queue, never locks/allocates/does I/O.
+ * Call init before starting producer threads; shutdown after stopping producers. */
+typedef struct ZAudioBusFX {
+    int parent; /* -1 master; parent index must be < this bus (cycle prevention) */
+    float gain, low_db, mid_db, high_db, reverb_send;
+} ZAudioBusFX;
+typedef struct ZAudioStats { unsigned commands_dropped, underruns; int real_voices, virtual_voices; } ZAudioStats;
+bool z_audio_bus_fx(int bus, ZAudioBusFX);
+void z_audio_reverb(float wet, float decay, float damping);
+void z_audio_snapshot(const float volumes[Z_BUS_COUNT],float seconds);
+void z_audio_voice_priority(int voice,int priority);
+void z_audio_real_voice_limit(int limit); /* 1..64; up to 256 logical voices */
+/* Listener-local direction, +X right/+Y up/-Z forward. Built-in synthetic
+ * spherical-head/pinna FIR HRTF, no measured HRIR data dependency. false = cheap pan. */
+bool z_audio_voice_direction(int voice,ZVec3 direction,bool hrtf);
+ZAudioStats z_audio_stats(void);
+/* Control-thread fence; offline mode consumes commands, device mode waits up to
+ * timeout_ms. Never call from the audio callback. False on a stalled device. */
+bool z_audio_flush(unsigned timeout_ms);
+/* Up to 8 concurrent streams, WAV PCM16 stereo/mono and OGG Vorbis. Streaming
+ * works directly from loose files or an uncompressed zpak entry. Decoders run
+ * on worker threads with a fixed 8192-frame stereo ring per stream. */
+typedef struct ZAudioStream ZAudioStream;
+ZAudioStream *z_audio_stream_open(const char *path,bool loop);
+int z_audio_stream_play(ZAudioStream *,float volume,float fade_seconds);
+bool z_audio_stream_seek(ZAudioStream *,float seconds); /* stop/flush/rebuffer/resume */
+void z_audio_stream_close(ZAudioStream *);
+size_t z_audio_stream_buffer_bytes(void);
+/* Events are immutable while instances play. Preload on the control thread.
+ * Plain-text ZAUDIOEVENT 1 assets; relative clip paths resolve to asset directory. */
+#define Z_AUDIO_EVENT_LAYERS 4
+#define Z_AUDIO_EVENT_VARIANTS 8
+typedef struct ZAudioEventLayer {
+    const ZAudioClip *clips[Z_AUDIO_EVENT_VARIANTS]; int count, bus, priority;
+    float volume, pitch_min, pitch_max;
+} ZAudioEventLayer;
+typedef struct ZAudioEvent {
+    ZAudioEventLayer layers[Z_AUDIO_EVENT_LAYERS];int count, concurrency;
+    float cooldown; uint32_t seed;
+} ZAudioEvent;
+typedef struct ZAudioEventState { double last_time;int voices[Z_AUDIO_EVENT_LAYERS*16];int count;bool started; } ZAudioEventState;
+bool z_audio_event_load(ZAudioEvent *,const char *path);
+/* gain/pitch are event parameters; returned count, not a bank-compatible handle. */
+int z_audio_event_emit(ZAudioEvent *,ZAudioEventState *,double time,float gain,float pitch);
+void z_audio_event_stop(ZAudioEventState *,float fade);
+
 /* Renders `frames` stereo frames of the current mix (used by the device thread). */
 void z_audio_mix(float *out_stereo, int frames);
 

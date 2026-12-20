@@ -184,6 +184,11 @@ int main(int argc, char **argv) {
                 }
                 ed.focus_game_tab = true;
             }
+            else if(!strcmp(autotest,"aiaudio")) {
+                z_scene_load(&ed.scene,"Assets/Main.zscene");
+                ed.view3d=true;ed.cam3.pos={18,26,40};ed.cam3.yaw=0;ed.cam3.pitch=-0.66f;
+                ed.selected=z_scene_find_name(&ed.scene,"Agent 00");ed.focus_scene_tab=true;
+            }
             else if(!strcmp(autotest,"animation3d")) {
                 z_scene_load(&ed.scene,"Assets/Main.zscene");
                 ed.view3d=true;ed.cam3.pos={0,1.5f,7};ed.cam3.yaw=0;ed.cam3.pitch=0;
@@ -376,7 +381,7 @@ int main(int argc, char **argv) {
         z_rt_bind(nullptr, w, h);
         z_renderer_clear({0.07f, 0.07f, 0.08f, 1});
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
-        if(autotest && (!strcmp(autotest,"materials")||!strcmp(autotest,"post3d")||!strcmp(autotest,"optimization")||!strcmp(autotest,"sprite2d")||!strcmp(autotest,"animation3d")) && frame_no==90) {
+        if(autotest && (!strcmp(autotest,"materials")||!strcmp(autotest,"post3d")||!strcmp(autotest,"optimization")||!strcmp(autotest,"sprite2d")||!strcmp(autotest,"animation3d")||!strcmp(autotest,"aiaudio")) && frame_no==90) {
             const char *path=getenv("ZEPHYRA_SMOKE_SCREENSHOT");
             if(path) { std::vector<unsigned char> pixels((size_t)w*h*4); glReadPixels(0,0,w,h,GL_RGBA,GL_UNSIGNED_BYTE,pixels.data()); stbi_flip_vertically_on_write(1); stbi_write_png(path,w,h,4,pixels.data(),w*4); stbi_flip_vertically_on_write(0); }
             ed.want_quit=true;

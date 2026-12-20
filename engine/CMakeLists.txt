@@ -1,4 +1,10 @@
-# Zephyra engine core: pure C11.
+# C11 public API; isolated C++ Recast/Detour implementation.
+enable_language(CXX)
+set(CMAKE_CXX_STANDARD 17)
+file(GLOB RECAST_SOURCES CONFIGURE_DEPENDS
+  ../third_party/recast/Recast/Source/*.cpp
+  ../third_party/recast/Detour/Source/*.cpp
+  ../third_party/recast/DetourCrowd/Source/*.cpp)
 add_library(zephyra STATIC
   src/core.c
   src/gl.c
@@ -10,6 +16,7 @@ add_library(zephyra STATIC
   src/physics.c
   src/graph.c
   src/script.c
+  src/audio_event.c
   src/audio.c
   src/audio_mp3.c
   src/audio_alsa.c
@@ -23,6 +30,10 @@ add_library(zephyra STATIC
   src/timeline.c
   src/lighting.c
   src/mesh.c
+  src/nav_poly.cpp
+  src/ai_runtime.c
+  src/ai.c
+  ${RECAST_SOURCES}
   src/nav.c
   src/gltf.c
   src/terrain.c
@@ -68,3 +79,5 @@ else()
   find_package(OpenGL REQUIRED)
   target_link_libraries(zephyra PUBLIC X11::X11 OpenGL::GL m ${CMAKE_DL_LIBS} Threads::Threads)
 endif()
+
+target_include_directories(zephyra PRIVATE ../third_party/recast/Recast/Include ../third_party/recast/Detour/Include ../third_party/recast/DetourCrowd/Include)

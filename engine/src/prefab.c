@@ -3,6 +3,7 @@
 
 #include "scene_internal.h"
 #include "zephyra/tilemap.h"
+#include "zephyra/audio.h"
 
 #define MAX_NEST 8
 #define MAX_KIDS 256
@@ -10,10 +11,10 @@
 static int g_depth;
 
 static const uint32_t k_groups[] = {Z_COMP_SPRITE, Z_COMP_CAMERA, Z_COMP_RIGIDBODY, Z_COMP_COLLIDER, Z_COMP_SCRIPT, Z_COMP_AUDIO,
-                                    Z_COMP_ANIMATOR, Z_COMP_UI, Z_COMP_PARTICLES, Z_COMP_TILEMAP, Z_COMP_TIMELINE, Z_COMP_LIGHT, Z_COMP_JOINT, Z_COMP_MESH, Z_COMP_COLLIDER3D, Z_COMP_BODY3D, Z_COMP_TERRAIN, Z_COMP_NAVMESH, Z_COMP_LIGHT_PROBE};
+                                    Z_COMP_ANIMATOR, Z_COMP_UI, Z_COMP_PARTICLES, Z_COMP_TILEMAP, Z_COMP_TIMELINE, Z_COMP_LIGHT, Z_COMP_JOINT, Z_COMP_MESH, Z_COMP_COLLIDER3D, Z_COMP_BODY3D, Z_COMP_TERRAIN, Z_COMP_NAVMESH, Z_COMP_LIGHT_PROBE, Z_COMP_AI};
 #define N_GROUPS ((int)(sizeof k_groups / sizeof k_groups[0]))
 static const uint32_t k_all = Z_OVR_TRANSFORM | Z_OVR_NAME | Z_OVR_ACTIVE | Z_COMP_SPRITE | Z_COMP_CAMERA | Z_COMP_RIGIDBODY | Z_COMP_COLLIDER |
-                              Z_COMP_SCRIPT | Z_COMP_AUDIO | Z_COMP_ANIMATOR | Z_COMP_UI | Z_COMP_PARTICLES | Z_COMP_TILEMAP | Z_COMP_TIMELINE | Z_COMP_LIGHT | Z_COMP_JOINT | Z_COMP_MESH | Z_COMP_COLLIDER3D | Z_COMP_BODY3D | Z_COMP_TERRAIN | Z_COMP_NAVMESH | Z_COMP_LIGHT_PROBE;
+                              Z_COMP_SCRIPT | Z_COMP_AUDIO | Z_COMP_ANIMATOR | Z_COMP_UI | Z_COMP_PARTICLES | Z_COMP_TILEMAP | Z_COMP_TIMELINE | Z_COMP_LIGHT | Z_COMP_JOINT | Z_COMP_MESH | Z_COMP_COLLIDER3D | Z_COMP_BODY3D | Z_COMP_TERRAIN | Z_COMP_NAVMESH | Z_COMP_LIGHT_PROBE | Z_COMP_AI;
 
 ZEntity z_prefab_root_of(const ZScene *s, ZEntity e) {
     for (ZEntity c = e; c; ) {
@@ -102,7 +103,7 @@ static void copy_part(ZEntityData *dst, const ZEntityData *src, uint32_t bit) {
     case Z_COMP_RIGIDBODY: dst->body = src->body; break;
     case Z_COMP_COLLIDER: dst->collider = src->collider; break;
     case Z_COMP_SCRIPT: dst->script = src->script; dst->script.started = false; break;
-    case Z_COMP_AUDIO: dst->audio = src->audio; dst->audio.started = false; dst->audio.voice = 0; break;
+    case Z_COMP_AUDIO: if(dst->audio.stream)z_audio_stream_close(dst->audio.stream);dst->audio = src->audio; dst->audio.started = false; dst->audio.voice = 0;dst->audio.stream=NULL;break;
     case Z_COMP_ANIMATOR: dst->animator = src->animator; break;
     case Z_COMP_UI: dst->ui = src->ui; dst->ui.hovered = dst->ui.pressed = false; break;
     case Z_COMP_PARTICLES: dst->particles = src->particles; dst->particles.pending_burst = 0; break;
@@ -113,6 +114,7 @@ static void copy_part(ZEntityData *dst, const ZEntityData *src, uint32_t bit) {
     case Z_COMP_BODY3D: dst->body3d = src->body3d; break;
     case Z_COMP_TERRAIN: dst->terrain = src->terrain; break;
     case Z_COMP_LIGHT_PROBE: dst->light_probe = src->light_probe; break;
+    case Z_COMP_AI: dst->ai=src->ai;break;
     case Z_COMP_NAVMESH: dst->navmesh = src->navmesh; break;
     case Z_COMP_TIMELINE: dst->timeline = src->timeline; dst->timeline.started = dst->timeline.playing = false; break;
     case Z_COMP_TILEMAP: {

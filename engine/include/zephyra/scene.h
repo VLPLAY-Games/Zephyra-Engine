@@ -1,6 +1,7 @@
 /* Zephyra Engine - scene graph / entity-component storage and scene rendering. */
 #ifndef ZEPHYRA_SCENE_H
 #define ZEPHYRA_SCENE_H
+#include "zephyra/ai_types.h"
 
 #include "zephyra/sprite2d.h"
 #include "zephyra/animation3d_types.h"
@@ -36,7 +37,8 @@ typedef enum ZComponentBit {
     Z_COMP_BODY3D = 1u << 15,
     Z_COMP_TERRAIN = 1u << 16,
     Z_COMP_NAVMESH = 1u << 17,
-    Z_COMP_LIGHT_PROBE = 1u << 18
+    Z_COMP_LIGHT_PROBE = 1u << 18,
+    Z_COMP_AI = 1u << 19
 } ZComponentBit;
 
 /* Position / rotation / scale. 2D scenes only use the first three fields. In 3D, `rotation` is the rotation around Z and
@@ -155,6 +157,8 @@ typedef struct ZAudioSource {
     int bus;                /* ZAudioBus */
     bool spatial;           /* positional: volume and pan follow the distance to the listener (the primary camera) */
     float min_dist, max_dist;
+    bool streaming, hrtf;
+    struct ZAudioStream *stream; /* runtime-owned, never serialized */
 } ZAudioSource;
 
 #define Z_CTRL_MAX_PARAMS 8
@@ -429,6 +433,7 @@ typedef struct ZEntityData {
     ZBody3D body3d;
     ZTerrain3D terrain;
     ZNavMeshSettings navmesh;
+    ZAISettings ai;
     ZLightProbe light_probe;
 } ZEntityData;
 
@@ -513,6 +518,7 @@ void z_entity_add_animator(ZEntityData *d);
 void z_entity_add_ui(ZEntityData *d, ZUIType type);
 void z_entity_add_particles(ZEntityData *d);
 void z_entity_add_collider3d(ZEntityData *d, ZShape3D shape);
+void z_entity_add_ai(ZEntityData *d);
 void z_entity_add_navmesh(ZEntityData *d);
 void z_entity_add_terrain(ZEntityData *d);
 void z_entity_add_body3d(ZEntityData *d);
