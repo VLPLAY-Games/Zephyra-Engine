@@ -93,4 +93,9 @@ target_include_directories(zephyra PRIVATE ../third_party/harfbuzz/src
   ../third_party/sheenbidi/Headers ../third_party/unibreak)
 set_source_files_properties(../third_party/harfbuzz/src/harfbuzz.cc PROPERTIES
   COMPILE_DEFINITIONS "HB_NO_SUBSET;HB_NO_MT;HB_NO_MMAP;HB_NO_OPEN;HB_NO_SETLOCALE;HB_NO_GETENV")
+# HarfBuzz's amalgamated object generates large debug sections. Keep its normal
+# optimization/feature flags and omit only debug info; other engine sources keep it.
+if(NOT MSVC AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+  set_property(SOURCE ../third_party/harfbuzz/src/harfbuzz.cc APPEND PROPERTY COMPILE_OPTIONS -g0)
+endif()
 set_source_files_properties(../third_party/sheenbidi/Source/SheenBidi.c PROPERTIES COMPILE_DEFINITIONS SB_CONFIG_UNITY)
