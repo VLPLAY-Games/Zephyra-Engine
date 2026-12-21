@@ -33,7 +33,7 @@ TYPES = {
     'texture': '.png .jpg .jpeg .bmp .tga .psd .hdr .ase .aseprite',
     'model': '.obj .gltf .glb .fbx .usd .usda .usdc .usdz',
     'audio': '.wav .ogg .mp3 .flac',
-    'scene': '.zscene', 'prefab': '.zprefab', 'material': '.zmat',
+    'scene': '.zscene', 'scene_set': '.zscenes', 'prefab': '.zprefab', 'material': '.zmat',
     'shader': '.zshader .zshadergraph .glsl .vert .frag', 'script': '.zgraph',
     'animation': '.zanim .zanim3d .zctrl', 'font': '.ttf .otf .zfont',
     'localization': '.zloc', 'atlas': '.zatlas', 'skeleton': '.zskel2d', 'timeline': '.ztimeline',
@@ -42,7 +42,7 @@ TYPES = {
 EXTENSIONS = {ext: kind for kind, exts in TYPES.items() for ext in exts.split()}
 PROFILES = {'desktop': {'max_resolution': 2048}, 'switch': {'max_resolution': 1024},
             'mobile': {'max_resolution': 512}}
-TEXT_FORMATS = {'.zscene','.zprefab','.zmat','.zshader','.zshadergraph','.zgraph','.zanim','.zanim3d',
+TEXT_FORMATS = {'.zscenes','.zscene','.zprefab','.zmat','.zshader','.zshadergraph','.zgraph','.zanim','.zanim3d',
                 '.zctrl','.zfont','.zloc','.zatlas','.zskel2d','.ztimeline','.zaudioevent','.zbt','.zinput','.zpipeline'}
 CANCEL = threading.Event()
 CANCEL_FILE = None
@@ -1182,7 +1182,7 @@ def main(argv=None):
     apply = sub.add_parser('apply-source')
     apply.add_argument('receipt')
     browser = sub.add_parser('browser')
-    browser.add_argument('action', choices=('list','move','delete','tags','duplicate','copy-in','template','create'))
+    browser.add_argument('action', choices=('list','move','delete','tags','duplicate','copy-in','template','create','history-undo','history-redo'))
     browser.add_argument('source', nargs='?', default='')
     browser.add_argument('--destination', default='')
     browser.add_argument('--tags', default='')

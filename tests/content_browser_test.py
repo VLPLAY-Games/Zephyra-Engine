@@ -21,6 +21,26 @@ class Content(unittest.TestCase):
         path.write_bytes(data.encode() if isinstance(data,str) else data);return path
     def db(self): return p.Database(self.root).scan()
     def op(self,action,source='',destination='',tags=''): b.operate(self.root,action,source,destination,tags)
+    def test_history_undo_redo_identity_and_external_conflicts(self):
+        original=self.file('Assets/a.bin','original'); self.db()
+        aid=json.loads((self.root/'Assets/a.bin.zmeta').read_text())['id']
+        self.op('move','Assets/a.bin','Assets/Folder/b.bin')
+        revision=next((self.root/'Library/content-history').iterdir()).name
+        self.op('history-undo',revision)
+        self.assertEqual(original.read_text(),'original')
+        self.assertEqual(json.loads((self.root/'Assets/a.bin.zmeta').read_text())['id'],aid)
+        self.assertFalse((self.root/'Assets/Folder/b.bin').exists())
+        self.op('history-redo',revision)
+        target=self.root/'Assets/Folder/b.bin'; target.write_text('external')
+        with self.assertRaises(p.AssetError): self.op('history-undo',revision)
+        self.assertEqual(target.read_text(),'external')
+        target.write_text('original')
+        history=self.root/'Library/content-history'/revision
+        row=next(r for r in p.load_json(history/'revision.json')['files'] if r['path']=='Assets/a.bin')
+        (history/row['before']['blob']).write_text('corrupted')
+        with self.assertRaises(p.AssetError): self.op('history-undo',revision)
+        self.assertEqual(target.read_text(),'original')
+
     def test_move_updates_paths_ids_project_settings_and_display_text(self):
         self.file('Assets/tex.png',b'pixels')
         db=self.db();aid=db.entries['Assets/tex.png']['id']

@@ -3,6 +3,7 @@
 #include "stb_image_write.h"
 
 #include "editor.h"
+#include "editor_history.h"
 #include "asset_import.h"
 
 #include <algorithm>
@@ -14,7 +15,6 @@ namespace fs = std::filesystem;
 
 Editor ed;
 
-static const size_t kMaxUndo = 100;
 static bool any_prefab_instance();
 static bool g_open_scene_popup, g_save_as_popup, g_about_popup;
 static char g_save_as_buf[256];
@@ -25,6 +25,7 @@ static void free_stack(std::vector<ZScene> &v) {
 }
 
 static void reset_history() {
+    ed_history_reset();
     free_stack(ed.undo);
     free_stack(ed.redo);
     z_scene_copy(&ed.baseline, &ed.scene);
@@ -518,6 +519,7 @@ void ed_init() {
 }
 
 void ed_shutdown() {
+    ed_history_reset();
     z_input_map_free(&ed.actions);
     z_input_system_free(&ed.input_system);
     if (ed.settings_dirty) ed_save_settings();
@@ -542,47 +544,23 @@ void ed_mark_edited() {
     if (ed.timeline_preview) return;   // the scene is a throw-away preview
     if (ed.play != PlayState::Edit) return;  // play-mode changes are discarded on stop
     ed.edit_pending = true;
+    ++ed.edit_revision;
 }
 
 void ed_commit_if_idle() {
+    if (ed.edit_pending && any_prefab_instance()) z_scene_update_overrides(&ed.scene);
+    ed_history_commit();
     if (!ed.edit_pending || ImGui::IsAnyItemActive() || ImGui::IsMouseDown(0)) return;
-    ZScene snap{};
-    z_scene_copy(&snap, &ed.baseline);
-    ed.undo.push_back(snap);
-    if (any_prefab_instance()) z_scene_update_overrides(&ed.scene);   // which parts of each instance differ from its prefab
-    if (ed.undo.size() > kMaxUndo) { z_scene_free(&ed.undo.front()); ed.undo.erase(ed.undo.begin()); }
-    free_stack(ed.redo);
-    z_scene_copy(&ed.baseline, &ed.scene);
-    ed.edit_pending = false;
-    ed.dirty = true;
+    if (any_prefab_instance()) z_scene_update_overrides(&ed.scene);
+    z_scene_copy(&ed.baseline, &ed.scene); ed.edit_pending = false; ed.dirty = true;
 }
-
 void ed_undo() {
     ed_timeline_preview_end();
-    if (ed.undo.empty() || ed.play != PlayState::Edit) return;
-    ZScene cur{};
-    z_scene_copy(&cur, &ed.scene);
-    ed.redo.push_back(cur);
-    z_scene_free(&ed.scene);
-    ed.scene = ed.undo.back();
-    ed.undo.pop_back();
-    z_scene_copy(&ed.baseline, &ed.scene);
-    ed.edit_pending = false;
-    ed.dirty = true;
+    if (ed.play == PlayState::Edit) ed_history_undo();
 }
-
 void ed_redo() {
     ed_timeline_preview_end();
-    if (ed.redo.empty() || ed.play != PlayState::Edit) return;
-    ZScene cur{};
-    z_scene_copy(&cur, &ed.scene);
-    ed.undo.push_back(cur);
-    z_scene_free(&ed.scene);
-    ed.scene = ed.redo.back();
-    ed.redo.pop_back();
-    z_scene_copy(&ed.baseline, &ed.scene);
-    ed.edit_pending = false;
-    ed.dirty = true;
+    if (ed.play == PlayState::Edit) ed_history_redo();
 }
 
 /* ------------------------------------------------------------- scene ops */
@@ -1643,8 +1621,8 @@ void ed_draw_menu_bar() {
             ImGui::EndMenu();
         }
         if (ImGui::BeginMenu("Edit")) {
-            if (ImGui::MenuItem("Undo", "Ctrl+Z", false, !ed.undo.empty())) ed_undo();
-            if (ImGui::MenuItem("Redo", "Ctrl+Y", false, !ed.redo.empty())) ed_redo();
+            if (ImGui::MenuItem("Undo", "Ctrl+Z", false, ed_history_can_undo())) ed_undo();
+            if (ImGui::MenuItem("Redo", "Ctrl+Y", false, ed_history_can_redo())) ed_redo();
             ImGui::Separator();
             bool has = z_entity_valid(&ed.scene, ed.selected);
             if (ImGui::MenuItem("Cut", "Ctrl+X", false, has)) ed_cut_selected();
@@ -1683,6 +1661,7 @@ void ed_draw_menu_bar() {
         }
         if (ImGui::BeginMenu("Window")) {
             ImGui::MenuItem("Hierarchy", nullptr, &ed.show_hierarchy);
+            ImGui::MenuItem("Scenes", nullptr, &ed.show_scenes);
             ImGui::MenuItem("Inspector", nullptr, &ed.show_inspector);
             ImGui::MenuItem("Scene", nullptr, &ed.show_scene);
             ImGui::MenuItem("Game", nullptr, &ed.show_game);

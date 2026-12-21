@@ -199,6 +199,8 @@ struct Drag {
     bool moved = false, pick_pending = false;
     ZVec3 ref_u{}, ref_v{};
     std::vector<std::pair<ZEntity, ZVec3>> others;
+    ZMat4 primary_world{};
+    std::vector<std::pair<ZEntity,ZMat4>> other_world;
 } g;
 
 // parameter along the line p0 + t*a that is closest to the ray
@@ -296,6 +298,7 @@ void begin_drag(const Cam &c, const Frame &f, H h, int axis, ImVec2 mouse, ZEnti
     ZVec3 ro, rd;
     c.ray(mouse, &ro, &rd);
     const ZTransform &t = z_entity_get(&ed.scene, e)->transform;
+    g.primary_world=z_entity_world_matrix(&ed.scene,e);
     g.start_pos = f.pos;
     g.start_scale = z_v3(t.scale.x, t.scale.y, t.scale_z);
     if (axis >= 0) {
@@ -312,6 +315,7 @@ void begin_drag(const Cam &c, const Frame &f, H h, int axis, ImVec2 mouse, ZEnti
     for (ZEntity o : ed_selection_roots()) {
         if (o == e) continue;
         g.others.push_back({o, z_entity_world_position3(&ed.scene, o)});
+        g.other_world.push_back({o,z_entity_world_matrix(&ed.scene,o)});
     }
 }
 
@@ -322,8 +326,21 @@ void update_drag(const Cam &c, ImVec2 mouse, bool snap, ZEntity e) {
     c.ray(mouse, &ro, &rd);
     if (ed.tool == Tool::Move) {
         float t = line_ray_param(g.start_pos, g.axis_w, ro, rd) - g.t0;
-        if (snap) t = roundf(t / ed.snap_move) * ed.snap_move;
+        if (snap) t = roundf(t / fmaxf(ed.snap_move,0.0001f)) * fmaxf(ed.snap_move,0.0001f);
         ZVec3 delta = z_v3_mul(g.axis_w, t);
+        if (ed.surface_snap) {
+            // Exclude selected roots and their descendants from placement picking.
+            std::vector<std::pair<ZEntity,bool>> hidden;
+            for (auto root : ed_selection_roots()) {
+                Z_SCENE_FOREACH(&ed.scene, other) if (other==root || z_entity_is_descendant(&ed.scene,other,root)) {
+                    auto *od=z_entity_get(&ed.scene,other); hidden.push_back({other,od->active}); od->active=false;
+                }
+            }
+            float distance=0;
+            auto hit=z_scene_pick_mesh(&ed.scene,ro,rd,&distance);
+            for(auto &entry:hidden)z_entity_get(&ed.scene,entry.first)->active=entry.second;
+            if(hit)delta=z_v3_sub(z_v3_add(ro,z_v3_mul(rd,distance)),g.start_pos);
+        }
         z_entity_set_world_position3(&ed.scene, e, z_v3_add(g.start_pos, delta));
         for (auto &o : g.others) z_entity_set_world_position3(&ed.scene, o.first, z_v3_add(o.second, delta));
     } else if (ed.tool == Tool::Rotate) {
@@ -332,7 +349,7 @@ void update_drag(const Cam &c, ImVec2 mouse, bool snap, ZEntity e) {
         ZVec3 dv = z_v3_sub(hit, g.start_pos);
         float ang = atan2f(z_v3_dot(dv, g.ref_v), z_v3_dot(dv, g.ref_u)), delta = (ang - g.start_angle) * Z_RAD2DEG;
         float val = g.start_val + delta;
-        if (snap) val = roundf(val / ed.snap_rot) * ed.snap_rot;
+        if (snap) val = roundf(val / fmaxf(ed.snap_rot,0.0001f)) * fmaxf(ed.snap_rot,0.0001f);
         ZTransform &t = d->transform;
         if (g.axis == 0) t.rot_x = val; else if (g.axis == 1) t.rot_y = val; else t.rotation = val;
     } else if (ed.tool == Tool::Scale) {
@@ -343,8 +360,20 @@ void update_drag(const Cam &c, ImVec2 mouse, bool snap, ZEntity e) {
             t.scale = {g.start_scale.x * f, g.start_scale.y * f}; t.scale_z = g.start_scale.z * f;
         } else {
             float k = 1.0f + (line_ray_param(g.start_pos, g.axis_w, ro, rd) - g.t0) / fmaxf(dist, 1e-3f);
-            if (snap) k = roundf(k / ed.snap_scale) * ed.snap_scale;
+            if (snap) k = roundf(k / fmaxf(ed.snap_scale,0.0001f)) * fmaxf(ed.snap_scale,0.0001f);
             if (g.axis == 0) t.scale.x = g.start_scale.x * k; else if (g.axis == 1) t.scale.y = g.start_scale.y * k; else t.scale_z = g.start_scale.z * k;
+        }
+    }
+    if(ed.tool!=Tool::Move) {
+        ZMat4 delta=z_mat4_mul(z_entity_world_matrix(&ed.scene,e),z_mat4_inverse_affine(g.primary_world));
+        for(auto &entry:g.other_world) {
+            auto *other=z_entity_get(&ed.scene,entry.first); if(!other)continue;
+            ZMat4 world=z_mat4_mul(delta,entry.second);
+            ZMat4 parent=other->parent?z_entity_world_matrix(&ed.scene,other->parent):z_mat4_identity();
+            ZVec3 pos,rot,scale;z_mat4_decompose(z_mat4_mul(z_mat4_inverse_affine(parent),world),&pos,&rot,&scale);
+            other->transform.position={pos.x,pos.y};other->transform.z=pos.z;
+            other->transform.rot_x=rot.x;other->transform.rot_y=rot.y;other->transform.rotation=rot.z;
+            other->transform.scale={scale.x,scale.y};other->transform.scale_z=scale.z;
         }
     }
     ed_mark_edited();
@@ -378,6 +407,9 @@ void panel_scene_view_3d() {
     bool open = ImGui::Begin("Scene", &ed.show_scene, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
     ImGui::PopStyleVar();
     if (!open) { ImGui::End(); return; }
+    ImGui::SetNextItemWidth(110); ImGui::Combo("##viewmode",&ed.viewport_mode,"Lit\0Wireframe\0");
+    ImGui::SameLine(); ImGui::SetNextItemWidth(110); ImGui::Combo("##quality",&ed.viewport_quality,"Low\0Medium\0High\0");
+    ImGui::SameLine(); ImGui::Checkbox("Surface snap",&ed.surface_snap);
     ImVec2 avail = ImGui::GetContentRegionAvail();
     int w = (int)avail.x, h = (int)avail.y;
     if (w < 8 || h < 8) { ImGui::End(); return; }
@@ -393,7 +425,13 @@ void panel_scene_view_3d() {
         v.history_id=UINT64_MAX;
         v.view = c.view; v.proj = c.proj; v.eye = c.eye;
         v.clear = {0.5f, 0.62f, 0.78f, 1}; v.sky = true; v.default_light = true;
-        Z_PROF("render scene 3d") z_render3d_scene(&ed.scene, &v, w, h);
+        v.wireframe = ed.viewport_mode == 1;
+        ZRenderPipeline pipeline; z_render_pipeline_init(&pipeline);
+        pipeline.settings = ed.scene.render_settings;
+        if (ed.viewport_quality < 2) { pipeline.settings.ssao=false; pipeline.settings.bloom=false; }
+        if (ed.viewport_quality == 0) { pipeline.settings.shadows=false; z_post3d_defaults(&pipeline.settings.post); pipeline.settings.post.aa=Z_AA_NONE; }
+        v.pipeline=&pipeline;
+        Z_PROF("render scene 3d") z_render3d_scene(editor_scenes_view(), &v, w, h);
     }
     int ww, wh;
     z_window_size(ed.window, &ww, &wh);

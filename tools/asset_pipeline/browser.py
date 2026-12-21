@@ -108,7 +108,7 @@ def snapshot(db):
     return expected
 
 
-def transaction(root, updates, expected=None):
+def transaction(root, updates, expected=None, record_history=True):
     updates=dict(updates)
     # Metadata created for new files must be part of the journal, including failed validation.
     for name,data in list(updates.items()):
@@ -135,7 +135,36 @@ def transaction(root, updates, expected=None):
         # Validate all references before committing. IDs and legacy paths must still resolve.
         db=Database(root).scan()
         atomic(root/'Assets/.zassets',db.manifest())
+        history_bytes=sum((journal/str(i)).stat().st_size if (journal/str(i)).is_file() else 0 for i in range(len(files)))
+        history_bytes+=sum((root/name).stat().st_size if (root/name).is_file() else 0 for name in files)
+        history_barrier=record_history and history_bytes>256*1024*1024
+        if history_barrier: record_history=False
+        if record_history:
+            revision=uuid.uuid4().hex
+            history=root/'Library/content-history'/revision
+            history.mkdir(parents=True)
+            records=[]
+            for i,name in enumerate(files):
+                before=journal/str(i); after=root/name
+                row={'path':name,'before':None,'after':None}
+                for side,path in (('before',before),('after',after)):
+                    if path.is_file():
+                        blob=f'{i}-{side}'
+                        shutil.copyfile(path,history/blob)
+                        row[side]={'blob':blob,'hash':digest(history/blob)}
+                records.append(row)
+            write_json(history/'revision.json',{'version':1,'files':records})
         write_json(journal/'journal.json',{'files':files,'committed':True})
+        if record_history:
+            print('CONTENT_HISTORY '+revision,flush=True)
+            try:
+                archives=sorted((root/'Library/content-history').iterdir(),key=lambda p:p.stat().st_mtime,reverse=True)
+                total=0
+                for archive in archives:
+                    total+=sum(p.stat().st_size for p in archive.rglob('*') if p.is_file())
+                    if total>256*1024*1024 and archive!=history: shutil.rmtree(archive)
+            except OSError: pass  # Retention failure cannot turn an already committed edit into a failed edit.
+        if history_barrier: print('CONTENT_HISTORY_BARRIER Operation exceeds the 256 MiB Undo budget',flush=True)
     except BaseException:
         if (journal/'journal.json').exists(): recover(root)
         else: shutil.rmtree(journal)
@@ -238,6 +267,34 @@ def operate(root, action, source='', destination='', tags=''):
     root=Path(root).resolve()
     with project_lock(root):
         recover(root)
+        if action in ('history-undo','history-redo'):
+            if not re.fullmatch('[0-9a-f]{32}',source): raise AssetError('Invalid history revision')
+            history=root/'Library/content-history'/source
+            revision=load_json(history/'revision.json')
+            target='before' if action=='history-undo' else 'after'
+            current='after' if target=='before' else 'before'
+            updates={}; expected={}
+            for row in revision['files']:
+                name=row['path']; path=Path(name)
+                if path.is_absolute() or '..' in path.parts or not (name.startswith('Assets/') or path.parent==Path('.') and path.suffix=='.zproject'):
+                    raise AssetError('Unsafe history path')
+                (root/path).resolve().relative_to(root)
+                if name=='Assets/.zassets': continue
+                actual=digest(root/name) if (root/name).exists() else None
+                wanted=row[current]['hash'] if row[current] else None
+                if actual!=wanted: raise AssetError('File changed outside this command: '+name)
+                expected[name]=actual
+                blob=row[target]
+                if blob:
+                    if not re.fullmatch(r'[0-9]+-(before|after)',blob['blob']): raise AssetError('Unsafe history blob')
+                    file=history/blob['blob']
+                    if digest(file)!=blob['hash']: raise AssetError('Corrupted history blob')
+                    updates[name]=file.read_bytes()
+                else: updates[name]=None
+            manifest=root/'Assets/.zassets'
+            expected['Assets/.zassets']=digest(manifest) if manifest.exists() else None
+            transaction(root,updates,expected,False)
+            return
         db=Database(root).scan()
         expected=snapshot(db)
         removing=[n for n in db.entries if action=='delete' and (n==source or n.startswith(source+'/'))]
@@ -341,7 +398,7 @@ def operate(root, action, source='', destination='', tags=''):
 
 def main():
     p=argparse.ArgumentParser(); p.add_argument('--project',required=True)
-    p.add_argument('action',choices=['list','move','delete','tags','duplicate','copy-in','template','create']); p.add_argument('source',nargs='?',default='')
+    p.add_argument('action',choices=['list','move','delete','tags','duplicate','copy-in','template','create','history-undo','history-redo']); p.add_argument('source',nargs='?',default='')
     p.add_argument('--destination',default=''); p.add_argument('--tags',default='')
     a=p.parse_args()
     try: operate(a.project,a.action,a.source,a.destination,a.tags); return 0

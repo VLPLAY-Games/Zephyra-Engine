@@ -44,6 +44,7 @@ struct Editor {
 
     // Document
     ZScene scene{};
+    uint64_t edit_revision = 0;
     ZScene baseline{};            // scene state at the last undo commit
     std::vector<ZScene> undo, redo;
     bool edit_pending = false;    // an edit happened this frame; commit when idle
@@ -68,6 +69,8 @@ struct Editor {
     TileTool tile_tool = TileTool::Paint;
     bool show_lighting = true;
     bool show_grid = true, show_gizmos = true, snap = false;
+    bool surface_snap = false;
+    int viewport_mode = 0, viewport_quality = 2;
     float snap_move = 0.25f, snap_rot = 15.0f, snap_scale = 0.1f;
     ZRenderTarget scene_rt{}, game_rt{};
     bool focus_game_tab = false, focus_scene_tab = false, focus_graph_tab = false;
@@ -113,6 +116,7 @@ struct Editor {
     std::vector<std::string> pending_logs;   // lines from the build thread, flushed on the UI thread
 
     // Panels
+    bool show_scenes = false;
     bool show_hierarchy = true, show_inspector = true, show_scene = true, show_game = true,
          show_content = true, show_console = true, show_stats = false, show_demo = false;
     bool reset_layout = false;
@@ -271,3 +275,15 @@ bool ed_open_material(const std::string &path);
 
 bool panel_material_dirty();
 void panel_material_close_document();
+
+void panel_scenes();
+void editor_scenes_sync();
+void editor_scenes_shutdown();
+
+uint64_t editor_scenes_active();
+void editor_scenes_activate(uint64_t id);
+
+const ZScene *editor_scenes_view();
+
+bool editor_scenes_documents_clean();
+void editor_scenes_content_changed(const std::string &from, const std::string &to);

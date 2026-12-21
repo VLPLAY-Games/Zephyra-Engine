@@ -148,10 +148,54 @@ static void texture_picker(ZSprite *sp) {
     ImGui::Dummy(ImVec2(0, 2));
 }
 
+// Multi-edit assigns only the field the user changes; mixed values never overwrite peers on selection.
+static bool multi_inspector() {
+    auto entities = ed_selection();
+    std::vector<ZEntityData *> values;
+    for (auto e : entities) if (auto *d = z_entity_get(&ed.scene,e)) values.push_back(d);
+    if (values.size() < 2) return false;
+    ImGui::Text("%zu selected objects", values.size());
+    auto field = [&](const char *label, auto address, float step) {
+        float value = *address(values[0]); bool mixed=false;
+        for (auto *d : values) mixed |= *address(d) != value;
+        if (mixed) ImGui::PushItemFlag(ImGuiItemFlags_MixedValue,true);
+        if (ImGui::DragFloat(label,&value,step,0,0,"%.3f")) {
+            for (auto *d : values) *address(d)=value;
+            ed_mark_edited();
+        }
+        if (mixed && ImGui::IsItemHovered()) ImGui::SetTooltip("Mixed values");
+        if (mixed) ImGui::PopItemFlag();
+    };
+    bool active=values[0]->active,mixed=false;
+    for(auto *d:values) mixed|=d->active!=active;
+    if(mixed) ImGui::PushItemFlag(ImGuiItemFlags_MixedValue,true);
+    if(ImGui::Checkbox("Active",&active)) { for(auto *d:values)d->active=active; ed_mark_edited(); }
+    if(mixed)ImGui::PopItemFlag();
+    if(ImGui::CollapsingHeader("Transform",ImGuiTreeNodeFlags_DefaultOpen)) {
+        field("Position X",[](ZEntityData*d){return &d->transform.position.x;},.02f);
+        field("Position Y",[](ZEntityData*d){return &d->transform.position.y;},.02f);
+        field("Position Z",[](ZEntityData*d){return &d->transform.z;},.02f);
+        field("Rotation X",[](ZEntityData*d){return &d->transform.rot_x;},.5f);
+        field("Rotation Y",[](ZEntityData*d){return &d->transform.rot_y;},.5f);
+        field("Rotation Z",[](ZEntityData*d){return &d->transform.rotation;},.5f);
+        field("Scale X",[](ZEntityData*d){return &d->transform.scale.x;},.01f);
+        field("Scale Y",[](ZEntityData*d){return &d->transform.scale.y;},.01f);
+        field("Scale Z",[](ZEntityData*d){return &d->transform.scale_z;},.01f);
+    }
+    uint32_t common=~0u; for(auto*d:values)common&=d->mask;
+    if(common&Z_COMP_MESH) {
+        field("Metallic",[](ZEntityData*d){return &d->mesh.metallic;},.01f);
+        field("Roughness",[](ZEntityData*d){return &d->mesh.roughness;},.01f);
+    }
+    ImGui::TextDisabled("Shared components: 0x%08x",common);
+    return true;
+}
+
 void panel_inspector() {
     if (!ed.show_inspector) return;
     if (!ImGui::Begin("Inspector", &ed.show_inspector)) { ImGui::End(); return; }
 
+    if (multi_inspector()) { ImGui::End(); return; }
     ZEntityData *d = z_entity_get(&ed.scene, ed.selected);
     if (!d) {
         ImVec2 sz = ImGui::GetContentRegionAvail();
@@ -169,7 +213,7 @@ void panel_inspector() {
     ImGui::SetNextItemWidth(-FLT_MIN);
     ImGui::InputText("##name", d->name, sizeof d->name);
     if (ImGui::IsItemEdited()) ed_mark_edited();
-    ImGui::TextDisabled("ID %u", ed.selected & 0xFFFFF);
+    ImGui::TextDisabled("ID %llu", (unsigned long long)d->persistent_id);
     g_insp = d;
     ZEntity inst_root = z_prefab_root_of(&ed.scene, ed.selected);
     if (inst_root) {

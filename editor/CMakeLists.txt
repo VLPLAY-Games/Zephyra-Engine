@@ -17,6 +17,8 @@ endif()
 add_executable(zephyra_editor
   src/main.cpp
   src/asset_import.cpp
+  src/panel_scenes.cpp
+  src/editor_history.cpp
   src/editor.cpp
   src/build.cpp
   src/hub.cpp

@@ -43,3 +43,5 @@
 #include "zephyra/scene_opt.h"
 #include "zephyra/texture_stream.h"
 #endif
+
+#include "zephyra/scene_stream.h"

@@ -419,6 +419,8 @@ typedef struct ZBody3D {
 } ZBody3D;
 
 typedef struct ZEntityData {
+    uint64_t persistent_id; /* serialized identity, independent of slot/generation */
+    uint64_t prefab_source_id; /* identity in the originating prefab */
     uint32_t gen;       /* current generation of this slot */
     bool alive;
     bool active;
@@ -453,6 +455,7 @@ typedef struct ZEntityData {
 
 typedef struct ZScene {
     char name[64];
+    uint64_t next_persistent_id;
     ZEntityData *slots;
     int count, capacity;      /* slots in use / allocated */
     int *free_list;
@@ -471,6 +474,8 @@ void z_scene_clear(ZScene *s);
 void z_scene_copy(ZScene *dst, const ZScene *src);   /* deep copy; dst is (re)initialised */
 
 ZEntity z_entity_create(ZScene *s, const char *name, ZEntity parent);
+ZEntity z_scene_find_id(const ZScene *s, uint64_t id);
+size_t z_scene_memory_usage(const ZScene *s);
 ZEntity z_scene_find_name(const ZScene *s, const char *name);   /* first live entity with this name */
 int     z_scene_find_tag(const ZScene *s, const char *tag, ZEntity *out, int max);   /* entities with this tag */
 ZEntity z_entity_duplicate(ZScene *s, ZEntity e);    /* deep (children included) */
@@ -551,6 +556,7 @@ ZVec2 z_entity_sprite_size(const ZScene *s, ZEntity e);
 bool z_entity_sprite_bounds(const ZScene *s, ZEntity e, ZRect *bounds);
 
 /* Prefabs: reusable entity trees stored as .zprefab (scene format with one root). */
+bool z_prefab_variant_save(ZScene *s, ZEntity root, const char *path);
 bool    z_prefab_save(const ZScene *s, ZEntity root, const char *path);
 /* Instantiates the prefab below `parent`; the new root remembers its source in .prefab. */
 ZEntity z_prefab_instantiate(ZScene *dst, const char *path, ZEntity parent);

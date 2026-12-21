@@ -15,12 +15,12 @@ char graph_path[256]="Assets/Materials/NewShader.zshadergraph";
 char glsl_path[256]="Assets/Materials/NewShader.glsl";
 char glsl[65536]="void zMaterialVertex(inout vec3 position,inout vec3 normal,vec2 uv){}\nvoid zMaterialSurface(ZMInput i,inout ZMSurface m){}\n";
 std::string message;
-std::vector<ZMaterialGraph> undo_stack,redo_stack;
+
 int selected=-1,link_source=-1,drag_node=-1;
 ImVec2 pan(30,40),popup_position; float zoom=1; bool fit_graph=true;
 ZScene preview{}; ZRenderTarget target{}; ZEntity sphere=0;
 uint64_t preview_source_hash=0,preview_material_hash=0;
-void snapshot() { undo_stack.push_back(graph); if(undo_stack.size()>64) undo_stack.erase(undo_stack.begin()); redo_stack.clear(); dirty=true; }
+void snapshot() { dirty=true; }
 void unique_paths() {
     for(int i=1;i<10000;i++) {
         std::string base="Assets/Materials/Material_"+std::to_string(i);
@@ -51,8 +51,8 @@ bool save_all() {
     if(!directory_for(asset_path)||!z_material_save(&material,asset_path)) { message="Cannot save material. Check property ranges and the destination."; return false; }
     dirty=false; message="Saved material and shader."; z_render3d_reload_materials(); ed_rescan_assets(true); return true;
 }
-void undo() { if(undo_stack.empty()) return; redo_stack.push_back(graph); graph=undo_stack.back(); undo_stack.pop_back(); dirty=true; }
-void redo() { if(redo_stack.empty()) return; undo_stack.push_back(graph); graph=redo_stack.back(); redo_stack.pop_back(); dirty=true; }
+void undo() { ed_undo(); }
+void redo() { ed_redo(); }
 ImVec2 node_min(ImVec2 origin,const ZMaterialNode &n) { return ImVec2(origin.x+pan.x+n.x*zoom,origin.y+pan.y+n.y*zoom); }
 float node_height(const ZMaterialNode &n) { return (42+std::max(1,z_material_node_def(n.type)->inputs)*24)*zoom; }
 ImVec2 pin(ImVec2 origin,const ZMaterialNode &n,bool output,int input=0) { auto p=node_min(origin,n); return ImVec2(p.x+(output?190*zoom:0),p.y+(38+input*24)*zoom); }
@@ -130,7 +130,7 @@ void canvas() {
 }
 void node_properties() {
     ZMaterialNode *n=z_material_graph_node(&graph,selected); if(!n) { ImGui::TextWrapped("Drag an output pin to an input. Alt-click an input to disconnect. MMB pans; wheel zooms. Delete removes a node."); return; }
-    ImGui::SeparatorText(z_material_node_def(n->type)->name); ZMaterialGraph before=graph; bool changed=false;
+    ImGui::SeparatorText(z_material_node_def(n->type)->name);  bool changed=false;
     if(n->type==ZMN_CONSTANT||n->type==ZMN_PARAMETER) changed|=ImGui::DragFloat4("RGBA",n->value,0.01f);
     if(n->type==ZMN_PARAMETER) { changed|=ImGui::InputText("Label",n->name,sizeof n->name); changed|=ImGui::SliderInt("Slot",&n->slot,0,15); }
     if(n->type==ZMN_TEXTURE) { changed|=ImGui::SliderInt("Texture Slot",&n->slot,0,3); changed|=ImGui::Checkbox("Decode sRGB",&n->srgb); }
@@ -149,7 +149,7 @@ void node_properties() {
         }
         ImGui::PopID();
     }
-    if(changed) { undo_stack.push_back(before); if(undo_stack.size()>64) undo_stack.erase(undo_stack.begin()); redo_stack.clear(); dirty=true; }
+    if(changed) { dirty=true; }
 }
 void properties() {
     bool changed=false; changed|=ImGui::InputText("Name",material.name,sizeof material.name);
@@ -229,7 +229,7 @@ bool ed_open_material(const std::string &path) {
         if(material.shader_kind==Z_MATERIAL_GRAPH) { snprintf(graph_path,256,"%s",material.shader); if(!z_material_graph_load(&graph,graph_path,error)) message=error; }
         if(material.shader_kind==Z_MATERIAL_GLSL) { snprintf(glsl_path,256,"%s",material.shader); load_glsl(glsl_path); }
     }
-    fit_graph=true; undo_stack.clear(); redo_stack.clear(); dirty=false; selected=-1; ed.show_material=true; return true;
+    fit_graph=true;  dirty=false; selected=-1; ed.show_material=true; return true;
 }
 void panel_material() {
     if(!ed.show_material) return;
@@ -237,11 +237,11 @@ void panel_material() {
     const char *smoke=getenv("ZEPHYRA_AUTOTEST");
     if(smoke&&!strcmp(smoke,"materials")) { ImGui::SetNextWindowPos(ImVec2(15,55),ImGuiCond_Always); ImGui::SetNextWindowSize(ImVec2(1650,880),ImGuiCond_Always); }
     if(!ImGui::Begin("Material / Shader Graph",&ed.show_material,ImGuiWindowFlags_NoScrollbar)) { ImGui::End(); return; }
-    if(ImGui::Button("New")&&(!dirty||save_all())) { z_material_defaults(&material); material.shader_kind=Z_MATERIAL_GRAPH; z_material_graph_init(&graph,"Shader"); undo_stack.clear(); redo_stack.clear(); selected=-1; dirty=true; message.clear(); fit_graph=true;
+    if(ImGui::Button("New")&&(!dirty||save_all())) { z_material_defaults(&material); material.shader_kind=Z_MATERIAL_GRAPH; z_material_graph_init(&graph,"Shader");  selected=-1; dirty=true; message.clear(); fit_graph=true;
         unique_paths(); }
     ImGui::SameLine(); if(ImGui::Button("Save All")) save_all(); ImGui::SameLine(); if(ImGui::Button("Open Material")) ed_open_material(asset_path);
     ImGui::SameLine(); if(ImGui::Button("Open Graph")) ed_open_material(graph_path); ImGui::SameLine(); if(ImGui::Button("Undo")) undo(); ImGui::SameLine(); if(ImGui::Button("Redo")) redo(); ImGui::SameLine(); if(ImGui::Button("Frame All")) fit_graph=true;
-    if(ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows)&&ImGui::GetIO().KeyCtrl&&!ImGui::GetIO().WantTextInput) { if(ImGui::IsKeyPressed(ImGuiKey_S)) save_all(); if(ImGui::IsKeyPressed(ImGuiKey_Z)) undo(); if(ImGui::IsKeyPressed(ImGuiKey_Y)) redo(); }
+    if(ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows)&&ImGui::GetIO().KeyCtrl&&!ImGui::GetIO().WantTextInput) { if(ImGui::IsKeyPressed(ImGuiKey_S)) save_all(); }
     if(dirty) { ImGui::SameLine(); ImGui::TextColored(ImVec4(1,0.8f,0.25f,1),"Unsaved"); }
     ImGui::InputText("Material Asset",asset_path,sizeof asset_path);
     if(material.shader_kind==Z_MATERIAL_GRAPH) ImGui::InputText("Graph Asset",graph_path,sizeof graph_path);
@@ -272,6 +272,30 @@ bool panel_material_dirty() { return dirty; }
 void panel_material_close_document() {
     ed.show_material = false;
     dirty = false;
-    undo_stack.clear();
-    redo_stack.clear();
+}
+
+// Authoring-only snapshot used by the shared editor transaction history.
+namespace {
+struct MaterialDocument {
+    ZMaterialGraph graph;
+    ZMaterial material;
+    bool initialized;
+    char asset_path[256], graph_path[256], glsl_path[256], glsl[65536];
+};
+}
+std::vector<unsigned char> panel_material_capture() {
+    MaterialDocument d{};
+    d.graph=graph; d.material=material; d.initialized=initialized;
+    memcpy(d.asset_path,asset_path,sizeof asset_path); memcpy(d.graph_path,graph_path,sizeof graph_path);
+    memcpy(d.glsl_path,glsl_path,sizeof glsl_path); memcpy(d.glsl,glsl,sizeof glsl);
+    const auto *p=reinterpret_cast<const unsigned char *>(&d);
+    return {p,p+sizeof d};
+}
+void panel_material_restore(const std::vector<unsigned char> &bytes) {
+    if(bytes.size()!=sizeof(MaterialDocument)) return;
+    MaterialDocument d; memcpy(&d,bytes.data(),sizeof d);
+    graph=d.graph; material=d.material; initialized=d.initialized;
+    memcpy(asset_path,d.asset_path,sizeof asset_path); memcpy(graph_path,d.graph_path,sizeof graph_path);
+    memcpy(glsl_path,d.glsl_path,sizeof glsl_path); memcpy(glsl,d.glsl,sizeof glsl);
+    dirty=initialized; selected=-1; ed.show_material=initialized;
 }

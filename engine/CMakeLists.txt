@@ -59,6 +59,7 @@ add_library(zephyra STATIC
   src/sprite2d.c
   src/skeleton2d.c
   src/renderer.c
+  src/scene_stream.cpp
   src/scene.c
   src/prefab.c)
 

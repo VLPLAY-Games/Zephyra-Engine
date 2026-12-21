@@ -30,6 +30,13 @@ ZEntity z_prefab_root_of(const ZScene *s, ZEntity e) {
 static bool proto_of(const ZScene *s, ZEntity e, const ZScene **ps, ZEntity *pe) {
     ZEntity root = z_prefab_root_of(s, e);
     if (!root) return false;
+    const ZEntityData *entity = z_entity_get_const(s, e);
+    const ZScene *identified = z_prefab_scene(z_entity_get_const(s, root)->prefab);
+    if (identified && entity->prefab_source_id) {
+        ZEntity match = z_scene_find_id(identified, entity->prefab_source_id);
+        if (!match) return false;
+        *ps = identified; *pe = match; return true;
+    }
     int idx[64], n = 0;
     for (ZEntity cur = e; cur != root;) {
         ZEntity p = z_entity_get_const(s, cur)->parent;
@@ -54,7 +61,7 @@ static bool proto_of(const ZScene *s, ZEntity e, const ZScene **ps, ZEntity *pe)
 }
 
 static bool same_transform(const ZTransform *a, const ZTransform *b) {
-    return a->position.x == b->position.x && a->position.y == b->position.y && a->rotation == b->rotation && a->scale.x == b->scale.x && a->scale.y == b->scale.y;
+    return a->position.x == b->position.x && a->position.y == b->position.y && a->rotation == b->rotation && a->scale.x == b->scale.x && a->scale.y == b->scale.y && a->z == b->z && a->rot_x == b->rot_x && a->rot_y == b->rot_y && a->scale_z == b->scale_z;
 }
 
 uint32_t z_prefab_diff(const ZScene *s, ZEntity e) {
@@ -158,6 +165,18 @@ void z_prefab_clear_overrides(ZScene *s, ZEntity root) {
 
 /* ------------------------------------------------------------ instantiation */
 
+static const char *loading_paths[MAX_NEST];
+static int loading_count;
+static void source_ids(ZScene *dst, ZEntity e, const ZScene *src, ZEntity proto) {
+    ZEntityData *d = z_entity_get(dst, e);
+    const ZEntityData *p = z_entity_get_const(src, proto);
+    d->prefab_source_id = p->persistent_id;
+    ZEntity a = d->first_child, b = p->first_child;
+    while (a && b) {
+        source_ids(dst, a, src, b);
+        a = z_entity_get(dst, a)->next_sibling; b = z_entity_get_const(src, b)->next_sibling;
+    }
+}
 static ZEntity instantiate(ZScene *s, const char *path, ZEntity parent);
 
 static void collect_nested(const ZScene *s, ZEntity e, ZEntity *out, int *n) {
@@ -168,9 +187,13 @@ static void collect_nested(const ZScene *s, ZEntity e, ZEntity *out, int *n) {
 }
 
 static ZEntity instantiate(ZScene *s, const char *path, ZEntity parent) {
+    if (loading_count >= MAX_NEST) return Z_NULL_ENTITY;
+    for (int i = 0; i < loading_count; ++i) if (!strcmp(loading_paths[i], path)) return Z_NULL_ENTITY;
     const ZScene *proto = z_prefab_scene(path);
     if (!proto || !proto->root_first) { Z_ERROR("Prefab '%s' cannot be loaded", path); return Z_NULL_ENTITY; }
     ZEntity e = z_entity_copy_tree(s, proto, proto->root_first, parent);
+    source_ids(s, e, proto, proto->root_first);
+    loading_paths[loading_count++] = path;
     ZEntityData *d = z_entity_get(s, e);
     snprintf(d->prefab, sizeof d->prefab, "%s", path);
     d->override_mask = 0;
@@ -179,6 +202,7 @@ static ZEntity instantiate(ZScene *s, const char *path, ZEntity parent) {
     int n = 0;
     collect_nested(s, e, nested, &n);
     for (int i = 0; i < n; i++) z_prefab_refresh(s, nested[i], true);
+    --loading_count;
     return e;
 }
 
@@ -192,6 +216,7 @@ static void merge(ZScene *s, ZEntity old, ZEntity nw, bool keep, bool is_root) {
     ZEntityData od = *z_entity_get(s, old);   /* by value: creating entities below may move the slot array */
     uint32_t m = od.override_mask;
     ZEntityData *nd = z_entity_get(s, nw);
+    nd->persistent_id = od.persistent_id;
     if (is_root) nd->transform = od.transform;
     if (keep) {
         uint32_t bits[3 + N_GROUPS] = {Z_OVR_TRANSFORM, Z_OVR_NAME, Z_OVR_ACTIVE};
@@ -204,8 +229,16 @@ static void merge(ZScene *s, ZEntity old, ZEntity nw, bool keep, bool is_root) {
     int no = 0, nn = 0;
     for (ZEntity c = od.first_child; c && no < MAX_KIDS; c = z_entity_get_const(s, c)->next_sibling) oc[no++] = c;
     for (ZEntity c = z_entity_get_const(s, nw)->first_child; c && nn < MAX_KIDS; c = z_entity_get_const(s, c)->next_sibling) nc[nn++] = c;
-    for (int i = 0; i < no && i < nn; i++) merge(s, oc[i], nc[i], keep, false);
-    if (keep) for (int i = nn; i < no; i++) z_entity_copy_tree(s, s, oc[i], nw);   /* children the user added to the instance */
+    for (int i = 0; i < no; ++i) {
+        const ZEntityData *old_child = z_entity_get_const(s, oc[i]);
+        ZEntity match = Z_NULL_ENTITY;
+        if (old_child->prefab_source_id) {
+            for (int j = 0; j < nn; ++j)
+                if (z_entity_get_const(s, nc[j])->prefab_source_id == old_child->prefab_source_id) { match = nc[j]; break; }
+        } else if (i < nn) match = nc[i]; /* legacy scenes without source IDs */
+        if (match) merge(s, oc[i], match, keep, false);
+        else if (keep && !old_child->prefab_source_id) z_entity_copy_tree(s, s, oc[i], nw);
+    }   /* children the user added to the instance */
 }
 
 ZEntity z_prefab_refresh(ZScene *s, ZEntity root, bool keep) {

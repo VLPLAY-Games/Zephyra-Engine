@@ -1,5 +1,6 @@
 // Zephyra Editor entry point.
 #include "editor.h"
+#include "editor_history.h"
 #include "asset_import.h"
 #include "content_browser.h"
 #include "content_preview.h"
@@ -43,6 +44,7 @@ static void build_default_layout(ImGuiID dock) {
     right = ImGui::DockBuilderSplitNode(center, ImGuiDir_Right, 0.22f, nullptr, &center);
     bottom = ImGui::DockBuilderSplitNode(center, ImGuiDir_Down, 0.29f, nullptr, &center);
     ImGui::DockBuilderDockWindow("Hierarchy", left);
+    ImGui::DockBuilderDockWindow("Scenes", left);
     ImGui::DockBuilderDockWindow("Inspector", right);
     ImGui::DockBuilderDockWindow("Scene", center);
     ImGui::DockBuilderDockWindow("Game", center);
@@ -354,7 +356,32 @@ int main(int argc, char **argv) {
                 content_browser_cancel();
             ImGui::End();
         } else {
+            ed_history_begin_frame();
             ed_update_game_input();
+            if(autotest && !strcmp(autotest,"editing") && frame_no>35) {
+                static int step=0; static uint64_t entity_id=0; static float x=0;
+                if(step==0) {
+                    auto e=ed.scene.root_first;
+                    if(!e)e=z_entity_create(&ed.scene,"History smoke",0);
+                    auto *d=z_entity_get(&ed.scene,e); entity_id=d->persistent_id; x=d->transform.position.x;
+                    d->transform.position.x=x+3; ed.selected=e; ed_mark_edited();
+                } else if(step==1) ed_undo();
+                else if(step==2) {
+                    auto *d=z_entity_get(&ed.scene,z_scene_find_id(&ed.scene,entity_id));
+                    if(!d || fabsf(d->transform.position.x-x)>.001f) { Z_ERROR("Editor history smoke: undo failed"); return 2; }
+                    ed_redo();
+                } else if(step==3) {
+                    auto *d=z_entity_get(&ed.scene,z_scene_find_id(&ed.scene,entity_id));
+                    if(!d || fabsf(d->transform.position.x-x-3)>.001f) { Z_ERROR("Editor history smoke: redo failed"); return 2; }
+                    Z_INFO("Editor history smoke: undo/redo passed");
+                } else if(step==4) {
+                    auto cube=z_entity_create(&ed.scene,"Multi-edit cube",0);
+                    z_entity_add_mesh(z_entity_get(&ed.scene,cube),"primitive:cube");
+                    z_entity_get(&ed.scene,cube)->transform.position.x=2;
+                    ed.selected=cube; ed.multi_for=cube; ed.multi={ed.scene.root_first}; ed.view3d=true; ed_mark_edited();
+                }
+                ++step;
+            }
             if (autotest && !strcmp(autotest, "play") && (frame_no == 100 || frame_no == 118))
                 ed.game_input.key_pressed[Z_KEY_E] = true;
             if (autotest && !strcmp(autotest, "play") && frame_no > 60 && frame_no < 140)
@@ -386,6 +413,7 @@ int main(int argc, char **argv) {
             ImGui::End();
             first_frame = false;
 
+            panel_scenes();
             panel_hierarchy();
             panel_inspector();
             panel_scene_view();
@@ -406,6 +434,7 @@ int main(int argc, char **argv) {
 
             ed_draw_status_bar(status_h);
             ed_commit_if_idle();
+            editor_scenes_sync();
         }
 
         char title[256];
@@ -426,7 +455,7 @@ int main(int argc, char **argv) {
         if (autotest &&
             (!strcmp(autotest, "materials") || !strcmp(autotest, "post3d") || !strcmp(autotest, "optimization") ||
              !strcmp(autotest, "sprite2d") || !strcmp(autotest, "animation3d") || !strcmp(autotest, "aiaudio") ||
-             !strcmp(autotest, "runtimeui") || !strcmp(autotest, "assetimport") || !strcmp(autotest, "content")) &&
+             !strcmp(autotest, "runtimeui") || !strcmp(autotest, "assetimport") || !strcmp(autotest, "content") || !strcmp(autotest,"editing")) &&
             frame_no == 90) {
             const char *path = getenv("ZEPHYRA_SMOKE_SCREENSHOT");
             if (path) {
@@ -446,6 +475,7 @@ int main(int argc, char **argv) {
     content_preview_shutdown();
     panel_material_shutdown();
     asset_import_shutdown();
+    editor_scenes_shutdown();
     ed_shutdown();
     ImGui_ImplOpenGL3_Shutdown();
     ImGui::DestroyContext();

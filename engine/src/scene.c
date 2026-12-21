@@ -10,6 +10,7 @@
 
 #include <stdarg.h>
 #include <stdio.h>
+#include <inttypes.h>
 
 #define INDEX_MASK 0xFFFFFu
 
@@ -27,6 +28,7 @@ void z_scene_free(ZScene *s) {
     z_anim3d_scene_free(s);
     for (int i = 0; i < s->count; i++) {
         if(s->slots[i].audio.stream)z_audio_stream_close(s->slots[i].audio.stream);
+        if(s->slots[i].audio.voice)z_audio_stop(s->slots[i].audio.voice);
         z_free(s->slots[i].tilemap.tiles);
     }
     z_free(s->slots);
@@ -119,6 +121,7 @@ ZEntity z_entity_create(ZScene *s, const char *name, ZEntity parent) {
     uint32_t gen = d->gen;
     memset(d, 0, sizeof *d);
     d->gen = gen;
+    d->persistent_id = ++s->next_persistent_id;
     d->alive = d->active = true;
     snprintf(d->name, sizeof d->name, "%s", name ? name : "Entity");
     d->transform = (ZTransform){{0, 0}, 0, {1, 1}, 0, 0, 0, 1};
@@ -159,6 +162,7 @@ ZEntity z_entity_copy_tree(ZScene *dst, const ZScene *src, ZEntity src_root, ZEn
     ZEntityData copy = *sd;   /* dst slots may move while creating (dst can be src) */
     ZEntity e = z_entity_create(dst, copy.name, dst_parent);
     ZEntityData *d = z_entity_get(dst, e);
+    d->prefab_source_id = copy.prefab_source_id;
     d->active = copy.active; d->mask = copy.mask; d->transform = copy.transform;
     d->sprite = copy.sprite; d->camera = copy.camera; d->body = copy.body; d->collider = copy.collider;
     d->script = copy.script; d->script.started = false;
@@ -189,6 +193,20 @@ ZEntity z_entity_copy_tree(ZScene *dst, const ZScene *src, ZEntity src_root, ZEn
     for (ZEntity c = copy.first_child; c; c = z_entity_get_const(src, c)->next_sibling)
         z_entity_copy_tree(dst, src, c, e);
     return e;
+}
+
+size_t z_scene_memory_usage(const ZScene *s) {
+    size_t n = sizeof(*s) + sizeof(ZEntityData) * (size_t)s->capacity + sizeof(int) * (size_t)s->free_capacity;
+    for (int i = 0; i < s->count; ++i) if (s->slots[i].tilemap.tiles)
+        n += sizeof(int16_t) * (size_t)s->slots[i].tilemap.width * (size_t)s->slots[i].tilemap.height;
+    return n;
+}
+
+ZEntity z_scene_find_id(const ZScene *s, uint64_t id) {
+    if (!s || !id) return Z_NULL_ENTITY;
+    for (int i = 0; i < s->count; ++i)
+        if (s->slots[i].alive && s->slots[i].persistent_id == id) return z_entity_handle(&s->slots[i], i);
+    return Z_NULL_ENTITY;
 }
 
 ZEntity z_scene_find_name(const ZScene *s, const char *name) {
@@ -879,6 +897,7 @@ static void write_entity(Out *o, const ZScene *s, ZEntity e, int parent_id, int 
     const ZEntityData *d = z_entity_get_const(s, e);
     int id = (*next_id)++;
     out_printf(o, "entity %d %d %d \"%s\"\n", id, parent_id, d->active, d->name);
+    out_printf(o, "identity %" PRIu64 " %" PRIu64 "\n", d->persistent_id, d->prefab_source_id);
     if (d->tag[0]) out_printf(o, "tag \"%s\"\n", d->tag);
     if (d->transform.z != 0 || d->transform.rot_x != 0 || d->transform.rot_y != 0 || (d->transform.scale_z != 1 && d->transform.scale_z != 0))
         out_printf(o, "transform3 %g %g %g %g\n", d->transform.z, d->transform.rot_x, d->transform.rot_y, d->transform.scale_z);
@@ -904,6 +923,7 @@ bool z_scene_save(const ZScene *s, const char *path) {
     FILE *f = fopen(path, "wb");
     if (!f) { Z_ERROR("Cannot write scene '%s'", path); return false; }
     fprintf(f, "ZSCENE 1\nscene \"%s\"\n", s->name);
+    fprintf(f,"sceneidentity %" PRIu64 "\n",s->next_persistent_id);
     const ZLighting3D *l = &s->lighting3d;
     fprintf(f, "lighting3d %.9g %.9g %d %d %.9g %.9g %.9g %d %.9g %.9g %.9g %.9g \"%s\"\n",
             l->environment_intensity, l->environment_rotation, l->environment_sky, l->ssao, l->ssao_radius, l->ssao_bias, l->ssao_strength,
@@ -948,23 +968,35 @@ static bool read_quoted(const char *line, char *out, size_t cap) {
     return true;
 }
 
-bool z_scene_load(ZScene *s, const char *path) {
-    char *text = z_read_file(path, NULL);
-    if (!text) { Z_ERROR("Cannot read scene '%s'", path); return false; }
+void z_scene_prepared_free(ZScene *s) {
+    /* Prepared scenes own only CPU entity/tile buffers; no runtime caches or voices. */
+    for (int i = 0; i < s->count; ++i) z_free(s->slots[i].tilemap.tiles);
+    z_free(s->slots); z_free(s->free_list); memset(s, 0, sizeof *s);
+}
+
+static int compare_identity(const void *a,const void *b) {
+    uint64_t x=*(const uint64_t*)a,y=*(const uint64_t*)b; return x<y ? -1 : x>y;
+}
+bool z_scene_prepare_text_budget(ZScene *s, char *text, size_t budget) {
+    if (!s || !text || s->slots) return false;
     ZScene fresh;
     z_scene_init(&fresh, "Untitled");
     ZEntity *by_id = NULL;
     int ids = 0, cap = 0, tile_row = -1;
     ZEntity cur = Z_NULL_ENTITY;
     bool header = false;
+    uint64_t file_next_id=0;
     char *save = NULL;
     for (char *line = strtok_r(text, "\r\n", &save); line; line = strtok_r(NULL, "\r\n", &save)) {
         char name[256];
         if (!header) {
-            if (strncmp(line, "ZSCENE", 6) != 0) { Z_ERROR("'%s' is not a Zephyra scene", path); z_scene_free(&fresh); z_free(text); return false; }
+            if (strcmp(line, "ZSCENE 1") != 0) { z_scene_prepared_free(&fresh);  return false; }
             header = true;
         } else if (strncmp(line, "scene ", 6) == 0) {
             if (read_quoted(line, name, sizeof name)) snprintf(fresh.name, sizeof fresh.name, "%.63s", name);
+        } else if (strncmp(line,"sceneidentity ",14)==0) {
+            sscanf(line+14,"%" SCNu64,&file_next_id);
+            if(file_next_id>UINT64_MAX-1048576)goto invalid_scene;
         } else if (strncmp(line, "lighting3d ", 11) == 0) {
             ZLighting3D *l = &fresh.lighting3d; int sky = 1, ao = 1;
             sscanf(line + 11, "%f %f %d %d %f %f %f %d %f %f %f %f", &l->environment_intensity, &l->environment_rotation, &sky, &ao,
@@ -982,16 +1014,27 @@ bool z_scene_load(ZScene *s, const char *path) {
             }
         } else if (strncmp(line, "entity ", 7) == 0) {
             int id, parent, active;
-            if (sscanf(line + 7, "%d %d %d", &id, &parent, &active) != 3 || !read_quoted(line, name, sizeof name)) continue;
+            if (sscanf(line + 7, "%d %d %d", &id, &parent, &active) != 3 || id < 0 || id > 1048575 || parent >= id || !read_quoted(line, name, sizeof name)) continue;
             ZEntity par = (parent >= 0 && parent < ids) ? by_id[parent] : Z_NULL_ENTITY;
+            size_t next_capacity=(size_t)fresh.capacity;
+            if(fresh.count==fresh.capacity)next_capacity=fresh.capacity ? (size_t)fresh.capacity*2 : 64;
+            size_t slots_growth=(next_capacity-(size_t)fresh.capacity)*sizeof(ZEntityData);
+            if(z_scene_memory_usage(&fresh)>budget || slots_growth>budget-z_scene_memory_usage(&fresh) || (size_t)(id+16)>budget/sizeof(ZEntity)) goto invalid_scene;
             cur = z_entity_create(&fresh, name, par);
             z_entity_get(&fresh, cur)->active = active != 0;
-            if (id >= cap) { cap = id + 16; by_id = z_realloc(by_id, sizeof(ZEntity) * (size_t)cap); }
+            if (id >= cap) { int oldcap=cap; cap=id+16; by_id=z_realloc(by_id,sizeof(ZEntity)*(size_t)cap); memset(by_id+oldcap,0,sizeof(ZEntity)*(size_t)(cap-oldcap)); }
             by_id[id] = cur;
             if (id >= ids) ids = id + 1;
         } else if (cur) {
             ZEntityData *d = z_entity_get(&fresh, cur);
-            if (strncmp(line, "lightprobe ", 11) == 0) {
+            if (strncmp(line, "identity ", 9) == 0) {
+                uint64_t id = 0, source = 0;
+                if (sscanf(line + 9, "%" SCNu64 " %" SCNu64, &id, &source) >= 1 && id) {
+                    if(id>UINT64_MAX-1048576)goto invalid_scene;
+                    d->persistent_id = id; d->prefab_source_id = source;
+                    if (id > fresh.next_persistent_id) fresh.next_persistent_id = id;
+                }
+            } else if (strncmp(line, "lightprobe ", 11) == 0) {
                 z_entity_add_light_probe(d); int baked = 0;
                 sscanf(line + 11, "%f %f %d", &d->light_probe.radius, &d->light_probe.intensity, &baked); d->light_probe.baked = baked != 0;
             } else if (strncmp(line, "probesh ", 8) == 0) {
@@ -1164,7 +1207,9 @@ bool z_scene_load(ZScene *s, const char *path) {
                 z_entity_add_tilemap(d, 1, 1);
                 sscanf(line + 8, "%d %d %f %d %d %d %d %d", &w, &h, &cs, &t->tile_w, &t->tile_h, &collide, &t->layer, &shadow);
                 if (w < 1 || h < 1 || w > 1024 || h > 1024) { w = 1; h = 1; }
+                if (w < 1 || h < 1 || w > 32768 || h > 32768 || (size_t)w * (size_t)h > budget / sizeof(int16_t)) goto invalid_scene;
                 z_tilemap_init(t, w, h);
+                if (z_scene_memory_usage(&fresh) > budget) goto invalid_scene;
                 t->cell_size = cs; t->collide = collide != 0; t->casts_shadow = shadow != 0;
                 read_quoted(line, t->tileset, sizeof t->tileset);
                 tile_row = h - 1;
@@ -1292,14 +1337,43 @@ bool z_scene_load(ZScene *s, const char *path) {
         }
     }
     z_free(by_id);
-    z_free(text);
-    z_scene_free(s);
+
+    if (!header) { z_scene_prepared_free(&fresh); return false; }
+    uint64_t *identities=z_alloc(sizeof(uint64_t)*(size_t)(fresh.count ? fresh.count : 1));
+    for(int i=0;i<fresh.count;++i)identities[i]=fresh.slots[i].persistent_id;
+    qsort(identities,(size_t)fresh.count,sizeof(uint64_t),compare_identity);
+    for(int i=1;i<fresh.count;++i)if(identities[i]==identities[i-1]) { z_free(identities); z_scene_prepared_free(&fresh); return false; }
+    z_free(identities);
+    if(file_next_id>fresh.next_persistent_id)fresh.next_persistent_id=file_next_id;
     *s = fresh;
     return true;
+invalid_scene:
+    z_free(by_id); z_scene_prepared_free(&fresh); return false;
+}
+bool z_scene_prepare_text(ZScene *s, char *text) {
+    return z_scene_prepare_text_budget(s, text, (size_t)512 * 1024 * 1024);
+}
+
+bool z_scene_load(ZScene *s, const char *path) {
+    char *text = z_read_file(path, NULL);
+    if (!text) return false;
+    ZScene prepared = {0};
+    bool ok = z_scene_prepare_text(&prepared, text);
+    z_free(text);
+    if (!ok) return false;
+    z_scene_free(s); *s = prepared; return true;
 }
 
 
 /* ----------------------------------------------------------------- prefabs */
+
+static void saved_prefab_ids(ZScene *dst, ZEntity to, const ZScene *src, ZEntity from) {
+    ZEntityData *d = z_entity_get(dst, to); const ZEntityData *original = z_entity_get_const(src, from);
+    d->persistent_id = original->prefab_source_id ? original->prefab_source_id : original->persistent_id;
+    if (d->persistent_id > dst->next_persistent_id) dst->next_persistent_id = d->persistent_id;
+    ZEntity a = d->first_child, b = original->first_child;
+    while (a && b) { saved_prefab_ids(dst, a, src, b); a = z_entity_get(dst,a)->next_sibling; b = z_entity_get_const(src,b)->next_sibling; }
+}
 
 bool z_prefab_save(const ZScene *s, ZEntity root, const char *path) {
     if (!z_entity_valid(s, root)) return false;
@@ -1307,6 +1381,9 @@ bool z_prefab_save(const ZScene *s, ZEntity root, const char *path) {
     z_scene_init(&tmp, z_entity_get_const(s, root)->name);
     ZEntity copy = z_entity_copy_tree(&tmp, s, root, Z_NULL_ENTITY);
     z_entity_get(&tmp, copy)->prefab[0] = 0;
+    saved_prefab_ids(&tmp, copy, s, root);
+    for (int i=0;i<tmp.count;++i) if (z_scene_find_id(&tmp,tmp.slots[i].persistent_id)!=z_entity_handle(&tmp.slots[i],i))
+        tmp.slots[i].persistent_id=++tmp.next_persistent_id;
     z_entity_get(&tmp, copy)->camera.primary = z_entity_get_const(s, root)->camera.primary;
     for (int i = 0; i < tmp.count; i++) {   /* the file IS the prefab: only nested instances keep (their own) overrides */
         ZEntityData *td = &tmp.slots[i];
@@ -1316,6 +1393,16 @@ bool z_prefab_save(const ZScene *s, ZEntity root, const char *path) {
     z_scene_free(&tmp);
     z_prefab_cache_clear();
     return ok;
+}
+
+bool z_prefab_variant_save(ZScene *s, ZEntity root, const char *path) {
+    ZEntityData *d = z_entity_get(s, root);
+    if (!d || !d->prefab[0] || !strcmp(d->prefab, path)) return false;
+    z_scene_update_overrides(s);
+    ZScene tmp = {0}; z_scene_init(&tmp, d->name);
+    z_entity_copy_tree(&tmp, s, root, Z_NULL_ENTITY);
+    bool ok = z_scene_save(&tmp, path);
+    z_scene_free(&tmp); z_prefab_cache_clear(); return ok;
 }
 
 typedef struct PrefabCache { char path[256]; ZScene scene; bool ok; } PrefabCache;
@@ -1333,8 +1420,16 @@ static PrefabCache *prefab_get(const char *path) {
     PrefabCache *c = z_alloc(sizeof *c);
     snprintf(c->path, sizeof c->path, "%s", path);
     z_scene_init(&c->scene, "prefab");
-    c->ok = z_scene_load(&c->scene, path) && c->scene.root_first;
-    g_prefabs[g_prefab_count++] = c;
+    g_prefabs[g_prefab_count++] = c; /* publish loading entry: recursion observes ok=false */
+    bool loaded = z_scene_load(&c->scene, path) && c->scene.root_first;
+    if (loaded) {
+        ZEntityData *root = z_entity_get(&c->scene, c->scene.root_first);
+        if (root->prefab[0]) {
+            if (!z_prefab_scene(root->prefab)) loaded = false;
+            else z_prefab_refresh(&c->scene, c->scene.root_first, true);
+        }
+    }
+    c->ok=loaded;
     return c;
 }
 

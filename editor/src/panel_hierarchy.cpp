@@ -1,3 +1,4 @@
+#include <filesystem>
 // Hierarchy panel: entity tree with drag & drop re-parenting and context menus.
 #include "editor.h"
 
@@ -31,6 +32,12 @@ static void context_menu(ZEntity e) {
         if (ImGui::MenuItem("Prefab: Revert All Overrides")) ed_revert_prefab(e);
         if (ImGui::MenuItem("Prefab: Unpack")) ed_unpack_prefab(e);
         ImGui::Separator();
+    }
+    if (z_entity_get(&ed.scene,e)->prefab[0] && ImGui::MenuItem("Create Prefab Variant")) {
+        std::filesystem::create_directories("Assets/Prefabs");
+        std::string path="Assets/Prefabs/Variant.zprefab";
+        for(int i=1;std::filesystem::exists(path);++i)path="Assets/Prefabs/Variant_"+std::to_string(i)+".zprefab";
+        if(z_prefab_variant_save(&ed.scene,e,path.c_str())) { ed_rescan_assets(true); Z_INFO("Created variant %s",path.c_str()); }
     }
     if (ImGui::MenuItem("Create Prefab")) ed_create_prefab(e);
     ImGui::Separator();

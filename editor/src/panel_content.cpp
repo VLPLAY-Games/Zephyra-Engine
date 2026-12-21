@@ -1,5 +1,6 @@
 // Content browser: folder tree + thumbnail grid for the project's Assets folder.
 #include "editor.h"
+#include "editor_history.h"
 #include "asset_import.h"
 #include "content_browser.h"
 #include "content_preview.h"
@@ -59,7 +60,7 @@ bool index_needed = true, recursive = false, show_links = false, incoming = fals
 bool documents_clean() {
     return ed.play == PlayState::Edit && !ed.build_running && !asset_import_busy() && !ed.dirty && !ed.graph_dirty &&
            !ed.clip_dirty && !ed.ctrl_dirty && !ed.timeline_dirty && !ed.actions_dirty && !ed.settings_dirty &&
-           !panel_material_dirty();
+           !panel_material_dirty() && editor_scenes_documents_clean();
 }
 void read_index() {
     database.clear();
@@ -347,43 +348,8 @@ void create_menu() {
     if (native_created)
         asset_import_request();
 }
-} // namespace
-void content_browser_poll() {
-    content_preview_poll();
-    if (!sampling_path.empty()) {
-        if (!asset_import_busy() && !ed.build_running && ed.play == PlayState::Edit) {
-            z_texture_stream_clear();
-            if (z_texture_import_save(sampling_path.c_str(), &sampling_settings))
-                z_texture_cache_invalidate(sampling_path.c_str());
-        }
-        sampling_path.clear();
-    }
-    std::string cwd = fs::current_path().string();
-    if (cwd != project_root) {
-        if (!project_root.empty())
-            content_preview_shutdown();
-        database.clear();
-        row_index.clear();
-        g_selected.clear();
-        project_root = cwd;
-        index_needed = true;
-    }
-    if (command_job.valid()) {
-        if (command_job.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
-            return;
-        CommandResult result = command_job.get();
-        auto args = result.args;
-        if (!result.log.empty())
-            Z_INFO("[Content] %s", result.log.c_str());
-        if (args[1] == "list") {
-            if (result.ok)
-                read_index();
-            else
-                status = result.log;
-            return;
-        }
-        status = result.ok ? "Content operation completed." : result.log;
-        if (result.ok) {
+
+void apply_content_result(const std::vector<std::string> &args) {
             index_needed = true;
             ed_rescan_assets(true);
             if (args[1] != "tags") {
@@ -428,9 +394,65 @@ void content_browser_poll() {
                     z_project_settings_load(&ed.settings, ed.settings_path.c_str());
                 if (!fs::exists(ed.content_dir))
                     ed.content_dir = "Assets";
+                editor_scenes_content_changed((args[1]=="move" || args[1]=="delete") ? args[2] : "", args[1]=="move" ? args.back() : "");
                 asset_import_request();
             }
+
+}
+} // namespace
+void content_browser_poll() {
+    content_preview_poll();
+    if (!sampling_path.empty()) {
+        if (!asset_import_busy() && !ed.build_running && ed.play == PlayState::Edit) {
+            z_texture_stream_clear();
+            if (z_texture_import_save(sampling_path.c_str(), &sampling_settings))
+                z_texture_cache_invalidate(sampling_path.c_str());
         }
+        sampling_path.clear();
+    }
+    std::string cwd = fs::current_path().string();
+    if (cwd != project_root) {
+        if (!project_root.empty())
+            content_preview_shutdown();
+        database.clear();
+        row_index.clear();
+        g_selected.clear();
+        project_root = cwd;
+        index_needed = true;
+    }
+    if (command_job.valid()) {
+        if (command_job.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+            return;
+        CommandResult result = command_job.get();
+        auto args = result.args;
+        if (!result.log.empty())
+            Z_INFO("[Content] %s", result.log.c_str());
+        if (args[1] == "list") {
+            if (result.ok)
+                read_index();
+            else
+                status = result.log;
+            return;
+        }
+        status = result.ok ? "Content operation completed." : result.log;
+        if (result.ok) {
+            apply_content_result(args);
+            auto marker=result.log.find("CONTENT_HISTORY ");
+            if(marker!=std::string::npos) {
+                std::string revision=result.log.substr(marker+16,32);
+                size_t bytes=0; std::error_code ec;
+                for(auto &entry:fs::directory_iterator("Library/content-history/"+revision,ec)) if(entry.is_regular_file()) bytes+=(size_t)entry.file_size();
+                ed_history_external_end("Content "+args[1],bytes,[args,revision](bool forward) {
+                    if(ed.play!=PlayState::Edit || ed.build_running || asset_import_busy() || command_job.valid()) return false;
+                    std::string log;
+                    bool ok=asset_pipeline_command({"browser",forward?"history-redo":"history-undo",revision},command_output,&log);
+                    if(!ok) { status=log; Z_WARN("[Undo] %s",log.c_str()); return false; }
+                    auto refresh=args;
+                    if(!forward && args[1]=="move") { refresh[2]=args.back(); refresh.back()=args[2]; }
+                    apply_content_result(refresh); return true;
+                });
+            } else { ed_history_external_cancel(); ed_history_reset(); status="Operation completed; document history cleared (no reversible file changes)."; }
+        } else ed_history_external_cancel();
     }
     if (!pending.empty()) {
         auto args = pending;
@@ -442,6 +464,7 @@ void content_browser_poll() {
         content_preview_shutdown();
         ed_timeline_preview_end();
         z_texture_stream_clear();
+        ed_history_external_begin();
         launch_command(std::move(args));
         return;
     }
