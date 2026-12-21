@@ -37,6 +37,12 @@ ZPolyNav *z_poly_nav_build(const ZVec3 *vertices, int count, const int *triangle
                            const unsigned char *areas, const ZNavLink *links, int link_count, ZNavBuild config);
 /* Collects active static mesh renderer geometry in world coordinates. */
 ZPolyNav *z_poly_nav_build_scene(const ZScene *scene, ZNavBuild config);
+/* New independent navmesh: only tiles intersecting dirty XZ bounds plus their raster border
+ * are rasterized. Unchanged tiles are copied. Source must be an in-memory scene bake;
+ * loaded meshes / off-mesh links are rejected. Grid/vertical bounds cannot expand.
+ * Existing queries/crowds remain attached to the old mesh until the caller replaces them. */
+ZPolyNav *z_poly_nav_rebuild_region(const ZPolyNav *previous, const ZScene *scene, ZVec3 dirty_min, ZVec3 dirty_max);
+int z_poly_nav_rebuilt_tiles(const ZPolyNav *nav);
 void z_poly_nav_free(ZPolyNav *nav);
 bool z_poly_nav_nearest(ZPolyNav *, ZVec3 point, ZVec3 extent, const ZNavFilter *, ZVec3 *result);
 /* 0 for unreachable/partial/truncated paths. Off-mesh entry points carry link IDs. */

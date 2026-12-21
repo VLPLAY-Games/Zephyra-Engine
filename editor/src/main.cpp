@@ -1,5 +1,6 @@
 // Zephyra Editor entry point.
 #include "editor.h"
+#include "level_tools.h"
 #include "editor_history.h"
 #include "asset_import.h"
 #include "content_browser.h"
@@ -358,6 +359,7 @@ int main(int argc, char **argv) {
         } else {
             ed_history_begin_frame();
             ed_update_game_input();
+            if(autotest && !strcmp(autotest,"leveltools") && frame_no>=36 && frame_no<=63) level_tools_smoke(frame_no-36);
             if(autotest && !strcmp(autotest,"editing") && frame_no>35) {
                 static int step=0; static uint64_t entity_id=0; static float x=0;
                 if(step==0) {
@@ -414,6 +416,7 @@ int main(int argc, char **argv) {
             first_frame = false;
 
             panel_scenes();
+            panel_level_tools();
             panel_hierarchy();
             panel_inspector();
             panel_scene_view();
@@ -455,7 +458,7 @@ int main(int argc, char **argv) {
         if (autotest &&
             (!strcmp(autotest, "materials") || !strcmp(autotest, "post3d") || !strcmp(autotest, "optimization") ||
              !strcmp(autotest, "sprite2d") || !strcmp(autotest, "animation3d") || !strcmp(autotest, "aiaudio") ||
-             !strcmp(autotest, "runtimeui") || !strcmp(autotest, "assetimport") || !strcmp(autotest, "content") || !strcmp(autotest,"editing")) &&
+             !strcmp(autotest, "runtimeui") || !strcmp(autotest, "assetimport") || !strcmp(autotest, "content") || !strcmp(autotest,"editing") || !strcmp(autotest,"leveltools")) &&
             frame_no == 90) {
             const char *path = getenv("ZEPHYRA_SMOKE_SCREENSHOT");
             if (path) {

@@ -176,6 +176,7 @@ ZEntity z_entity_copy_tree(ZScene *dst, const ZScene *src, ZEntity src_root, ZEn
     d->light_probe = copy.light_probe;
     d->joint = copy.joint;
     d->mesh = copy.mesh;
+    memcpy(d->level_source,copy.level_source,sizeof d->level_source);
     d->collider3d = copy.collider3d;
     d->body3d = copy.body3d;
     d->terrain = copy.terrain;
@@ -810,12 +811,18 @@ static void write_comps(Out *o, const ZEntityData *d, uint32_t only) {
         out_printf(o, "collider3d %d %g %g %g %g %g %g %g %g %d %g %g %d %u\n", c->shape, c->size.x, c->size.y, c->size.z, c->radius, c->height, c->offset.x, c->offset.y,
                    c->offset.z, c->is_trigger, c->friction, c->restitution, c->layer, c->mask);
     }
+    if ((d->mask & Z_COMP_LEVEL_SOURCE) && (!only || only == Z_COMP_LEVEL_SOURCE)) out_printf(o, "levelsource \"%s\"\n", d->level_source);
     if ((d->mask & Z_COMP_TERRAIN) && (!only || only == Z_COMP_TERRAIN)) {
         const ZTerrain3D *t = &d->terrain;
         out_printf(o, "terrain3d %d %g %g %g %d %d %g %g %g %g %g %g %g %g %g %g %g %g %g %g %g %g %g %g %g %g %g %g \"%s\" \"%s\"\n", t->res, t->size.x, t->size.y, t->height, t->seed, t->octaves,
                    t->noise_scale, t->persistence, t->sand_level, t->snow_level, t->rock_slope, t->tiling, t->roughness, t->color_sand.r, t->color_sand.g, t->color_sand.b,
                    t->color_grass.r, t->color_grass.g, t->color_grass.b, t->color_rock.r, t->color_rock.g, t->color_rock.b, t->color_snow.r, t->color_snow.g, t->color_snow.b, 1.0f, 1.0f, 1.0f,
                    t->heightmap, t->texture);
+    }
+    if ((d->mask & Z_COMP_TERRAIN) && (!only || only == Z_COMP_TERRAIN)) {
+        if (d->terrain.layer_weights[0]) out_printf(o, "terrainweights \"%s\"\n", d->terrain.layer_weights);
+        for (int i=0;i<4;i++) if (d->terrain.layer_textures[i][0])
+            out_printf(o, "terrainlayer %d %g \"%s\"\n", i, d->terrain.layer_tiling[i], d->terrain.layer_textures[i]);
     }
     if ((d->mask & Z_COMP_AI) && (!only || only==Z_COMP_AI)) {
         const ZAISettings *a=&d->ai;
@@ -1040,6 +1047,17 @@ bool z_scene_prepare_text_budget(ZScene *s, char *text, size_t budget) {
             } else if (strncmp(line, "probesh ", 8) == 0) {
                 int index; ZVec3 c;
                 if (sscanf(line + 8, "%d %f %f %f", &index, &c.x, &c.y, &c.z) == 4 && index >= 0 && index < 9) d->light_probe.sh[index] = c;
+            } else if (strncmp(line, "levelsource ", 12) == 0) {
+                d->mask |= Z_COMP_LEVEL_SOURCE;
+                read_quoted(line, d->level_source, sizeof d->level_source);
+            } else if (strncmp(line, "terrainweights ", 15) == 0) {
+                read_quoted(line, d->terrain.layer_weights, sizeof d->terrain.layer_weights);
+            } else if (strncmp(line, "terrainlayer ", 13) == 0) {
+                int index; float tiling;
+                if (sscanf(line+13, "%d %f", &index, &tiling)==2 && index>=0 && index<4 && isfinite(tiling) && tiling>=0 && tiling<=100000) {
+                    d->terrain.layer_tiling[index]=tiling;
+                    read_quoted(line, d->terrain.layer_textures[index], sizeof d->terrain.layer_textures[index]);
+                }
             } else if (strncmp(line, "terrainlightmap ", 16) == 0) {
                 read_quoted(line, d->terrain.lightmap, sizeof d->terrain.lightmap);
             } else if (strncmp(line, "material ", 9) == 0) {

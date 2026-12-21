@@ -49,6 +49,10 @@ static void nav_allocator_init() {
 struct ZPolyNav {
     dtNavMesh *mesh;
     dtNavMeshQuery *query;
+    ZNavBuild build{};
+    ZVec3 bounds_min{}, bounds_max{};
+    int columns=0, rows=0, rebuilt=0;
+    bool scene_bake=false;
 };
 struct ZNavCrowd {
     dtCrowd *crowd;
@@ -95,8 +99,8 @@ static ZPolyNav *create_nav() {
     }
     return n;
 }
-ZPolyNav *z_poly_nav_build(const ZVec3 *v, int nv, const int *tri, int nt, const unsigned char *areas,
-                           const ZNavLink *links, int nl, ZNavBuild p) {
+static ZPolyNav *build_nav(const ZVec3 *v, int nv, const int *tri, int nt, const unsigned char *areas,
+                           const ZNavLink *links, int nl, ZNavBuild p, const ZPolyNav *previous, const ZVec3 *dirty_min, const ZVec3 *dirty_max) {
     if (!v || !tri || nv < 3 || nt < 1 || nv > 4000000 || nt > 4000000 || nl < 0 || nl > 65535 || (nl && !links))
         return nullptr;
     if (!std::isfinite(p.cell) || p.cell < 0.02f || p.cell > 100 || !std::isfinite(p.cell_height) ||
@@ -122,6 +126,10 @@ ZPolyNav *z_poly_nav_build(const ZVec3 *v, int nv, const int *tri, int nt, const
             if (links[i].id == links[j].id)
                 return nullptr;
     }
+    if(previous && (!previous->columns || !dirty_min || !dirty_max || !finite3(*dirty_min) || !finite3(*dirty_max) ||
+        dirty_min->x>dirty_max->x || dirty_min->y>dirty_max->y || dirty_min->z>dirty_max->z ||
+        previous->build.cell!=p.cell || previous->build.cell_height!=p.cell_height || previous->build.radius!=p.radius ||
+        previous->build.height!=p.height || previous->build.climb!=p.climb || previous->build.slope!=p.slope || previous->build.tile_cells!=p.tile_cells))return nullptr;
     rcContext ctx;
     rcConfig c = {};
     c.cs = p.cell;
@@ -146,6 +154,11 @@ ZPolyNav *z_poly_nav_build(const ZVec3 *v, int nv, const int *tri, int nt, const
     c.width = c.height = c.tileSize + c.borderSize * 2;
     float bmin[3], bmax[3];
     rcCalcBounds(ptr(v[0]), nv, bmin, bmax);
+    if(previous){
+        // The tile grid and vertical range are immutable for regional bakes.
+        for(int i=0;i<3;i++)if(bmin[i]<ptr(previous->bounds_min)[i]-.001f || bmax[i]>ptr(previous->bounds_max)[i]+.001f)return nullptr;
+        memcpy(bmin,ptr(previous->bounds_min),12);memcpy(bmax,ptr(previous->bounds_max),12);
+    }
     if ((double)bmax[1] - bmin[1] > 8190.0 * c.ch)
         return nullptr;
     double gw = ceil((bmax[0] - bmin[0]) / c.cs), gh = ceil((bmax[2] - bmin[2]) / c.cs);
@@ -172,6 +185,7 @@ ZPolyNav *z_poly_nav_build(const ZVec3 *v, int nv, const int *tri, int nt, const
         z_poly_nav_free(n);
         return nullptr;
     }
+    n->build=p;n->bounds_min={bmin[0],bmin[1],bmin[2]};n->bounds_max={bmax[0],bmax[1],bmax[2]};n->columns=tw;n->rows=th;
     std::vector<float> lv((size_t)nl * 6), lr(nl);
     std::vector<unsigned short> lf(nl);
     std::vector<unsigned char> la(nl), ld(nl);
@@ -196,6 +210,14 @@ ZPolyNav *z_poly_nav_build(const ZVec3 *v, int nv, const int *tri, int nt, const
             c.bmax[2] = bmin[2] + (ty + 1) * np.tileHeight + c.borderSize * c.cs;
             c.bmin[1] -= c.ch;
             c.bmax[1] += p.height;
+            if(previous && (c.bmax[0]<dirty_min->x || c.bmin[0]>dirty_max->x || c.bmax[2]<dirty_min->z || c.bmin[2]>dirty_max->z)){
+                auto *old=previous->mesh->getTileAt(tx,ty,0);
+                if(old&&old->header){auto *copy=(unsigned char*)dtAlloc(old->dataSize,DT_ALLOC_PERM);if(!copy){ok=false;break;}
+                    memcpy(copy,old->data,old->dataSize);
+                    if(dtStatusFailed(n->mesh->addTile(copy,old->dataSize,DT_TILE_FREE_DATA,0,nullptr))){dtFree(copy);ok=false;break;}}
+                continue;
+            }
+            n->rebuilt++;
             std::unique_ptr<rcHeightfield, decltype(&rcFreeHeightField)> hf(rcAllocHeightfield(), rcFreeHeightField);
             std::unique_ptr<rcCompactHeightfield, decltype(&rcFreeCompactHeightfield)> ch(rcAllocCompactHeightfield(),
                                                                                           rcFreeCompactHeightfield);
@@ -274,7 +296,10 @@ ZPolyNav *z_poly_nav_build(const ZVec3 *v, int nv, const int *tri, int nt, const
     }
     return n;
 }
-ZPolyNav *z_poly_nav_build_scene(const ZScene *s, ZNavBuild p) {
+ZPolyNav *z_poly_nav_build(const ZVec3 *v,int nv,const int *tri,int nt,const unsigned char *areas,const ZNavLink *links,int nl,ZNavBuild p) {
+    return build_nav(v,nv,tri,nt,areas,links,nl,p,nullptr,nullptr,nullptr);
+}
+static ZPolyNav *build_scene(const ZScene *s,ZNavBuild p,const ZPolyNav *previous,const ZVec3 *lo,const ZVec3 *hi) {
     if (!s)
         return nullptr;
     std::vector<ZVec3> verts;
@@ -327,8 +352,16 @@ ZPolyNav *z_poly_nav_build_scene(const ZScene *s, ZNavBuild p) {
         } else
             append(z_mesh_get(d->mesh.mesh), w);
     }
-    return z_poly_nav_build(verts.data(), (int)verts.size(), tri.data(), (int)tri.size() / 3, nullptr, nullptr, 0, p);
+    return build_nav(verts.data(), (int)verts.size(), tri.data(), (int)tri.size() / 3, nullptr, nullptr, 0, p, previous,lo,hi);
 }
+ZPolyNav *z_poly_nav_build_scene(const ZScene *s,ZNavBuild p){auto *n=build_scene(s,p,nullptr,nullptr,nullptr);if(n)n->scene_bake=true;return n;}
+ZPolyNav *z_poly_nav_rebuild_region(const ZPolyNav *previous,const ZScene *s,ZVec3 lo,ZVec3 hi){
+    if(!previous||!previous->columns||!previous->scene_bake)return nullptr;
+    // Regional scene baking cannot preserve caller-authored off-mesh links/area masks.
+    for(int i=0;i<previous->mesh->getMaxTiles();i++){auto *t=((const dtNavMesh*)previous->mesh)->getTile(i);if(t->header&&t->header->offMeshConCount)return nullptr;}
+    auto *n=build_scene(s,previous->build,previous,&lo,&hi);if(n)n->scene_bake=true;return n;
+}
+int z_poly_nav_rebuilt_tiles(const ZPolyNav *n){return n?n->rebuilt:0;}
 static bool nearest(ZPolyNav *n, ZVec3 p, ZVec3 ext, const dtQueryFilter &f, dtPolyRef &r, ZVec3 &out) {
     r = 0;
     if (!n || !finite3(p) || !finite3(ext) || ext.x <= 0 || ext.y <= 0 || ext.z <= 0)

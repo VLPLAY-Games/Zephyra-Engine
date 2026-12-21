@@ -101,6 +101,7 @@ static HeightData *hd_get(const ZTerrain3D *t) {
 }
 
 float *z_terrain_heights(const ZTerrain3D *t) { return hd_get(t)->h; }
+int z_terrain_resolution(const ZTerrain3D *t) { return hd_get(t)->res; }
 void z_terrain_mark_dirty(const ZTerrain3D *t) { hd_get(t)->version++; }
 
 bool z_terrain_save_heights(const ZTerrain3D *t, const char *path) {
@@ -163,6 +164,7 @@ bool z_terrain_sample(const ZTerrain3D *t, ZMat4 world, ZMat4 inv, ZVec3 p, floa
 }
 
 bool z_terrain_raycast(const ZTerrain3D *t, ZMat4 world, ZMat4 inv, ZVec3 o, ZVec3 d, float max_dist, float *dist, ZVec3 *normal) {
+    if (!t || !isfinite(t->size.x) || !isfinite(t->size.y) || t->size.x<.001f || t->size.y<.001f || !isfinite(max_dist) || max_dist<=0 || !isfinite(d.x) || !isfinite(d.y) || !isfinite(d.z) || z_v3_len(d)<1e-8f) return false;
     const HeightData *hd = hd_get(t);
     if (!hd->h) return false;
     ZVec3 lo = z_mat4_point3(inv, o), ld = z_mat4_dir3(inv, d);
@@ -198,21 +200,41 @@ bool z_terrain_raycast(const ZTerrain3D *t, ZMat4 world, ZMat4 inv, ZVec3 o, ZVe
     return false;
 }
 
-void z_terrain_brush(const ZTerrain3D *t, float lx, float lz, float radius, float strength) {
-    HeightData *hd = hd_get(t);
-    if (!hd->h || radius <= 0) return;
-    float cx = (lx / t->size.x + 0.5f) * (float)(hd->res - 1), cz = (lz / t->size.y + 0.5f) * (float)(hd->res - 1);
-    float rg = radius / t->size.x * (float)(hd->res - 1);
-    for (int z = (int)floorf(cz - rg); z <= (int)ceilf(cz + rg); z++)
-        for (int x = (int)floorf(cx - rg); x <= (int)ceilf(cx + rg); x++) {
-            if (x < 0 || z < 0 || x >= hd->res || z >= hd->res) continue;
-            float d = hypotf((float)x - cx, (float)z - cz) / rg;
-            if (d >= 1) continue;
-            float f = (1 - d * d); f *= f;
-            float v = hd->h[z * hd->res + x] + strength * f / fmaxf(t->height, 0.01f);
-            hd->h[z * hd->res + x] = z_clamp(v, 0, 1);
+bool z_terrain_sculpt(const ZTerrain3D *t, float lx, float lz, float radius, float strength, int mode, float target) {
+    if (!t || !isfinite(lx) || !isfinite(lz) || !isfinite(radius) || radius<=0 || radius>1e6f || fabsf(lx)>1e8f || fabsf(lz)>1e8f || !isfinite(strength) || !isfinite(target) ||
+        mode<0 || mode>2 || !isfinite(t->size.x) || !isfinite(t->size.y) || !isfinite(t->height) || t->size.x<.001f || t->size.y<.001f || t->height<.001f) return false;
+    HeightData *hd=hd_get(t); int r=hd->res; bool changed=false;
+    float *copy=NULL;
+    if (mode==1) { copy=z_alloc(sizeof(float)*(size_t)r*(size_t)r); memcpy(copy,hd->h,sizeof(float)*(size_t)r*(size_t)r); }
+    float cx=(lx/t->size.x+.5f)*(r-1), cz=(lz/t->size.y+.5f)*(r-1);
+    float rx=radius/t->size.x*(r-1), rz=radius/t->size.y*(r-1);
+    int x0=(int)z_clamp(floorf(cx-rx),0,r), x1=(int)z_clamp(ceilf(cx+rx),-1,r-1);
+    int z0=(int)z_clamp(floorf(cz-rz),0,r), z1=(int)z_clamp(ceilf(cz+rz),-1,r-1);
+    for (int z=z0;z<=z1;z++) for (int x=x0;x<=x1;x++) {
+        float d=hypotf((x-cx)/rx,(z-cz)/rz); if(d>=1)continue;
+        float falloff=(1-d*d)*(1-d*d), old=hd->h[z*r+x], value=old;
+        if(mode==0)value+=strength*falloff/t->height;
+        else {
+            float goal=target/t->height;
+            if(mode==1){ goal=0;int count=0;for(int a=-1;a<=1;a++)for(int b=-1;b<=1;b++) {
+                int xx=x+a,zz=z+b;if(xx>=0&&zz>=0&&xx<r&&zz<r){goal+=copy[zz*r+xx];count++;}
+            } goal/=count; }
+            value=z_lerp(old,goal,z_clamp(fabsf(strength)*falloff,0,1));
         }
-    hd->version++;
+        value=z_clamp(value,0,1);if(value!=old){hd->h[z*r+x]=value;changed=true;}
+    }
+    z_free(copy);if(changed)hd->version++;return changed;
+}
+void z_terrain_brush(const ZTerrain3D *t,float x,float z,float radius,float strength) { z_terrain_sculpt(t,x,z,radius,strength,0,0); }
+bool z_terrain_paint_weights(unsigned char *rgba,int r,ZVec2 size,float lx,float lz,float radius,float opacity,int layer) {
+    if(!rgba||r<2||r>2049||!isfinite(size.x)||!isfinite(size.y)||size.x<=0||size.y<=0||!isfinite(lx)||!isfinite(lz)||!isfinite(radius)||radius<=0||!isfinite(opacity)||opacity<=0||layer<0||layer>3)return false;
+    bool changed=false;
+    for(int y=0;y<r;y++)for(int x=0;x<r;x++){
+        float dx=((float)x/(r-1)-.5f)*size.x-lx,dz=((float)y/(r-1)-.5f)*size.y-lz,d=hypotf(dx,dz)/radius;if(d>=1)continue;
+        float a=z_clamp(opacity*(1-d*d)*(1-d*d),0,1);unsigned char *p=rgba+4*((size_t)y*r+x);float sum=p[0]+p[1]+p[2]+p[3];
+        float weights[4];int total=0;for(int k=0;k<4;k++){weights[k]=(sum>0?p[k]/sum:(k==0?1.f:0.f))*(1-a)+(k==layer?a:0);p[k]=(unsigned char)(weights[k]*255);total+=p[k];}
+        p[layer]+=(unsigned char)(255-total);changed=true;
+    }return changed;
 }
 
 /* ------------------------------------------------------------ render data */
@@ -260,6 +282,9 @@ static void bake(const ZTerrain3D *t, const HeightData *hd, RenderData *rd) {
     unsigned char *px = z_alloc((size_t)T * (size_t)T * 4);
     int dw = 0, dh = 0;
     unsigned char *detail = t->texture[0] ? z_image_load_rgba(t->texture, &dw, &dh) : NULL;
+    unsigned char *layers[4]={0}; int lw[4]={0},lh[4]={0};
+    int ww=0,wh=0;unsigned char *weights=t->layer_weights[0]?z_image_load_rgba(t->layer_weights,&ww,&wh):NULL;
+    for(int k=0;k<4;k++)if(t->layer_textures[k][0])layers[k]=z_image_load_rgba(t->layer_textures[k],&lw[k],&lh[k]);
     for (int y = 0; y < T; y++)
         for (int x = 0; x < T; x++) {
             float u = (float)x / (float)(T - 1), v = (float)y / (float)(T - 1);
@@ -276,6 +301,18 @@ static void bake(const ZTerrain3D *t, const HeightData *hd, RenderData *rd) {
             r = z_lerp(r, t->color_sand.r, sand); g = z_lerp(g, t->color_sand.g, sand); b = z_lerp(b, t->color_sand.b, sand);
             r = z_lerp(r, t->color_snow.r, snow); g = z_lerp(g, t->color_snow.g, snow); b = z_lerp(b, t->color_snow.b, snow);
             r = z_lerp(r, t->color_rock.r, rock); g = z_lerp(g, t->color_rock.g, rock); b = z_lerp(b, t->color_rock.b, rock);
+            if(weights&&ww>0&&wh>0){
+                int wx=(int)(u*(ww-1)),wy=(int)(v*(wh-1));unsigned char *w=weights+4*((size_t)wy*ww+wx);
+                float sum=w[0]+w[1]+w[2]+w[3];
+                if(sum>0){float color[3]={0};ZColor fallback[4]={t->color_sand,t->color_grass,t->color_rock,t->color_snow};
+                    for(int k=0;k<4;k++){float c[3]={fallback[k].r,fallback[k].g,fallback[k].b};
+                        if(layers[k]&&lw[k]>0&&lh[k]>0){float tiling=t->layer_tiling[k]>0?t->layer_tiling[k]:1;
+                            int tx=(int)(fmodf(u*tiling,1.f)*lw[k]),ty=(int)(fmodf(v*tiling,1.f)*lh[k]);
+                            unsigned char *q=layers[k]+4*((size_t)ty*lw[k]+tx);for(int j=0;j<3;j++)c[j]=q[j]/255.f;
+                        }for(int j=0;j<3;j++)color[j]+=c[j]*w[k]/sum;
+                    }r=color[0];g=color[1];b=color[2];
+                }
+            }
             float dr = 1, dg = 1, db = 1;
             if (detail && dw > 0) {
                 int tx = (int)(u * t->tiling * (float)dw) % dw, ty = (int)(v * t->tiling * (float)dh) % dh;
@@ -287,6 +324,7 @@ static void bake(const ZTerrain3D *t, const HeightData *hd, RenderData *rd) {
             o[2] = (unsigned char)(z_clamp((b + wn) * db, 0, 1) * 255); o[3] = 255;
         }
     if (detail) z_image_free(detail);
+    z_image_free(weights); for(int k=0;k<4;k++)z_image_free(layers[k]);
     rd->tex = z_texture_create_ex(px, T, T, (ZTextureImport){true, false, true});
     z_free(px);
 }

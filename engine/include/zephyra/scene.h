@@ -38,7 +38,8 @@ typedef enum ZComponentBit {
     Z_COMP_TERRAIN = 1u << 16,
     Z_COMP_NAVMESH = 1u << 17,
     Z_COMP_LIGHT_PROBE = 1u << 18,
-    Z_COMP_AI = 1u << 19
+    Z_COMP_AI = 1u << 19,
+    Z_COMP_LEVEL_SOURCE = 1u << 23 /* editor authoring source; runtime uses baked data */
 } ZComponentBit;
 
 /* Position / rotation / scale. 2D scenes only use the first three fields. In 3D, `rotation` is the rotation around Z and
@@ -386,6 +387,9 @@ typedef struct ZTerrain3D {
     char texture[256];                  /* optional detail texture multiplied over the colours, tiled `tiling` times */
     float tiling;
     float roughness;
+    char layer_weights[256];    /* RGBA weights, normalized at sampling; empty = procedural colours */
+    char layer_textures[4][256];
+    float layer_tiling[4];
     char lightmap[256];         /* optional baked irradiance atlas */
 } ZTerrain3D;
 
@@ -437,6 +441,7 @@ typedef struct ZEntityData {
     ZAudioSource audio;
     ZAnimator animator;
     ZUI ui;
+    char level_source[256]; /* .zbrush / .zspline / .zscatter; optional authoring component */
     char prefab[256];       /* set on the root of a prefab instance: source .zprefab */
     ZParticles particles;
     ZTilemap tilemap;

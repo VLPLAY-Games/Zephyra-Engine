@@ -38,11 +38,11 @@ TYPES = {
     'animation': '.zanim .zanim3d .zctrl', 'font': '.ttf .otf .zfont',
     'localization': '.zloc', 'atlas': '.zatlas', 'skeleton': '.zskel2d', 'timeline': '.ztimeline',
     'audio_event': '.zaudioevent', 'behavior': '.zbt', 'navigation': '.znav', 'input': '.zinput',
-    'pipeline': '.zpipeline', 'lut': '.cube', 'data': ''}
+    'level': '.zbrush .zspline .zscatter .zheight', 'pipeline': '.zpipeline', 'lut': '.cube', 'data': ''}
 EXTENSIONS = {ext: kind for kind, exts in TYPES.items() for ext in exts.split()}
 PROFILES = {'desktop': {'max_resolution': 2048}, 'switch': {'max_resolution': 1024},
             'mobile': {'max_resolution': 512}}
-TEXT_FORMATS = {'.zscenes','.zscene','.zprefab','.zmat','.zshader','.zshadergraph','.zgraph','.zanim','.zanim3d',
+TEXT_FORMATS = {'.zscatter','.zbrush','.zspline','.zscenes','.zscene','.zprefab','.zmat','.zshader','.zshadergraph','.zgraph','.zanim','.zanim3d',
                 '.zctrl','.zfont','.zloc','.zatlas','.zskel2d','.ztimeline','.zaudioevent','.zbt','.zinput','.zpipeline'}
 CANCEL = threading.Event()
 CANCEL_FILE = None

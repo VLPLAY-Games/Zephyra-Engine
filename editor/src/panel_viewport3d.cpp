@@ -1,5 +1,6 @@
 // Scene view in 3D: fly / orbit camera, grid, picking, move / rotate / scale gizmos and light / camera helpers.
 #include "editor.h"
+#include "level_tools.h"
 
 #include <algorithm>
 #include <cfloat>
@@ -510,21 +511,16 @@ void panel_scene_view_3d() {
                 ZVec3 p[2];
                 for (int k = 0; k < 2; k++) {
                     float a = k ? a1 : a0, hh;
-                    ZVec3 q = z_v3(hit.x + cosf(a) * ed.brush3_radius, hit.y, hit.z + sinf(a) * ed.brush3_radius);
-                    ZVec3 lq = z_mat4_point3(ti, q);
+                    ZVec3 center=z_mat4_point3(ti,hit);
+                    ZVec3 lq = z_v3(center.x+cosf(a)*ed.brush3_radius,center.y,center.z+sinf(a)*ed.brush3_radius);
+                    ZVec3 q=z_mat4_point3(tw,lq);
                     p[k] = z_terrain_height_local(&td->terrain, lq.x, lq.z, &hh, nullptr) ? z_mat4_point3(tw, z_v3(lq.x, hh + 0.05f, lq.z)) : q;
                 }
                 line3(dl, c, p[0], p[1], io.KeyShift ? IM_COL32(255, 120, 80, 255) : IM_COL32(120, 255, 140, 255), 2.0f);
             }
             if (io.MouseDown[0] && !io.KeyAlt) {
-                if (!td->terrain.heightmap[0]) {   // first stroke: freeze the procedural heights into an asset so edits persist
-                    std::filesystem::create_directories("Assets/Terrain");
-                    std::string path = "Assets/Terrain/" + std::string(td->name) + ".zheight";
-                    z_terrain_save_heights(&td->terrain, path.c_str());
-                    snprintf(td->terrain.heightmap, sizeof td->terrain.heightmap, "%s", path.c_str());
-                }
                 ZVec3 lh = z_mat4_point3(ti, hit);
-                z_terrain_brush(&td->terrain, lh.x, lh.z, ed.brush3_radius, (io.KeyShift ? -1.0f : 1.0f) * ed.brush3_strength * io.DeltaTime * 4.0f);
+                level_terrain_stroke(ed.selected,lh,io.DeltaTime,io.KeyShift);
                 sculpting = true;
                 ed_mark_edited();
             }
@@ -532,10 +528,7 @@ void panel_scene_view_3d() {
     }
     if (sculpting && !io.MouseDown[0]) {   // stroke finished: write the heights
         sculpting = false;
-        if (z_entity_valid(&ed.scene, ed.selected)) {
-            const ZEntityData *td = z_entity_get_const(&ed.scene, ed.selected);
-            if ((td->mask & Z_COMP_TERRAIN) && td->terrain.heightmap[0]) z_terrain_save_heights(&td->terrain, td->terrain.heightmap);
-        }
+        level_terrain_end();
     }
 
     // ---- selection + gizmo
@@ -543,12 +536,13 @@ void panel_scene_view_3d() {
     int axis = -1;
     H hover = H::None;
     Frame fr{};
-    bool gizmo_on = has_sel && (ed.tool == Tool::Move || ed.tool == Tool::Rotate || ed.tool == Tool::Scale);
+    bool element_mode=level_element_mode();
+    bool gizmo_on = !element_mode && has_sel && (ed.tool == Tool::Move || ed.tool == Tool::Rotate || ed.tool == Tool::Scale);
     if (gizmo_on) {
         fr = gizmo_frame(c, ed.selected);
         if (g.h == H::None && hovered && !io.MouseDown[1] && !io.MouseDown[2]) hover = hit_test(c, fr, mouse, &axis);
     }
-    if (hovered && ImGui::IsMouseClicked(0) && !io.KeyAlt && !sculpt) {
+    if (hovered && ImGui::IsMouseClicked(0) && !io.KeyAlt && !sculpt && !element_mode) {
         if (hover != H::None) { begin_drag(c, fr, hover, axis, mouse, ed.selected); }
         else { g = Drag(); g.pick_pending = true; g.press = mouse; }
     }
@@ -565,6 +559,21 @@ void panel_scene_view_3d() {
         }
     }
 
+    std::vector<LevelHandle> handles;std::vector<LevelLine> edges;level_overlay(handles,edges);
+    for(auto &edge:edges)line3(dl,c,edge.a,edge.b,edge.selected?IM_COL32(255,195,70,230):IM_COL32(70,220,220,200),1.5f);
+    int pick_handle=-1;float pick_distance=12;
+    for(auto &handle:handles){ImVec2 p;if(!c.project(handle.position,&p))continue;dl->AddCircleFilled(p,handle.selected?5:3,handle.selected?IM_COL32(255,190,50,255):IM_COL32(80,230,240,255));
+        float dist=hypotf(p.x-mouse.x,p.y-mouse.y);if(dist<pick_distance){pick_distance=dist;pick_handle=handle.id;}}
+    static int drag_handle=-1;static uint64_t drag_owner=0;static ZVec3 drag_origin={},drag_normal={};
+    if(element_mode&&hovered&&ImGui::IsMouseClicked(0)&&!io.KeyAlt&&pick_handle>=0){
+        level_select_handle(pick_handle);
+        if(level_can_drag_handle()){drag_handle=pick_handle;drag_owner=z_entity_get(&ed.scene,ed.selected)->persistent_id;drag_normal=ed_cam3_forward();for(auto &h:handles)if(h.id==pick_handle)drag_origin=h.position;}
+    }
+    if(!io.MouseDown[0]||!element_mode||!z_entity_valid(&ed.scene,ed.selected)||z_entity_get(&ed.scene,ed.selected)->persistent_id!=drag_owner)drag_handle=-1;
+    if(drag_handle>=0&&io.MouseDown[0]&&ImGui::IsMouseDragging(0,2)){
+        ZVec3 ro,rd;c.ray(mouse,&ro,&rd);float denom=z_v3_dot(rd,drag_normal);
+        if(fabsf(denom)>1e-5f){float distance=z_v3_dot(z_v3_sub(drag_origin,ro),drag_normal)/denom;if(distance>0)level_move_handle(drag_handle,z_v3_add(ro,z_v3_mul(rd,distance)));}
+    }
     if (ed.show_grid) draw_grid(dl, c);
     if (ed.show_gizmos) draw_helpers(dl, c);
     if (gizmo_on && has_sel) { fr = gizmo_frame(c, ed.selected); draw_gizmo(dl, c, fr, hover); }

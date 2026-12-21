@@ -41,6 +41,22 @@ class Content(unittest.TestCase):
         with self.assertRaises(p.AssetError): self.op('history-undo',revision)
         self.assertEqual(target.read_text(),'original')
 
+    def test_level_sources_layers_and_weights_follow_moves(self):
+        self.file('Assets/Level/source.zbrush','ZBRUSH 1\n8 6 1\n')
+        self.file('Assets/Level/path.zspline','ZSPLINE 1\n')
+        self.file('Assets/Level/height.zheight',b'ZHGT')
+        self.file('Assets/Level/weights.png',b'weights')
+        self.file('Assets/Level/rock.png',b'rock')
+        self.file('Assets/main.zscene','levelsource "Assets/Level/source.zbrush"\nterrainweights "Assets/Level/weights.png"\nterrainlayer 2 4 "Assets/Level/rock.png"\n')
+        db=self.db()
+        self.assertEqual(db.entries['Assets/Level/source.zbrush']['type'],'level')
+        self.assertIn('Assets/Level/rock.png',db.entries['Assets/main.zscene']['dependencies'])
+        self.op('move','Assets/Level','Assets/Terrain')
+        text=(self.root/'Assets/main.zscene').read_text()
+        self.assertIn('levelsource "Assets/Terrain/source.zbrush"',text)
+        self.assertIn('terrainweights "Assets/Terrain/weights.png"',text)
+        self.assertIn('terrainlayer 2 4 "Assets/Terrain/rock.png"',text)
+
     def test_move_updates_paths_ids_project_settings_and_display_text(self):
         self.file('Assets/tex.png',b'pixels')
         db=self.db();aid=db.entries['Assets/tex.png']['id']

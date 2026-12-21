@@ -37,6 +37,7 @@ add_library(zephyra STATIC
   ${RECAST_SOURCES}
   src/nav.c
   src/gltf.c
+  src/level_tools.cpp
   src/terrain.c
   src/physics3d.c
   src/render_graph.c

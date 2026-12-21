@@ -12,6 +12,11 @@ extern "C" {
 
 /* Normalised heights (res * res, row = z, column = x). Cached per heightmap path / generator settings. NULL on failure. */
 float *z_terrain_heights(const ZTerrain3D *t);
+int z_terrain_resolution(const ZTerrain3D *t);
+/* mode 0 raise/lower, 1 smooth, 2 flatten (target in local world units). */
+bool z_terrain_sculpt(const ZTerrain3D *t, float x, float z, float radius, float strength, int mode, float target);
+/* Paint normalized RGBA weights in caller-owned square pixels. */
+bool z_terrain_paint_weights(unsigned char *rgba, int resolution, ZVec2 size, float x, float z, float radius, float opacity, int layer);
 void   z_terrain_mark_dirty(const ZTerrain3D *t);                 /* heights were edited: rebuild mesh / texture */
 bool   z_terrain_save_heights(const ZTerrain3D *t, const char *path);   /* writes a .zheight */
 void   z_terrain_cache_clear(void);

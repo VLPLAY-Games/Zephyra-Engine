@@ -3,6 +3,7 @@
 #include "stb_image_write.h"
 
 #include "editor.h"
+#include "level_tools.h"
 #include "editor_history.h"
 #include "asset_import.h"
 
@@ -966,6 +967,7 @@ bool ed_open_scene(const std::string &path) {
 }
 
 bool ed_save_scene(const std::string &path) {
+    level_terrain_end();
     ed_timeline_preview_end();
     std::error_code ec;
     fs::create_directories(fs::path(path).parent_path(), ec);
@@ -1662,6 +1664,7 @@ void ed_draw_menu_bar() {
         if (ImGui::BeginMenu("Window")) {
             ImGui::MenuItem("Hierarchy", nullptr, &ed.show_hierarchy);
             ImGui::MenuItem("Scenes", nullptr, &ed.show_scenes);
+            ImGui::MenuItem("Level Tools", nullptr, &show_level_tools);
             ImGui::MenuItem("Inspector", nullptr, &ed.show_inspector);
             ImGui::MenuItem("Scene", nullptr, &ed.show_scene);
             ImGui::MenuItem("Game", nullptr, &ed.show_game);

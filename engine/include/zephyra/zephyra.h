@@ -45,3 +45,5 @@
 #endif
 
 #include "zephyra/scene_stream.h"
+
+#include "zephyra/level_tools.h"

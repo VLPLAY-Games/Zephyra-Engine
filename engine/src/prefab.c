@@ -11,10 +11,10 @@
 static int g_depth;
 
 static const uint32_t k_groups[] = {Z_COMP_SPRITE, Z_COMP_CAMERA, Z_COMP_RIGIDBODY, Z_COMP_COLLIDER, Z_COMP_SCRIPT, Z_COMP_AUDIO,
-                                    Z_COMP_ANIMATOR, Z_COMP_UI, Z_COMP_PARTICLES, Z_COMP_TILEMAP, Z_COMP_TIMELINE, Z_COMP_LIGHT, Z_COMP_JOINT, Z_COMP_MESH, Z_COMP_COLLIDER3D, Z_COMP_BODY3D, Z_COMP_TERRAIN, Z_COMP_NAVMESH, Z_COMP_LIGHT_PROBE, Z_COMP_AI};
+                                    Z_COMP_ANIMATOR, Z_COMP_UI, Z_COMP_PARTICLES, Z_COMP_TILEMAP, Z_COMP_TIMELINE, Z_COMP_LIGHT, Z_COMP_JOINT, Z_COMP_MESH, Z_COMP_COLLIDER3D, Z_COMP_BODY3D, Z_COMP_TERRAIN, Z_COMP_NAVMESH, Z_COMP_LIGHT_PROBE, Z_COMP_AI, Z_COMP_LEVEL_SOURCE};
 #define N_GROUPS ((int)(sizeof k_groups / sizeof k_groups[0]))
 static const uint32_t k_all = Z_OVR_TRANSFORM | Z_OVR_NAME | Z_OVR_ACTIVE | Z_COMP_SPRITE | Z_COMP_CAMERA | Z_COMP_RIGIDBODY | Z_COMP_COLLIDER |
-                              Z_COMP_SCRIPT | Z_COMP_AUDIO | Z_COMP_ANIMATOR | Z_COMP_UI | Z_COMP_PARTICLES | Z_COMP_TILEMAP | Z_COMP_TIMELINE | Z_COMP_LIGHT | Z_COMP_JOINT | Z_COMP_MESH | Z_COMP_COLLIDER3D | Z_COMP_BODY3D | Z_COMP_TERRAIN | Z_COMP_NAVMESH | Z_COMP_LIGHT_PROBE | Z_COMP_AI;
+                              Z_COMP_SCRIPT | Z_COMP_AUDIO | Z_COMP_ANIMATOR | Z_COMP_UI | Z_COMP_PARTICLES | Z_COMP_TILEMAP | Z_COMP_TIMELINE | Z_COMP_LIGHT | Z_COMP_JOINT | Z_COMP_MESH | Z_COMP_COLLIDER3D | Z_COMP_BODY3D | Z_COMP_TERRAIN | Z_COMP_NAVMESH | Z_COMP_LIGHT_PROBE | Z_COMP_AI | Z_COMP_LEVEL_SOURCE;
 
 ZEntity z_prefab_root_of(const ZScene *s, ZEntity e) {
     for (ZEntity c = e; c; ) {
@@ -117,6 +117,7 @@ static void copy_part(ZEntityData *dst, const ZEntityData *src, uint32_t bit) {
     case Z_COMP_LIGHT: dst->light = src->light; break;
     case Z_COMP_JOINT: dst->joint = src->joint; break;
     case Z_COMP_MESH: dst->mesh = src->mesh; break;
+    case Z_COMP_LEVEL_SOURCE: memcpy(dst->level_source,src->level_source,sizeof dst->level_source);break;
     case Z_COMP_COLLIDER3D: dst->collider3d = src->collider3d; break;
     case Z_COMP_BODY3D: dst->body3d = src->body3d; break;
     case Z_COMP_TERRAIN: dst->terrain = src->terrain; break;
