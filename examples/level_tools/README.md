@@ -1,6 +1,6 @@
 # Level tools demo
 
-Из корня репозитория:
+From the repository root:
 
 ```sh
 cmake --build build --target zephyra_editor level_tools_example
@@ -9,11 +9,11 @@ mkdir -p build/level-tools-demo
 build/editor/zephyra_editor build/level-tools-demo
 ```
 
-Генератор пишет в **текущий каталог** и не перезаписывает существующий `Level-Tools.zproject`. Проект содержит terrain со sculpt и четырьмя albedo-слоями, quad-based башню с inset/extrude, Catmull–Rom ribbon и 126 детерминированных деревьев. Деревья — обычные совместимые renderers для GPU instancing; оригинальные маленькие TGA-текстуры создаются программно, внешних ассетов нет.
+The generator writes into the **current directory** and does not overwrite an existing `Level-Tools.zproject`. The project contains sculpted terrain with four albedo layers, a quad-based inset/extruded tower, a Catmull–Rom ribbon and 126 deterministic trees. Trees use ordinary compatible renderers for GPU instancing. Original small TGA textures are generated procedurally; no external assets are required.
 
-Откройте **Window → Level Tools**. Выберите Editable tower для Model, Editable spline ribbon для Spline или Sculpted terrain для кистей. Для Scatter выберите Seeded trees и нажмите Use selected scatter group, затем измените seed и Generate / Replace. Сохраните сцену после изменений. Ctrl+Z/Ctrl+Y возвращают геометрию, высоты и weight maps.
+Open **Window → Level Tools**. Select Editable tower for Model, Editable spline ribbon for Spline, or Sculpted terrain for brushes. For Scatter, select Seeded trees and choose Use selected scatter group, then change the seed and Generate / Replace. Save the scene afterward. Ctrl+Z/Ctrl+Y restore geometry, heights and weight maps.
 
-Автоматическая GUI-проверка изменяет и сохраняет проект, поэтому запускайте её на отдельной копии:
+The automated GUI check modifies and saves the project, so run it on a separate copy:
 
 ```sh
 ZEPHYRA_AUTOTEST=leveltools \
@@ -21,6 +21,6 @@ ZEPHYRA_SMOKE_SCREENSHOT=/absolute/path/level-tools.png \
 build/editor/zephyra_editor build/level-tools-demo
 ```
 
-Проверка заканчивается на 90-м кадре, в логе должны быть строки `mesh`, `spline`, `sculpt`, `paint`, `scatter/erase Undo/Redo passed` и `all tools saved successfully`.
+The check ends at frame 90. Its log should contain `mesh`, `spline`, `sculpt`, `paint`, `scatter/erase Undo/Redo passed` and `all tools saved successfully`.
 
-[Подробное руководство, форматы и ограничения](../../docs/LEVEL_TOOLS.md).
+[Detailed guide, formats and limits](../../docs/LEVEL_TOOLS.md).

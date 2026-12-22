@@ -1,50 +1,50 @@
-# Сборка, персональные настройки и диагностика
+# Builds, personal preferences and diagnostics
 
-Окна **Build → Build Window**, **Editor Settings**, **Project Settings** используют общий backend для UI и CLI.
+**Build → Build Window**, **Editor Settings** and **Project Settings** share the UI/CLI build backend.
 
-## Сборка
+## Building
 
 ```sh
 zephyra_editor --build /path/to/project --release --jobs 4
 zephyra_editor --build /path/to/project --debug --jobs 4 --dependencies
 ```
 
-Без флагов используется Release, персональный лимит jobs либо Auto (до 8 логических процессоров). Это параллелизм компиляции, не CPU affinity. Импорт и компиляция идут последовательно; вложенные CMake-сборки получают один лимит. CLI `--jobs` переопределяет персональную настройку. Аргументы CMake передаются процессу напрямую.
+The defaults are Release and the personal compile-job limit, or Auto (up to eight logical processors). This controls compilation parallelism, not CPU affinity. Import and compilation run sequentially; nested CMake builds receive the same limit. CLI `--jobs` overrides the personal preference. CMake arguments are passed directly to the process.
 
-В Build Window доступны профиль, упаковка в `data.zpak` / loose Assets, dependency-only режим, прогресс фаз, отмена, логи и Build and Run. Нативный toolchain должен быть установлен: CMake показывает ошибки обнаружения компилятора. `--target native` — текущая платформа. Cross Linux/Windows и Switch доступны только после реализации toolchain/packager этапа 4; сейчас выводится причина отказа.
+Build Window offers profile selection, `data.zpak` or loose Assets, dependency-only packaging, phase progress, cancellation, logs and Build and Run. A native toolchain must be installed; CMake reports compiler-discovery failures. `--target native` selects the current platform. Cross Linux/Windows and Switch require the stage 4 toolchains and packagers; unavailable targets currently report why they cannot run.
 
-Dependency-only экспорт включает start scene, localization, icon, input actions и транзитивные зависимости из базы ассетов. Для путей, вычисляемых во время игры, укажите `dependencies_explicit` в `.zmeta` соответствующего корневого ассета, либо используйте полную упаковку. Компилируются все `.zgraph`; runtime-контент выбирается отдельно. `Build/size-report.txt` содержит размер executable, ассетов и остальных файлов. `generated` и `_cmake` — промежуточные каталоги, не часть поставки игры.
+Dependency-only export includes the start scene, localization, icon, input actions and transitive asset-database dependencies. For paths constructed at runtime, add `dependencies_explicit` to the relevant root asset's `.zmeta`, or package everything. All `.zgraph` files are compiled; runtime content selection is separate. `Build/size-report.txt` reports executable, asset and other file sizes. `generated` and `_cmake` are intermediate directories, excluded from distribution size.
 
-Отмена импорта кооперативная; компиляция прерывает группу дочерних процессов (Windows Job Object / POSIX process group). При закрытии редактор дожидается worker. Исходные ассеты не удаляются. Выходной `Build` является рабочим каталогом сборки: после отмены не распространяйте его как завершённый билд. Отчёт/строка успешного завершения создаются после успешной компиляции.
+Import cancellation is cooperative; compilation cancellation terminates the child process group (Windows Job Object / POSIX process group). Editor shutdown joins the worker. Source assets are retained. `Build` is a working directory: do not distribute a cancelled build as a completed artifact. The size report and success message are produced after successful compilation.
 
-Метаданные продукта, компании/разработчика, версии и icon path находятся в Project Settings и копируются в `game.zproject`. Иконка окна загружается игроком. Ресурсы `.exe`/`.nro` и проверка этих платформ относятся к этапу 4.
+Product, company/developer, version and icon path are project settings copied into `game.zproject`. The player loads the window icon. `.exe`/`.nro` resources and platform validation belong to stage 4.
 
-HarfBuzz: Debug использует отладочную информацию; Release, RelWithDebInfo и MinSizeRel отключают только её у HarfBuzz (`-g0` на GNU/Clang). Оптимизации и набор возможностей библиотеки не меняются.
+HarfBuzz includes debug information in Debug. Release, RelWithDebInfo and MinSizeRel disable only HarfBuzz debug information (`-g0` on GNU/Clang); library features and optimization settings are unchanged.
 
 ## Editor Settings
 
-Персональные настройки хранятся в user data `ZephyraEditor/settings.txt`; для изолированного запуска задайте `ZEPHYRA_EDITOR_CONFIG`. Переназначение 11 Ctrl+letter shortcuts, настройка сетки Actor preview, тема, масштаб шрифтов UI и скорость fly-навигации применяются сразу. Autosave сохраняет отдельную копию `Library/autosave.zscene` в Edit, пока нет активного редактирования и фоновых заданий. Оригинальный scene-файл не заменяется.
+Personal preferences live in user data at `ZephyraEditor/settings.txt`; set `ZEPHYRA_EDITOR_CONFIG` for an isolated configuration. Eleven Ctrl+letter shortcuts, the Actor preview grid, theme, UI font scale and fly-navigation speed apply immediately. Autosave writes a separate `Library/autosave.zscene` in Edit mode while no edit or background job is active. It does not replace the original scene.
 
-В Cache and Build: лимит compile jobs (0 Auto), путь build cache, Blender executable и перенос Library. Build cache разделяется на каталоги проекта и профиля. Library переносится только в пустой отдельный каталог; проверяются вложенность путей, доступность и свободное место. Общий advisory lock `.zephyra-jobs.lock` защищает от одновременных CLI/UI writers. Редактор блокирует перенос/очистку при своих фоновых заданиях. Старый каталог остаётся `Library.before-move` для отката; ссылка `Library` сохраняет все существующие пути и ключи cook/cache. Для Windows нужна возможность создавать directory symlink. Очистка удаляет только `artifacts` и `cache`, не Assets/историю операций/оригиналы.
+Cache and Build contains compile jobs (0 = Auto), build-cache location, Blender executable and Library relocation. Build caches are separated by project and profile. Library can move only to a separate empty directory; checks cover nested paths, access and free space. The shared `.zephyra-jobs.lock` advisory lock coordinates CLI/UI writers. The editor blocks relocation/cleanup during its own background jobs. The old directory remains as `Library.before-move` for rollback; a `Library` directory link preserves existing cook/cache paths and keys. Windows requires directory-symlink privileges. Cleanup removes only `artifacts` and `cache`, retaining Assets, operation history and originals.
 
-Project Settings — общие настройки проекта, сохраняемые в `.zproject`; rendering/lighting помечены как настройки сцены. Есть поиск разделов, Save/Revert и сброс project defaults. Персональные настройки не подменяют общие данные проекта.
+Project Settings stores shared defaults in `.zproject`; rendering/lighting sections identify scene settings. Section search, Save/Revert and project-default reset are available. Personal preferences do not override shared project data.
 
-## Диагностика
+## Diagnostics
 
-Profiler показывает историю frame time, CPU scopes с ID потоков, статистику рендера и streamed GPU texture bytes. CPU scope API потокобезопасен; начатые в другом frame scopes не зачисляются новому кадру. Захват выключается при закрытии Profiler.
+Profiler shows frame-time history, CPU scopes with thread IDs, render statistics and streamed GPU texture bytes. CPU scope recording is thread-safe; scopes begun in another frame are not charged to the new frame. Closing Profiler disables capture.
 
-Frame debugger / GPU timing захватывает последний render graph: порядок/зависимости, logical resource lifetimes, mesh draw submissions (indices × instances). Это инспекция захваченных метаданных, не replay отдельных GPU-команд или выбор пикселя. Freeze сохраняет текущий результат. До 2048 mesh submissions; переполнение отображается. Fullscreen post draws представлены пассами, не отдельными mesh-записями.
+Frame debugger / GPU timing captures the last render graph: order/dependencies, logical resource lifetimes and mesh submissions (indices × instances). This inspects metadata, rather than replaying GPU commands or inspecting pixel history. Freeze retains the current capture. Up to 2048 mesh submissions are recorded, with overflow displayed. Fullscreen post draws appear as passes rather than individual mesh entries.
 
-GPU timestamps используют четырёхслотовый ring. Проверяется availability; получение результата не ждёт GPU. До готовности/при отсутствии entrypoints показывается pending/unavailable. Результаты относятся к завершённому предыдущему захвату, а не текущему CPU frame. Настоящая VRAM residency и GPU-driver allocations этим API не измеряются.
+GPU timestamps use a four-slot ring and check availability before reading; results never wait for the GPU. Pending/unavailable is displayed until completion or when entrypoints are missing. Results describe a completed earlier capture, not the current CPU frame. Actual VRAM residency and driver allocations are outside this API.
 
-Memory: engine allocator в Debug учитывает live/peak bytes, количество блоков и thread-local allocation tags; snapshot показывает дельту. Сторонние malloc и allocator overhead не включены. В Release hooks аллокатора и runtime console не компилируются. Profiler/render capture активируется только явно редактором/API.
+Memory: the Debug engine allocator tracks live/peak bytes, block counts and thread-local allocation tags; snapshots show deltas. Third-party malloc and allocator overhead are excluded. Release omits allocator hooks and the runtime console. Profiler/render capture requires explicit editor/API activation.
 
-Physics: список collider shapes, активных пар и последних 3D contact events; в Scene gizmos видны все 3D colliders. При захвате сохраняются последние 64 обычных 3D raycast/overlap-запроса; rays рисуются поверх сцены. Batch/snapshot queries для nav bake отдельно не трассируются.
+Physics inspection lists collider shapes, active pairs and recent 3D contact events. Scene gizmos show all 3D colliders. Capture retains the last 64 ordinary 3D raycast/overlap queries and draws rays over the scene. Navigation-bake batch/snapshot queries are not traced.
 
-## Консоль
+## Console
 
-Console разворачивается на всю рабочую область кнопкой Fullscreen; Restore возвращает docking/позицию. Фильтр, история, лог и поиск остаются. Двойной клик копирует строку, Copy visible — отфильтрованные строки. Tab дополняет команды; Up/Down — история. Контекст явно указан: Editor scene или Play runtime.
+Fullscreen expands the editor Console to the workspace; Restore returns its previous docking/position. Filtering, history, logs and search remain available. Double-click copies a line; Copy visible copies filtered lines. Tab completes commands; Up/Down navigate history. Execution context is explicit: Editor scene or Play runtime.
 
-Общий реестр: `help`, `stats`, `entities`, `render.get <key>`, `render.set <key> <number>`, `get <entity> <variable>`, `set <entity> <variable> <number>`, `pause`, `resume`. Редактор исполняет pause/resume через состояние Play. get/set работают с инициализированными runtime-переменными. Имена аргументов в консоли разделены пробелами; используйте имена Actor без пробелов.
+The shared registry includes `help`, `stats`, `entities`, `render.get <key>`, `render.set <key> <number>`, `get <entity> <variable>`, `set <entity> <variable> <number>`, `pause` and `resume`. The editor routes pause/resume through Play state. get/set require initialized runtime variables. Console arguments are whitespace-separated; use Actor names without spaces.
 
-Debug player: клавиша `` ` `` открывает оверлей, F11 переключает половину/весь экран, Escape закрывает. Есть FPS/frame time/draw calls, ввод, Tab, история, прокрутка логов колесом. Пока консоль открыта, keyboard/gamepad actions/mouse не передаются gameplay. ASCII ввод команд; Unicode вывод поддерживается обычным font runtime. Шрифт `DebugConsole.ttf` и его лицензия поставляются только с Debug. В Release нет состояния, шрифта, callback и обработки ввода консоли.
+In a Debug player, the grave key opens the overlay, F11 switches half/full screen and Escape closes it. FPS/frame time/draw calls, command input, Tab completion, history and mouse-wheel log scrolling are available. Keyboard/gamepad actions and mouse input are withheld from gameplay while it is open. Command entry is ASCII; output uses the Unicode font runtime. `DebugConsole.ttf` and its license ship only in Debug. Release contains no console state, font, callback or console input handling.

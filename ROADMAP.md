@@ -1,394 +1,351 @@
-# Zephyra: план этапов 2–5 — версии 1.0.0 и 1.1.0
+# Zephyra roadmap: stages 2–5 — releases 1.0.0 and 1.1.0
 
-Статус: план принят к выполнению по два пункта за подход, строго по порядку этапов; отдельные команды владельца могут ограничить пакет одним пунктом. Этап 2 завершён в документированных пределах общего runtime; в этапе 3 выполнены 3.1–3.8 в документированных пределах. Пакет 3.7–3.8 включает отдельный Actor Editor и типизированные переменные. Этап 4 без отдельной команды не начинать. Этап 4 заканчивается выпуском 1.0.0; только после этого начинается этап 5 для 1.1.0 (OpenXR и закрытие оставшихся недоделок).
-Это порядок будущей работы, а не список уже реализованных возможностей.
-Размеры S/M/L — относительная сложность, не обещание сроков.
+Status: stages 2 and 3.1–3.8 are implemented within their documented limits. The 3.7–3.8 package also added an isolated Actor Editor and typed variables. The pre-stage-4 fixes below remain open. **Stage 4 has not started; start it only after those fixes are verified and I explicitly authorize stage 4.** Stage 4 ends with 1.0.0; stage 5 starts afterward and targets 1.1.0, including OpenXR and unfinished work.
 
-## Правила исполнения
+This document distinguishes completed work from future requirements. S/M/L indicate relative complexity, not delivery dates. New stage 5 entries are plans, not implemented features.
 
-- Строгий порядок: этап 2 → этап 3 → этап 4 (релиз 1.0.0) → этап 5 (релиз 1.1.0). Следующий этап начинается только после проверки критериев завершения предыдущего.
-- Пункты внутри этапа выполняются в порядке ниже: сначала необходимые данные и runtime, затем инструменты и интеграция.
-- Уже существующие системы расширяем с сохранением старых проектов. Не заменяем их параллельными несовместимыми реализациями без необходимости.
-- Для каждой системы: формат и владение данными → рабочая реализация → интеграция со сценой/сохранением → пример → проверки корректности и производительности → документация ограничений.
-- Минимальные загрузчики, тестовые ассеты и инспектор параметров допустимы вместе с runtime этапа 2. Полноценные визуальные инструменты и импорт-пайплайн относятся к этапу 3.
-- Тесты добавляются вместе с функциональностью. Пункт этапа 4 про CI означает полную автоматическую матрицу, а не отсрочку проверок до конца проекта.
-- Крупные зависимости предпочитаем изолировать: C API ядра, C++/SDK в инструментах или адаптерах. Декодеры и тяжёлые SDK импорта не должны автоматически попадать в каждую игру.
-- Выбор сторонних библиотек предварительный: перед внедрением проверить актуальные API, поддержку платформ, лицензии и размер. Apache-2.0 проекта не отменяет лицензий зависимостей и требования к уведомлениям.
-- Выполнять по два следующих пункта текущего этапа за подход; после реализации и проверок — коммит и пуш от имени владельца, затем отчёт. Это явно разрешено владельцем. Остаток этапа завершается до перехода к следующему.
+## Execution rules
 
-## Текущее основание
+- Follow stage 2 → stage 3 → pre-stage-4 fixes → stage 4 / 1.0.0 → stage 5 / 1.1.0. Verify each stage's exit criteria before moving on.
+- Within a stage, implement data/runtime foundations before tools and integration, in the numbered order below.
+- Extend existing systems while preserving old projects; avoid parallel incompatible implementations.
+- For each system: data format/ownership → implementation → scene/persistence integration → example → correctness/performance checks → documented limits.
+- Minimal loaders, fixtures and property inspectors can accompany stage 2 runtime. Full visual authoring and import tooling belong to stage 3.
+- Add relevant tests with features. Stage 4 CI consolidates automation; it does not defer correctness checks until release.
+- Keep the core C API isolated from C++ SDKs/tools. Heavy import SDKs and decoders must not automatically enter every game.
+- Before adopting a dependency, verify its API, platforms, license and size. Apache-2.0 does not replace dependency licenses/notices.
+- My default work package is the next two items in the current stage, unless I explicitly narrow or change it. After implementation and verification, commit and push under my configured identity, then report results. Complete the current stage before advancing.
+- The current update is documentation-only: no fixes or stage 5 implementation are authorized by this update.
 
-По текущим публичным API уже есть: спрайтовые клипы и контроллер состояний 2D; скелетные 2D-меши; именованные Input Actions с простыми привязками и Linux joystick; аудиошины, голоса, fade и декодирование; Canvas с anchors, виджетами и базовым текстом; навигация по сетке высот; импорт glTF; базовые timeline, profiler, build/export и hub.
-Это основа для расширения, но не эквивалент новых пунктов: сетка высот не заменяет полигональный navmesh, stereo pan не заменяет HRTF, а наличие окна профайлера не закрывает memory/frame debugging.
+## Existing foundation
 
-## Этап 2. Геймплейные системы
+The starting APIs include 2D sprite clips/state control and skeletal meshes, named Input Actions/Linux joystick, audio buses/voices/fades/decoding, anchored Canvas/widgets/basic text, height-grid navigation, glTF import, and basic timeline/profiler/export/Hub. These are foundations: height-grid navigation is not polygonal navigation, stereo pan is not HRTF, and a profiler window alone does not provide memory/frame debugging.
 
-### 2.1. Единый ввод — M
+## Stage 2. Gameplay systems
 
-Статус: реализован runtime, совместимость `.zinput` v1/v2, SDL2 на ПК, тесты устройств/actions/remap; libnx-адаптер подготовлен и скомпилирован devkitA64. Физические геймпады/вибрация и Windows/Switch runtime остаются аппаратными проверками этапа 4. Подробности и ограничения: [examples/gameplay/README.md](examples/gameplay/README.md).
+### 2.1. Unified input — M — implemented
 
-Почему первым: управление персонажем, UI и примеры остальных систем должны использовать одинаковые действия.
+Separate devices from actions with stable IDs, multiple gamepads/players and hot-plug. Extend `.zinput` with button/value/vector2, Gameplay/UI maps, composites/priorities and correct pressed/released behavior on context changes. Provide runtime remapping with cancellation/conflict detection/persistent overrides/default restore, radial/axial deadzones, trigger thresholds and stick curves. Use SDL Gamepad and/or XInput without duplicate devices; browser Gamepad API depends on a future web target. Share rumble capabilities/duration/disconnect cancellation, with distinct HD Rumble frequency/amplitude data. Isolate the libnx Joy-Con/Pro Controller adapter and paired/single configurations.
 
-1. Отделить устройства от действий: стабильные идентификаторы устройств, несколько геймпадов/игроков, события подключения и отключения.
-2. Развить `.zinput`: button/value/vector2, карты и контексты Gameplay/UI, composites, приоритеты, корректные pressed/released при переключениях.
-3. Runtime remap с отменой, обнаружением конфликтов, сохранением пользовательских overrides и восстановлением defaults.
-4. Radial/axial deadzones, пороги триггеров, нормализация и кривые стиков.
-5. Адаптеры ПК: выбрать согласованную схему SDL Gamepad и/или XInput без двойного учёта устройств. Gamepad API браузера подключать только при появлении web-target: это не обязательный backend нативного ПК.
-6. Общий интерфейс вибрации с capabilities, длительностью, остановкой при disconnect; отдельное описание частот/амплитуд HD Rumble.
-7. Подготовить изолированный libnx-адаптер Joy-Con/Pro Controller, конфигурации пар/одиночных контроллеров и контракт hot-plug. Полная интеграция и проверка Switch — в 4.3.
+Result: `.zinput` v1/v2 compatibility, SDL2 desktop devices/actions/remapping, and a libnx adapter compiled with devkitA64. Hardware controllers/rumble and native Windows/Switch execution remain stage 4 checks. Remaps survive restart; unplugging releases actions and reconnecting works. [API and limits](examples/gameplay/README.md).
 
-Готово: remap работает после перезапуска; отключение не оставляет зажатые действия; подключение во время игры корректно; клавиатура, мышь и доступные ПК-геймпады проверены.
+### 2.2. 3D animation — L — implemented
 
-### 2.2. Анимация 3D — L
+Shared skeleton/bind/inverse-bind/clip data, glTF TRS sampling and GPU skinning with CPU reference; reusable pose buffers; crossfade, 1D/2D blend trees, layers/masks/additive poses; state parameters/triggers/exit times/interruption/synchronization; queued animation events across loops/transitions/large dt; collision-aware root-motion ownership and fixed/render timing; two-bone/FABRIK with poles/limits/weights; explicit source/target/reference-pose retargeting with scale/root compensation.
 
-Статус: реализованы `.zanim3d`, glTF sampling/skinning, 1D/2D blends, state machine, crossfades/layers/masks, события, root motion, two-bone/FABRIK с ограничениями, explicit retargeting. Интегрированы сцена, сериализация, inspector и exported player. Визуальное создание графов/ригов остаётся в этапе 3. 2D blend использует distance weights; retargeting — явные карты/reference poses; auto-foot-placement и полный humanoid auto-mapper не заявляются. Подробности: [examples/gameplay/README.md](examples/gameplay/README.md).
+Result: `.zanim3d`, scene/serialization/Inspector/export integration. 2D blends use distance weights and retargeting uses explicit mappings. Automatic foot placement and a full humanoid auto-mapper are not claimed. Visual graph/rig authoring follows in stage 3. Validation combines locomotion/blends/root motion/collisions/IK/events and one clip on two rigs. [Details](examples/gameplay/README.md).
 
-1. Единые данные skeleton/bind pose/inverse bind/clip, sampling TRS и GPU skinning с CPU-эталоном для тестов. Минимально загрузить glTF skin/animation, если текущий импорт их не покрывает; FBX/USD остаются в этапе 3.
-2. Pose buffer и оценка графа без выделения памяти на каждом кадре; обработка отсутствующих треков и масштабов.
-3. Crossfade, blend trees 1D/2D, слои, маски костей и additive poses.
-4. State machine 3D: параметры, triggers, exit time, прерываемые переходы, синхронизация циклов. Старый 2D-контроллер остаётся читаемым.
-5. Анимационные события: время, циклы, переходы, пропуск нескольких циклов большим dt, защита от повторов; вызовы через очередь после оценки графа.
-6. Root motion: извлечение delta translation/rotation, передача контроллеру движения/физике, режим in-place; согласовать fixed update и render interpolation.
-7. Two-bone IK и FABRIK: pole vector, ограничения, недостижимая цель, веса; этап решения после смешивания поз.
-8. Retargeting: явная карта костей, reference pose, различия пропорций и масштабов, компенсация root/hips. Начать с понятного humanoid-профиля, затем произвольные карты.
+### 2.3. AI and polygonal navigation — L — implemented
 
-Готово: управляемый персонаж ходит/бежит через blend tree, меняет состояния, двигается root motion с коллизиями, ставит ноги IK, воспроизводит события и использует один клип на двух разных ригах.
+Behavior trees/blackboards with sequence/selector/parallel/decorators, abort/reset and budgets; vision/LOS, hearing and memory with staggered updates; Recast/Detour bake from geometry through rasterization/clearance/erosion/regions/contours/polygon/detail mesh/tiles; nearest polygon/corridor/funnel/area costs/masks and versioned bake data; one-/two-way off-mesh links and gameplay action handoff; seek/arrive/separation/avoidance/crowd/path queues/recovery. Keep one owner of movement across navigation, physics and root motion.
 
-### 2.3. ИИ и полигональная навигация — L
+Result: Recast/Detour/DetourCrowd 1.6.0 behind a C API, `.zbt`/`.znav`, AI Agent, scene persistence/Inspector and movement/animation integration; legacy grid API retained. Dynamic carving/tile streaming and visual behavior/off-mesh authoring remain open. Gameplay jumps/root-motion controllers use C API/custom logic. [Details](examples/ai_audio/README.md).
 
-Статус: runtime выполнен. Recast/Detour/DetourCrowd 1.6.0 через C API, behavior trees/blackboard, LOS/слух/память, scene AI Agent, движение/анимация, сохранение `.zbt`/`.znav` и инспектор. Подробные границы: [пример и документация](examples/ai_audio/README.md). Старый grid API сохранён. Dynamic tile carving, потоковая загрузка тайлов, редактор off-mesh gizmo и визуальные деревья не заявляются; игровые прыжки/root-motion controllers используют C API и собственную логику.
+### 2.4. Audio — M — implemented
 
-1. Blackboard и behavior trees: sequence/selector/parallel/decorators, running/success/failure, корректные abort/reset и бюджеты обновления.
-2. Сенсоры: зрение через spatial query + line of sight, слух через события, команды/фильтры/память и разнесённая по кадрам частота проверок.
-3. Полигональная навигация: предпочтительный кандидат Recast/Detour через C-обёртку; bake из геометрии, rasterization, clearance, erosion, regions, contour/polygon/detail mesh, tiles.
-4. Запросы nearest polygon, path corridor, funnel, area costs, masks; навигация по этажам, лестницам и мостам. Версионируемые запечённые данные.
-5. Off-mesh links: одно-/двусторонние связи, условия доступности, стоимость, передача управления специальному действию прыжка/двери/лестницы.
-6. Steering и crowd: seek/arrive/separation, local avoidance, ограничения ускорения/скорости, очередь запросов пути и восстановление после блокировок.
-7. Связать ИИ с Input-независимыми командами движения, анимацией и физикой; не перемещать тело одновременно навигацией и root motion.
+Separate control/audio/decoder execution with bounded commands and stable handles; no I/O, mutexes or allocation in the audio callback. Stream with background decode/rings/seek/loop/crossfade/underrun handling; buses/routing/sends/EQ/reverb/snapshots; isolated spatial/HRTF backend with an inexpensive fallback; priorities/voice stealing/virtual voices; versioned event assets with random variants/parameters/layers/cooldown/concurrency and animation/AI integration. Event-based authoring does not imply FMOD/Wwise bank compatibility.
 
-Готово: группа агентов проходит многоуровневую сцену, обходит препятствия и использует off-mesh переходы; поведение прерывается сенсорами; известны CPU/память при нескольких размерах толпы.
+Result: SPSC commands, 256 logical/up to 64 real voices, WAV/OGG streaming from loose/zpak, fades/seek/loop, analytical FIR HRTF, `.zaudioevent` and scene source settings. MP3 currently decodes clips only. Measured HRIR, listening tests and native Windows/Switch checks remain open. [Details](examples/ai_audio/README.md).
 
-### 2.4. Аудио — M
+### 2.5. Runtime UI and localized text — L — implemented
 
-Статус: runtime выполнен. SPSC-команды и callback без mutex/I/O/allocator, 256 logical / до 64 real voices, streaming WAV/OGG из loose/zpak, seek/loop/fades, шины с routing/EQ/sends/reverb/snapshots, синтетическая FIR HRTF, `.zaudioevent`, настройки источников в сцене/инспекторе. HRTF аналитическая, без измеренных HRIR-данных; MP3 пока только clip decode. Native Windows/Switch и субъективная проверка пространственного звучания на реальных наушниках остаются платформенной проверкой. [API, пример, форматы и ограничения](examples/ai_audio/README.md).
+Unicode shaping/bidi/fallback/dynamic glyph atlases, line breaking/clusters/caret/hit testing and IME preedit; documented flex subset with row/column/wrap/grow/shrink/min/max/gap/alignment/invalidation; styles/themes/states/transitions/DPI and anchored-Canvas compatibility; action-based focus/navigation/scroll/clipping; typed two-way bindings with lifetime checks; UI animation; localization fallback/plurals/named formatting/runtime language switching.
 
-1. Разделить control/audio/decoder threads: очередь команд, устойчивые voice handles, отсутствие файлового I/O, блокирующих операций и выделений памяти в callback.
-2. Streaming музыки: фоновые декодеры, кольцевые буферы, seek/loop/crossfade, обработка underrun и ограниченный бюджет памяти.
-3. Микшер: иерархия шин, sends, snapshots, EQ, reverb, плавное изменение параметров и защита от clipping.
-4. 3D spatial audio и HRTF через изолированный backend; проверить происхождение и лицензию HRIR-данных; сохранить дешёвый режим для ограниченных платформ.
-5. Приоритеты, voice stealing, virtual voices и лимиты; корректное продолжение виртуального источника.
-6. Собственные audio event assets: случайные варианты, параметры, слои, routing, cooldown/concurrency. «FMOD/Wwise-подобные» означает модель событий, а не совместимость с их банками.
-7. Подключить события анимации и ИИ; offline mix-тесты, контроль пиков/затухания и поведения при потере устройства.
+Result: HarfBuzz 8.3.0, SheenBidi 2.6 and libunibreak 6.1; `.zfont` v1, `.zloc` v1, XIM/IMM preedit API, retained geometry and legacy scene compatibility. Limits: fixed CSS subset, 127-byte legacy widget text, listed-language integer plural rules rather than full ICU MessageFormat, no color emoji/variable axes/OS accessibility. Native IME services and real controllers/rumble remain hardware/platform checks. The standard export runs language/audio graphs and UI actions; custom C host Remap/Wave buttons belong to the standalone example and are disabled in the ordinary export fixture. [Details](examples/runtime_ui/README.md).
 
-Готово: музыка не декодируется целиком в RAM; эффекты/пространство слышимы и проверяемы; перегрузка голосов управляемая; события работают в standalone игре.
+### Stage 2 exit criteria
 
-### 2.5. Runtime UI и локализованный текст — L
+A standalone example combines AI, animated characters, audio, action-based UI and localized text at multiple window sizes. Keep hardware-dependent Switch/IME/controller verification explicit in stage 4: compile/mock checks do not count as hardware validation.
 
-Статус: реализован общий runtime. HarfBuzz 8.3.0 + SheenBidi 2.6 + libunibreak 6.1 встроены в libzephyra; Unicode shaping/bidi, fallback `.zfont` v1, динамические атласы, кластеры/caret/hit testing, XIM/IMM preedit API. Flex row/column/wrap с min/max и grow/shrink, retained geometry cache, display scale, стили/темы и transitions, типизированные двухсторонние bindings с generation handles, UI.* action navigation, scroll/clipping, анимации value/size/offset/alpha, transactional `.zloc` v1 с plural/named formatting. Старые Canvas и сцены читаются. Минимальный инспектор показывает flex; полноценные UI/theme authoring tools не начинались. [Пример, API, форматы и ограничения](examples/runtime_ui/README.md).
+## Stage 3. Editor and asset pipeline
 
-Границы: документированное фиксированное CSS-подмножество; 127 байт legacy widget text; integer plural rules для перечисленных языков вместо полного ICU MessageFormat; нет color emoji/variable font axes/OS accessibility. Native XIM/IMM composition требует отдельной проверки с действующим IME-сервисом; здесь проверен общий preedit/commit поток и отсутствие случайного submit при IME Enter. Windows runtime и аппаратный gamepad/Switch остаются проверками этапа 4. Обычный экспорт примера исполняет языковые/аудио графы и UI input actions; custom C host-кнопки Remap/Wave доступны в standalone примере и отключены в обычном экспортном fixture.
+### 3.1. Asset database, importers and Library — L — implemented
 
-1. Сначала текст: Unicode, font fallback и динамический кэш глифов; кандидаты FreeType + HarfBuzz + Unicode bidi/line-break библиотека, с проверкой лицензий и размера.
-2. Shaping, bidi, переносы, hit testing и caret по текстовым кластерам; IME composition через платформенный интерфейс. CJK, арабский/RTL и смешанный текст, а не просто расширенный набор символов.
-3. Flex layout: row/column, grow/shrink, basis, wrap, gap, min/max, align/justify, padding/margin; dirty/invalidation. CSS-подобное поведение с документированным подмножеством, не весь CSS.
-4. Стили и темы, состояния виджетов, наследование и overrides; масштабирование/DPI и совместимость старого anchored Canvas.
-5. Фокус, навигация действиями ввода, scroll/clipping, обработка указателя и геймпада.
-6. Типизированный data binding с уведомлениями об изменениях и контролем lifetime, без полного обхода данных каждый кадр.
-7. UI-анимации: transitions, easing, отмена/смена состояния, обновление layout только при необходимости.
-8. Таблицы локализации: fallback, множественные формы и форматирование, смена языка в рантайме; font assets для выбранных языков.
+Stable asset IDs/metadata/type registry/typed references/dependencies and legacy-path migration underpin safe moves. Cache keys combine source/settings/dependency hashes, importer/schema versions and platform profiles. Background jobs support cancellation, writer locks and atomic publication of immutable generations. Force reimport keeps previously referenced generations valid; corrupted cache, cycles and source changes during import are checked.
 
-Готово: одно меню настроек управляется мышью и геймпадом, меняет bindings/аудио, перестраивается при разных размерах окна и корректно показывает кириллицу, CJK и RTL с вводом текста.
+Platform profiles control Max In-Game Resolution, resize/color space/normal renormalization/mips and supported compression. Keep originals separate. Explicit source downsizing requires preview/hash checks and byte-exact backup outside Library, rather than silently changing originals through import settings. Batch settings/reimport/previews/errors/cost reports use **Window → Asset Import**. CLI/UI builds package cooked assets.
 
-### Критерий закрытия этапа 2
+Formats: PNG/JPEG/BMP/TGA/HDR RGBE; flattened RGB8 PSD raw/RLE; a strict RGBA Aseprite subset with sheet/`.zanim`; WAV/OGG/MP3 and FLAC→PCM16 WAV; glTF/GLB geometry/nodes/materials/skin/animation/embedded textures. FBX/USD are model/scene formats, converted through separate Blender **4.2 LTS** tooling, with tested FBX 7400/USDA materials/two-bone skinning/animation. Indirect USD binary-composition dependencies may need `dependencies_explicit`. Arbitrary lossless PSD/FBX/USD is not promised. Python 3.8+/Blender are host tools, excluded from games.
 
-Общий standalone-пример объединяет персонажа, ИИ, анимацию, звук и локализованный UI. Работают сохранение/загрузка новых данных и старые сцены. CPU/GL-регрессии и доступные санитайзеры проходят; измерены frame time и память. Полноценные редакторы этих систем ещё относятся к этапу 3.
+Static OBJ/glTF/GLB/converter results use meshoptimizer **0.22**: percentage reduction (0% preserves geometry), error/border constraints, UV/hard-normal seams, UV2/color streams/material boundaries and up to three independently configured distance LODs. Cache keys include settings; support preview/counts/batch/reimport/cancel/profiles. Skin/morph/animated meshes reject static reduction. For triangulated input, polygon count equals triangle count. Report actual reduction when constraints prevent the requested percentage. Fixture: **512→256** triangles, LOD1 **128**, requested 90% LOD2 **62**, explicitly `limited_by_constraints`. Original OBJ component-material behavior remains; glTF supports runtime material slots.
 
-Зависимость Switch фиксируется явно: этап 2 закрывает общий API, изолированный адаптер и доступные compile/mock-проверки; реальные Joy-Con/HD Rumble не объявляются проверенными до 4.3. Если требовать аппаратной проверки Switch уже для закрытия этапа 2, строгий запрет переходов делает исходный порядок невыполнимым — это ограничение самого плана.
+Desktop/switch/mobile profiles reduce actual disk/build/GPU data. Fixture PNG: **2048² / 16,784,447 bytes → 512² / 1,049,316 bytes** base; derivatives total about 1.46 MB; RGBA8 base GPU storage **16→1 MiB**. Original bytes remain intact. Compression is currently PNG/RGBE; **BC/ASTC/ETC are unimplemented** and unknown settings are rejected. Normal mips load through the ordinary texture cache from Library/loose/zpak. Embedded/streamed textures retain the existing GPU-mip path after the cooked base.
 
-## Этап 3. Редактор и пайплайн ассетов
+[Formats, workflow and limits](docs/ASSET_PIPELINE.md). Validation: **50/50 CTest**, **9 executed GL tests**, Blender adapter; **40/40 CPU ASAN/UBSAN**; manifest/ID/compiled-script, invalidation/corruption/cycles/locks/cancel/profiles/original backups, PSD/Aseprite/FLAC, mesh streams/LOD, real normal-mip pixels, GUI and standalone Release export/player.
 
-### 3.1. Asset database, импортеры и Library — L
+### 3.2. Content Browser — M — implemented within documented limits
 
-1. Стабильный asset ID и metadata, реестр типов, typed references, зависимости, миграция старых path references. Это основание безопасных переносов и поиска использований.
-2. Library cache: ключ source hash + import settings + версия импортера/формата + target profile; зависимости, инвалидация, фоновые задания, отмена, атомарная публикация результатов.
-3. Профили платформ: Max In-Game Resolution, resize, color space, normal maps, mipmaps, target compression; обработанные копии реально занимают меньше места на диске и в build.
-4. Оригинал сохранять отдельно от производных. Уменьшение самого исходника — отдельная явная операция с backup/preview, не побочный эффект изменения import settings. Поведение точно описать, а не обещать полную идентичность UE.
-5. Импортеры по порядку: существующие форматы/glTF → текстуры и аудио → Aseprite/PSD → FBX → USD. FBX/USD — форматы сцен/моделей, не текстур; включить mesh/rig/animation/material mapping, систему координат и units.
-6. Выбрать отдельные adapters/tools для FBX/USD; определить поддерживаемые подмножества, версии, анимацию и потери конвертации. Не обещать произвольный PSD/FBX/USD без списка возможностей и fixtures.
-7. Batch settings, reimport, thumbnails/previews, диагностика ошибок и отчёт о стоимости ассета.
-8. В настройках Static Mesh: автоматическое упрощение с задаваемым процентом сокращения треугольников/полигонов (0% — исходная геометрия), preview и фактические счётчики до/после. Генерация цепочки LOD с отдельным процентом и порогом переключения для каждого уровня; сохранение границ, UV-швов, нормалей и material slots по настраиваемым ограничениям. Оригинал сохранять, упрощённые меши хранить как производные в Library и включать параметры в ключ cache; поддержать batch/reimport, отмену и платформенные профили. Runtime использует существующую систему LOD. Для триангулированных ассетов явно показывать, что polygon count совпадает с triangle count; недостижимый процент из-за ограничений сообщать, показывая фактический результат.
+Unicode-casefold search/type/tag filters; dependencies and reverse references including Project Settings; copy path/ID; file/folder move/rename preserving IDs and rewriting known serialized paths; duplicate with new IDs; reference-aware deletion; extensible project-template creation menus. Background indexing/file operations share cancellation/writer locks and a recovery journal for errors, cancellation and interrupted processes. Clean documents reload; shared Undo follows in 3.3.
 
-Готово: повторный импорт использует cache; изменение зависимости переимпортирует нужные результаты; один исходник даёт разные размеры/форматы для профилей; исходник не теряется.
+Audio thumbnails expose hover Play/Stop, one preview voice, duration/volume and a separate editor bus; hovering alone does not play. Preview stops on project change/deletion. Dockable PNG/JPG/JPEG/ICO preview supports zoom/pan/fit/1:1/transparency and embedded PNG/BI_RGB DIB frame selection, with decode errors and no source mutation. Font preview supports TTF/OTF/`.zfont`, editable samples/size/family/style/coverage/missing/fallback counts with runtime CJK/RTL shaping.
 
-Статус: **3.1 реализован в документированных пределах**. Инструкция и список форматов/ограничений: [docs/ASSET_PIPELINE.md](docs/ASSET_PIPELINE.md). В редакторе отдельное окно **Window → Asset Import**: фоновый импорт при открытии проекта, пакетные profile settings, reimport/cancel, оригинал/производная/LOD preview, фактические счётчики и диагностика. Build Game/CLI используют cooked assets, а не исходные файлы. Стабильные versioned `.zmeta`, реестр типов, typed ID references и совместимость legacy paths; автоматическая миграция создаёт registry identity, не переписывает пользовательские строки вслепую. Runtime понимает ID в VFS/model/font/compiled-script dispatch. Операции Content Browser из 3.2 не добавлялись.
+Limits: unknown binary references are not rewritten; FBX/USD need fresh discovery and unsupported moves are blocked. Additional ICO compression, font collections and variable axes are not implemented. Font cache retains the 64-face/size runtime limit. New interaction defects are separately listed in the pre-stage-4 section; historical implementation status does not close them.
 
-Library использует content/settings/dependency hashes, версии схемы/импортеров и target profile; циклы, повреждённый cache, изменённые во время импорта источники и отмена проверяются. Результаты — неизменяемые поколения с атомарным указателем; force reimport не удаляет используемое старое поколение. Metadata/export writers защищены OS lock. Источники остаются в Assets; явное уменьшение исходного PNG сначала создаёт preview, затем проверяет hashes и сохраняет byte-exact backup вне Library. Автоматический cleanup старых поколений/перенос cache остаётся в 3.7.
+[Guide](docs/CONTENT_BROWSER.md). Validation: **53/53 CTest**, **9 GL**, **43/43 CPU ASAN/UBSAN**, 13 Content Browser scenarios, content-assets/ICO tests and image/font GUI smoke.
 
-PNG/JPEG/BMP/TGA, HDR RGBE, flattened RGB8 PSD raw/RLE, строгий RGBA Aseprite subset со sheet/`.zanim`, WAV/OGG/MP3 и FLAC → PCM16 WAV. glTF/GLB сохраняют geometry/node transforms/materials/skin/animation, готовят и встраиваемые текстуры; старые full-resolution BIN payloads удаляются. FBX/USD через отдельный Blender **4.2 LTS**: реальными original fixtures проверены FBX 7400 и USDA, материал, две кости, веса и анимация; непрямые USD binary composition dependencies могут требовать `dependencies_explicit`. Это не обещание произвольного lossless PSD/FBX/USD. Python 3.8+ нужен только host/editor tooling; Python/Blender не нужны игре. Кодеки и scripts поставляются рядом с editor.
+### 3.3. Scenes and shared editing history — M — implemented within documented limits
 
-Static OBJ/glTF/GLB и статические результаты адаптера используют meshoptimizer **0.22**: процент, относительная ошибка, configurable border lock, сохранение UV/hard-normal seams, UV2/color streams и material primitive boundaries; до трёх LOD с отдельными расстояниями, автоматически используемых renderer. Для skin/morph/animated meshes static reduction отклоняется. У тестовой сетки **512 → 256** треугольников, LOD1 **128**, LOD2 при запросе 90% — **62** с явным `limited_by_constraints`; исходник не меняется. Старый OBJ renderer по-прежнему использует материал компонента; runtime material slots поддерживаются через glTF.
+Bounded editor document/file transactions, grouped drags, stable entity IDs, mixed-value multi-edit; prefab variants/base refresh/source-ID child matching and overrides; independent additive scene instances/namespaces/references/unload; async streaming prepare with cancellation/priority/CPU activation budgets; Scenes window/`.zscenes`; viewport quality/wireframe/grid/angle/surface snapping and gizmo Undo.
 
-Профили desktop/switch/mobile ограничивают реальное разрешение; sRGB фильтруется в linear light, normal maps перенормализуются, mipmaps реально загружаются обычным texture cache из Library/loose export/.zpak. Проверочная PNG **2048×2048, 16 784 447 байт → 512×512, 1 049 316 байт** base PNG; все производные вместе ~1.46 MB. Исходные байты сохранены. GPU base RGBA8 уменьшается с 16 MiB до 1 MiB. Compression сейчас PNG/RGBE; **BC/ASTC/ETC не реализованы**, неизвестные настройки отклоняются. Embedded glTF/streamed textures используют существующий runtime GPU-mip path после cooked base. Выбор целевой платформы полного build UI остаётся в 3.7/этапе 4.
+Limits: component-group overrides do not constitute property-level or structural/nested patches/rebase; full reflected multi-edit, automatic merged physics/nav/script worlds, GPU resource prewarming and Undo of all external/native Save/bake/import operations remain open. Scene streaming must release shared resources correctly without dangling references. [Details](docs/SCENE_EDITING.md).
 
-Проверки: CTest **50/50**, включая **9** выполненных OpenGL-проверок и настоящий Blender adapter test; **40/40** CPU под ASAN/UBSAN. Новые тесты: `asset_manifest`, `asset_import_pipeline`, `asset_import_blender` (при настроенном Blender), `asset_import_gl`; проверяются ID/types/compiled scripts, corrupt cache/dependency invalidation/cycles, lock/cancel, profiles, сохранность originals и backup, PSD/Aseprite/FLAC, OBJ/glTF LOD и vertex streams, фактические GL normal mip pixels и runtime LOD/override в Library и loose export. Редакторный GUI smoke и Release `.zpak` export/player проверены отдельно. **Пункт 3.1 завершён; по следующей команде владельца выполнен 3.2.**
+Validation: **54/54 CTest**, **9 GL**, **44/44 CPU ASAN/UBSAN**, `scene_editing`, 14 Content Browser scenarios and GUI Undo/Redo/mixed 3D editing.
 
+### 3.4. Level tools — L — implemented within documented limits
 
-### 3.2. Content browser — M
+Shared selection/history; vertex/edge/face modeling with extrude/inset/split/merge, hard normals/planar UV and OBJ bake; Catmull–Rom point editing/closed curves/ribbons; terrain raise/lower/smooth/flatten and four albedo layers with normalized RGBA weights; deterministic seed/mask/density/slope/height/spacing scatter on rigid surfaces/terrain/splines, `.zscatter` recipes and sphere erase. Independent source/height/weight revisions support Undo/Redo. Authoring components serialize/copy/prefab-override and participate in reference moves. Existing LOD/instancing/streaming render placed instances.
 
-Поиск/фильтры/метки → зависимости и «кто использует» → перенос/переименование с обновлением реестра → безопасное удаление с просмотром ссылок → расширяемое ПКМ-меню создания всех зарегистрированных типов и файловых операций. Переносы обновляют сериализованные ссылки там, где ещё остались пути, и поддерживают rollback.
+Regional Recast baking rasterizes dirty tiles/borders and copies unchanged tiles. Persistent-ID comparison detects geometry changes; terrain dirties conservatively. Full CPU geometry collection remains global. Grid/vertical bounds are fixed by full bake; loaded navmeshes, custom areas/off-mesh links or expanded bounds need Full bake. Fixture: **1/36 tiles**, about **0.7 ms** on the development VM, not a gameplay benchmark.
 
-Для звуковых файлов: кнопка Play поверх миниатюры появляется при наведении, клик запускает предпрослушивание, повторный клик останавливает. Отображать playing/stop, длительность и громкость preview; не запускать звук просто от наведения, не создавать голоса каждый кадр; остановить preview при смене проекта/удалении ассета. Preview использует отдельную editor-аудиошину.
+Limits: box collision proxy, not precise mesh collision/CSG/full DCC; Convert regenerates UV seams; world-up ribbons lack transport frames/banking; terrain albedo bakes to 512² and rebuilds the whole selected terrain, without GPU patches/per-layer normals/roughness. Scatter uses saved child renderers, up to 4096 UI attempts, upright rigid OBJ/primitive/terrain projection and panel-defined sphere erase. Continuous foliage brushes, compact instance assets, persistent bindings/automatic regeneration, background large bakes and revision GC remain open for 5.7.
 
-Предпросмотр изображений: открытие `.png`, `.jpg`/`.jpeg` и `.ico` из Content browser в отдельной вкладке редактора; масштабирование, pan, fit/1:1, шахматный фон прозрачности, размеры и сведения о формате. Для ICO — выбор встроенного размера/кадра и поддержка PNG/DIB-вариантов; ошибки декодирования показывать в preview. Просмотр не изменяет исходник.
+[Guide](docs/LEVEL_TOOLS.md), [project generator](examples/level_tools/README.md). Validation: **56/56 CTest**, **10 GL**, **45/45 CPU ASAN/UBSAN**; modeling/splines/heights/weights/scatter/regional nav/invalid inputs/prefab round trips, actual terrain pixels/map restoration/GPU instancing, 15 Content Browser scenarios, GUI Undo/Redo/save and real standalone Release player.
 
-Предпросмотр шрифтов: открытие поддерживаемых font assets (как минимум TTF/OTF), редактируемый образец текста, размер и доступные начертания, сведения о покрытии и отсутствующих глифах. Использовать shaping/fallback из 2.5; показывать CJK, RTL и смешанный текст так же, как в runtime, с явным обозначением подстановочного шрифта.
+### 3.5. Animation tools — M — implemented within documented limits
 
-Статус: **3.2 реализован в документированных пределах**. [Руководство](docs/CONTENT_BROWSER.md): поиск с Unicode casefold и фильтрами по типам/меткам, зависимости/«кто использует» (включая настройки проекта), копирование path/ID, move/rename папок и файлов с сохранением ID и обновлением сериализованных ссылок, duplicate с новым ID, безопасное удаление и расширяемые проектными шаблонами ПКМ-меню. Индексация/файловые команды работают в фоне с отменой и общим writer lock; journal восстанавливает исходники/метаданные при ошибке, отмене или прерванном процессе. Чистые документы перезагружаются; единый Undo остаётся в 3.3.
+Curve editor/shared sampling; Timeline 3D TRS, animation/audio/property/FOV/light/animator/event→graph-function/camera-blend tracks, safe scrubbing and persistence. Perspective cameras have follow/look-at/damping/ray clearance. Animation Tools edits real runtime controller parameters/states/transitions/blend trees/layers/masks/events/IK. Independent 2D/3D rig documents support child bones/bind poses/clips/TRS keys, normalized four-influence painting and skinning/retarget preview. Supported glTF channels/skins/material factors/base-color/normal images export without hierarchy inflation; `.zskel2d`/`.zretarget` use runtime validation. Rig/weight/key edits participate in shared document history and normal Library/export workflows.
 
-Preview: отдельная editor-аудиошина, hover Play/Stop, один голос, длительность/громкость; dockable PNG/JPG/ICO с zoom/pan/fit/1:1/шахматным фоном и выбором PNG/BI_RGB DIB-кадров; TTF/OTF/.zfont с реальным runtime shaping/fallback, образцом, размером, family/style, покрытием и счётчиками отсутствующих/подставленных глифов. Ограничения: неизвестные бинарные ссылки не переписываются; FBX/USD требуют свежего discovery и блокируют неподдерживаемые переносы; ICO compression/collections/variable-font axes не добавлялись. Кэш шрифтов сохраняет лимит runtime 64 face/size.
+Limits: Linear/Step/Smooth runtime curves; CPU/X-ray painting with four influences; no preservation of unknown glTF extensions/morphs/unsupported texture slots. Camera collision is ray+clearance, not sphere sweep; Look At assumes no rotated parent. State-machine preview uses ordinary Play; pose preview uses shared sampling/skinning/retargeting. File Save/Export is separate from in-memory Undo. [Guide](docs/ANIMATION_ACTORS.md), [example](examples/animation_authoring/README.md).
 
-Проверки пакета: **53/53 CTest**, включая **9 выполненных OpenGL**; **43/43 CPU под ASAN/UBSAN**. Новые `content_browser` (13 сценариев), `content_assets` и `ico_decode`; GUI smoke изображений/ICO и CJK/RTL-шрифтов. По завершении пакета 3.2 работа была остановлена; 3.3 выполнен по последующей отдельной команде.
+### 3.6. Actor classes, visual-script inheritance and runtime settings — M — implemented
 
-### 3.3. Сцены и единая история редактирования — M
+`.zactor` classes share stable prefab/scene composition: root/components, Static/Skeletal Mesh, colliders, lights/audio/scripts, one parent, placement, named exposed defaults and instance overrides. Base refresh preserves component-group overrides; inherited components cannot be removed/reparented in editor without changing the base or Unpack. Actor classes, prefab variants and instances keep distinct roles with one shared data/refresh model.
 
-1. Общая система editor commands/transactions: scene, components, hierarchy, assets, материалы/графы; группировка drag-операций и ограничение истории по памяти. Undo/redo покрывает изменяемые редакторские данные; внешние операции с необратимыми последствиями явно выделены.
-2. Multi-select/multi-edit со смешанными значениями и корректными undo; stable entity IDs.
-3. Prefab variants: наследование, overrides, nested dependencies, защита от циклов, rebase изменений базового prefab.
-4. Additive loading: отдельные scene instances, namespaces ID, lifecycle, ссылки между сценами и unload.
-5. Scene streaming поверх additive: async prepare, main-thread activation, cancel, приоритет/бюджет, освобождение ресурсов с учётом общих ссылок.
-6. Viewport quality/debug modes и snapping к сетке/углу/поверхности, единый undo для gizmo.
+Graph inheritance merges defaults/functions/events, supports overrides/Call Parent and validates cycles/depth/capacity through one Play/C-codegen resolver. Graphs without parents retain IDs. Child Actor classes can inherit an unchanged graph; creating a child graph is explicit. Reference moves update Actor/parent graph paths. Typed pins, integer conversion/math, bounded arrays, project-read/user-read-write text APIs and validated render/LUT/resolution/user-graphics nodes extend existing input/animation/audio/AI/physics/UI nodes. Renderer target reallocation happens at frame boundaries and MSAA respects capabilities.
 
-Готово: несколько сцен и variants сохраняются/перезагружаются; операции отменяются; streaming не блокирует кадр длительным импортом и не оставляет висячие ссылки.
+The initial 3.6 authoring preview used level instances and numeric exposed values; 3.7–3.8 superseded those limits with isolated Actor documents and typed variables. Component-group patch granularity and filesystem/graph limits still apply. File APIs neither read all `.zpak` entries nor sandbox untrusted native code. [Current contract](docs/ANIMATION_ACTORS.md).
 
-Статус 3.3: реализован базовый контракт и редакторская интеграция в [документированных пределах](docs/SCENE_EDITING.md): общий ограниченный Undo для документов и журналируемых Content Browser операций; stable IDs; mixed multi-edit трансформаций/активности/общих mesh-параметров; prefab variants и сопоставление детей по source ID; независимые scene instances, ссылки/выгрузка, async prepare с отменой/приоритетом/CPU-бюджетом; окно Scenes и `.zscenes`; 3D quality/wireframe/surface snapping. Ограничения явно перечислены в руководстве: property-level/structural prefab patches, полная reflection multi-edit, автоматическое объединение игровых physics/nav/script миров, GPU prewarming и Undo внешних/native Save/bake/import операций не заявляются реализованными. На момент закрытия 3.3 пункт 3.4 ещё не начинался; его последующее выполнение отражено ниже.
+The combined 3.5–3.6 package was tested **after 3.6 implementation**: **58/58 CTest**, **11 GL**, **46/46 CPU ASAN/UBSAN**, `authoring`/`authoring_gl`, 16 Content Browser scenarios, compilation of context-valid nodes/interpreter-C parity, GUI bind-pose/property Undo/Redo/save and an exported animated Actor Release game.
 
-Проверки 3.3: **54/54 CTest**, включая **9 реально выполненных OpenGL**; **44/44 CPU ASAN/UBSAN**. Новый `scene_editing`, 14 сценариев `content_browser`, GUI smoke Undo/Redo и mixed multi-edit в 3D.
+### 3.7. Build window, Editor Settings and Project Settings — M — implemented
 
-### 3.4. Инструменты уровня — L
+One CLI/UI backend provides native target/profile discovery, Release/Debug, `.zpak`/loose assets, dependency-root inclusion, phase progress/cancel/logs, Build and Run and executable/assets/other size reports. Product/version/developer/icon metadata is project-owned. Missing targets explain unavailable toolchains; cross builds and `.exe`/`.nro` icon embedding remain stage 4.
 
-Общий selection/commands → spline curves и редактирование точек → mesh modeling (vertices/edges/faces, extrude/inset/merge, normals/UV, collider rebuild) → terrain height/sculpt и слои текстур → scatter/foliage по surfaces/splines/terrain с seed, masks, density и erase. Использовать существующие LOD/instancing/streaming. Перестраивать collision/nav bake только для изменённых областей. Демо включает сохранение и undo каждого инструмента.
+Personal Editor Settings cover theme/UI font scale, 11 Ctrl+letter shortcut mappings, fly navigation, preview grid, autosave and tool paths. Cache and Build exposes Auto/manual compile jobs, build-cache location and Library relocation/cleanup. Jobs propagate to nested builds without multiplied parallelism; they do not set CPU affinity. CLI jobs override personal defaults. Preferences persist in user config; Project Settings defaults remain version controlled, with section search, reset, Save/Revert and scope labels.
 
-Статус 3.4: реализован в [документированных пределах](docs/LEVEL_TOOLS.md). Window → Level Tools: выбор vertices/edges/faces и viewport drag вершин; convex polygon extrude/inset/split/merge, hard normals/planar UV, OBJ bake и обновление box collider изменённого объекта; Catmull–Rom control points/closed curves/ribbon; sculpt raise/lower/smooth/flatten и четыре albedo-слоя с нормализованной RGBA weight map; seed/mask/density/slope/height/spacing scatter по rigid surfaces/terrain и вдоль spline, сохранённый `.zscatter`, sphere erase, обычные renderers с существующим GPU instancing/LOD/streaming. Независимые версии исходников/height/weights дают общий Undo/Redo. Authoring component сохраняется/копируется/участвует в prefab overrides; Content Browser обновляет ссылки. [Генератор 3D-проекта](examples/level_tools/README.md).
+Library relocation validates empty destination/path/space and uses a shared process lock, directory link and retained rollback copy. Windows needs symlink privileges. Dynamic runtime paths need explicit dependency metadata in dependency-only packaging. Cancelled working Build directories are not completed distribution artifacts. **HarfBuzz has symbols in Debug and no debug sections in Release/RelWithDebInfo/MinSizeRel, without extra optimization changes.** [Workflow and limits](docs/BUILD_DIAGNOSTICS.md).
 
-Навигация: новый независимый regional Recast bake растеризует только пересекающие dirty bounds тайлы и border, копируя остальные. Окно сравнивает геометрию по persistent IDs; terrain помечается консервативно целиком. Grid/vertical bounds фиксированы полным bake; после загрузки `.znav`, при off-mesh links/area overrides или расширении bounds нужен Full bake. CPU-сбор геометрии остаётся общесценовым. Тест: 1 из 36 тайлов, около 0.7 мс на этой VM (маленькая fixture, не игровой benchmark).
+### 3.8. Debugging tools — M — implemented within documented limits
 
-Границы 3.4: box collision proxy вместо точной mesh collision; не CSG/полный DCC; конвертация mesh регенерирует UV seams; ribbon с world-up без transport frames/banking; terrain albedo печётся в 512×512 и выбранный terrain перестраивается целиком; нет GPU terrain patches/per-layer normals/roughness. Scatter — сохранённые child renderers, до 4096 попыток в UI, upright placement, проекция на rigid OBJ/primitives/terrain; erase задаётся сферой из панели. Нет непрерывной foliage erase/paint кисти, compact instance assets, автоматической регенерации и GC промежуточных revisions. Эти продолжения занесены в 5.7, а не объявлены готовыми.
+Thread-safe CPU scopes with thread IDs; nonblocking GPU timestamp ring with availability/pending/unavailable handling; render-graph metadata capture for passes/logical resources/mesh submissions and Freeze; physics shapes/pairs/contacts/recent queries; Debug allocator tags/live/peak/snapshot deltas and GPU texture/target estimates. This does not provide GPU command replay/pixel history or actual driver VRAM residency.
 
-Проверки 3.4: **56/56 CTest**, включая **10 реально выполненных OpenGL**; **45/45 CPU ASAN/UBSAN**. `level_tools`: modeling/spline/height/weights/scatter/nav region, ошибочные данные, scene/authoring prefab round trips; `level_tools_gl`: реальные пиксели слоёв, возврат прежней карты, GPU instancing. Content Browser — 15 сценариев. GUI smoke проверяет Undo/Redo mesh, spline, sculpt, paint, scatter creation/erase и сохраняет сцену. Обычный Release-export 3D-примера собран, настоящий player открыл окно, отрисовывал сцену и штатно закрылся с кодом 0. На момент закрытия 3.4 пункт 3.5 ещё не начинался; следующий пакет отражён ниже.
+Shared command registry, editor Console fullscreen/restore/filter/copy/history/Tab completion, explicit Editor/Play execution contexts and a Debug-player console with FPS/frame time/draw calls, F11 and gameplay-input capture. Release player omits runtime console/font/registry and capture/profiler call sites. Further console UX/stat overlays/log categorization are stage 5 requirements below. [Details](docs/BUILD_DIAGNOSTICS.md).
 
+Actor supplement: double-click opens an isolated tabbed Actor Editor; dragging places instances in 2D/3D Scene. Class documents own components/preview/graph/defaults, child-class/child-graph creation and typed overrides. Types include Float/int32/Bool/Unicode Char/String/Actor runtime reference/Vector3/Array/Double/int64. Typed Get/Set, name/class count/index lookup and cross-Actor access/copy are implemented within bounded containers/token lifetime/float-arithmetic limits. Level and class histories remain separate; files save explicitly. Expanded class/widget/object references and general functions/structs/enums are future stage 5 work, not implied by current tokens. [Details](docs/ANIMATION_ACTORS.md).
 
-### 3.5. Анимационные инструменты — M
+Validation for 3.7–3.8: **59/59 CTest**, **11 executed GL scenarios**, **47/47 CPU ASAN/UBSAN**. GUI checks cover Actor isolation/components/Undo/Redo/save, preference persistence/locking/Library relocation+rollback and process-group cancellation. Exported Debug console stats/pause/resume/F11/shutdown and packed Release player were exercised. Local logs: `build/stage3738-*` (not source-controlled).
 
-Общий curve editor → Timeline с animation/audio/event/property/camera tracks, scrubbing и сохранением → камеры follow/look-at, damping, blends и collision → визуальный 3D animator/blend-tree/retarget editor → визуальное создание костей 2D/3D, bind pose, weight painting/normalization и preview skinning. Эти инструменты используют runtime этапа 2; для отсутствующих API не создают отдельную модель исполнения. Bake/export результатов через Library.
+### Required fixes before stage 4 — open, implementation not started
 
-Статус 3.5: реализован [пакет анимационных инструментов](docs/ANIMATION_ACTORS.md). Timeline: 3D TRS, property/FOV/light/animator tracks, event → script function, camera blends, общий curve sampler/editor и безопасный scrub. Perspective rig: follow/look-at/damping и collider ray clearance. Window → Animation Tools / Actor Classes: state/transition и blend-tree diagrams, редактирование настоящего runtime controller с parameters/layers/masks/events/IK; независимые CPU rig documents 2D/3D, child bones/bind pose, clip keys, normalized four-influence paint, skinning/retarget preview. glTF export сохраняет поддерживаемые channels/skins/material factors/base-color+normal images, повторный round trip не раздувает node hierarchy. `.zskel2d`/`.zretarget` сохраняются с проверкой runtime-загрузчиком. Общая история включает rig/weights/animation channels. [Самодостаточный пример](examples/animation_authoring/README.md) → обычный Library import/cook → Release export.
+These are stage 3 follow-up defects and block transition to stage 4. This documentation update does not implement them.
 
-Границы 3.5: curve interpolation ограничена Linear/Step/Smooth существующего runtime; skeletal paint — CPU/X-ray с четырьмя influences; glTF export поддерживаемой модели не переносит неизвестные extensions/morph targets/неподдерживаемые texture slots; camera collision — ray + clearance, не sphere sweep, Look At без повёрнутого parent. State machine preview использует обычный Play; pose preview — существующие sample/skin/retarget API. Save/Export файлов отдельно от Undo документа в памяти. Это явно описано в руководстве.
+1. **Empty-folder context menu:** right-clicking empty space in an empty Content Browser folder must open the appropriate menu. Verify empty/nonempty folders, nested folders and file/background hit testing.
+2. **Add/Refresh indexing and black flash:** Add currently stays at “Updating asset database” without completing; Add and Refresh briefly turn the whole editor black. Reproduce both paths, correct job completion/error/cancellation/state restoration and keep normal editor rendering visible while indexing. Verify successful additions/refreshes, repeated operations, failures and project changes.
+3. **Recursive folder scope:** recursive browsing must search the selected current folder and descendants, rather than always starting at the project root. Verify toggling Recursive, navigating folders, search/type filters and root behavior.
+4. **Apply in creation dialogs:** Actor Class creation and other affected creation dialogs must actually apply the entered data/create the asset, report validation failures and close or remain open consistently. Audit all dialogs using the same action path; verify saved assets reopen correctly and appear in Content Browser.
 
-### 3.6. Actor-классы, наследование визуальных скриптов и runtime settings — M
+Completion requires reproducing each defect, fixing it, relevant automated checks and actual editor interaction checks. Commit/push and document results before requesting/starting stage 4; keep unfinished defects visibly open.
 
-Сначала ввести собственный Actor как создаваемый ассет класса: root transform, иерархия компонентов, Static Mesh, Skeletal Mesh, colliders, audio, lights и scripts; окно редактирования состава и preview, размещение экземпляров в сцене, exposed properties и instance overrides. Это составной игровой объект по аналогии с Actor/Blueprint в UE, а не обязательное копирование названий и внутреннего устройства UE.
+### Stage 3 exit criteria
 
-Наследование классов визуальных скриптов: один явный parent, унаследованные компоненты/переменные/функции/события, override с вызовом parent, defaults и ограничения редактирования inherited-компонентов; предотвращение циклов, распространение изменений базы, сохранение overrides, корректные ссылки при переименовании. Различать наследование класса, prefab variants и экземпляр объекта; определить единую модель вместо трёх несовместимых механизмов. Минимальный контракт классов/компонентов проектировать вместе с 3.3, полноценный editor и исполнение — здесь.
+A new project completes import → search/move → scenes/prefabs/terrain → animation/graphs → standalone build → diagnostics in the editor. Verify cold/warm import, Undo/Redo, corrupt cache, cancellation, reopen and legacy projects. Formats/APIs are ready for platform stabilization. **The four follow-up defects above must also be closed before stage 4.**
 
-Типизированные pins и совместимость старых `.zgraph` → математика/массивы → save/file API с границами project/user storage → ноды input/animation/audio/AI/physics/UI → quality/render settings. Настройки разрешения, теней, TAA/FXAA/MSAA, DoF, fog, LUT применяются через проверяемый общий API, с capabilities платформы, безопасным пересозданием GPU-ресурсов и сохранением выбора пользователя. Генерируемый код и editor preview должны исполнять одинаковую семантику.
+## Stage 4. Polish and release 1.0.0
 
-Статус 3.6: реализован [общий контракт Actor/graph/runtime settings](docs/ANIMATION_ACTORS.md). `.zactor` — отдельный asset type поверх стабильной scene/prefab composition: root/components, authoring в Hierarchy/Inspector/Scene viewport, создание/размещение/parent class, component-group overrides, Apply с сохранением parent и запрет удаления/переподчинения inherited components в editor. Exposed numeric instance values сохраняются по именам и применяются до OnStart. Graph parent/defaults/function/event overrides и Call Parent разрешаются общим resolver для Play/C; cycle/depth/capacity validation. Старые graphs без parent сохраняют node IDs. Content Browser переносит class/parent graph refs.
+### 4.1. Candidate 1.0 contracts and distribution audit
 
-Ноды: Integer/To Integer, расширенная математика, bounded numeric arrays, project-read/user-read-write text API, validated render get/set, LUT, resolution host requests и сохранение user graphics. Существующие input/animation/audio/AI/physics/UI ноды используют runtime этапа 2. Texture/target reallocation выполняет renderer на границе кадра, MSAA ограничивается device support. Роли Actor class/prefab variant/scene instance различаются, данные и refresh общие.
+Inventory formats/dependencies/licenses/third-party data; establish candidate schemas, migrators and compatibility fixtures. Finalize in 4.9. Distinguish file/source-API compatibility from static-library ABI/toolchain compatibility rather than freezing every ABI byte.
 
-Границы 3.6: overrides остаются component-group (property-level structural patching из ограничений 3.3 не объявляется готовым); class preview — обычный редактируемый экземпляр в authoring-сцене. Parent Actor не создаёт автоматически child script graph. Exposed values — numeric, текст — существующие именованные text variables; native filesystem API не является API чтения всех файлов `.zpak` или sandbox недоверенного native кода. Лимиты и поддерживаемые render keys приведены в руководстве. Пункты 3.7/3.8 и платформенные порты этапа 4 не начинались.
+### 4.2. Windows and native Release builds — M
 
-Проверки общего пакета **после реализации 3.6**: **58/58 CTest**, в том числе **11 реально выполненных OpenGL**; **46/46 CPU ASAN/UBSAN**. Новые `authoring`/`authoring_gl`, 16 сценариев Content Browser, генерация/компиляция всех контекстно допустимых graph nodes и существующий interpreter/C parity, GUI smoke общего Undo/Redo bind pose/Actor properties и сохранения. Самодостаточный animated Actor demo проходит обычный standalone Release export; native player проверен отдельно. Результаты и ограничения включены в аудит 5.1/5.7, без переноса ещё не выполненных 3.7/3.8.
+Complete Windows platform/window/input/audio/filesystem/process/thread/export/editor integration, including Unicode paths, case sensitivity, DPI, clipboard and IME. Verify actual editor/player execution, not compilation alone. Provide Linux/Windows Release CI artifacts and smoke tests. Native builds become the reference for cross builds.
 
-### 3.7. Build window, Editor Settings и Project Settings — M — реализовано
+### 4.3. Switch 1 through the open stack — M, high platform risk
 
-Сделать отдельные Editor Settings и Project Settings в общем понятном меню настроек. Editor Settings: персональные тема/масштаб UI, shortcuts, навигация Viewport, autosave, пути к инструментам и настройки preview; сохранять в user config, не навязывать всем участникам проекта. Project Settings: общие defaults ввода/графики/аудио/локализации, target/build profiles и метаданные; хранить в проекте и включать в контроль версий. Поиск по настройкам, reset, подсказка области действия, live apply либо явное указание необходимости перезапуска.
+Isolate toolchain/libnx, window/display/EGL and available GL backend, Joy-Con/Pro/HD Rumble, filesystem/audio/threading, memory/render/asset constraints and elf2nro metadata/icon packaging. Produce an example `.nro`; verify actual capabilities/effects rather than assuming matching GL version numbers imply support. Performance/hot-plug/HD Rumble require real hardware. This is a homebrew target without proprietary SDKs, protection bypass or unauthorized components.
 
-В Editor Settings добавить вкладку «Кэш и сборка»: выбор каталога Library/обработанных ассетов и временного build cache, отображение занятого места, очистка и безопасный перенос с проверкой доступности/свободного места. Не удалять исходные ассеты; согласовать layout и ключи cache с 3.1, исключить конфликт одновременных заданий при смене пути. Здесь же — лимит параллельных задач сборки: Auto или заданное число доступных логических процессоров, с отображением доступного количества; передавать лимит общему CLI/UI build backend и вложенным сборкам, избегая перемножения параллелизма. Это лимит compile jobs, а не закрепление процессов за физическими ядрами. Настройки персональные, сохраняются между запусками; CLI может явно переопределить лимит.
+### 4.4. Cross-build plugins — L
 
-Один build backend для CLI/UI → target/profile/toolchain discovery → Release/Debug → `.zpak` или loose files → dependency-based inclusion → progress/cancel/logs → size report (executable/assets/dependencies) → product/version/developer/icon в Project Settings. Предусмотреть Windows/Switch capabilities, но полноценные порты оставить этапу 4; недоступные targets показывают причину. Метаданные иконок преобразуются под `.exe`/`.nro` соответствующим target packager.
+Versioned host/target/architecture/engine ABI/compiler/flags/dependency manifests; toolchain discovery; static runtime+headers+target libraries+compiler+packager bundles. Cover Windows→Linux/Switch and Linux→Windows/Switch, validating libc/sysroot/backend/compiler compatibility. A runtime archive alone is insufficient. Verify clean-host offline builds, package sizes and redistribution licenses; do not assume a portable Switch toolchain exists on every host.
 
-Результат 3.7: отдельные Build / Editor Settings / Project Settings; Release/Debug, pack/loose, dependency-root closure, CLI/UI backend, jobs, прогресс фаз/отмена/logs, size report. Персональная конфигурация, 11 переназначаемых Ctrl+letter shortcuts, тема/font scale, fly speed, preview grid, autosave, build cache/tool paths; Library relocation с space/path checks, общим process lock и rollback copy. Project defaults остаются version controlled. HarfBuzz: Debug с символами, остальные конфигурации без его debug sections; дополнительных оптимизаций нет. Полный workflow и ограничения: [BUILD_DIAGNOSTICS.md](docs/BUILD_DIAGNOSTICS.md).
+### 4.5. Catalog repository and starter assets — S + M
 
-Границы: UI/CLI native target; cross toolchains и embedding exe/nro icons — gates этапа 4. Dependency mode требует explicit dependencies для вычисляемых runtime-путей. Library relocation использует directory link, на Windows нужны соответствующие права; предыдущий cache не удаляется. Cancel не объявляет рабочий Build пригодным к поставке.
+Create `VLPLAY-Games/zephyra-assets`: stable IDs/versions/engine-host-target requirements/sizes/SHA-256/dependencies/licenses/URLs. Releases hold archives; Pages hosts the index. Provide original/licensed textures up to 2048² and smaller variants, materials/shaders/meshes/rigs/2D–3D animations/LUTs. Validate provenance/import/platform profiles, starting with a small coherent set.
 
-### 3.8. Отладочные инструменты — M — реализовано
+### 4.6. HTTPS downloader and installation management — M
 
-Развить существующий profiler: CPU thread scopes, неблокирующие GPU timestamp queries → frame debugger по render graph/passes/resources/draws → physics shapes/contacts/queries → allocation tags, CPU/GPU memory estimates и snapshots → Debug-only runtime console с командами, FPS/frame time/draw calls. Учесть, что GPU queries могут быть недоступны или давать delayed/disjoint results. Проверить отсутствие console/debug capture overhead в Release.
-
-Консоль и логи редактора разворачиваются на всю рабочую область/весь экран и возвращаются в прежнее расположение; Debug-консоль игры также поддерживает полноэкранный режим. Сохранить фильтры, поиск, прокрутку и выделение/копирование логов при переключении. Поле ввода команд, история, автодополнение и справка используют общий реестр команд редактора/Debug runtime с явным контекстом исполнения; полноэкранный режим не теряет фокус ввода и не передаёт нажатия игровому управлению.
-
-Результат 3.8: потокобезопасные CPU scopes, ring GPU timestamp queries с availability (без ожидания), metadata frame debugger render graph/passes/logical resources/mesh submissions и freeze; physics collider/pair/contact/query inspection; Debug allocator tags/live/peak snapshots, GPU texture/target estimates. Общий command registry, editor console fullscreen/restore/filter/copy/history/completion, Debug player console с FPS/frame time/draw calls, F11 и блокировкой gameplay input. Release player не содержит runtime console и не вызывает debug-capture hooks. Это не GPU command replay/pixel history и не измерение driver VRAM residency. Подробности: [BUILD_DIAGNOSTICS.md](docs/BUILD_DIAGNOSTICS.md).
-
-Дополнение Actor к пакету: двойной клик открывает изолированный Actor Editor, drag/drop размещает экземпляр в 2D/3D Scene; class components/preview/graph/defaults, child class / explicit child graph, typed instance overrides. Float/int32/bool/Unicode char/String/Actor reference/Vector3/Array/Double/int64; typed Get/Set, class/name lookup + count/index iteration, cross-Actor variable/string/array access и typed copies. Границы контейнеров, numeric conversions и ссылки между сценами: [ANIMATION_ACTORS.md](docs/ANIMATION_ACTORS.md). Snapshot histories уровня и class workspace разделены; файлы сохраняются явно.
-
-Проверки пакета 3.7–3.8: общий CTest 59/59 (11 реальных OpenGL-сценариев), ASAN/UBSAN CPU 47/47; GUI Actor isolation/components/Undo/Redo/save, settings persistence/lock/cache relocation+rollback, cancel process group; standalone Debug console stats/pause/resume/F11/shutdown, Release zpak build/player. Финальные логи — build/stage3738-* (не входят в исходники).
-
-### Критерий закрытия этапа 3
-
-Новый тестовый проект создаётся и проходит полный цикл через редактор: import → поиск/перенос ассетов → сцены/prefabs/terrain → анимация/графы → standalone build → диагностика. Проверены холодный/тёплый импорт, undo/redo, повреждённый cache, отмена jobs, повторное открытие и старые проекты. Форматы и API готовы к платформенной стабилизации.
-
-## Этап 4. Полировка и релиз 1.0.0
-
-### 4.1. Кандидат контрактов 1.0 и аудит распространения
-
-Инвентаризация форматов, зависимостей, лицензий и сторонних данных; зафиксировать candidate schemas, миграторы и compatibility fixtures. Это начало указанного пункта обратной совместимости: окончательная фиксация будет в 4.9. Не замораживать все байты ABI статической библиотеки: формат данных и исходный API описываются отдельно от совместимости binary/toolchain.
-
-### 4.2. Windows и нативные Release-сборки — M
-
-Довести platform/window/input/audio/filesystem/process/thread/export/editor до полной работы на Windows; Unicode paths, case sensitivity, DPI, clipboard/IME. Проверить реальный runtime и editor, а не только компиляцию. Настроить Release CI для Linux/Windows, артефакты и smoke tests. Native builds — эталон для последующей кросс-сборки.
-
-### 4.3. Switch 1 через открытый стек — M с высоким платформенным риском
-
-Изолированный target: toolchain/libnx → окно/display/EGL и доступный GL backend → ввод Joy-Con/Pro + HD Rumble → filesystem/audio/threading → ограничения памяти/рендеринга/ассетов → elf2nro, metadata и icon → пример `.nro`. Проверить фактические GL capabilities и работу требуемых эффектов, а не считать совпадение номера версии достаточным. Полноценная проверка производительности, hot-plug и HD Rumble требует реального устройства. Это homebrew-target; закрытые SDK, ключи, обход защиты и распространение чужих компонентов не входят в работу.
-
-### 4.4. Плагины кросс-сборки — L
-
-Версионируемый manifest с host/target/arch/engine ABI/compiler/flags/dependencies → протокол toolchain discovery → пакеты static runtime + headers + target dependencies + compiler + packager → матрица Windows→Linux/Switch и Linux→Windows/Switch. Проверить совместимость libc/sysroot, OpenGL/backend и компиляторов; одного `libzephyra_*.a` недостаточно. Полностью автономная сборка на чистом host, контроль размера пакетов и лицензий переносимых toolchains. Не предполагать наличие готового Switch toolchain на любом host без проверки.
-
-### 4.5. Репозиторий каталога и базовые ассеты — S + M
-
-Создать `VLPLAY-Games/zephyra-assets` и формат индекса: stable IDs, версии, требования к engine/host/target, размер, SHA-256, dependencies, лицензия и URL. Releases — архивы, Pages — индекс. Подготовить стартовые наборы текстур до 2048×2048 и меньшие варианты, материалов, шейдеров, мешей, ригов, 2D/3D-анимаций и LUT; проверить лицензии/происхождение, импорт и работу на профилях платформ. Сначала небольшой целостный набор, затем расширение покрытия.
-
-### 4.6. HTTPS-загрузчик и управление установками — M
-
-libcurl Linux / WinHTTP Windows за общим интерфейсом: прогресс, отмена, timeout/retry, корректные HTTP failures, проверка TLS, checksum и trusted manifest policy. Временные файлы, безопасная распаковка, проверка путей, атомарная установка, rollback, dependency/version conflicts; обновление запущенного приложения через отдельный updater при необходимости. Проверить редиректы и работу без сети.
+Use libcurl on Linux and WinHTTP on Windows behind one interface: progress/cancel/timeouts/retries/HTTP errors/TLS verification/checksums/trusted manifests. Temporary downloads, safe extraction/path checks, atomic install/rollback/version conflicts and a separate updater when replacing a running application. Test redirects and offline failures.
 
 ### 4.7. Zephyra Hub — M
 
-На готовом catalog/downloader/install backend: список версий движка и проектов → установка/обновление/удаление движков → build plugins с совместимостью host/target → ассеты с preview/license → прогресс/отмена/ошибки/retry → выбор версии движка для проекта и rollback. Не смешивать обновление engine installation с миграцией проекта; preview миграции и резервная копия перед изменением проекта.
+Build on catalog/download/install services: engine/project lists; install/update/remove engines; compatible build plugins; assets with preview/license; progress/cancel/errors/retry; project engine selection and rollback. Installation updates and project migrations remain separate; preview and back up migrations.
 
-### 4.8. Полная CI/CD-матрица — M
+### 4.8. Full CI/CD matrix — M
 
-Объединить уже действующие тесты: CPU, headless OpenGL 3.3 (проверять реальное исполнение, не считать skip успехом покрытия), ASAN/UBSAN и доступные thread checks, Release Linux/Windows, компиляция Switch, smoke export/pack/unpack/migrations, сборка плагинов и верификация индекса. При каждом push — доступная автоматическая матрица с кэшем. Hardware Switch/GPU проверки — отдельный явно обозначенный gate с устройством/runner; компиляция не заменяет их. Артефакты, логи, third-party notices и воспроизводимые версии toolchains.
+Run CPU, genuinely executed headless OpenGL 3.3, ASAN/UBSAN/available thread checks, Linux/Windows Release, Switch compilation, export/pack/unpack/migration smoke, plugin builds and index validation on each push where runners exist. Preserve artifacts/logs/notices/reproducible toolchain versions. Skipped GL tests do not count as coverage. Real Switch/GPU gates use explicit hardware runners; compilation does not replace them.
 
-### 4.9. Совместимость 1.x.x и выпуск — M
+### 4.9. 1.x.x compatibility and release — M
 
-Создать оригинальную иконку Zephyra Engine к релизу: редактируемый векторный исходник, PNG нескольких размеров и многоразмерный ICO. Подключить к окнам редактора и Hub, исполняемым файлам Windows и desktop entries Linux; проверить читаемость малых размеров и отображение в панели задач. Иконка движка и пользовательская иконка игры из Project Settings — отдельные ресурсы; зафиксировать лицензию исходников.
+Create an original engine icon: editable vector source, multiple PNG sizes and multi-size ICO; integrate editor/Hub windows, Windows executables and Linux desktop entries, checking small/taskbar rendering and source licensing. Engine and game icons are separate assets.
 
-Version fields и migrations для проектов, сцен, prefab, графов и всех asset formats; тесты fixtures 1.0.0 на последующих 1.x.x. Сохранять неизвестные расширения где возможно, выдавать понятную ошибку при неподдерживаемой major version, не перезаписывать исходник неудачной миграцией. Обещание: проект 1.0.0 открывается в более новой 1.x.x через поддерживаемые миграции; обратное исполнение новых возможностей в старой версии не гарантируется. Для 1.1.0 дополнительно запланирован режим совместимого сохранения/экспорта общего подмножества под 1.0.0 с проверкой настоящим старым движком; новые возможности нельзя молча удалять при понижении (5.2). Зафиксировать также роль importer versions и автоматическую перестройку Library.
+Version project/scene/prefab/graph/asset formats and migrations; retain immutable 1.0.0 fixtures for later 1.x.x. Preserve unknown extensions where possible, reject unsupported major versions clearly and never overwrite originals after failed migration. Guarantee supported migration of 1.0.0 projects to newer 1.x.x; new features do not automatically run in old engines. Stage 5.2 adds explicit compatible-save/export of the common 1.0.0 subset, tested in the actual older engine. Document importer versions and Library rebuilds separately.
 
-Release candidate → проверка end-to-end проектов на целевых платформах → замеры пустой и нагруженных 2D/3D сцен, размеров игры/SDK и peak RAM/VRAM → устранение блокеров → документация/примеры/лицензии → tag 1.0.0 и публикация пакетов.
+Release candidate → end-to-end target projects → empty/loaded 2D–3D FPS/frame times, game/SDK sizes and peak RAM/VRAM → blocker fixes → docs/examples/licenses → tag 1.0.0 and publish packages.
 
-### Критерий закрытия этапа 4
+### Stage 4 exit criteria
 
-Редактор, Hub, экспорты и плагины устанавливаются и работают на заявленных host/target combinations; доступна полная CI-матрица, описаны аппаратные проверки, совместимость и ограничения. Нет незакрытых блокеров релиза, нет функций, объявленных проверенными только по mock/compile-тестам.
+Editor, Hub, exports and plugins install/run on declared host/target combinations. Full CI, explicit hardware validation, compatibility and known limits are documented. No release blockers remain; mock/compile-only results are never represented as hardware verification.
 
-## Этап 5. Версия 1.1.0 — OpenXR и закрытие недоделок
+## Stage 5. Version 1.1.0 — OpenXR, completion and editor expansion
 
-Статус: **только план, реализация не начата**. Вход — выпущенный и проверенный 1.0.0 после 4.9. Версия движка 1.1.0 не означает обязательное изменение major version всех asset formats. Работы идут в порядке 5.1–5.8; этапы 3–4 не пропускаются. Критические ошибки/нарушения обещанной совместимости остаются блокерами 1.0.0; перенос в 1.1.0 допустим для явно описанных расширений, не для сокрытия невыполненных release gates.
+**Planning only; implementation has not started.** Entry requires a released and verified 1.0.0 after 4.9. Follow **5.1–5.17** in order. Engine version 1.1.0 does not automatically require major bumps to every asset format. Critical defects and broken 1.0.0 promises remain release blockers, not hidden postponements. All new editor/scripting/packaging work below preserves the project compatibility contract in 5.2.
 
-### 5.1. Аудит результата 1.0.0 и реестр недоделок — M
+### 5.1. Audit 1.0.0 and register unfinished work — M
 
-Сверить каждый пункт этапов 2–4 с фактическим кодом, документацией, тестами и аппаратными проверками. Создать единый реестр: исходный номер пункта → что уже работает → конкретный остаток → зависимость → критерий завершения → тест/замер → статус. Включить все «ограничения», «не заявляется», «нужна аппаратная проверка» и обнаруженные дефекты, в том числе из 3.5/3.6 и 3.7–3.8 / будущих 4.1–4.9. Не удалять исторические ограничения из roadmap, пока нет проверенного замещения. Зафиксировать baseline 1.0.0: проекты/файлы, публичный API, размеры, CPU/GPU/memory, платформы и known issues.
+Compare every stage 2–4 requirement with implementation/docs/tests/hardware evidence. Record original item → current behavior → specific remainder → dependency → acceptance criterion → test/measurement → status. Include documented limits, unclaimed features and required hardware checks from 3.1–3.8 and 4.1–4.9. Keep historical limits until verified replacements exist. Capture the 1.0.0 baseline: fixtures/public APIs/sizes/CPU/GPU/memory/platforms/known issues. Check existing implementations before duplicating new requirements.
 
-### 5.2. Совместимость проектов 1.0.0 ↔ 1.1.0 — L, обязательный gate
+### 5.2. Project compatibility: 1.0.0 ↔ 1.1.0 — L, mandatory gate
 
-1. Проект 1.0.0 открывается и работает в 1.1.0 с сохранением stable IDs, ссылок, сцен/prefabs/графов, анимаций, настроек и исходных ассетов. Миграция требуется только при реальной необходимости: предварительный отчёт, резервная копия, транзакционная запись, rollback при ошибке/отмене. Library пересобирается отдельно от исходников.
-2. Для проектов, использующих возможности 1.0.0, сохранить режим **совместимого сохранения/экспорта для 1.0.0**. Общие данные должны проверяться открытием настоящим редактором/player 1.0.0 после сохранения в 1.1.0; версию совместимости выбирать на уровне проекта. Новые необязательные данные хранить расширениями/отдельными ассетами с capability/version tags и сохранением неизвестных полей там, где это допускает формат.
-3. Новые функции 1.1.0, включая VR, не считать исполняемыми движком 1.0.0. Для передачи такого проекта в 1.0.0 выдавать точный список несовместимых функций и делать отдельную совместимую копию только с явно выбранным fallback/bake. Не удалять неизвестные ноды/компоненты/настройки и не понижать форматы молча. При невозможности без потерь — отказ с сохранением оригинала.
-4. Старые сцены по умолчанию остаются обычными desktop-сценами: XR выключен, их управление, камеры и рендер не меняются при обновлении. Наличие XR-конфига не должно делать старый проект зависимым от установленного XR runtime.
-5. В CI держать неизменяемые fixtures релиза 1.0.0 и проверять open → save → reopen → export/run в 1.1.0, а для общего подмножества ещё reopen/run в 1.0.0. Покрыть `.zproject`, сцены, scene sets, prefabs/variants, материалы/шейдеры, `.zgraph`, animation/rigs, ввод, UI/шрифты/локализацию, level assets, loose/`.zpak` и source/Library rebuild. Двоичную ABI SDK проверять отдельно от совместимости проектов; изменения C API сопровождать adapters/deprecation.
+1. Open/run 1.0.0 projects in 1.1.0 with stable IDs/references/scenes/prefabs/graphs/animation/settings/source assets retained. Migrate only when needed, with preview/backup/transactional writes/rollback on failure or cancellation. Rebuild Library independently.
+2. Preserve an explicit **1.0.0-compatible save/export mode** for projects using the common feature subset. Reopen/run those outputs with real 1.0.0 editor/player; select compatibility per project. Store optional additions through versioned capabilities/extensions/separate assets and preserve unknown fields where supported.
+3. Do not claim 1.1.0-only features work in 1.0.0. Report incompatible features precisely. Produce a separate downgraded copy only with explicitly selected fallback/bake; never silently strip unknown nodes/components/settings. Refuse lossless downgrade when impossible, retaining originals.
+4. Existing scenes stay desktop-first with XR off; updating must not change cameras/control/render behavior or require an installed XR runtime.
+5. CI covers immutable 1.0.0 fixtures through open/save/reopen/export/run in 1.1.0 and, for the common subset, reopen/run in 1.0.0. Include project/scenes/scene sets/prefab variants/materials/shaders/graphs/rigs/input/UI/fonts/localization/level assets/loose/zpak/source-Library rebuild. Test SDK ABI separately and provide C API adapters/deprecation where needed.
 
-Готово: обновление проекта 1.0.0 подтверждено end-to-end без потери данных; совместимая копия для 1.0.0 проверена старым движком; несовместимые возможности имеют понятную диагностику и не повреждают исходник.
+Done when upgrade is end-to-end lossless, compatible copies run in 1.0.0 and incompatible features produce actionable non-destructive diagnostics. Apply this gate to all subsequent stage 5 formats.
 
-### 5.3. OpenXR: изолированный backend и жизненный цикл VR — L
+### 5.3. OpenXR backend and VR lifecycle — L
 
-Основа — [официальный стандарт OpenXR](https://www.khronos.org/openxr/) и [loader contract](https://registry.khronos.org/OpenXR/specs/1.1/loader.html). Перед реализацией зафиксировать проверенные версии headers/loader, поддержанные runtime/OS/graphics bindings и лицензии. Поддержка приложения через OpenXR не равна разработке собственного XR runtime или заявлению о его conformance.
+Use the [OpenXR standard](https://www.khronos.org/openxr/) and [loader contract](https://registry.khronos.org/OpenXR/specs/1.1/loader.html). Verify header/loader versions, licenses and actual OS/runtime/graphics bindings before implementation. Application support is not an XR-runtime implementation or conformance claim.
 
-Optional XR module за C API: discovery runtime/extensions → instance/system → graphics requirements → session → reference spaces (view/local/stage при доступности) → swapchains → session-state events. Реализовать wait/begin/end frame, predicted display time, locate views/poses и tracking validity, focus/session loss, pause/resume, остановку и повторный запуск. Runtime должен сообщать требуемую версию/привязку OpenGL: не предполагать, что любой OpenXR runtime принимает текущий GL 3.3. При несовместимости — понятный desktop fallback/диагностика, без падения и навязывания нового backend всем играм.
+Optional C-API module: runtime/extensions discovery → instance/system/graphics requirements → session/reference spaces (view/local/stage where available) → swapchains/state events. Implement wait/begin/end frame, predicted display time, located views/poses/tracking validity, focus/session loss/pause/resume/shutdown/restart. Check required GL version/binding explicitly: not every runtime accepts GL 3.3. Unsupported configurations need clear diagnostics/desktop fallback without forcing a new backend on ordinary games.
 
-Начальная цель — доступные Windows/Linux desktop VR runtime; точный support matrix определяется реальными устройствами. Standalone Android XR, AR/passthrough, eye tracking и vendor extensions оформлять отдельными проверяемыми подзадачами по capabilities; наличие OpenXR само по себе их не обещает. Switch не объявлять XR-target без отдельного подтверждённого стека.
+Start with available Windows/Linux desktop VR hardware and publish the tested matrix. Android standalone XR, AR/passthrough, eye tracking and vendor extensions require separate capability-gated tasks. Do not declare Switch an XR target without a verified stack.
 
-### 5.4. XR rig, Input Actions и взаимодействие — L
+### 5.4. XR rig, actions and interaction — L
 
-Компоненты XR origin/head/left/right hands → единицы в метрах и система координат → tracking origin/recenter и смена пространства → pose/grip/aim actions, buttons/axes и interaction profiles → корректные released при потере фокуса/tracking → существующие карты действий/remap/haptics через XR adapter. Не смешивать аппаратные tracked poses с физическим перемещением actor/root motion.
+XR origin/head/hands, meters/coordinate conventions, recenter/reference-space changes, grip/aim/pose/buttons/axes/interaction profiles and released actions on focus/tracking loss. Integrate existing maps/remapping/haptics through an adapter without confusing tracked poses with Actor/physics/root motion.
 
-Подготовить teleport по navmesh, snap/smooth turn с comfort settings, grab/interact, выбор лучом и контроллером, UI pointer и world-space UI. Передать положение головы существующему spatial audio listener; исключить двойное применение вращения/HRTF. Hand tracking/дополнительные haptics подключать только при наличии соответствующих extensions, с fallback на контроллеры. Проверить правую/левую руку, смену interaction profile, hot-plug, seated/standing и потерю tracking. Сохранить desktop управление в том же проекте.
+Provide navmesh teleport, comfort settings/snap/smooth turn, grab/interact, ray/controller UI selection and world-space UI. Drive the spatial-audio listener from the head once, avoiding double rotation/HRTF. Hand tracking/extra haptics require extensions and controller fallback. Verify hands/profile changes/hot-plug/seated/standing/tracking loss, retaining desktop controls in the same project.
 
-### 5.5. Stereo render graph и качество VR — L
+### 5.5. Stereo render graph and VR quality — L
 
-Два view/projection и swapchain images от runtime → acquire/wait/render/release → composition layers и mirror в desktop окне. Совместить HDR, depth, shadows, transparent/post passes с каждым глазом; сохранять отдельные temporal histories/previous poses, корректные aspect/viewport/цветовое пространство и near/far. Совместное освещение/shadow preparation выполнять один раз там, где это корректно; culling должен учитывать оба глаза. Не применять обычную desktop-камеру или одиночный TAA history к stereo кадру.
+Per-eye views/projections/runtime swapchains; acquire/wait/render/release, composition layers and desktop mirror. Integrate HDR/depth/shadows/transparent/post passes, per-eye temporal history/previous poses/aspect/viewports/color space/near-far and stereo-aware culling. Share lighting/shadow preparation only where valid; never reuse a single desktop TAA history for stereo.
 
-Проверить MSAA/TAA/FXAA, screen-space SSR/AO, DoF/motion blur, fog/LUT на stereo и движении головы; сделать XR quality defaults и отключаемые эффекты по измеренной цене/комфорту. Сначала корректный двухпроходный stereo; multiview/instanced stereo/foveation — только при capabilities и сравнении с эталоном. Compositor reprojection/distortion остаются ответственностью runtime. Измерять CPU/GPU время относительно реального refresh rate устройства, missed frames и задержку; не объявлять 90/120 FPS по desktop mirror.
+Validate AA/SSR/AO/DoF/motion blur/fog/LUT under stereo/head movement. Set measured comfort/performance defaults with optional effects. Establish correct two-pass stereo before capability-gated multiview/instanced stereo/foveation. Runtime compositor owns reprojection/distortion. Measure CPU/GPU budgets/missed frames/latency against headset refresh; mirror FPS is not proof of 90/120 Hz VR.
 
-### 5.6. XR в редакторе, сборщике и примерах — M
+### 5.6. XR editor, builds and examples — M
 
-Project Settings XR enable/runtime capabilities/rig → XR Play с mirror, безопасным Stop и восстановлением editor input → диагностика poses/controllers/session state → GPU/CPU frame timing для XR. Build backend включает optional XR dependency только в XR-профилях; обычная игра/редактор без XR runtime запускаются автономно. Добавить проверку недоступного runtime и неподдерживаемой graphics binding до начала Play/сборки, если это можно определить заранее.
+Project XR enable/capabilities/rig; XR Play mirror/safe Stop/input restore; pose/controller/session diagnostics and frame timing. Include optional XR dependencies only in XR builds; ordinary games/editor launch without XR runtime. Preflight missing runtimes/bindings where detectable.
 
-Пример проекта должен запускаться как desktop и как VR: передвижение/взаимодействие, hands/controllers, world-space локализованный UI, 3D audio, сохранение настроек. Указать реально проверенные headsets/runtime/драйверы и способ воспроизведения. Подготовить инструкции установки runtime, сборки и fallback; не включать закрытые vendor SDK/драйверы в поставку без прав.
+One project supports desktop/VR locomotion/interactions/hands/world-space localized UI/3D audio/persistent settings. Document tested headsets/runtimes/drivers/reproduction/install/build/fallback; do not redistribute closed vendor components without rights.
 
-### 5.7. Доработка всех незакрытых частей этапов 2–4 — L
+### 5.7. Complete unfinished stage 2–4 systems — L
 
-Реестр 5.1 обязателен целиком; ниже — уже известные группы, которые уточняются по фактическому состоянию 1.0.0. Порядок внутри группы: данные/API → runtime → editor → export/миграции → тесты/профилирование. Каждый остаток получает свой проверяемый критерий, а не общий пункт «оптимизировать всё».
+Use the entire 5.1 registry. For each remainder: data/API → runtime → editor → export/migration → tests/profiling, with measurable acceptance rather than “optimize everything.”
 
-- **Анимация/ИИ:** развитие distance-weighted 2D blends, автоматизация retarget/reference mapping и foot placement; dynamic nav carving/streaming tiles, визуальные off-mesh links и behavior authoring, игровые условия переходов. Сохранить единственного владельца движения между crowd/physics/root motion.
-- **Аудио/ввод/UI:** измеренные лицензированные HRIR/HRTF и субъективные проверки; недостающий streaming codec coverage; проверка native IME и реальных контроллеров/rumble по реестру; снятие legacy text limits, расширение plural/message formatting, variable/color fonts и accessibility. Не ломать существующие `.zfont`/`.zloc`/actions/audio events.
-- **Ассеты/Content Browser:** оставшиеся ограничения импортёров и converter coverage, font collections/variable axes и неподдержанные ICO variants; полнота dependency tracking для бинарных исходников, recovery/performance больших баз и переносы сложных связанных ассетов. Точный список — из документации 3.1/3.2 и аудита релиза.
-- **Сцены/Undo/prefabs:** property-level и structural/nested prefab patches/rebase; полная reflection multi-edit; планирование независимых physics/nav/scripts при additive gameplay; GPU resource prewarming и корректный unload; расширение journal/Undo на оставшиеся native file operations без неявного отката внешних изменений.
-- **Инструменты уровня:** точная/convex mesh collision, дополнительные modeling/UV операции; transport-frame/banked spline sweeps; per-layer normal/roughness и GPU/tiled terrain updates; local dirty rectangles и regional nav для загруженных данных/area IDs/off-mesh links; continuous foliage paint/erase, компактные instanced assets, persistent spline/surface bindings и controlled regeneration; безопасный GC/version budget с учётом сохранённых сцен/prefabs/Undo, отмена и фоновый bake крупных геометрий.
-- **Редактор/визуальные графы/диагностика:** все остатки 3.5–3.8, которые будут обнаружены после их реализации, включая полноту authoring/track/node libraries, настройки/инструменты и реальные profiling coverage. Остатки 3.7–3.8 сверять с BUILD_DIAGNOSTICS.md; платформенные gates по-прежнему закрываются в этапе 4.
-- **Поставка/платформы:** не закрытые после 1.0.0 расширения Hub/catalog/downloader/cross-build plugins/CI, размеры и холодный старт, CPU/GPU memory budgets, hardware-specific качество. Обещанные в 1.0.0 платформенные release gates должны быть закрыты в этапе 4, а не перенесены сюда задним числом.
+- **Animation/AI:** improve distance-weighted 2D blends, automatic reference mapping/foot placement, dynamic carving/tile streaming, visual behavior/off-mesh authoring and gameplay link conditions. Keep a single movement owner.
+- **Audio/input/UI:** licensed measured HRIR/listening tests, missing streaming codecs, real IME/controllers/rumble, legacy text-limit removal, richer plural/message formatting, variable/color fonts and accessibility; preserve existing asset compatibility.
+- **Import/Content Browser:** remaining documented converters/formats, font collections/axes/ICO variants, binary dependency discovery, large-database performance/recovery and complex linked moves.
+- **Scenes/Undo/prefabs:** property-level/structural/nested patches/rebase, reflected multi-edit, additive physics/nav/script scheduling, GPU prewarming/unload and journaling remaining native operations without reverting external edits implicitly.
+- **Level tools:** exact/convex mesh collision, modeling/UV expansion, transport-frame/banked sweeps, per-layer normal/roughness/GPU-tiled terrain, local dirty regions/loaded nav/custom areas/off-mesh support, continuous foliage brushes/compact instances/persistent bindings/regeneration, revision GC/budgets respecting saved scenes/prefabs/Undo, cancellation/background large bakes.
+- **Authoring/diagnostics:** remaining 3.5–3.8 authoring/track/node/editor/profiling coverage, audited against [BUILD_DIAGNOSTICS.md](docs/BUILD_DIAGNOSTICS.md) and the other guides.
+- **Distribution/platforms:** post-1.0 enhancements to Hub/catalog/download/cross-build plugins/CI, startup/size/CPU/GPU memory budgets and hardware quality. Required 1.0 platform gates must already be complete in stage 4.
 
-Готово: у каждого остатка есть реализация, документация и воспроизводимое подтверждение. Отдельно видны неподдерживаемые возможности и аппаратные ограничения; они не исчезают из списка без решения.
+Each remainder needs implementation, documentation and reproducible evidence; unsupported features/hardware limits stay visible until resolved.
 
-### 5.8. Модульные статические библиотеки runtime — L
+### 5.8. Modular static runtime libraries — L
 
-Разделить runtime на общий core и независимые статические библиотеки `libzephyra_2d.a` и `libzephyra_3d.a` (на Windows — соответствующие `.lib`). Сборщик анализирует сцены, Actor/графы, зависимости ассетов и явно указанные динамические загрузки; автоматически линкует только нужную подсистему. Для смешанного проекта подключаются обе; для неопределимых динамических зависимостей — явный override Auto / 2D / 3D / Mixed с диагностикой, без тихого исключения нужных функций. Общие Input/UI/audio/asset/script API и сериализация не дублируются; регистрация сгенерированных скриптов не должна затягивать все подсистемы через единую таблицу символов. Согласовать с OpenXR и плагинами кросс-сборки.
+Split shared core and independent `libzephyra_2d.a` / `libzephyra_3d.a` (corresponding Windows `.lib`). Analyze scenes/Actors/graphs/asset dependencies/declared dynamic loads and automatically link only required subsystems. Mixed projects link both. Undetectable dynamic requirements use explicit Auto / 2D / 3D / Mixed overrides and diagnostics, never silent omission. Share input/UI/audio/assets/scripts/serialization without duplication; generated-script registration must not pull everything through one symbol table. Coordinate OpenXR and cross-build plugins.
 
-Сохранять загрузку проектов/сцен/Actor/графов 1.0.0 в 1.1.0 без ручной переработки; выбор библиотек — настройка сборки, не несовместимое изменение контента. Проверить 2D-only / 3D-only / Mixed, runtime APIs и динамические загрузки, Linux/Windows/Switch, Debug/Release, архивы/loose assets. Измерить размер executable/архивов, холодный старт и RAM относительно 1.0.0; linker map должен подтвердить отсутствие ненужной подсистемы. Обратный экспорт использует правила совместимости 5.2.
+Retain 1.0.0 project/scene/Actor/graph compatibility in 1.1.0: linking policy is a build choice, not incompatible content. Test 2D-only/3D-only/Mixed, runtime/dynamic loads, Linux/Windows/Switch, Debug/Release and loose/packed assets. Compare executable/archive sizes/startup/RAM to baseline; linker maps must prove unwanted subsystem exclusion. Compatible export follows 5.2.
 
-### 5.9. Проверки совместимости, аппаратный VR gate и выпуск 1.1.0 — M
+### 5.9. Warning-free engine builds — M
 
-Расширить матрицу этапа 4: обычные CPU/headless GL/sanitizers/export/migrations плюс XR module on/off, runtime отсутствует, session errors/focus/tracking loss, stereo image correctness и memory/resource lifetime. Mocks/validation помогают тестировать контракт, но не заменяют реальный headset/runtime и не считаются аппаратным прохождением.
+Clean-build the engine/editor/tools/examples in supported compiler/platform/configuration combinations and inventory every warning by source and toolchain. Correct actual causes, including integration/local dependency patches where appropriate; do not hide issues with blanket suppression, disabled warnings or removed features. Document unavoidable toolchain-specific exceptions explicitly instead of calling such a build warning-free. Preserve upstream licenses and record dependency patches.
 
-Прогнать проекты 1.0.0 на 1.1.0 и совместимые сохранения 1.1.0 на настоящем 1.0.0, включая Windows/Linux и остальные обещанные flat targets. На доступных VR устройствах проверить весь пример, контроллеры/haptics, UI/audio, длительную сессию, reconnection и performance budgets. Сравнить flat FPS/frame times, размеры игры/редактора и RAM/VRAM с baseline 1.0.0; XR выключен — без обязательных XR зависимостей и регрессий обычных проектов.
+Done when supported clean Debug/Release build logs contain **zero warnings** at the established warning level, relevant tests pass and CI prevents warning regressions. Clarify build coverage separately from unsupported toolchains. This is an engine-build quality requirement, not just a quieter runtime log.
 
-Закрыть реестр 5.1, migration/export issues и аппаратные gates → release candidate 1.1.0 → changelog/known limits/инструкция обновления и возврата к backup → tag и выпуск. **Этап 5 завершён, когда OpenXR проверен на заявленных конфигурациях, недоделки обработаны по реестру, а совместимость 1.0.0/1.1.0 подтверждена тестами и реальными сборками.**
+### 5.10. Native auxiliary editor windows and tabbed documents — L
 
-## Как возвращаться к этому плану
+Project Settings, Editor Settings, Actor editing and comparable tools open in an additional native window associated with the main editor, supporting minimize/maximize/restore/resizing and normal OS focus/taskbar behavior. Reuse the auxiliary workspace when it is already open: add or activate tabs across its top instead of creating duplicate native windows/documents. Reopening a settings page focuses its existing tab; Actor documents occupy separate tabs in that workspace.
 
-При следующей команде начать с первого незавершённого пункта текущего этапа. После каждого законченного пункта дописывать сюда краткий статус, ссылки на примеры/тесты, измерения и оставшиеся ограничения. Пункты 2.1–2.5 завершены в документированных пределах. По последующим командам владельца завершены 3.1 и 3.2; по окончании 3.2 работа была остановлена. 3.3/3.4 выполнены по отдельным командам, 3.5/3.6 — общим пакетом с проверками после реализации 3.6. По отдельной команде выполнен пакет 3.7–3.8 с доработкой Actor и общими проверками после реализации. Этап 4 не начинать без новой команды. Этап 5 добавлен только в план: к нему переходить после релиза 1.0.0, без прыжков между этапами. Новые пожелания по Actor/наследованию, настройкам и preview аудио добавлены в этап 3 и не меняют порядок этапов.
+Retain document state, Undo/Redo, preview render contexts, keyboard focus, dirty-close prompts and safe main-window shutdown. Persist placement/DPI/tab state where appropriate and verify multi-monitor Linux/Windows behavior, minimizing/restoring/maximizing and switching Play/Actor/settings contexts. Native child-window ownership/lifecycle must be explicit; in-editor docking alone does not satisfy this requirement.
 
-## Проверки пакета 2.1–2.2
+### 5.11. Scene-owned scripts — M
 
-- Обычная сборка ядра, редактора и примеров: успешно.
-- Полный CTest: 35 CPU-тестов успешно; все семь OpenGL-тестов отдельно выполнены на реальном контексте Mesa/SVGA3D OpenGL 3.3, без skip.
-- ASAN/UBSAN: все 35 CPU-тестов успешно (включая сгенерированные C-скрипты); новый GL-тест анимации также успешно. Leak detection отдельно не заявляется.
-- SDL2 virtual controller: настоящий динамический адаптер, подключение/кнопки/стики/disconnect/reconnect — успешно. Это не аппаратная проверка rumble.
-- CPU/GPU skinning сравниваются по изображению; root motion проходит через physics и останавливается перед статической стеной.
-- В прогретом графе проверено отсутствие вызовов allocator на кадр; есть замер времени оценки и пример на двух ригах.
-- Скопированная сцена имеет независимый runtime; старые сцены и 2D-контроллеры сохраняют прежний путь.
-- Экспорт Release с `.zpak`, запуск готовой игры и штатное закрытие: успешно. Editor smoke с inspector и screenshot: успешно.
-- Подготовленные libnx input adapter/device modules компилируются установленным devkitA64; полного Switch target на этом этапе нет.
-- Дополнительно устранены обнаруженные санитайзером нулевые memcpy в копировании сцены и неверная длина строкового fixture в старом тесте настроек; script harness принимает CFLAGS/LDFLAGS для проверки sanitizer-сборок.
+Give each scene a dedicated visual script analogous to a level Blueprint, accessible directly from scene tools. Define scene begin/update/end events, scene-object references and communication with Actors. Connect scene save/load, additive scene-instance ownership, streaming activation/unload, Play resets and generated builds to one execution model. Do not simulate scene ownership with an unexplained hidden Actor. Preserve scenes without scripts and specify reference lifetime across unload.
 
+### 5.12. Asset property editors and discoverable Content Browser menus — M
 
-## Проверки пакета 2.3–2.4
+1. **WAV/audio settings:** expose editable file/source path, default volume, looping and other supported playback/import settings, with preview, validation, persistence, Undo and correct runtime defaults/instance overrides. Path changes must update references through the asset workflow rather than leave stale data.
+2. **Other asset types:** audit registered extensions, including `.zinput`, and provide appropriate settings/properties editors for currently unsupported ones. Keep a capability table; display unsupported fields/types honestly rather than an empty panel.
+3. **Searchable context actions:** right-click a file or empty space to open a context menu with search at the top. Typing while it is open automatically focuses/updates search. Filter available actions/create types, preserve keyboard navigation and show an explicit empty result.
+4. **Categorized menus:** group creation/actions by meaningful categories instead of one flat list, respecting selection/type/folder context. Search spans categories; Add and right-click share the action registry where applicable. Keep empty-folder right-click and creation Apply regression tests from the pre-stage-4 fixes.
 
-- Ядро, редактор, примеры и стандартный экспорт: собраны. C API остаётся C11; Recast/Detour добавляет изолированный C++ backend и C++ runtime при линковке (экспорт обновлён).
-- 37 CPU-тестов проходят; 7 OpenGL-тестов выполнены на реальном Mesa/SVGA3D GL 3.3, без skip. ASAN/UBSAN: все 37 CPU-тестов проходят. Два новых теста также проходят LeakSanitizer вне sandbox (внутри sandbox LSAN недоступен из-за ptrace).
-- `ai_polygon_navigation`: overlapping floors, tiled paths, unreachable/partial rejection, area costs/flags, отключение/включение off-mesh link, `.znav` round trip, reactive abort, бюджеты/sequence/parallel, LOS через стену, память слуха/зрения, scene component round trip и стандартный runtime.
-- Толпа: сцена с двумя перекрывающимися этажами и островом, связь 77; 600 обновлений по 1/30 сек. На этой Linux VM в RelWithDebInfo: 16 агентов ~0.109 мс/update / 224792 байта Detour allocations; 32 ~0.269 мс / 252760 байт; 64 ~0.581 мс / 308696 байт; 128 ~0.836 мс / 420568 байт. На остров за 20 секунд пришли 16/16, 32/32, 58/64 и 73/128: общий переход и общая цель создают очередь. Это замер crowd update, не FPS игры. Тайлы navmesh — 12356 байт; отдельно остаются query pools, wrapper structs, allocator overhead и build scratch. В тесте после освобождения всех mesh/query/crowd live Detour allocations равны нулю.
-- `audio_advanced`: real/virtual priority и транспорт, устаревшие handles, HRTF ITD/энергия каналов, hierarchy/EQ/snapshot/reverb tail, WAV из zpak, OGG 44.1k->48k, seek, события/cooldown/concurrency, overload очереди, копирование сцены и shutdown при заполненной очереди. В mixer подтверждено отсутствие engine allocator вызовов.
-- Музыкальный ring: 65536 байт на stream, до 8 stream; отдельно codec state/worker stack. Статическое состояние микшера (очередь/голоса/FX) ~2.16 МиБ BSS, независимо от длительности музыки; короткие clips/events используют декодированный clip cache. Минутная музыка в примере читается потоково.
-- Пример `ai_audio_example`: генератор полноценного проекта, 24 агента, overlapping floors/off-mesh island, 60-секундная музыка, события прибытия и слуха. Настоящее окно GL и аудиоустройство: запуск/90 кадров/штатный выход. Редактор открывает сцену и показывает её корректно; screenshot smoke выполнен.
-- Сборщик создал стандартную Release-игру с `.zpak`; настоящий player открыл окно, отрисовывал сцену и штатно закрылся с кодом 0. Все новые runtime-ассеты доступны через существующий asset IO.
-- Исправлен UB signed overflow в hashPos2 vendored DetourCrowd, отмечено как локальный patch в third_party/recast/README.zephyra.md; остальные upstream implementation files сохранены. Лицензия Zlib сохранена.
-- Более точный измеренный/персонализированный HRTF, middleware bank compatibility, live navmesh carving и полноценные визуальные редакторы не объявляются реализованными. Пределы и правила владения описаны в examples/ai_audio/README.md.
+### 5.13. Console, logs and Scene diagnostic view modes — M
 
+1. Extend the shared editor/Debug command registry with `clear` and other useful documented commands, consistent help/arguments/history/context and error feedback.
+2. Add `stat` commands that enable live statistics **over the Scene preview**, analogous to UE viewport statistics, not only text printed once in Console. Define command aliases if retaining existing `stats`, toggles/reset and overlay lifetime; cover FPS/frame time/draw calls/triangles and available CPU/GPU/memory data without inventing unavailable measurements.
+3. Color/highlight log severities appropriately (error/warning/info/debug), retaining readable text/labels, filters/copy/fullscreen behavior and consistent runtime/editor treatment.
+4. While command text is being entered, show matching commands/help **above the input field**, automatically updating with keyboard/mouse selection, completion and empty-result behavior. Existing Tab-only completion is insufficient.
+5. Expand structured engine logs with subsystem, severity and explicit engine/editor/game origin/context, lifecycle/asset/build/script failures and actionable details. Avoid per-frame spam; bound storage and preserve useful failure context across worker threads.
+6. Add Scene optimization/debug view modes, including **Unlit**, triangle counts/density and other supported geometry/render-cost views comparable in purpose to UE. Explain the metric/legend, preserve picking/gizmos and restore normal rendering without mutating saved materials or gameplay settings. Validate mode costs and compatibility with the render graph.
 
-## Проверки пакета 2.5
+### 5.14. In-editor visual-script compilation and selective Save All — M
 
-- Сборка ядра, редактора, Unicode-тестов и общего `runtime_ui_example` выполняется автономно из vendored исходников. Export включает license notices HarfBuzz/SheenBidi/libunibreak.
-- `ui_runtime_unicode`: shaping/fallback Latin/кириллица/CJK/Arabic, bidi-кластеры, combining marks, переносы, trailing newline, caret/hit testing, пустые/повреждённые UTF-8 строки; flex min/max freezing, shrink/wrap/scale/picking, кэш, binding types/lifetime/feedback, style inheritance/cycles/overrides, навигация, transitions/layout invalidation, scene round-trip, IME preedit/commit и caret-follow scroll, plural/format/rollback загрузки.
-- В прогретом цикле 2000 обновлений layout/binding/text проверяется отсутствие engine `z_alloc/z_realloc`. Замер на Linux VM RelWithDebInfo ~0.00062 мс/update для маленькой CPU-fixture, без рендера; это не FPS игры и не большой UI benchmark.
-- `ui_unicode_gl`: реальный FBO-рендер Latin/кириллица, CJK и арабского текста; проверка видимых пикселей и неизменности изображения после добавления глифов в атласы. Skip не считается исполненным GL-покрытием.
-- Общий пример объединяет 24 AI-агента/navmesh, streaming music, анимированный glTF-персонаж и локализованное меню. Проверены окна 1280×720 и 800×720, русский и арабский UI; узкое окно использует перенос и scroll. Сцена открывается в редакторе, flex-параметры видны в инспекторе; контрольные кадры просмотрены.
-- Font CPU cache меню ~17.37 МБ (исходные font bytes, три RGBA atlas backing pages и glyph records); GPU atlas pages дополнительно ~12 МиБ. На прогоне 800×720 Arabic / 120 кадров общий runtime update AI/animation/UI ~0.416 мс, средний кадр с рендером/swap ~41.658 мс (включая холодный старт). При 1280×720 во время параллельных регрессий: ~0.448 мс update / ~63.568 мс frame; это не чистый performance benchmark. Локальная VM Mesa/SVGA3D GL 3.3, VSync включён; FPS пустой игры этим не измерялся. `sizeof(ZUI)` — 1240 байт на этой ABI.
-- ASAN выявил недопустимый zero-length вызов libunibreak при пустом IME preedit: адаптер пропускает пустые массивы и передаёт только проверенные UTF-32 codepoints; upstream не изменён. Добавлены пустые строки, все одиночные high-byte последовательности и детерминированные malformed UTF-8 fixtures.
+Provide a visible Compile action/status in the visual-script/Actor/scene editors to validate and compile graphs directly, with node-linked errors/warnings and clear dirty/out-of-date/success indicators. Use the same resolver/type checking/code generation as exported games; preserve the last valid result on failure and do not require a full game export merely to check a graph. Define safe Play interaction and dependent-graph invalidation.
 
-- Итоговая обычная сборка: успешно; CTest **46/46**, включая **8** выполненных OpenGL-тестов, без skip. ASAN/UBSAN: **38/38** CPU-тестов успешно; новый Unicode OpenGL-тест отдельно также прошёл под ASAN/UBSAN. LeakSanitizer: четыре UI/localization-теста прошли отдельно вне sandbox ptrace-ограничений.
-- Итоговый стандартный Release-export с `.zpak` собран; настоящий player открыл окно, отрисовывал сцену и штатно закрылся через WM_DELETE_WINDOW с кодом 0. Кириллица, CJK и Arabic рендерятся из упакованных font assets. Редакторный smoke и отдельные кадры русского/арабского UI выполнены и просмотрены.
-- Общий runtime этапа 2 закрыт в указанных пределах. Подтверждение native IME на реальных сервисах, Windows/Switch и физических контроллерах остаётся явно обозначенным платформенным gate этапа 4. На момент завершения 2.5 по указанию владельца работа была остановлена; этап 3 тогда не начинался. Последующая команда на 3.1 отражена выше.
+Add **Save All** opening a review dialog listing every dirty scene/Actor/graph/asset/settings document, with per-file selection, select-all/none and save/cancel. Save only selected files, retain unselected dirty state, report failures accurately and respect dependencies/shared files without silently discarding edits. Integrate shortcuts, native tabs and close/build prompts. Test partial save/failure and reopen persisted results.
+
+### 5.15. Object references, widgets and richer visual-script data — L
+
+Extend the current limited Actor tokens into explicit **Actor Class**, **Actor Reference** and **UI Widget Reference** types with compatible pins/pickers/defaults, null/type validation and clear runtime/persistent ownership. Add widget creation/spawn/attachment/removal and reference access analogous to Blueprint workflows. Validate object destruction, scene unload, class inheritance, garbage/lifetime behavior and generated/interpreted parity; never reuse stale references as different objects.
+
+Implement user-defined **Functions and Pure Functions** with typed input/output parameters and local variables. Define call frames, scoped lifetime, multi-output wiring, recursion/cycle/budget policy and pure-node evaluation without hidden execution side effects. Support editor authoring, inheritance/overrides where defined, validation/debug diagnostics, serialization and export; preserve old function/event graphs through explicit migration.
+
+Add Content Browser **Struct** and **Enum** asset creation/editing. Support typed fields/defaults/member access and stable enum identities/values, with references/dependency tracking/rename/migration/validation. Integrate variables, arrays, function parameters and object/widget types without silently changing existing serialized values. Update documented current container/type limits only after implementation and tests. All new formats obey 5.2, with explicit diagnostics when 1.0.0-compatible export cannot represent them.
+
+### 5.16. Optional packaged-content protection — M
+
+Add optional encryption/obfuscation of `data.zpak` and packaged compiled `.zgraph`/text localization data, configured with a project-specific key in Project Settings. Define exactly which build outputs are covered: source graph assets, generated/intermediate/native outputs and runtime localization representations have different packaging paths. Clearly distinguish encryption from obfuscation and document client-distributed key limitations without claiming absolute extraction prevention.
+
+Use established cryptographic libraries and supported formats for encryption; define key input/storage, access controls, secret-free logs/version-control defaults, key rotation and clear missing/wrong-key errors. Keep the feature optional, default behavior compatible, and original source assets intact. Test functional round trips, corrupt/missing-key handling, loose/packed behavior, export reproducibility policy and platform interoperability. Do not invent cryptographic algorithms or weaken existing protection. Version package changes through 5.2 and report incompatibility explicitly for old readers rather than silently producing unusable 1.0.0 builds.
+
+### 5.17. Compatibility verification, hardware VR gate and 1.1.0 release — M
+
+Extend stage 4 checks with XR on/off, missing runtime, session/focus/tracking errors, stereo images and resource lifetime. Mocks/validation test contracts but do not replace headsets. Add coverage for warning-free clean builds, native auxiliary tabs, scene scripts, all new asset editors/menu search, console overlays/logging/view modes, graph compilation/Save All, references/functions/structs/enums, package protection and modular linking.
+
+Run 1.0.0 projects in 1.1.0 and compatible 1.1.0 saves in actual 1.0.0 on Windows/Linux/other promised flat targets. On declared VR devices, test the full example/controllers/haptics/UI/audio/long sessions/reconnection and performance budgets. Compare flat FPS/frame times/game/editor sizes/RAM/VRAM to 1.0.0 with XR disabled and no mandatory XR dependency or ordinary-project regressions.
+
+Close the 5.1 registry, migration/export defects and hardware gates → 1.1.0 release candidate → changelog/known limits/upgrade-and-backup-restore guide → tag/release. **Stage 5 is complete only when declared OpenXR configurations and new requirements are verified, unfinished work is resolved transparently, and 1.0.0/1.1.0 compatibility is demonstrated by tests and real builds.**
+
+## Resuming the plan
+
+Start with the first unfinished item of the current stage. After each completed item, append status, evidence/examples, measurements and remaining limits. Stages 2.1–2.5 and 3.1–3.8 are complete within the documented bounds above; the four pre-stage-4 defects remain open. **This revision changes documentation only. Do not implement fixes or begin stage 4/5 until a new implementation instruction.** Stage 5 follows the released 1.0.0 and retains all earlier OpenXR/modular-runtime/compatibility commitments.
+
+## Historical verification record
+
+These measurements describe their original fixtures/configurations, not current universal performance guarantees. Later packages supersede suite counts without invalidating earlier evidence.
+
+### Package 2.1–2.2
+
+Core/editor/examples built. **35 CPU tests**, **7 real Mesa/SVGA3D OpenGL 3.3 tests**, and **35 CPU ASAN/UBSAN tests** passed; animation GL also passed under sanitizers. Leak detection was not claimed. SDL virtual-controller attach/buttons/sticks/disconnect/reconnect passed, not physical rumble. CPU/GPU skinning images matched; root motion stopped at static collision. Warm graph evaluation avoided per-frame allocation. Two-rig sampling and independent scene copies/legacy controllers were checked. Packed Release export/player and editor screenshot smoke passed. Isolated libnx input modules compiled with devkitA64, not a full Switch target. Sanitizers also found/fixed zero-length scene memcpy and an old settings-fixture length; script tests accept CFLAGS/LDFLAGS.
+
+### Package 2.3–2.4
+
+Core/editor/examples/export built; C11 public API wraps isolated C++ Recast/Detour and exported linking includes its runtime. **37 CPU / 7 real GL / 37 CPU ASAN/UBSAN** passed. Two new tests separately passed LeakSanitizer outside sandbox ptrace restrictions.
+
+`ai_polygon_navigation` covered overlapping floors, tiled/partial/unreachable paths, area costs/flags, off-mesh link toggles, `.znav` round trips, reactive abort/budgets/parallel, wall LOS, hearing/vision memory, scene components and standard runtime. On the Linux VM RelWithDebInfo fixture (600 updates at 1/30 s), crowd updates/Detour allocation bytes were: **16 agents ~0.109 ms / 224792**, **32 ~0.269 ms / 252760**, **64 ~0.581 ms / 308696**, **128 ~0.836 ms / 420568**. Island arrivals in 20 s: **16/16, 32/32, 58/64, 73/128**; shared links/destinations queue. Nav tiles occupied **12356 bytes**, excluding query pools/wrappers/allocator overhead/build scratch; live tracked allocations returned to zero. This is crowd-update cost, not game FPS.
+
+`audio_advanced` covered virtual/real transport/priorities, stale handles, HRTF ITD/channel energy, buses/EQ/snapshots/reverb, WAV zpak, OGG 44.1→48 kHz/seek/events/cooldown/concurrency, queue overload, scene copy and full-queue shutdown. Mixer engine allocations were absent. Music rings use **65536 bytes/stream, up to 8 streams**, excluding codec/worker state; static mixer state is about **2.16 MiB BSS**, independent of track duration. Short clips/events use decoded caches.
+
+The generated 24-agent/two-floor/off-mesh example with 60-second streaming music ran 90 frames with actual GL/audio, opened in editor and passed packed Release-player launch/render/normal close. A local signed-overflow patch in DetourCrowd hashPos2 is documented in `third_party/recast/README.zephyra.md`; Zlib notices remain. Measured HRTF, middleware banks, live carving and full visual authoring were not claimed.
+
+### Package 2.5
+
+Vendored Unicode builds/export notices passed. `ui_runtime_unicode` covered shaping/fallback/Latin/Cyrillic/CJK/Arabic, bidi clusters/marks/wrap/newlines/caret/hit testing, empty/malformed UTF-8, flex freezing/shrink/wrap/scale/picking/cache, bindings/lifetimes/feedback, inheritance/cycles, navigation/transitions/invalidation, scenes, IME preedit/commit/scroll and localization/plural/format/transaction rollback. A warm 2000-update small CPU fixture allocated no engine memory and measured about **0.00062 ms/update**, without rendering; not game FPS or a large-UI benchmark.
+
+`ui_unicode_gl` verified actual FBO glyph pixels and image stability after atlas growth. The 24-agent/streaming-music/animated-character/localized-menu demo was checked at 1280×720 and 800×720, Russian/Arabic, wrapping/scrolling, editor Inspector and reviewed screenshots. Menu CPU font cache was about **17.37 MB**, GPU atlas pages another **12 MiB**, and `sizeof(ZUI)` **1240 bytes** on this ABI. Arabic 800×720/120 frames measured approximately **0.416 ms update / 41.658 ms total frame**; 1280×720 during parallel checks **0.448 / 63.568 ms**. Mesa/SVGA3D VM, VSync and cold start make these unsuitable as clean FPS benchmarks; empty-game FPS was not measured.
+
+ASAN found a zero-length libunibreak IME call; the adapter now skips empty arrays and validates UTF-32 code points without modifying upstream. Deterministic malformed/high-byte fixtures were added. Final **46/46 CTest with 8 real GL**, **38/38 CPU ASAN/UBSAN**, separate Unicode GL sanitizer and four external LeakSanitizer checks passed. Packed Unicode Release export/player and Russian/Arabic editor smoke passed. Native IME services, Windows/Switch and physical controllers remained explicit stage 4 gates.

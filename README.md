@@ -329,7 +329,7 @@ aberration and pixelation. Applied in the Game view and in built games; the UI i
 
 `pathfinding.h`: A* over grids built from a tilemap (solid tiles) or collider shapes, 8-way with no corner cutting and optional
 smoothing. Node: *Move Along Path* (sets the body velocity towards the next waypoint). `localization.h`: `.zloc` string tables
-(`ZLOC 1` / `languages en ru` / `"key" "text" "текст"`), `#key` in UI text, project settings *Localization* + start language,
+(`ZLOC 1` / `languages en ru` / `"key" "text" "translated text"`), `#key` in UI text, project settings *Localization* + start language,
 node *Set Language*.
 
 ## Packaging

@@ -1,65 +1,65 @@
-# Инструменты уровня — 3.4
+# Level tools — 3.4
 
-Окно **Window → Level Tools** работает в Edit mode. Все изменения сцены используют общую историю Ctrl+Z/Ctrl+Y. Данные инструментов сохраняются в проекте, а игра использует обычные OBJ, heightfield и Mesh Renderer — отдельного редакторского runtime для игры нет.
+**Window → Level Tools** operates in Edit mode. Scene changes use shared Ctrl+Z/Ctrl+Y history. Authoring data stays in the project; games use ordinary OBJ, heightfields and Mesh Renderers without a separate editor runtime.
 
-## Моделирование
+## Modeling
 
-**Model → Create editable cube** создаёт полигональную заготовку; **Convert selected mesh** преобразует rigid OBJ/примитив в редактируемые треугольники с объединением совпадающих позиций. Выберите Vertex / Edge / Face и включите **Pick elements in viewport**. Маркеры позволяют выбирать вершины, середины рёбер и центры граней. Вершины можно перетаскивать в плоскости камеры; Grid Snap применяется в локальных координатах. Точные координаты доступны в окне.
+**Model → Create editable cube** creates a polygonal starting mesh. **Convert selected mesh** converts a rigid OBJ/primitive into editable triangles, welding coincident positions. Select Vertex / Edge / Face and enable **Pick elements in viewport**. Markers select vertices, edge midpoints and face centers. Vertices drag in the camera plane; Grid Snap uses local coordinates. Exact coordinates are editable in the panel.
 
-Есть extrude выбранной грани, inset, split edge и merge B into A. Операции проверяют индексы, вырожденность, планарность и выпуклость полигонов до применения. Перемещение вершины при необходимости триангулирует затронутые грани. Нормали жёсткие, UV генерируются отдельно для каждой грани; UV per unit сохраняется в исходнике. Tangents рассчитываются общим mesh API.
+Operations include face extrusion/inset, edge split and merge B into A. They validate indices, degeneracy, planarity and polygon convexity before applying. Vertex movement triangulates affected faces when necessary. Normals are hard; UVs are generated per face and UV per unit is saved in the source. The shared mesh API calculates tangents.
 
-Исходник — `ZBRUSH 1` (`.zbrush`); runtime — OBJ с нормалями/UV. Редактирование создаёт новую пару файлов в `Assets/Level`. Старые LOD/impostor/lightmap сбрасываются: они больше не соответствуют изменённой геометрии. Новые LOD можно приготовить существующим Asset Import. **Rebuild box collider** пересчитывает локальные bounds/offset только изменённого объекта. Это box proxy, не точная mesh collision.
+Source format is `ZBRUSH 1` (`.zbrush`); runtime uses OBJ with normals/UV. Edits create a new source/mesh pair in `Assets/Level`. Existing LOD/impostor/lightmap data is cleared because it no longer matches the geometry; prepare new LODs through Asset Import. **Rebuild box collider** updates only the changed object's local bounds/offset. Collision is a box proxy, not exact mesh collision.
 
-Ограничения: convex planar polygons до 64 углов, до 65536 вершин/граней; нет boolean/CSG, bevel, произвольных вогнутых n-gon, UV unwrap или сохранения исходных UV seams при Convert. Проверка не гарантирует отсутствие самопересечений между разными гранями. Рёбра и грани выбираются для операций; прямой drag реализован для вершин.
+Limits: convex planar polygons with up to 64 corners and up to 65536 vertices/faces. No boolean/CSG, bevel, arbitrary concave n-gons, UV unwrap or original UV-seam preservation during Convert. Validation does not guarantee absence of intersections between separate faces. Edges/faces support operation selection; direct dragging is implemented for vertices.
 
-## Сплайны
+## Splines
 
-**Spline → Create spline ribbon** создаёт открытую Catmull–Rom кривую. Точки выбираются маркерами во Viewport, перемещаются drag или координатами; доступны вставка, удаление, замыкание, ширина ribbon, subdivisions и UV per unit. Параметры ribbon сохраняются вместе с точками.
+**Spline → Create spline ribbon** creates an open Catmull–Rom curve. Select point markers in Viewport and drag or edit coordinates. Insert/delete/close, ribbon width, subdivisions and UV per unit are available and saved with points.
 
-`ZSPLINE 1` (`.zspline`) хранит до 256 точек и параметры; OBJ используется для рендера. `z_spline_sample` возвращает позицию/касательную, `z_spline_resample` выдаёт точки с приблизительно одинаковым расстоянием вдоль кривой (таблица до 32768 сегментов). Ribbon использует world-up; вертикальные участки имеют запасную боковую ось. Transport frames, banking, extrusion произвольного профиля и параметризация точной длиной дуги остаются развитием инструмента.
+`ZSPLINE 1` (`.zspline`) holds up to 256 points and parameters; rendering uses OBJ. `z_spline_sample` returns position/tangent; `z_spline_resample` produces approximately evenly spaced points using a table of up to 32768 segments. Ribbons use world-up with a fallback side axis on vertical segments. Transport frames, banking, arbitrary-profile extrusion and exact arc-length parameterization remain future work.
 
-## Ландшафт
+## Terrain
 
-Выберите Terrain, откройте **Terrain** в Level Tools и нажмите **Activate terrain brush** либо T. LMB — мазок; Shift понижает высоту в режиме Raise/Lower. Есть Smooth, Flatten с локальной целевой высотой и Paint layer. Радиус задаётся в локальных единицах terrain; круг во Viewport следует его transform. Кисть корректно учитывает разные размеры X/Z и работает от фактического разрешения загруженной heightmap.
+Select Terrain, open the Terrain section and choose **Activate terrain brush** or press T. LMB paints; Shift lowers in Raise/Lower mode. Smooth, Flatten with local target height and Paint layer are available. Radius uses terrain-local units; the viewport circle follows its transform. The brush accounts for unequal X/Z dimensions and actual loaded heightmap resolution.
 
-Первый кадр height-мазка создаёт независимую `.zheight`, последующие кадры меняют только её. На отпускании кнопки или Save файл записывается; Undo возвращает предшествующую heightmap, Redo — новую. Процедурный terrain замораживается только для изменяемого экземпляра. Для независимого редактирования общей heightmap создаётся новая версия, исходный файл не перезаписывается.
+The first frame of a height stroke creates an independent `.zheight`; subsequent frames modify that version. Release or Save writes it. Undo restores the old heightmap; Redo restores the new one. Procedural terrain is frozen only for the edited instance. Editing a shared map creates a new version without overwriting its source.
 
-Четыре слоя имеют texture и tiling; RGBA weight map нормализуется при рисовании и чтении. По умолчанию первый слой использует Sand colour, второй Grass, третий Rock, четвёртый Snow; назначенная текстура заменяет этот цвет. Пустая weight map сохраняет старое процедурное height/slope-окрашивание. Paint пишет отдельную PNG-версию на мазок. Редакторская weight map — 256×256; существующая карта ресэмплируется при первом мазке. Runtime печёт albedo слоёв в существующую 512×512 terrain-текстуру; detail texture умножается после смешивания.
+Four layers have texture and tiling. RGBA weights are normalized during painting/loading. Default colors are Sand, Grass, Rock and Snow; an assigned texture replaces its color. Empty weights preserve procedural height/slope colors. Each stroke creates a PNG version. The editor weight map is 256×256; existing maps are resampled on the first stroke. Runtime bakes layer albedo into the existing 512×512 terrain texture, then multiplies the detail texture.
 
-Ограничения: слои albedo, без отдельных normal/roughness/displacement на слой. Обновляется render mesh/texture выбранного terrain целиком, не GPU patches; terrain physics использует текущие высоты напрямую. При крупных heightfields важна стоимость такого rebuild. Стриминг тайлов ландшафта и GPU splat-material сюда не входят.
+Limits: albedo layers only, without per-layer normal/roughness/displacement. The selected terrain's whole render mesh/texture is rebuilt, rather than GPU patches. Physics reads current heights directly. Rebuild cost matters for large heightfields. Terrain tile streaming and GPU splat materials are outside this implementation.
 
 ## Scatter / foliage
 
-**Scatter** принимает rigid OBJ/primitive либо **Use selected mesh as template**, копирующий материал и существующие настройки LOD/culling/streaming. Задайте seed, attempts, XZ extent/center, density, min spacing, диапазон высот, slope, scale и необязательную маску (красный канал изображения). Объекты ставятся вертикально, основанием mesh bounds на поверхность. Проверяются точные треугольники rigid meshes и terrain; skinned/glTF surfaces не проецируются этим authoring query.
+Scatter accepts a rigid OBJ/primitive, or **Use selected mesh as template** to copy material and existing LOD/culling/streaming settings. Set seed, attempts, XZ extent/center, density, minimum spacing, height/slope/scale ranges and an optional image's red-channel mask. Objects stand upright with their mesh-bound base on the surface. Authoring queries use exact rigid-mesh and terrain triangles, excluding skinned/glTF surfaces.
 
-**Generate / Replace scatter** создаёт группу обычных child Mesh Renderers. Повторный запуск заменяет предыдущую группу только после успешной генерации. До 4096 попыток/объектов за операцию в UI. Renderer сам группирует совместимые объекты для GPU instancing; материалы с отключённым instancing и прочие существующие ограничения renderer сохраняются. Физические colliders экземплярам не добавляются.
+**Generate / Replace scatter** creates ordinary child Mesh Renderers. Replacement occurs only after successful generation. The UI allows up to 4096 attempts/objects per operation. Compatible objects use existing renderer GPU instancing; disabled instancing and other renderer restrictions still apply. Instances receive no physics colliders.
 
-Для размещения вдоль кривой выберите spline и режим **Along selected spline**, spacing и corridor width. Точки проецируются вниз на поверхности; density/mask/slope/height фильтры остаются активны. Результат и случайность воспроизводятся для одинаковых входных данных; сцена сохраняет конкретные transforms, поэтому runtime не зависит от генератора.
+To scatter along a curve, select a spline and **Along selected spline**, spacing and corridor width. Points project downward; density/mask/slope/height filters still apply. Identical inputs reproduce results. Scenes store concrete transforms, so runtime does not depend on the generator.
 
-Группа хранит `.zscatter` (`ZSCATTER 1`) с seed/настройками/mesh/mask. После открытия проекта выберите группу и **Use selected scatter group** для восстановления рецепта; материал берётся из её первого сохранившегося ребёнка. Для spline-регенерации после этого выберите нужный spline. Путь spline не является постоянной привязкой рецепта; результаты не перестраиваются автоматически при изменении поверхности/кривой.
+Groups store `.zscatter` (`ZSCATTER 1`) recipes with seed/settings/mesh/mask. After reopening, choose **Use selected scatter group** to restore the recipe; material comes from the first remaining child. Select a spline afterward to regenerate along it. The recipe has no persistent spline binding and does not regenerate automatically after surface/curve edits.
 
-**Erase inside sphere** удаляет экземпляры выбранной группы по их мировым origins в заданной сфере. Undo/Redo восстанавливает группу и отдельные удаления. Это операция по координатам в панели, не continuous foliage paint/erase кисть; нет межгруппового Poisson sampling, автоматического terrain mask bake или постоянного compact instance buffer.
+**Erase inside sphere** removes selected-group instances whose world origins lie inside the panel-defined sphere. Undo/Redo restores groups and removals. This is not a continuous foliage brush; cross-group Poisson sampling, automatic terrain-mask baking and persistent compact instance buffers are not implemented.
 
-## Региональная навигация
+## Regional navigation
 
-**Navigation → Full polygon bake** создаёт исходную Recast-сетку и CPU snapshot геометрии. **Rebuild changed regions** сравнивает объекты по persistent ID, ссылке на геометрию и world transform; удалённые/добавленные/изменённые bounds объединяются. Растеризуются только пересекающие эту область тайлы и их border, остальные копируются без Recast bake. Изменение terrain консервативно помечает весь bounds этого terrain. Полный сбор CPU-геометрии сцены всё ещё нужен.
+**Navigation → Full polygon bake** creates a Recast mesh and CPU geometry snapshot. **Rebuild changed regions** compares persistent IDs, geometry references and world transforms, combining removed/added/changed bounds. Only intersecting tiles and borders are rasterized; others are copied without Recast baking. Terrain changes conservatively dirty its entire bounds. Full-scene CPU geometry gathering is still required.
 
-Результат — независимый новый `.znav`; старые navmesh/query/crowd остаются валидными. UI обновляет AI navigation, если она пустая либо ссылалась на предыдущий результат этого окна. Save/Undo меняют ссылки сцены; уже запущенные игровые crowds не подменяются из редактора.
+Each result is an independent `.znav`; old navmesh/query/crowd objects remain valid. The UI updates AI navigation when empty or referencing this window's previous result. Save/Undo change scene references without replacing running gameplay crowds.
 
-Grid origin и вертикальные bounds фиксированы первым bake. Выход геометрии за них требует Full bake. Regional API доступен только для созданного в памяти scene bake: загруженный файл, пользовательские area IDs и off-mesh links требуют собственного полного rebuild. Нельзя менять геометрию вне переданных dirty bounds и ожидать, что API обнаружит это самостоятельно. Настройки изменяются через Full bake; UI хранит baseline только на текущий сеанс. Для внешнего изменения mesh/heightmap без смены пути также нужен Full bake.
+The first full bake fixes grid origin and vertical bounds. Geometry outside them requires Full bake. Regional API applies only to in-memory scene bakes: loaded files, custom area IDs and off-mesh links require a full rebuild. It does not discover changes outside supplied dirty bounds. Settings change through Full bake; the UI baseline lasts only for the current session. External mesh/heightmap modifications without a path change also require Full bake.
 
-## Данные, Undo и совместимость
+## Data, Undo and compatibility
 
-`levelsource` — отдельная authoring component (bit 23, вне prefab override bits 20–22). Она копируется, сериализуется и участвует в prefab overrides. `terrainweights` и четыре `terrainlayer` — необязательные строки старого формата сцены. Старые сцены без них сохраняют прежнее поведение. Content Browser индексирует новые исходники, отслеживает ссылки и обновляет их при move/rename; общие импорт/кэш/экспорт применяются к OBJ/изображениям как прежде.
+`levelsource` is a separate authoring component (bit 23, outside prefab override bits 20–22), supporting copying, serialization and prefab overrides. `terrainweights` and four `terrainlayer` records are optional additions to the existing scene format. Old scenes retain their behavior. Content Browser indexes sources, tracks references and updates move/rename paths. OBJ/image import/cache/export remain shared.
 
-Новые версии генерируемых файлов сохраняются под уникальными именами. **Undo не удаляет файлы**, поскольку они могут требоваться Redo, prefab или другой сохранённой сцене. Не удаляйте их вручную, пока нужна соответствующая история; изменения/удаления файлов внешними инструментами не откатываются этой историей. Автоматический сборщик неиспользуемых revisions и дисковый бюджет ещё не реализованы. Failures публикации не меняют ссылки сцены; частичные файлы пары mesh/source убираются. Долгий drag может оставить несколько промежуточных версий.
+Generated revisions use unique names. **Undo does not delete files**, because Redo, prefabs or other saved scenes may need them. Retain revisions while their history is needed; external file edits/deletions are not reverted. Automatic revision GC and disk budgets are not implemented. Publication failures leave scene references unchanged and remove partial source/mesh pairs. Long drags can leave intermediate versions.
 
-Публичный C API: [level_tools.h](../engine/include/zephyra/level_tools.h), terrain brushes — [terrain.h](../engine/include/zephyra/terrain.h), nav region — [nav_poly.h](../engine/include/zephyra/nav_poly.h). Возвращённые `ZMesh*` освобождаются `z_mesh_free`, `ZBrushMesh*` — `z_brush_free`; spline/scatter structs принадлежат вызывающему. CPU authoring и nav bake синхронные: это редакторские команды, не обещание frame-time streaming.
+Public C API: [level_tools.h](../engine/include/zephyra/level_tools.h), terrain brushes in [terrain.h](../engine/include/zephyra/terrain.h), regional navigation in [nav_poly.h](../engine/include/zephyra/nav_poly.h). Free returned `ZMesh*` with `z_mesh_free` and `ZBrushMesh*` with `z_brush_free`; callers own spline/scatter structs. CPU authoring and nav baking are synchronous editor commands, not frame-time streaming guarantees.
 
-Release-export демо также проверен: сборка standalone-игры, настоящее окно OpenGL, рендер и штатное закрытие.
+The demo's standalone Release export was also built, rendered in a real OpenGL window and closed normally.
 
-## Проверки и пример
+## Validation and example
 
-[Генератор проекта](../examples/level_tools/README.md) создаёт sculpted/layered terrain, редактируемую башню, spline ribbon и детерминированные деревья. `level_tools` проверяет операции/ошибочные данные/round trips, независимые версии heights, нормализацию весов, seed/mask/spacing/slope и региональный nav bake. `level_tools_gl` проверяет фактические пиксели terrain-слоёв, возврат прежней карты и GPU instancing группы. `content_browser` проверяет перенос ссылок source/weights/layer.
+The [project generator](../examples/level_tools/README.md) creates sculpted/layered terrain, an editable tower, spline ribbon and deterministic trees. `level_tools` checks operations, invalid inputs, round trips, independent height versions, weight normalization, seed/mask/spacing/slope and regional nav baking. `level_tools_gl` checks actual terrain-layer pixels, old-map restoration and group GPU instancing. `content_browser` tests source/weight/layer-reference relocation.
 
-`ZEPHYRA_AUTOTEST=leveltools` в настоящем редакторе меняет и отменяет/повторяет mesh, spline, sculpt, paint, создание scatter и erase, затем сохраняет сцену. Это проверка реальных editor commands/asset references, а не только алгоритмов отдельно от UI.
+`ZEPHYRA_AUTOTEST=leveltools` runs actual editor mesh, spline, sculpt, paint, scatter and erase commands with Undo/Redo, then saves the scene. It validates editor commands/references beyond isolated algorithm tests.
