@@ -193,6 +193,8 @@ Use libcurl on Linux and WinHTTP on Windows behind one interface: progress/cance
 
 Build on catalog/download/install services: engine/project lists; install/update/remove engines; compatible build plugins; assets with preview/license; progress/cancel/errors/retry; project engine selection and rollback. Installation updates and project migrations remain separate; preview and back up migrations.
 
+Before downloading or installing an engine version, offer an optional package/plugin selection step in Hub, including cross-platform build toolchains. Show host/engine compatibility, dependencies, Beta status, download sizes and total required disk space. Allow engine-only installation or a combined engine-plus-selected-packages operation; resolve dependencies before download, display per-component progress and failures, and support retry without reinstalling successful components. Keep packages available for later installation through Hub → Plugins. Verify both engine-only and combined installation paths.
+
 Mark cross-build plugins (**Cross-Windows/Linux** and **Switch 1 .nro**) with a discreet **Beta** badge in both Hub and Build Game. Keep install/reinstall navigation and pre-flight status consistent between these interfaces.
 
 ### 4.8. Full CI/CD matrix — M
@@ -220,7 +222,7 @@ Editor, Hub, exports and plugins install/run on declared host/target combination
 
 ## Stage 5. Version 1.1.0 — OpenXR, completion and editor expansion
 
-**Planning only; implementation has not started.** Entry requires a released and verified 1.0.0 after 4.9. Follow **5.1–5.17** in order. Engine version 1.1.0 does not automatically require major bumps to every asset format. Critical defects and broken 1.0.0 promises remain release blockers, not hidden postponements. All new editor/scripting/packaging work below preserves the project compatibility contract in 5.2.
+**Planning only; implementation has not started.** Entry requires a released and verified 1.0.0 after 4.9. Follow **5.1–5.18** in order. Engine version 1.1.0 does not automatically require major bumps to every asset format. Critical defects and broken 1.0.0 promises remain release blockers, not hidden postponements. All new editor/scripting/packaging work below preserves the project compatibility contract in 5.2.
 
 ### 5.1. Audit 1.0.0 and register unfinished work — M
 
@@ -334,9 +336,15 @@ Add optional encryption/obfuscation of `data.zpak` and packaged compiled `.zgrap
 
 Use established cryptographic libraries and supported formats for encryption; define key input/storage, access controls, secret-free logs/version-control defaults, key rotation and clear missing/wrong-key errors. Keep the feature optional, default behavior compatible, and original source assets intact. Test functional round trips, corrupt/missing-key handling, loose/packed behavior, export reproducibility policy and platform interoperability. Do not invent cryptographic algorithms or weaken existing protection. Version package changes through 5.2 and report incompatibility explicitly for old readers rather than silently producing unusable 1.0.0 builds.
 
-### 5.17. Compatibility verification, hardware VR gate and 1.1.0 release — M
+### 5.17. Built-in Russian and Japanese localization — M
 
-Extend stage 4 checks with XR on/off, missing runtime, session/focus/tracking errors, stereo images and resource lifetime. Mocks/validation test contracts but do not replace headsets. Add coverage for warning-free clean builds, native auxiliary tabs, scene scripts, all new asset editors/menu search, console overlays/logging/view modes, graph compilation/Save All, references/functions/structs/enums, package protection and modular linking.
+Ship Russian and Japanese interface translations with the engine, alongside English, without requiring a separate language-pack download. Cover the editor, Zephyra Hub, settings, Actor/asset editors, menus, tooltips, dialogs, build/install progress and user-facing diagnostics. Provide a persistent language selector in Editor Settings and Hub, a defined English fallback for missing entries and stable translation keys independent of project asset names or serialized identifiers. Keep engine interface localization separate from each game's localization data and preserve the 5.2 project compatibility contract.
+
+Bundle appropriately licensed fonts with Cyrillic and Japanese glyph coverage; reuse the Unicode/shaping infrastructure from 2.5. Verify glyph rendering, text entry/IME, layout expansion and clipping in all supported interfaces, plus switching languages and restarting. Check translation completeness and placeholders automatically and review Russian/Japanese terminology and usability before release.
+
+### 5.18. Compatibility verification, hardware VR gate and 1.1.0 release — M
+
+Extend stage 4 checks with XR on/off, missing runtime, session/focus/tracking errors, stereo images and resource lifetime. Mocks/validation test contracts but do not replace headsets. Add coverage for warning-free clean builds, native auxiliary tabs, scene scripts, all new asset editors/menu search, console overlays/logging/view modes, graph compilation/Save All, references/functions/structs/enums, package protection, modular linking and built-in English/Russian/Japanese interfaces.
 
 Run 1.0.0 projects in 1.1.0 and compatible 1.1.0 saves in actual 1.0.0 on Windows/Linux/other promised flat targets. On declared VR devices, test the full example/controllers/haptics/UI/audio/long sessions/reconnection and performance budgets. Compare flat FPS/frame times/game/editor sizes/RAM/VRAM to 1.0.0 with XR disabled and no mandatory XR dependency or ordinary-project regressions.
 
