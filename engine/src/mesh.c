@@ -1,4 +1,5 @@
 #include "zephyra/mesh.h"
+#include "zephyra/diagnostics.h"
 
 #include <stdio.h>
 
@@ -306,6 +307,9 @@ static void upload_mesh(const ZMesh *cm) {
 void z_mesh_draw(const ZMesh *cm) {
     upload_mesh(cm); const ZMesh *m=cm;
     glBindVertexArray(m->vao);
+#if !defined(NDEBUG) || defined(ZEPHYRA_EDITOR_DIAGNOSTICS)
+    z_debug_draw(m->index_count,1);
+#endif
     glDrawElements(GL_TRIANGLES, m->index_count, GL_UNSIGNED_INT, 0);
     glBindVertexArray(0);
 }
@@ -373,6 +377,9 @@ void z_mesh_draw_instanced(const ZMesh *cm,const ZMeshInstance *instances,int co
         glEnableVertexAttribArray((GLuint)(7+k)); glVertexAttribPointer((GLuint)(7+k),4,GL_FLOAT,GL_FALSE,sizeof *instances,(const void *)(sizeof(float)*(size_t)k*4)); glVertexAttribDivisor((GLuint)(7+k),1);
     }
     glEnableVertexAttribArray(11); glVertexAttribPointer(11,4,GL_FLOAT,GL_FALSE,sizeof *instances,(const void *)offsetof(ZMeshInstance,color)); glVertexAttribDivisor(11,1);
+#if !defined(NDEBUG) || defined(ZEPHYRA_EDITOR_DIAGNOSTICS)
+    z_debug_draw(m->index_count,count);
+#endif
     glDrawElementsInstanced(GL_TRIANGLES,m->index_count,GL_UNSIGNED_INT,NULL,count);
     for(int k=7;k<=11;k++) { glDisableVertexAttribArray((GLuint)k); glVertexAttribDivisor((GLuint)k,0); }
     glBindVertexArray(0);

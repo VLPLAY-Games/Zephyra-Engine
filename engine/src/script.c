@@ -363,9 +363,13 @@ static float eval_out(Interp *I, const ZGraphNode *n, int pin, int depth) {
     ZGraphCtx *c = I->c;
 #define IN(i) eval_in(I, n, i, depth)
     switch (n->type) {
+    case ZN_ACTOR_FIND:return z_sapi_actor_find(c,n->text,IN(0),IN(1));
+    case ZN_ACTOR_COUNT:return z_sapi_actor_count(c,n->text,IN(0));
+    case ZN_ACTOR_GET:return z_sapi_actor_get(c,IN(0),n->text,IN(1));
     case ZN_ON_UPDATE: return c->dt;
     case ZN_REPEAT: return I->loop_idx[n - I->g->nodes];
-    case ZN_GET_VAR: return c->script->vars[(unsigned)n->ivalue % Z_SCRIPT_MAX_VARS];
+    case ZN_VALUE_LENGTH:return z_sapi_value_length(c,IN(0),n->text);
+    case ZN_GET_VAR: return z_sapi_var_get(c,(unsigned)n->ivalue % Z_SCRIPT_MAX_VARS);
     case ZN_ADD: return IN(0) + IN(1);
     case ZN_SUB: return IN(0) - IN(1);
     case ZN_MUL: return IN(0) * IN(1);
@@ -473,7 +477,11 @@ static void exec_node(Interp *I, int id, int depth) {
         }
         break;
     }
-    case ZN_SET_VAR: c->script->vars[(unsigned)n->ivalue % Z_SCRIPT_MAX_VARS] = IN(1); break;
+    case ZN_ACTOR_SET:z_sapi_actor_set(c,IN(1),n->text,IN(2),IN(3));break;
+    case ZN_VALUE_TEXT_GET:case ZN_VALUE_TEXT_SET:z_sapi_value_text(c,IN(1),n->text,n->text2,IN(2),n->type==ZN_VALUE_TEXT_SET);break;
+    case ZN_VALUE_COPY:z_sapi_value_copy(c,IN(1),n->text,n->text2);break;
+    case ZN_VALUE_RESIZE:z_sapi_value_resize(c,IN(1),n->text,IN(2));break;
+    case ZN_SET_VAR: z_sapi_var_set(c,(unsigned)n->ivalue % Z_SCRIPT_MAX_VARS, IN(1)); break;
     case ZN_SET_VELOCITY3: z_sapi_set_velocity3(c, IN(1), IN(2), IN(3)); break;
     case ZN_MOVE3: z_sapi_move3(c, IN(1), IN(2)); break;
     case ZN_ADD_IMPULSE3: z_sapi_add_impulse3(c, IN(1), IN(2), IN(3)); break;
@@ -643,8 +651,8 @@ static void init_script(ZRuntime *rt, ZEntityData *d) {
     const ZScriptVTable *vt=find_compiled(d->script.graph);
     const ZGraph *g=find_graph(d->script.graph);
     if(vt&&vt->init)vt->init(&d->script);
-    else if(g)for(int i=0;i<g->var_count;i++)d->script.vars[i]=g->vars[i].def;
-    if(g)for(int i=0;i<d->script.exposed_count&&i<Z_SCRIPT_MAX_VARS;i++)for(int j=0;j<g->var_count;j++)if(!strcmp(d->script.exposed[i].name,g->vars[j].name))d->script.vars[j]=d->script.exposed[i].value;
+    else if(g)for(int i=0;i<g->var_count;i++){char encoded[5000];ZValue v=g->vars[i].value;if(v.type==Z_VALUE_FLOAT)v.number[0]=g->vars[i].def;if(z_value_encode(&v,encoded,sizeof encoded))z_script_value_init(&d->script,i,g->vars[i].name,encoded);}
+    for(int i=0;i<d->script.exposed_count&&i<Z_SCRIPT_MAX_VARS;i++)for(int j=0;j<d->script.value_count;j++)if(!strcmp(d->script.exposed[i].name,d->script.value_names[j])){if(d->script.exposed[i].typed&&d->script.exposed[i].data.type==d->script.values[j].type)d->script.values[j]=d->script.exposed[i].data;else z_value_number(&d->script.values[j],d->script.exposed[i].value,0);d->script.vars[j]=d->script.values[j].type==Z_VALUE_INT64?(float)d->script.values[j].integer[0]:(float)d->script.values[j].number[0];}
     (void)rt;
 }
 
@@ -692,6 +700,8 @@ static void flush_destroys(ZRuntime *rt) {
 }
 
 void z_runtime_scene_changed(ZRuntime *rt) {
+    memset(rt->actor_handles,0,sizeof rt->actor_handles);
+    for(int i=0;i<rt->scene->count;i++){rt->scene->slots[i].script.started=false;rt->scene->slots[i].script.initialized=false;}
     z_ui_runtime_free(rt->ui);rt->ui=z_ui_runtime_create(rt->scene);z_ui_layout_invalidate();
     z_ai_runtime_free(rt->ai);rt->ai=z_ai_runtime_create();
     rt->timer_count = 0;
@@ -721,9 +731,13 @@ void z_runtime_update(ZRuntime *rt, float dt) {
 
     for (int i = 0; i < s->count; i++) {
         ZEntityData *d = &s->slots[i];
-        if (!d->alive || !(d->mask & Z_COMP_SCRIPT) || d->script.started || !d->active) continue;
-        d->script.started = true;
+        if (!d->alive || !(d->mask & Z_COMP_SCRIPT) || d->script.initialized || !d->active) continue;
+        d->script.initialized = true;
         init_script(rt, d);
+    }
+    for(int i=0;i<s->count;i++) { ZEntityData*d=&s->slots[i];
+        if(!d->alive||!d->active||!(d->mask&Z_COMP_SCRIPT)||!d->script.initialized||d->script.started)continue;
+        d->script.started=true;
         dispatch(rt, z_entity_handle(d, i), EV_START, Z_NULL_ENTITY, 0);
     }
     for (int i = 0; i < s->count; i++) {   /* audio sources that start with the scene */

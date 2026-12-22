@@ -69,7 +69,7 @@ bool z_actor_property_set(ZScene *s, ZEntity e, const char *name, float value) {
     if (i == d->script.exposed_count)
         d->script.exposed_count++;
     snprintf(d->script.exposed[i].name, 32, "%s", name);
-    d->script.exposed[i].value = value;
+    d->script.exposed[i].value = value;d->script.exposed[i].typed=false;
     return true;
 }
 
@@ -104,3 +104,14 @@ bool z_actor_class_apply(const ZScene *s, ZEntity root, const char *path) {
     z_scene_free(&original);
     return z_actor_class_save(s, root, path, parent);
 }
+
+bool z_actor_value_override(ZScene*s,ZEntity e,const char*name,const ZValue*v){
+ auto*d=s?z_entity_get(s,e):nullptr;if(!d||!name||!z_value_valid(v))return false;
+ ZGraph local{},resolved{};z_graph_init(&local,"");z_graph_init(&resolved,"");bool compatible=false;
+ if(z_graph_load(&local,d->script.graph)&&z_graph_resolve(&local,&resolved))for(int i=0;i<resolved.var_count;i++)if(!strcmp(name,resolved.vars[i].name)&&v->type==resolved.vars[i].value.type&&v->element_type==resolved.vars[i].value.element_type)compatible=true;
+ z_graph_free(&local);z_graph_free(&resolved);float legacy=(float)v->number[0];if(!isfinite(legacy))legacy=0;
+ if(!compatible||!z_actor_property_set(s,e,name,legacy))return false;
+ for(int i=0;i<d->script.exposed_count;i++)if(!strcmp(d->script.exposed[i].name,name)){d->script.exposed[i].typed=true;d->script.exposed[i].data=*v;return true;}return false;
+}
+
+bool z_actor_is_a(const char*path,const char*base){if(!path||!base||!*base)return false;std::string current=path;std::set<std::string>seen;for(int i=0;i<8&&!current.empty();i++){if(current==base)return true;if(!seen.insert(current).second)return false;ZScene raw{};z_scene_init(&raw,"");if(!z_scene_load(&raw,current.c_str())||!raw.root_first){z_scene_free(&raw);return false;}current=z_entity_get(&raw,raw.root_first)->prefab;z_scene_free(&raw);}return false;}

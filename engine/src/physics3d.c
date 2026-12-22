@@ -1,4 +1,5 @@
 #include "zephyra/physics3d.h"
+#include "zephyra/diagnostics.h"
 
 #include <stdio.h>
 
@@ -658,6 +659,9 @@ int z_physics3d_snapshot_overlap_sphere(const ZPhysics3DSnapshot *sn, ZVec3 c, f
 bool z_physics3d_raycast(ZScene *scene, ZVec3 origin, ZVec3 dir, float max_dist, uint32_t layer_mask, ZEntity ignore, ZRayHit3D *hit) {
     ZPhysics3DSnapshot *sn = z_physics3d_snapshot(scene);
     bool r = z_physics3d_snapshot_raycast(sn, origin, dir, max_dist, layer_mask, ignore, hit);
+#if !defined(NDEBUG) || defined(ZEPHYRA_EDITOR_DIAGNOSTICS)
+    z_debug_query(0,origin,z_v3_add(origin,z_v3_mul(z_v3_norm(dir),r&&hit?hit->distance:max_dist)),r);
+#endif
     z_physics3d_snapshot_free(sn);
     return r;
 }
@@ -665,6 +669,9 @@ bool z_physics3d_raycast(ZScene *scene, ZVec3 origin, ZVec3 dir, float max_dist,
 int z_physics3d_overlap_sphere(ZScene *scene, ZVec3 c, float r, uint32_t mask, ZEntity *out, int max) {
     ZPhysics3DSnapshot *sn = z_physics3d_snapshot(scene);
     int n = z_physics3d_snapshot_overlap_sphere(sn, c, r, mask, out, max);
+#if !defined(NDEBUG) || defined(ZEPHYRA_EDITOR_DIAGNOSTICS)
+    z_debug_query(1,c,z_v3(r,r,r),n);
+#endif
     z_physics3d_snapshot_free(sn);
     return n;
 }
@@ -674,6 +681,9 @@ int z_physics3d_overlap_box(ZScene *scene, ZVec3 c, ZVec3 half, uint32_t mask, Z
     Body probe = make_probe(Z_SHAPE3_BOX);
     probe.half = half; probe.pos = c;
     int n = overlap_snap(sn, &probe, mask, out, max);
+#if !defined(NDEBUG) || defined(ZEPHYRA_EDITOR_DIAGNOSTICS)
+    z_debug_query(2,c,half,n);
+#endif
     z_physics3d_snapshot_free(sn);
     return n;
 }

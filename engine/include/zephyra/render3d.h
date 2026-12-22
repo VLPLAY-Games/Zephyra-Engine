@@ -39,6 +39,7 @@ typedef struct ZRender3DStats {
     int shadow_lights, shadow_maps, dropped_shadow_lights, probes, dropped_probes, lightmapped_meshes, dropped_lightmaps;
 } ZRender3DStats;
 ZRender3DStats z_render3d_stats(void);
+size_t z_render3d_target_bytes(void); /* allocation estimate, not GPU residency */
 void z_render3d_scene(const ZScene *s, const ZRenderView3D *v, int w, int h);
 
 /* View for a scene camera entity (perspective). */

@@ -741,7 +741,7 @@ void panel_content() {
         }
         if (ImGui::BeginPopupContextItem("##ctx")) {
             asset_menu(gp, it.dir);
-            if (!it.dir && icon == Icon::Prefab && ImGui::MenuItem("Instantiate in Scene")) {
+            if (!it.dir && (icon == Icon::Prefab || extension==".zactor") && ImGui::MenuItem("Instantiate in Scene")) {
                 ZEntity n = ed_instantiate_prefab(gp, Z_NULL_ENTITY, nullptr);
                 if (n)
                     ed_select(n);

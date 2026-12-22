@@ -112,7 +112,7 @@ def recover_content_transaction(root):
 @contextlib.contextmanager
 def project_lock(root):
     """OS advisory lock releases on normal exit, cancellation and crash; no stale PID lock."""
-    path = root / 'Library' / '.import.lock'
+    path = root / '.zephyra-jobs.lock'
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open('a+b') as f:
         try:
@@ -404,6 +404,8 @@ class Database:
         rows = ['ZASSETS 1']
         quote = lambda v: json.dumps(v, ensure_ascii=False)
         for name in sorted(self.entries):
+            if exported and results is not None and name not in results:
+                continue
             meta = self.entries[name]
             row = '%s %s %s' % (meta['type'], meta['id'], quote(name))
             if results:
@@ -1034,7 +1036,7 @@ def import_project(root, profile, codec, adapter=None, jobs=1, force=False):
         return index
 
 
-def export_project(root, profile, destination):
+def export_project(root, profile, destination, roots=None):
     root, destination = Path(root).resolve(), Path(destination).resolve()
     if destination == root or destination == root / 'Assets' or root / 'Assets' in destination.parents:
         raise AssetError('Export destination must be outside source Assets')
@@ -1045,7 +1047,10 @@ def export_project(root, profile, destination):
         if current != index.get('source_snapshot'):
             raise AssetError('Sources/settings changed since import; import this profile again before exporting')
         destination.mkdir(parents=True, exist_ok=True)
+        included = set(index['assets']) if not roots else {name for ref in roots for name in db.closure(db.resolve(ref))}
         for name, result in index['assets'].items():
+            if name not in included:
+                continue
             check_cancel()
             src = root / 'Library' / 'artifacts' / result.get('artifact', result['key'])
             if digest(src / result['main']) != result['outputs'][result['main']]:
@@ -1071,7 +1076,7 @@ def export_project(root, profile, destination):
             for i, lod in enumerate(result['settings']['lods']):
                 ext = '.glb' if result['main'].endswith('.glb') else '.obj'
                 shutil.copyfile(src / ('lod%d' % (i+1) + ext), destination / (name + '.lod%d' % (i+1) + ext))
-        atomic(destination / 'Assets' / '.zassets', db.manifest(index['assets'], exported=True))
+        atomic(destination / 'Assets' / '.zassets', db.manifest({name: value for name, value in index['assets'].items() if name in included}, exported=True))
 
 
 def edit_settings(root, names, patch, profile=None):
@@ -1169,6 +1174,7 @@ def main(argv=None):
     exp = sub.add_parser('export')
     exp.add_argument('--profile', choices=PROFILES, default='desktop')
     exp.add_argument('--destination', required=True)
+    exp.add_argument('--root', action='append', default=[])
     settings = sub.add_parser('settings')
     settings.add_argument('assets', nargs='+')
     settings.add_argument('--profile', choices=PROFILES)
@@ -1205,7 +1211,7 @@ def main(argv=None):
                        'cooked_bytes': sum(v['output_bytes'] for v in index['assets'].values())}
             print(canonical(summary))
         elif args.command == 'export':
-            export_project(args.project, args.profile, args.destination)
+            export_project(args.project, args.profile, args.destination, args.root)
         elif args.command == 'inspect':
             inspect_settings(args.project,args.asset,args.profile)
         elif args.command == 'preview-source':

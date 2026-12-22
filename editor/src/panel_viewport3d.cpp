@@ -451,7 +451,10 @@ void panel_scene_view_3d() {
     if (ImGui::BeginDragDropTarget()) {
         if (const ImGuiPayload *pl = ImGui::AcceptDragDropPayload("ASSET_PATH")) {
             std::string path = (const char *)pl->Data;
-            if (z_model_is_path(path.c_str()) || (path.size() > 4 && path.compare(path.size() - 4, 4, ".obj") == 0)) { ed_select(ed_create_mesh(path.c_str())); ed_mark_edited(); }
+            if(path.size()>7 && (path.substr(path.size()-7)==".zactor" || (path.size()>8&&path.substr(path.size()-8)==".zprefab"))) {
+                ZEntity e=ed_instantiate_prefab(path,0,nullptr);
+                if(e){ZVec3 origin,dir;c.ray(mouse,&origin,&dir);float t=fabsf(dir.y)>.0001f?-origin.y/dir.y:-1;ZVec3 p=z_v3_add(origin,z_v3_mul(dir,t>0?t:ed.cam3.focus));z_entity_set_world_position3(&ed.scene,e,p);ed_select(e);ed_mark_edited();}
+            } else if (z_model_is_path(path.c_str()) || (path.size() > 4 && path.compare(path.size() - 4, 4, ".obj") == 0)) { ed_select(ed_create_mesh(path.c_str())); ed_mark_edited(); }
         }
         ImGui::EndDragDropTarget();
     }
@@ -462,7 +465,7 @@ void panel_scene_view_3d() {
     if (active && io.MouseDown[1]) {
         cam.yaw += io.MouseDelta.x * 0.005f;
         cam.pitch = z_clamp(cam.pitch - io.MouseDelta.y * 0.005f, -1.55f, 1.55f);
-        float speed = (io.KeyShift ? 24.0f : 8.0f) * io.DeltaTime;
+        float speed = (io.KeyShift ? editor_preferences.fly_speed*3 : editor_preferences.fly_speed) * io.DeltaTime;
         fwd = ed_cam3_forward(); right = z_v3_norm(z_v3_cross(fwd, z_v3(0, 1, 0)));
         ZVec3 mv = z_v3(0, 0, 0);
         if (ImGui::IsKeyDown(ImGuiKey_W)) mv = z_v3_add(mv, fwd);
@@ -576,6 +579,8 @@ void panel_scene_view_3d() {
     }
     if (ed.show_grid) draw_grid(dl, c);
     if (ed.show_gizmos) draw_helpers(dl, c);
+    if(ed.show_profiler&&ed.show_gizmos){for(int i=0;i<ed.scene.count;i++){auto*d=&ed.scene.slots[i];if(d->alive&&(d->mask&Z_COMP_COLLIDER3D))draw_colliders3d(dl,c,z_entity_handle(d,i));}for(int i=0;i<z_debug_query_count();i++){auto q=z_debug_query_at(i);if(q.kind==0)line3(dl,c,q.origin,q.end,q.hits?kGreen:kRed,2);}}
+
     if (gizmo_on && has_sel) { fr = gizmo_frame(c, ed.selected); draw_gizmo(dl, c, fr, hover); }
     dl->AddText(ImVec2(c.origin.x + 10, c.origin.y + 8), IM_COL32(230, 230, 235, 200), "3D  |  RMB + WASD fly   MMB pan   Alt+LMB orbit   F focus");
     dl->PopClipRect();

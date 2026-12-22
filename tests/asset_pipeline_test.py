@@ -252,6 +252,22 @@ class Pipeline(unittest.TestCase):
         self.assertEqual(p.Database(self.root).scan().entries['Assets/original.png']['id'],aid)
         with self.assertRaises(p.AssetError):p.apply_source(self.root,path)
 
+    def test_export_dependency_roots(self):
+        assets=self.root/'Assets'
+        (assets/'Used.txt').write_text('used')
+        (assets/'Unused.txt').write_text('unused')
+        (assets/'Main.zscene').write_text('ZSCENE 1\nname "Main"\n')
+        p.Database(self.root).scan()
+        metadata=assets/'Main.zscene.zmeta'
+        meta=json.loads(metadata.read_text());meta['dependencies_explicit']=['Assets/Used.txt']
+        metadata.write_text(json.dumps(meta))
+        quiet(p.import_project,self.root,'desktop',CODEC)
+        output=self.root/'RootExport'
+        p.export_project(self.root,'desktop',output,['Assets/Main.zscene'])
+        self.assertTrue((output/'Assets/Used.txt').exists())
+        self.assertTrue((output/'Assets/Main.zscene').exists())
+        self.assertFalse((output/'Assets/Unused.txt').exists())
+
     def test_lock_rejects_concurrent_writer(self):
         self.source('a.txt')
         with p.project_lock(self.root):

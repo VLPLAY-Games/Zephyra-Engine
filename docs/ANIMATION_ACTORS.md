@@ -85,10 +85,10 @@ Skeleton 2D загружает `.zskel2d` или создаёт quad rig; ред
 
 `.zactor` — отдельный тип ассета класса с тем же стабильным scene/prefab encoding.
 Actor — root Transform с дочерними component entities: Static/Skeletal Mesh,
-colliders, audio, lights, scripts. Вкладка Actor Classes создаёт root, размещает класс,
-добавляет component children и сохраняет выбранное дерево как класс. Hierarchy,
-Inspector и Scene viewport редактируют и показывают рабочий экземпляр. Удобно держать
-его в отдельной authoring-сцене; отдельный скрытый игровой мир для class preview не создаётся.
+colliders, audio, lights, scripts. Двойной клик открывает самостоятельный Actor Editor
+с отдельными component tree, viewport preview и graph. Размещение выполняется
+перетаскиванием из Content Browser на Scene, не открытием ассета. Подробный workflow
+и типизированные переменные описаны в обновлении ниже.
 ПКМ Content Browser → Actor Class создаёт пустой класс.
 
 Parent Actor class задаёт единственного родителя. Общий механизм prefab refresh
@@ -114,11 +114,11 @@ override/revert. Весь экземпляр Actor можно удалить. Э
 `on_start`, `on_update`, `on_key_pressed_<числовой key code>` или имя функции.
 Родитель должен иметь переопределяемое тело. Вызов выполняется перед продолжением exec.
 Внутренние имена с `@` зарезервированы resolver. Цепочка ограничена 16 уровнями,
-итоговые лимиты — 512 nodes и 16 numeric variables. Цикл/переполнение/неразрешимый
+итоговые лимиты — 512 nodes и 16 named typed variables. Цикл/переполнение/неразрешимый
 Call Parent блокирует исполнение/экспорт с диагностикой. Старые graphs без parent
 сохраняют IDs узлов. Play и C generator используют один resolver.
 
-Exposed numeric properties задаются по именам на экземпляре Script и сохраняются
+Exposed properties (включая typed overrides) задаются по именам на экземпляре Script и сохраняются
 отдельными `exposed` строками сцены/класса. Runtime сначала применяет class defaults,
 затем instance values, затем OnStart. Значит OnStart может намеренно изменить свойство.
 Переименование файла родителя/класса через Content Browser обновляет ссылки и сохраняет
@@ -164,3 +164,29 @@ weights, timeline events, наследование/цикл, exposed properties,
 OpenGL 3.3. Content Browser проверяет перенос Actor/parent graph refs. Editor smoke
 `ZEPHYRA_AUTOTEST=authoring` проверяет общий Undo/Redo bind pose и exposed properties,
 сохраняет assets/scene. Полные результаты финального прогона записаны в ROADMAP.
+
+## Обновление Actor workspace и переменных (пакет 3.7–3.8)
+
+Двойной клик по `.zactor` открывает **Actor Editor**, без размещения экземпляра в уровне. Документы Actor имеют собственные scene/component tree, выбор, orbit preview и визуальный граф. Можно держать несколько документов вкладками, добавлять Static/Skeletal Mesh, collider, light, audio, camera и transform children; менять TRS, mesh asset и основные параметры компонентов. Внутренние Transform поля редактируются как XYZ. В Components/Preview и Graph есть отдельные Undo/Redo; до сохранения правки остаются в документе. При закрытии изменённого Actor/редактора появляется предупреждение о несохранённых данных. Расширенные параметры компонентов также доступны после размещения через обычный Inspector; отдельный workspace не заменяет все специализированные asset editors.
+
+**Save Class + Graph** записывает класс и его граф. Сначала сохраните базовый класс; **Create Child Class** создаёт новый `.zactor` с родителем. У наследуемого графа сначала нажмите **Create child graph (inherit parent)**: это создаёт отдельный граф ребёнка, а не редактирует файл родителя. Parent events/functions, Call Parent и typed defaults используют один resolver для interpreter/C codegen. Тип наследуемой переменной менять нельзя, значение — можно. Удаление унаследованных компонентов выполняется в родителе. Неподдерживаемые структурные изменения по-прежнему ограничены prefab variant моделью.
+
+Размещайте `.zactor` перетаскиванием из Content Browser на Scene (2D/3D), либо ПКМ → Instantiate in Scene. В 3D drop использует луч мыши и плоскость Y=0, с запасным расстоянием focus для луча без пересечения. Это одна операция обычной истории уровня. Двойной клик теперь никогда не создаёт экземпляр. Сохранение класса не принудительно перезагружает уже размещённые экземпляры; используйте существующий Refresh/Revert workflow для применения обновлений.
+
+В Variables графа создайте переменную, задайте имя и **Type**: Float, Integer (int32), Boolean, Char (код Unicode), String (UTF-8), Actor reference, Vector3, Array, Double, Int64. Есть defaults и элементы массивов. Все значения принадлежат экземпляру Actor, не разделяются как global variables. В Inspector → Script переменные можно переопределять для экземпляра и сбрасывать в defaults класса. Тип определяется классом.
+
+Старые `var "name" number` остаются Float. Новая запись `value` хранит тип/defaults; строки кодируются hex UTF-8 и сохраняют кавычки/переводы строк. `.zgraph` и `.zscene` читают старые данные; сохранённые новые typed fields понимает обновлённый runtime. Поддержка чтения новых данных исторической версией движка не обещается до compatibility gate 1.0.0/1.1.0.
+
+Get/Set Variable получают типизированный пин. String/Array/Vector3/Double/Int64 между этими узлами копируются целиком, без преобразования в float. Несовместимые типы пинов не соединяются; Float/Integer/Boolean сохраняют старую числовую семантику, Integer нормализуется усечением. Арифметическая библиотека нод остаётся float; для числового чтения double/int64/компонента в арифметику используйте именованный Get Actor Variable, это явное преобразование с возможной потерей точности. Int64 defaults и typed copies сохраняют все 64 бита. Char задаётся числовым кодом Unicode, отдельного text literal пина пока нет.
+
+### Доступ из другого Actor
+
+1. **Find Actor by Name / Class**: в label — имя экземпляра либо путь `.zactor`; By class = true для класса, Index — номер результата. Классовый поиск включает наследников.
+2. **Get All Actors Count** даёт число результатов с таким же selector. Соедините Count с Repeat, а Index цикла с Find для обхода всех.
+3. **Get Actor Variable / Array Element** и **Set Actor Variable / Array Element**: Actor — результат поиска, label — имя переменной, Index — элемент массива или XYZ-компонент. Значение 0 в Actor означает Self; результат «не найден» отрицательный и не обращается к Self.
+4. **Get/Set Actor String to/from Text Variable** переносит String либо элемент String[] в именованный text slot текущего скрипта. Существующие Text nodes работают с этим slot. **Copy Typed Variable to Actor** целиком копирует одноимённые либо разные переменные одинакового типа (label target, second label source на Self).
+5. **Actor Array / String Length** и **Resize Actor Array** работают по имени. Resize очищает удалённые элементы. Числовые Get/Set уважают тип элемента (например, Bool[] нормализует 0/1).
+
+Ссылки на Actor представлены runtime tokens с проверкой generation. После уничтожения ссылка недействительна и не превращается в ссылку на новый объект в том же слоте. При смене сцены таблица очищается; токены не являются persistent save IDs. Предел — 4096 различных полученных ссылок за время жизни сцены; не serializable cross-scene references.
+
+Пределы: 16 named переменных на скрипт, 16 элементов в массиве, 63 UTF-8 bytes на String/элемент String[], 6 существующих временных text slots. Массивы одномерные, из scalar типов; nested arrays/structs/maps/sets и массивы Vector3 не представлены. Избыточные индексы/NaN не пишут память. Все скрипты получают defaults/instance overrides до первого OnStart, чтобы поиск/чтение другого Actor на старте не зависели от порядка entity slots.

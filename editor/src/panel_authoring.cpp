@@ -652,102 +652,12 @@ void skeleton2() {
     }
 }
 void actors() {
-    auto &class_path = actor_class_path;
-    auto &parent = actor_parent_path;
-    static char mesh[256] = "primitive:cube", script[256] = "";
-    ImGui::InputText("Class asset", class_path, sizeof class_path);
-    ImGui::InputText("Parent Actor class", parent, sizeof parent);
-    if (ImGui::Button("Create Actor root")) {
-        ed.selected = z_entity_create(&ed.scene, "Actor", Z_NULL_ENTITY);
-        ed_mark_edited();
-    }
-    ImGui::SameLine();
-    if (ImGui::Button("Place / edit class instance")) {
-        auto e = z_actor_instantiate(&ed.scene, class_path, Z_NULL_ENTITY);
-        if (e) {
-            ed.selected = e;
-            ed_mark_edited();
-        } else
-            message = "Cannot instantiate class (missing / cyclic parent)";
-    }
-    auto *d = z_entity_get(&ed.scene, ed.selected);
-    if (!d)
-        return;
-    ImGui::TextWrapped("Authoring selection: %s. Hierarchy + Inspector + Scene viewport edit and preview the component "
-                       "tree. Inherited components can be overridden or reverted; remove them in the base class.",
-                       d->name);
-    if (ImGui::Button("Save selected tree as Actor class")) {
-        folders(class_path);
-        message = z_actor_class_save(&ed.scene, ed.selected, class_path, parent)
-                      ? "Actor class saved"
-                      : "Invalid class / parent cycle / save failed";
-    }
-    if (ImGui::Button("Refresh placed instances")) {
-        z_prefab_cache_clear();
-        z_scene_refresh_prefabs(&ed.scene);
-        ed_mark_edited();
-    }
-    ImGui::Separator();
-    ImGui::InputText("Static / skeletal mesh", mesh, sizeof mesh);
-    ImGui::InputText("Visual script", script, sizeof script);
-    static int kind = 0;
-    ImGui::Combo("Component kind", &kind,
-                 "Transform\0Static mesh\0Skeletal mesh\0Box collider\0Audio\0Light\0Script\0");
-    if (ImGui::Button("Add component child")) {
-        ZEntity child = z_entity_create(&ed.scene, "Component", ed.selected);
-        auto *c = z_entity_get(&ed.scene, child);
-        if (kind == 1 || kind == 2)
-            z_entity_add_mesh(c, mesh);
-        if (kind == 3)
-            z_entity_add_collider3d(c, (ZShape3D)0);
-        if (kind == 4)
-            z_entity_add_audio(c);
-        if (kind == 5)
-            z_entity_add_light(c, Z_LIGHT_POINT);
-        if (kind == 6) {
-            c->mask |= Z_COMP_SCRIPT;
-            snprintf(c->script.graph, 256, "%s", script);
-        }
-        ed.selected = child;
-        ed_mark_edited();
-    }
-    d = z_entity_get(&ed.scene, ed.selected);
-    if (d && (d->mask & Z_COMP_SCRIPT)) {
-        ZGraph local{}, g{};
-        z_graph_init(&local, "");
-        z_graph_init(&g, "");
-        if (z_graph_load(&local, d->script.graph) && z_graph_resolve(&local, &g)) {
-            for (int i = 0; i < g.var_count; i++) {
-                float value = g.vars[i].def;
-                bool override = false;
-                for (int j = 0; j < d->script.exposed_count; j++)
-                    if (!strcmp(d->script.exposed[j].name, g.vars[i].name)) {
-                        value = d->script.exposed[j].value;
-                        override = true;
-                    }
-                ImGui::PushID(i);
-                if (ImGui::DragFloat(g.vars[i].name, &value, .01f)) {
-                    z_actor_property_set(&ed.scene, ed.selected, g.vars[i].name, value);
-                    ed_mark_edited();
-                }
-                if (override) {
-                    ImGui::SameLine();
-                    if (ImGui::SmallButton("Reset")) {
-                        for (int j = 0; j < d->script.exposed_count; j++)
-                            if (!strcmp(d->script.exposed[j].name, g.vars[i].name)) {
-                                memmove(&d->script.exposed[j], &d->script.exposed[j + 1],
-                                        (--d->script.exposed_count - j) * sizeof d->script.exposed[0]);
-                                break;
-                            }
-                        ed_mark_edited();
-                    }
-                }
-                ImGui::PopID();
-            }
-        }
-        z_graph_free(&local);
-        z_graph_free(&g);
-    }
+ ImGui::InputText("Actor class",actor_class_path,sizeof actor_class_path);
+ if(ImGui::Button("Open Actor Editor"))actor_editor_open(actor_class_path);
+ ImGui::TextWrapped("Classes are edited in an isolated Actor Editor. Double-click opens the class; drag it from Content Browser to Scene to place an instance.");
+ ImGui::InputText("Parent (for Save selected tree)",actor_parent_path,sizeof actor_parent_path);
+ if(ImGui::Button("Save selected level tree as Actor class")&&ed.selected){folders(actor_class_path);message=z_actor_class_save(&ed.scene,ed.selected,actor_class_path,actor_parent_path)?"Saved Actor class":"Cannot save class";}
+ if(ImGui::Button("Refresh placed instances")){z_prefab_cache_clear();z_scene_refresh_prefabs(&ed.scene);ed_mark_edited();}
 }
 
 } // namespace
@@ -937,17 +847,8 @@ void panel_authoring_open(const std::string &p) {
         if (z_skeleton2d_load(rig.get(), p.c_str()))
             snprintf(rig_path, 256, "%s", p.c_str());
     } else if (ext == ".zactor") {
-        snprintf(actor_class_path, 256, "%s", p.c_str());
-        ZScene definition{};
-        z_scene_init(&definition, "");
-        if (z_scene_load(&definition, p.c_str()) && definition.root_first)
-            snprintf(actor_parent_path, 256, "%s", z_entity_get(&definition, definition.root_first)->prefab);
-        z_scene_free(&definition);
-        auto e = z_actor_instantiate(&ed.scene, p.c_str(), 0);
-        if (e) {
-            ed.selected = e;
-            ed_mark_edited();
-        }
+        show = false;
+        actor_editor_open(p);
     }
 }
 

@@ -33,6 +33,11 @@ int main() {
         assert(pixel[0] + pixel[1] + pixel[2] > 15);
         assert(glGetError() == 0);
     }
+    z_debug_capture(true,false);
+    for(int frame=0;frame<10;frame++){z_rt_bind(&target,160,160);z_render3d_scene(&s,&v,160,160);glFlush();}
+    auto *capture=z_debug_frame();assert(capture->graph.pass_count>0&&capture->graph.resource_count>0&&capture->draw_count>0);
+    int frozen_draws=capture->draw_count;z_debug_capture(true,true);z_render3d_scene(&s,&v,160,160);assert(z_debug_frame()->draw_count==frozen_draws);assert(glGetError()==0);
+    z_debug_capture(false,false);
     z_rt_resize(&target, 128, 96);
     z_rt_bind(&target, 128, 96);
     v.proj = z_mat4_perspective(60 * Z_DEG2RAD, 128.f / 96, .1f, 100);
@@ -41,6 +46,7 @@ int main() {
     z_rt_bind(nullptr, 160, 160);
     z_rt_destroy(&target);
     z_scene_free(&s);
+    z_debug_shutdown();
     z_render3d_shutdown();
     z_model_cache_clear();
     z_mesh_cache_clear();

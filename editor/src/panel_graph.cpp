@@ -1,30 +1,36 @@
 // Visual Script panel: Blueprint-style node graph editor.
 #include "editor.h"
+#include "value_widget.h"
 
 #include <algorithm>
+#include <map>
 
 namespace {
 
 const float kNodeW = 224, kTitleH = 24, kRowH = 24, kParamH = 30, kPinR = 5.5f;
 
-struct LinkDrag {
-    bool active = false;
-    int node = 0, pin = 0;
-    bool from_output = true;
-} g_link;
-
-ImVec2 g_pan(40, 40);
-int g_drag_node = -1;
-bool g_pan_moved = false;
-ImVec2 g_ctx_canvas_pos;
-bool g_open_ctx = false;
-LinkDrag g_pending;           // link dragged into empty space -> auto-connect to the new node
-char g_search[48];
-bool g_show_code = false;
+struct LinkDrag {bool active=false;int node=0,pin=0;bool from_output=true;};
+struct GraphUI {LinkDrag link,pending;ImVec2 pan{40,40},context{};int drag=-1;bool pan_moved=false,open_context=false,show_code=false;char search[48]{};};
+GraphUI default_ui;GraphUI*ui=&default_ui;
+std::map<std::string,GraphUI> graph_ui;
+struct GraphSession {GraphUI*previous;GraphSession(bool embedded){previous=ui;ui=&graph_ui[std::string(embedded?"Actor:":"Graph:")+ed.graph.path];}~GraphSession(){ui=previous;}};
+#define g_link ui->link
+#define g_pending ui->pending
+#define g_pan ui->pan
+#define g_drag_node ui->drag
+#define g_pan_moved ui->pan_moved
+#define g_ctx_canvas_pos ui->context
+#define g_open_ctx ui->open_context
+#define g_show_code ui->show_code
+#define g_search ui->search
 
 ImU32 pin_color(ZPinType t) {
     switch (t) {
     case Z_PIN_EXEC: return IM_COL32(240, 240, 245, 255);
+    case Z_PIN_STRING:return IM_COL32(230,100,200,255);
+    case Z_PIN_ENTITY:return IM_COL32(100,160,255,255);
+    case Z_PIN_ARRAY:return IM_COL32(210,140,70,255);
+    case Z_PIN_VEC3:return IM_COL32(230,210,70,255);
     case Z_PIN_INT: return IM_COL32(90,190,230,255);
     case Z_PIN_FLOAT: return IM_COL32(130, 220, 100, 255);
     default: return IM_COL32(230, 80, 80, 255);
@@ -210,11 +216,12 @@ void draw_node_widgets(ZGraph &g, ZGraphNode &n, const NodeBox &b, const ZNodeDe
     // inline constants for unconnected data inputs
     for (int i = 0; i < d->n_in; i++) {
         if (d->in[i].type == Z_PIN_EXEC || z_graph_link_into(&g, n.id, i)) continue;
+        if(z_graph_pin_type(&g,&n,false,i)>=Z_PIN_STRING){ImGui::TextDisabled("Connect typed value");continue;}
         ImVec2 p = pin_pos(b, false, i);
         float lw = ImGui::CalcTextSize(d->in[i].name).x;
         ImGui::SetCursorScreenPos(ImVec2(p.x + 16 + lw + 6, p.y - ImGui::GetFrameHeight() * 0.5f + 1));
         ImGui::PushID(i);
-        if (d->in[i].type == Z_PIN_BOOL) {
+        if (z_graph_pin_type(&g,&n,false,i) == Z_PIN_BOOL) {
             bool v = n.defaults[i] != 0;
             if (ImGui::Checkbox("##b", &v)) { n.defaults[i] = v ? 1.0f : 0.0f; mark(); }
         } else {
@@ -228,14 +235,15 @@ void draw_node_widgets(ZGraph &g, ZGraphNode &n, const NodeBox &b, const ZNodeDe
 
 }  // namespace
 
-void panel_graph() {
+void panel_graph(bool embedded) {
+    GraphSession session(embedded);
     if (!ed.show_graph) return;
     if (ed.focus_graph_tab) { ImGui::SetNextWindowFocus(); ed.focus_graph_tab = false; }
-    if (!ImGui::Begin("Visual Script", &ed.show_graph, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) { ImGui::End(); return; }
+    if (!embedded && !ImGui::Begin("Visual Script", &ed.show_graph, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) { ImGui::End(); return; }
     if (!ed.graph_open) {
         ImGui::TextDisabled("No graph open. Double-click a .zgraph in the Content Browser");
         ImGui::TextDisabled("(+ Add > Visual Script), or press Edit on a Script component.");
-        ImGui::End();
+        if(!embedded)ImGui::End();
         return;
     }
     ZGraph &g = ed.graph;
@@ -245,8 +253,8 @@ void panel_graph() {
         ZGraph merged;z_graph_init(&merged,"");
         if(z_graph_resolve(&g,&merged)){
             for(int i=0;i<merged.var_count;i++){
-                ImGui::Text("%s = %g",merged.vars[i].name,merged.vars[i].def);ImGui::SameLine();ImGui::PushID(i);
-                if(ImGui::SmallButton("Override default")){z_graph_add_var(&g,merged.vars[i].name,merged.vars[i].def);mark();}ImGui::PopID();
+                ImGui::Text("%s (%s)",merged.vars[i].name,z_value_type_name(merged.vars[i].value.type));ImGui::SameLine();ImGui::PushID(i);
+                if(ImGui::SmallButton("Override default")){int v=z_graph_add_var(&g,merged.vars[i].name,merged.vars[i].def);if(v>=0)g.vars[v].value=merged.vars[i].value;mark();}ImGui::PopID();
             }
             for(int i=0;i<merged.node_count;i++)if(merged.nodes[i].type==ZN_FUNCTION)ImGui::Text("Function: %s",merged.nodes[i].text);
             ImGui::TextWrapped("Local events override matching parent events. Call Parent uses on_start, on_update, on_key_pressed_<key code>, or a function name.");
@@ -272,7 +280,7 @@ void panel_graph() {
         ImGui::SetNextItemWidth(-FLT_MIN);
         if (ImGui::InputText("##n", g.vars[i].name, sizeof g.vars[i].name)) mark();
         ImGui::SetNextItemWidth(-FLT_MIN);
-        if (ImGui::DragFloat("##d", &g.vars[i].def, 0.05f, 0, 0, "default %.2f")) mark();
+        if(value_widget(g.vars[i].value)){g.vars[i].def=(float)g.vars[i].value.number[0];mark();}
         ImGui::PopID();
     }
     if (g.var_count < Z_GRAPH_MAX_VARS && ImGui::Button("+ Variable", ImVec2(-FLT_MIN, 0))) {
@@ -335,7 +343,7 @@ void panel_graph() {
         const ZGraphNode *a = z_graph_find_node(&g, l.from_node), *bn = z_graph_find_node(&g, l.to_node);
         if (!a || !bn) continue;
         ImVec2 pa = pin_pos(node_box(origin, *a), true, l.from_pin), pb = pin_pos(node_box(origin, *bn), false, l.to_pin);
-        ZPinType t = z_node_def(a->type)->out[l.from_pin].type;
+        ZPinType t = z_graph_pin_type(&g,a,true,l.from_pin);
         bool over = hovered && hover_node < 0 && near_bezier(pa, pb, mouse, 6);
         if (over) hover_link = i;
         draw_link(dl, pa, pb, over ? IM_COL32(255, 220, 70, 255) : pin_color(t), t == Z_PIN_EXEC ? 3.0f : 2.0f);
@@ -362,7 +370,7 @@ void panel_graph() {
         for (int k = 0; k < d->n_in; k++) {
             ImVec2 p = pin_pos(b, false, k);
             bool conn = z_graph_link_into(&g, n.id, k) != nullptr;
-            ImU32 col = pin_color(d->in[k].type);
+            ImU32 col = pin_color(z_graph_pin_type(&g,&n,false,k));
             bool hot = hover_node == n.id && hover_pin == k && !hover_pin_out;
             if (d->in[k].type == Z_PIN_EXEC) {
                 ImVec2 tri[3] = {ImVec2(p.x - 5, p.y - 6), ImVec2(p.x + 6, p.y), ImVec2(p.x - 5, p.y + 6)};
@@ -375,7 +383,7 @@ void panel_graph() {
         for (int k = 0; k < d->n_out; k++) {
             ImVec2 p = pin_pos(b, true, k);
             bool conn = z_graph_link_from(&g, n.id, k) != nullptr;
-            ImU32 col = pin_color(d->out[k].type);
+            ImU32 col = pin_color(z_graph_pin_type(&g,&n,true,k));
             bool hot = hover_node == n.id && hover_pin == k && hover_pin_out;
             if (d->out[k].type == Z_PIN_EXEC) {
                 ImVec2 tri[3] = {ImVec2(p.x - 5, p.y - 6), ImVec2(p.x + 6, p.y), ImVec2(p.x - 5, p.y + 6)};
@@ -472,7 +480,7 @@ void panel_graph() {
         g_pending.active = false;
     }
     ImGui::EndChild();
-    ImGui::End();
+    if(!embedded)ImGui::End();
 
     if (g_show_code) {
         ImGui::SetNextWindowSize(ImVec2(720, 520), ImGuiCond_Appearing);

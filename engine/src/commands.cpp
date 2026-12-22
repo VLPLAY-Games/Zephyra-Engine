@@ -1,0 +1,87 @@
+#include "zephyra/diagnostics.h"
+#include "zephyra/render3d.h"
+#include "zephyra/runtime_settings.h"
+#include <sstream>
+#include <string>
+namespace {
+struct Command {
+    const char *name, *help;
+};
+const Command commands[] = {{"help", "List commands"},
+                            {"stats", "FPS is shown by host; entities, draw calls, CPU memory"},
+                            {"entities", "List live entities"},
+                            {"render.get", "render.get <key>"},
+                            {"render.set", "render.set <key> <number>"},
+                            {"pause", "Pause runtime simulation (host)"},
+                            {"resume", "Resume runtime simulation (host)"},
+                            {"get", "get <entity name> <variable>"},
+                            {"set", "set <entity name> <variable> <number>"}};
+}
+int z_command_count() { return (int)(sizeof commands / sizeof commands[0]); }
+const char *z_command_name(int i) { return i >= 0 && i < z_command_count() ? commands[i].name : ""; }
+const char *z_command_help(int i) { return i >= 0 && i < z_command_count() ? commands[i].help : ""; }
+bool z_command_execute(ZCommandContext *c, const char *line, char *out, size_t cap) {
+    if (!c || !line || !out || !cap)
+        return false;
+    std::istringstream in(line);
+    std::string cmd, key;
+    in >> cmd;
+    std::ostringstream result;
+    bool ok = true;
+    if (cmd == "help") {
+        for (auto &v : commands)
+            result << v.name << " : " << v.help << '\n';
+    } else if (cmd == "stats") {
+        auto m = z_memory_snapshot();
+        auto r = z_render3d_stats();
+        result << "Entities " << (c->scene ? c->scene->count : 0) << "; mesh draws " << r.mesh_draw_calls
+               << "; live CPU bytes " << m.live_bytes;
+    } else if (cmd == "entities") {
+        if (c->scene)
+            for (int i = 0; i < c->scene->count; i++)
+                if (c->scene->slots[i].alive)
+                    result << c->scene->slots[i].name << '\n';
+    } else if (cmd == "render.get" || cmd == "render.set") {
+        in >> key;
+        float v = 0;
+        if (!c->scene || key.empty())
+            ok = false;
+        else if (cmd == "render.get")
+            result << z_runtime_render_get(c->scene, key.c_str(), -1);
+        else if (!(in >> v) || !isfinite(v) || !z_runtime_render_set(c->scene, key.c_str(), v))
+            ok = false;
+    } else if (cmd == "get" || cmd == "set") {
+        std::string name;
+        in >> name >> key;
+        auto e = c->scene ? z_scene_find_name(c->scene, name.c_str()) : 0;
+        auto *d = c->scene ? z_entity_get(c->scene, e) : nullptr;
+        int index = -1;
+        if (d)
+            for (int i = 0; i < d->script.value_count; i++)
+                if (key == d->script.value_names[i])
+                    index = i;
+        if (index < 0)
+            ok = false;
+        else if (cmd == "get") {
+            auto &v = d->script.values[index];
+            result << z_value_type_name(v.type) << " "
+                   << (v.type == Z_VALUE_STRING ? v.text[0] : std::to_string(v.number[0]));
+        } else {
+            float value;
+            if (!(in >> value))
+                ok = false;
+            else {
+                ZGraphCtx ctx{};
+                ctx.script = &d->script;
+                z_sapi_var_set(&ctx, index, value);
+            }
+        }
+    } else if (cmd == "pause" || cmd == "resume") {
+        result << "Host command: " << cmd;
+    } else
+        ok = false;
+    if (!ok)
+        result << "Unknown command or invalid arguments. Type help.";
+    snprintf(out, cap, "%s", result.str().c_str());
+    return ok;
+}

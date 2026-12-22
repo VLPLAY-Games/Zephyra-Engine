@@ -68,12 +68,13 @@ bool resolve(const ZGraph *l, ZGraph *out, std::vector<std::string> &stack) {
                 v = j;
         if (v < 0)
             v = z_graph_add_var(&r, l->vars[i].name, l->vars[i].def);
-        else
-            r.vars[v].def = l->vars[i].def;
+        else {if(r.vars[v].value.type!=l->vars[i].value.type||r.vars[v].value.element_type!=l->vars[i].value.element_type){z_graph_free(&r);return false;}
+            r.vars[v].def = l->vars[i].def;}
         if (v < 0) {
             z_graph_free(&r);
             return false;
         }
+        r.vars[v].value=l->vars[i].value;
         vars[i] = v;
     }
     // Preserve base bodies as private functions. Child event/function definitions override their public entry.

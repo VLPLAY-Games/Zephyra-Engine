@@ -166,7 +166,7 @@ ZEntity z_entity_copy_tree(ZScene *dst, const ZScene *src, ZEntity src_root, ZEn
     d->prefab_source_id = copy.prefab_source_id;
     d->active = copy.active; d->mask = copy.mask; d->transform = copy.transform;
     d->sprite = copy.sprite; d->camera = copy.camera; d->body = copy.body; d->collider = copy.collider;
-    d->script = copy.script; d->script.started = false;
+    d->script = copy.script; d->script.started = false; d->script.initialized=false;
     d->audio = copy.audio; d->audio.started = false; d->audio.voice = 0; d->audio.stream = NULL;
     d->animator = copy.animator; d->animator.ctrl_init = false; d->ui = copy.ui; d->ui.hovered = d->ui.pressed = d->ui.focused = false;d->ui.caret=0;d->ui.text_scroll=0;d->ui.preedit[0]=0;
     memcpy(d->prefab, copy.prefab, sizeof d->prefab);
@@ -903,6 +903,7 @@ static void write_comps(Out *o, const ZEntityData *d, uint32_t only) {
     if ((d->mask & Z_COMP_SCRIPT) && (!only || only == Z_COMP_SCRIPT)) {
         out_printf(o,"script \"%s\"\n",d->script.graph);
         for(int i=0;i<d->script.exposed_count&&i<Z_SCRIPT_MAX_VARS;i++)out_printf(o,"exposed \"%s\" %g\n",d->script.exposed[i].name,d->script.exposed[i].value);
+        for(int i=0;i<d->script.exposed_count&&i<Z_SCRIPT_MAX_VARS;i++)if(d->script.exposed[i].typed){char encoded[5000];if(z_value_encode(&d->script.exposed[i].data,encoded,sizeof encoded))out_printf(o,"override_value %d %s\n",i,encoded);}
     }
 }
 
@@ -1349,6 +1350,7 @@ bool z_scene_prepare_text_budget(ZScene *s, char *text, size_t budget) {
                 d->animator.playing = pl != 0;
                 read_quoted_n(line, 0, d->animator.clip, sizeof d->animator.clip);
                 read_quoted_n(line, 1, d->animator.controller, sizeof d->animator.controller);
+            } else if(strncmp(line,"override_value ",15)==0){int i,used=0;if(sscanf(line+15,"%d %n",&i,&used)==1&&i>=0&&i<d->script.exposed_count&&z_value_decode(&d->script.exposed[i].data,line+15+used))d->script.exposed[i].typed=true;
             } else if (strncmp(line,"exposed ",8)==0) {
                 if(d->script.exposed_count<Z_SCRIPT_MAX_VARS){int i=d->script.exposed_count;float v;char name[32];if(sscanf(line+8,"\"%31[^\"]\" %f",name,&v)==2&&isfinite(v)){snprintf(d->script.exposed[i].name,32,"%s",name);d->script.exposed[i].value=v;d->script.exposed_count++;}}
             } else if (strncmp(line, "script ", 7) == 0) {

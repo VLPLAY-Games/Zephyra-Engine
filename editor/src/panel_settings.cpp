@@ -6,7 +6,8 @@
 
 namespace {
 
-bool section(const char *label) { return ImGui::CollapsingHeader(label, ImGuiTreeNodeFlags_DefaultOpen); }
+char setting_search[128];
+bool section(const char *label) { return (!*setting_search||std::string(label).find(setting_search)!=std::string::npos)&&ImGui::CollapsingHeader(label, ImGuiTreeNodeFlags_DefaultOpen); }
 
 void row(const char *label) {
     ImGui::TableNextRow();
@@ -34,6 +35,10 @@ void panel_settings() {
     ImGui::SetNextWindowSize(ImVec2(520, 640), ImGuiCond_FirstUseEver);
     if (!ImGui::Begin("Project Settings", &ed.show_settings)) { ImGui::End(); return; }
     ZProjectSettings &st = ed.settings;
+    ImGui::TextDisabled("Shared project defaults (version controlled). Scene rendering options save with the scene.");
+    ImGui::InputTextWithHint("Search settings","Section name",setting_search,sizeof setting_search);
+    if(ImGui::Button("Reset project defaults")){z_project_settings_default(&st);changed();}
+
 
     ImGui::TextDisabled("%s", ed.settings_path.c_str());
     if (ed.settings_dirty) { ImGui::SameLine(); ImGui::TextColored(ImVec4(1, 0.8f, 0.3f, 1), "*"); }

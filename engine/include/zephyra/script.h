@@ -23,6 +23,7 @@ typedef struct ZRuntime {
     double time;
     float dt;
     uint32_t rng;
+    ZEntity actor_handles[4096];
     ZEntity *destroy_list;
     int destroy_count, destroy_cap;
     struct ZSpawnRequest *spawn_list;
@@ -80,6 +81,18 @@ void z_script_cache_clear(void);   /* drop cached interpreted graphs (after edit
 typedef void (*ZScriptDebugHook)(void *user, const char *graph_path, int node_id);
 void z_script_set_debug_hook(ZScriptDebugHook hook, void *user);
 
+void z_script_value_init(ZScript*,int,const char*,const char*);
+float z_sapi_var_get(ZGraphCtx*,int);
+void z_sapi_var_set(ZGraphCtx*,int,float);
+/* Opaque scene-lifetime Actor token: 0 Self, negative not found. Generation checked on access. */
+float z_sapi_actor_find(ZGraphCtx*,const char *selector,float index,float by_class);
+float z_sapi_actor_count(ZGraphCtx*,const char *selector,float by_class);
+float z_sapi_actor_get(ZGraphCtx*,float actor,const char *name,float index);
+void z_sapi_actor_set(ZGraphCtx*,float actor,const char *name,float index,float value);
+void z_sapi_value_text(ZGraphCtx*,float actor,const char *name,const char *text_variable,float index,bool write);
+float z_sapi_value_length(ZGraphCtx*,float actor,const char*name);
+void z_sapi_value_resize(ZGraphCtx*,float actor,const char*name,float length);
+void z_sapi_value_copy(ZGraphCtx*,float actor,const char *target,const char *source);
 float z_sapi_integer(float value);
 float z_sapi_array_get(ZGraphCtx *c,float array,float index);
 void z_sapi_array_set(ZGraphCtx *c,float array,float index,float value);

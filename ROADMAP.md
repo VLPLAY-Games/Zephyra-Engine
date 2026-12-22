@@ -1,6 +1,6 @@
 # Zephyra: план этапов 2–5 — версии 1.0.0 и 1.1.0
 
-Статус: план принят к выполнению по два пункта за подход, строго по порядку этапов; отдельные команды владельца могут ограничить пакет одним пунктом. Этап 2 завершён в документированных пределах общего runtime; в этапе 3 выполнены 3.1–3.6 в документированных пределах. Следующий пункт — 3.7, он ещё не начат. Этап 4 заканчивается выпуском 1.0.0; только после этого начинается этап 5 для 1.1.0 (OpenXR и закрытие оставшихся недоделок).
+Статус: план принят к выполнению по два пункта за подход, строго по порядку этапов; отдельные команды владельца могут ограничить пакет одним пунктом. Этап 2 завершён в документированных пределах общего runtime; в этапе 3 выполнены 3.1–3.8 в документированных пределах. Пакет 3.7–3.8 включает отдельный Actor Editor и типизированные переменные. Этап 4 без отдельной команды не начинать. Этап 4 заканчивается выпуском 1.0.0; только после этого начинается этап 5 для 1.1.0 (OpenXR и закрытие оставшихся недоделок).
 Это порядок будущей работы, а не список уже реализованных возможностей.
 Размеры S/M/L — относительная сложность, не обещание сроков.
 
@@ -201,7 +201,7 @@ Preview: отдельная editor-аудиошина, hover Play/Stop, один
 
 Проверки общего пакета **после реализации 3.6**: **58/58 CTest**, в том числе **11 реально выполненных OpenGL**; **46/46 CPU ASAN/UBSAN**. Новые `authoring`/`authoring_gl`, 16 сценариев Content Browser, генерация/компиляция всех контекстно допустимых graph nodes и существующий interpreter/C parity, GUI smoke общего Undo/Redo bind pose/Actor properties и сохранения. Самодостаточный animated Actor demo проходит обычный standalone Release export; native player проверен отдельно. Результаты и ограничения включены в аудит 5.1/5.7, без переноса ещё не выполненных 3.7/3.8.
 
-### 3.7. Build window, Editor Settings и Project Settings — M
+### 3.7. Build window, Editor Settings и Project Settings — M — реализовано
 
 Сделать отдельные Editor Settings и Project Settings в общем понятном меню настроек. Editor Settings: персональные тема/масштаб UI, shortcuts, навигация Viewport, autosave, пути к инструментам и настройки preview; сохранять в user config, не навязывать всем участникам проекта. Project Settings: общие defaults ввода/графики/аудио/локализации, target/build profiles и метаданные; хранить в проекте и включать в контроль версий. Поиск по настройкам, reset, подсказка области действия, live apply либо явное указание необходимости перезапуска.
 
@@ -209,11 +209,21 @@ Preview: отдельная editor-аудиошина, hover Play/Stop, один
 
 Один build backend для CLI/UI → target/profile/toolchain discovery → Release/Debug → `.zpak` или loose files → dependency-based inclusion → progress/cancel/logs → size report (executable/assets/dependencies) → product/version/developer/icon в Project Settings. Предусмотреть Windows/Switch capabilities, но полноценные порты оставить этапу 4; недоступные targets показывают причину. Метаданные иконок преобразуются под `.exe`/`.nro` соответствующим target packager.
 
-### 3.8. Отладочные инструменты — M
+Результат 3.7: отдельные Build / Editor Settings / Project Settings; Release/Debug, pack/loose, dependency-root closure, CLI/UI backend, jobs, прогресс фаз/отмена/logs, size report. Персональная конфигурация, 11 переназначаемых Ctrl+letter shortcuts, тема/font scale, fly speed, preview grid, autosave, build cache/tool paths; Library relocation с space/path checks, общим process lock и rollback copy. Project defaults остаются version controlled. HarfBuzz: Debug с символами, остальные конфигурации без его debug sections; дополнительных оптимизаций нет. Полный workflow и ограничения: [BUILD_DIAGNOSTICS.md](docs/BUILD_DIAGNOSTICS.md).
+
+Границы: UI/CLI native target; cross toolchains и embedding exe/nro icons — gates этапа 4. Dependency mode требует explicit dependencies для вычисляемых runtime-путей. Library relocation использует directory link, на Windows нужны соответствующие права; предыдущий cache не удаляется. Cancel не объявляет рабочий Build пригодным к поставке.
+
+### 3.8. Отладочные инструменты — M — реализовано
 
 Развить существующий profiler: CPU thread scopes, неблокирующие GPU timestamp queries → frame debugger по render graph/passes/resources/draws → physics shapes/contacts/queries → allocation tags, CPU/GPU memory estimates и snapshots → Debug-only runtime console с командами, FPS/frame time/draw calls. Учесть, что GPU queries могут быть недоступны или давать delayed/disjoint results. Проверить отсутствие console/debug capture overhead в Release.
 
 Консоль и логи редактора разворачиваются на всю рабочую область/весь экран и возвращаются в прежнее расположение; Debug-консоль игры также поддерживает полноэкранный режим. Сохранить фильтры, поиск, прокрутку и выделение/копирование логов при переключении. Поле ввода команд, история, автодополнение и справка используют общий реестр команд редактора/Debug runtime с явным контекстом исполнения; полноэкранный режим не теряет фокус ввода и не передаёт нажатия игровому управлению.
+
+Результат 3.8: потокобезопасные CPU scopes, ring GPU timestamp queries с availability (без ожидания), metadata frame debugger render graph/passes/logical resources/mesh submissions и freeze; physics collider/pair/contact/query inspection; Debug allocator tags/live/peak snapshots, GPU texture/target estimates. Общий command registry, editor console fullscreen/restore/filter/copy/history/completion, Debug player console с FPS/frame time/draw calls, F11 и блокировкой gameplay input. Release player не содержит runtime console и не вызывает debug-capture hooks. Это не GPU command replay/pixel history и не измерение driver VRAM residency. Подробности: [BUILD_DIAGNOSTICS.md](docs/BUILD_DIAGNOSTICS.md).
+
+Дополнение Actor к пакету: двойной клик открывает изолированный Actor Editor, drag/drop размещает экземпляр в 2D/3D Scene; class components/preview/graph/defaults, child class / explicit child graph, typed instance overrides. Float/int32/bool/Unicode char/String/Actor reference/Vector3/Array/Double/int64; typed Get/Set, class/name lookup + count/index iteration, cross-Actor variable/string/array access и typed copies. Границы контейнеров, numeric conversions и ссылки между сценами: [ANIMATION_ACTORS.md](docs/ANIMATION_ACTORS.md). Snapshot histories уровня и class workspace разделены; файлы сохраняются явно.
+
+Проверки пакета 3.7–3.8: общий CTest 59/59 (11 реальных OpenGL-сценариев), ASAN/UBSAN CPU 47/47; GUI Actor isolation/components/Undo/Redo/save, settings persistence/lock/cache relocation+rollback, cancel process group; standalone Debug console stats/pause/resume/F11/shutdown, Release zpak build/player. Финальные логи — build/stage3738-* (не входят в исходники).
 
 ### Критерий закрытия этапа 3
 
@@ -271,7 +281,7 @@ Release candidate → проверка end-to-end проектов на целе
 
 ### 5.1. Аудит результата 1.0.0 и реестр недоделок — M
 
-Сверить каждый пункт этапов 2–4 с фактическим кодом, документацией, тестами и аппаратными проверками. Создать единый реестр: исходный номер пункта → что уже работает → конкретный остаток → зависимость → критерий завершения → тест/замер → статус. Включить все «ограничения», «не заявляется», «нужна аппаратная проверка» и обнаруженные дефекты, в том числе из 3.5/3.6 и будущих 3.7–4.9. Не удалять исторические ограничения из roadmap, пока нет проверенного замещения. Зафиксировать baseline 1.0.0: проекты/файлы, публичный API, размеры, CPU/GPU/memory, платформы и known issues.
+Сверить каждый пункт этапов 2–4 с фактическим кодом, документацией, тестами и аппаратными проверками. Создать единый реестр: исходный номер пункта → что уже работает → конкретный остаток → зависимость → критерий завершения → тест/замер → статус. Включить все «ограничения», «не заявляется», «нужна аппаратная проверка» и обнаруженные дефекты, в том числе из 3.5/3.6 и 3.7–3.8 / будущих 4.1–4.9. Не удалять исторические ограничения из roadmap, пока нет проверенного замещения. Зафиксировать baseline 1.0.0: проекты/файлы, публичный API, размеры, CPU/GPU/memory, платформы и known issues.
 
 ### 5.2. Совместимость проектов 1.0.0 ↔ 1.1.0 — L, обязательный gate
 
@@ -318,12 +328,18 @@ Project Settings XR enable/runtime capabilities/rig → XR Play с mirror, бе�
 - **Ассеты/Content Browser:** оставшиеся ограничения импортёров и converter coverage, font collections/variable axes и неподдержанные ICO variants; полнота dependency tracking для бинарных исходников, recovery/performance больших баз и переносы сложных связанных ассетов. Точный список — из документации 3.1/3.2 и аудита релиза.
 - **Сцены/Undo/prefabs:** property-level и structural/nested prefab patches/rebase; полная reflection multi-edit; планирование независимых physics/nav/scripts при additive gameplay; GPU resource prewarming и корректный unload; расширение journal/Undo на оставшиеся native file operations без неявного отката внешних изменений.
 - **Инструменты уровня:** точная/convex mesh collision, дополнительные modeling/UV операции; transport-frame/banked spline sweeps; per-layer normal/roughness и GPU/tiled terrain updates; local dirty rectangles и regional nav для загруженных данных/area IDs/off-mesh links; continuous foliage paint/erase, компактные instanced assets, persistent spline/surface bindings и controlled regeneration; безопасный GC/version budget с учётом сохранённых сцен/prefabs/Undo, отмена и фоновый bake крупных геометрий.
-- **Редактор/визуальные графы/диагностика:** все остатки 3.5–3.8, которые будут обнаружены после их реализации, включая полноту authoring/track/node libraries, настройки/инструменты и реальные profiling coverage. Не считать ещё не начатые 3.7–3.8 заранее перенесёнными в этот этап.
+- **Редактор/визуальные графы/диагностика:** все остатки 3.5–3.8, которые будут обнаружены после их реализации, включая полноту authoring/track/node libraries, настройки/инструменты и реальные profiling coverage. Остатки 3.7–3.8 сверять с BUILD_DIAGNOSTICS.md; платформенные gates по-прежнему закрываются в этапе 4.
 - **Поставка/платформы:** не закрытые после 1.0.0 расширения Hub/catalog/downloader/cross-build plugins/CI, размеры и холодный старт, CPU/GPU memory budgets, hardware-specific качество. Обещанные в 1.0.0 платформенные release gates должны быть закрыты в этапе 4, а не перенесены сюда задним числом.
 
 Готово: у каждого остатка есть реализация, документация и воспроизводимое подтверждение. Отдельно видны неподдерживаемые возможности и аппаратные ограничения; они не исчезают из списка без решения.
 
-### 5.8. Проверки совместимости, аппаратный VR gate и выпуск 1.1.0 — M
+### 5.8. Модульные статические библиотеки runtime — L
+
+Разделить runtime на общий core и независимые статические библиотеки `libzephyra_2d.a` и `libzephyra_3d.a` (на Windows — соответствующие `.lib`). Сборщик анализирует сцены, Actor/графы, зависимости ассетов и явно указанные динамические загрузки; автоматически линкует только нужную подсистему. Для смешанного проекта подключаются обе; для неопределимых динамических зависимостей — явный override Auto / 2D / 3D / Mixed с диагностикой, без тихого исключения нужных функций. Общие Input/UI/audio/asset/script API и сериализация не дублируются; регистрация сгенерированных скриптов не должна затягивать все подсистемы через единую таблицу символов. Согласовать с OpenXR и плагинами кросс-сборки.
+
+Сохранять загрузку проектов/сцен/Actor/графов 1.0.0 в 1.1.0 без ручной переработки; выбор библиотек — настройка сборки, не несовместимое изменение контента. Проверить 2D-only / 3D-only / Mixed, runtime APIs и динамические загрузки, Linux/Windows/Switch, Debug/Release, архивы/loose assets. Измерить размер executable/архивов, холодный старт и RAM относительно 1.0.0; linker map должен подтвердить отсутствие ненужной подсистемы. Обратный экспорт использует правила совместимости 5.2.
+
+### 5.9. Проверки совместимости, аппаратный VR gate и выпуск 1.1.0 — M
 
 Расширить матрицу этапа 4: обычные CPU/headless GL/sanitizers/export/migrations плюс XR module on/off, runtime отсутствует, session errors/focus/tracking loss, stereo image correctness и memory/resource lifetime. Mocks/validation помогают тестировать контракт, но не заменяют реальный headset/runtime и не считаются аппаратным прохождением.
 
@@ -333,7 +349,7 @@ Project Settings XR enable/runtime capabilities/rig → XR Play с mirror, бе�
 
 ## Как возвращаться к этому плану
 
-При следующей команде начать с первого незавершённого пункта текущего этапа. После каждого законченного пункта дописывать сюда краткий статус, ссылки на примеры/тесты, измерения и оставшиеся ограничения. Пункты 2.1–2.5 завершены в документированных пределах. По последующим командам владельца завершены 3.1 и 3.2; по окончании 3.2 работа была остановлена. 3.3/3.4 выполнены по отдельным командам, 3.5/3.6 — общим пакетом с проверками после реализации 3.6. Следующий пункт 3.7 не начинать без новой команды. Этап 5 добавлен только в план: к нему переходить после релиза 1.0.0, без прыжков между этапами. Новые пожелания по Actor/наследованию, настройкам и preview аудио добавлены в этап 3 и не меняют порядок этапов.
+При следующей команде начать с первого незавершённого пункта текущего этапа. После каждого законченного пункта дописывать сюда краткий статус, ссылки на примеры/тесты, измерения и оставшиеся ограничения. Пункты 2.1–2.5 завершены в документированных пределах. По последующим командам владельца завершены 3.1 и 3.2; по окончании 3.2 работа была остановлена. 3.3/3.4 выполнены по отдельным командам, 3.5/3.6 — общим пакетом с проверками после реализации 3.6. По отдельной команде выполнен пакет 3.7–3.8 с доработкой Actor и общими проверками после реализации. Этап 4 не начинать без новой команды. Этап 5 добавлен только в план: к нему переходить после релиза 1.0.0, без прыжков между этапами. Новые пожелания по Actor/наследованию, настройкам и preview аудио добавлены в этап 3 и не меняют порядок этапов.
 
 ## Проверки пакета 2.1–2.2
 

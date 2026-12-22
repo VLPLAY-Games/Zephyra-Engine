@@ -26,12 +26,14 @@ add_executable(zephyra_editor
   src/panel_graph.cpp
   src/panel_material.cpp
   src/panel_authoring.cpp
+  src/actor_editor.cpp
   src/panel_animation.cpp
   src/panel_controller.cpp
   src/panel_profiler.cpp
   src/panel_viewport3d.cpp
   src/panel_timeline.cpp
   src/panel_settings.cpp
+  src/editor_preferences.cpp
   src/platform_imgui.cpp
   src/theme.cpp
   src/icons.cpp
@@ -43,7 +45,7 @@ add_executable(zephyra_editor
   src/panel_console.cpp)
 find_package(Threads REQUIRED)
 target_link_libraries(zephyra_editor PRIVATE zephyra imgui Threads::Threads)
-target_compile_definitions(zephyra_editor PRIVATE ZEPHYRA_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+target_compile_definitions(zephyra_editor PRIVATE ZEPHYRA_SOURCE_DIR="${CMAKE_SOURCE_DIR}" ZEPHYRA_CMAKE="${CMAKE_COMMAND}")
 target_include_directories(zephyra_editor PRIVATE src ${CMAKE_SOURCE_DIR}/third_party/stb)
 if(MSVC)
   target_compile_options(zephyra_editor PRIVATE /W4)

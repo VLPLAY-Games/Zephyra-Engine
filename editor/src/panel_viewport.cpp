@@ -399,7 +399,7 @@ void panel_scene_view() {
     if (ImGui::BeginDragDropTarget()) {
         if (const ImGuiPayload *pl = ImGui::AcceptDragDropPayload("ASSET_PATH")) {
             std::string path = (const char *)pl->Data;
-            if (icon_for_path(path, false) == Icon::Prefab) {
+            if (icon_for_path(path, false) == Icon::Prefab || std::filesystem::path(path).extension()==".zactor") {
                 ZVec2 wp = v.screen_to_world(mouse);
                 ZEntity e = ed_instantiate_prefab(path, Z_NULL_ENTITY, &wp);
                 if (e) ed_select(e);

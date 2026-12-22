@@ -3,17 +3,19 @@
  * A graph is data: nodes + links. It can be interpreted directly by the
  * engine (editor play mode) or compiled to C by z_graph_to_c() for shipping
  * builds. Both paths share the script API in script.h, so behaviour matches.
- * All data pins carry floats; bool pins are 0/1. */
+ * Arithmetic wires carry floats; bool values are 0/1. Typed composite/wide
+ * variable pins carry script-local copy handles rather than lossy numeric data. */
 #ifndef ZEPHYRA_GRAPH_H
 #define ZEPHYRA_GRAPH_H
 
 #include "zephyra/core.h"
+#include "zephyra/value.h"
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-typedef enum ZPinType { Z_PIN_EXEC, Z_PIN_FLOAT, Z_PIN_BOOL, Z_PIN_INT } ZPinType;
+typedef enum ZPinType { Z_PIN_EXEC, Z_PIN_FLOAT, Z_PIN_BOOL, Z_PIN_INT, Z_PIN_STRING, Z_PIN_CHAR, Z_PIN_ENTITY, Z_PIN_VEC3, Z_PIN_ARRAY, Z_PIN_DOUBLE, Z_PIN_INT64 } ZPinType;
 
 typedef enum ZNodeType {
     /* events */
@@ -62,6 +64,8 @@ typedef enum ZNodeType {
     ZN_FILE_READ_PROJECT, ZN_FILE_READ_USER, ZN_FILE_WRITE_USER, ZN_SET_RESOLUTION,
     ZN_FLOOR, ZN_CEIL, ZN_ATAN2, ZN_MOD,
     ZN_CALL_PARENT,
+    ZN_ACTOR_FIND, ZN_ACTOR_COUNT, ZN_ACTOR_GET, ZN_ACTOR_SET, ZN_VALUE_TEXT_GET, ZN_VALUE_TEXT_SET, ZN_VALUE_COPY,
+    ZN_VALUE_LENGTH, ZN_VALUE_RESIZE,
     ZN_COUNT
 } ZNodeType;
 
@@ -95,7 +99,7 @@ typedef struct ZGraphNode {
 
 typedef struct ZGraphLink { int from_node, from_pin, to_node, to_pin; } ZGraphLink;
 
-typedef struct ZGraphVar { char name[32]; float def; } ZGraphVar;
+typedef struct ZGraphVar { char name[32]; float def; ZValue value; } ZGraphVar;
 
 typedef struct ZGraph {
     char name[64];
@@ -107,7 +111,9 @@ typedef struct ZGraph {
     int next_id;
 } ZGraph;
 
+struct ZGraph;struct ZGraphNode;
 const ZNodeDef *z_node_def(ZNodeType t);
+ZPinType z_graph_pin_type(const struct ZGraph *graph,const struct ZGraphNode *node,bool output,int pin);
 bool z_node_is_event(ZNodeType t);
 
 void z_graph_init(ZGraph *g, const char *name);

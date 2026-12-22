@@ -53,3 +53,5 @@
 #include "zephyra/runtime_settings.h"
 
 #include "zephyra/actor.h"
+
+#include "zephyra/diagnostics.h"

@@ -1,5 +1,6 @@
 #include "zephyra/core.h"
 #include "zephyra/assets.h"
+#include "zephyra/diagnostics.h"
 
 #include <stdarg.h>
 #include <stdio.h>
@@ -33,16 +34,29 @@ void z_log(ZLogLevel level, const char *fmt, ...) {
 void *z_alloc(size_t size) {
     void *p = calloc(1, size ? size : 1);
     if (!p) { fprintf(stderr, "Out of memory (%zu bytes)\n", size); abort(); }
+    #ifndef NDEBUG
+    z_memory_allocated(p,size);
+    #endif
     return p;
 }
 
 void *z_realloc(void *p, size_t size) {
+    #ifndef NDEBUG
+    z_memory_freed(p);
+    #endif
     p = realloc(p, size ? size : 1);
     if (!p) { fprintf(stderr, "Out of memory (%zu bytes)\n", size); abort(); }
+    #ifndef NDEBUG
+    z_memory_allocated(p,size);
+    #endif
     return p;
 }
 
-void z_free(void *p) { free(p); }
+void z_free(void *p) {
+#ifndef NDEBUG
+ z_memory_freed(p);
+#endif
+ free(p); }
 
 /* ------------------------------------------------------------- asset archives */
 

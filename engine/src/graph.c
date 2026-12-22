@@ -24,6 +24,15 @@ static const ZNodeDef g_defs[ZN_COUNT] = {
     [ZN_SEQUENCE] = {"sequence", "Sequence", "Flow", 1, 3, {{"", E, 0}}, {{"Then 0", E, 0}, {"Then 1", E, 0}, {"Then 2", E, 0}}, 0},
     [ZN_REPEAT]   = {"repeat", "Repeat", "Flow", 2, 3, {{"", E, 0}, {"Count", F, 3}}, {{"Body", E, 0}, {"Done", E, 0}, {"Index", F, 0}}, 0},
 
+    [ZN_ACTOR_FIND] = {"actor_find", "Find Actor by Name / Class", "Variables", 2, 1, {{"Index", F, 0}, {"By class", B, 0}}, {{"Actor", F, 0}}, ZP_TEXT},
+    [ZN_ACTOR_COUNT] = {"actor_count", "Get All Actors Count", "Variables", 1, 1, {{"By class", B, 1}}, {{"Count", F, 0}}, ZP_TEXT},
+    [ZN_ACTOR_GET] = {"actor_get", "Get Actor Variable / Array Element", "Variables", 2, 1, {{"Actor (0 self)", F, 0},{"Index", F, 0}}, {{"Value", F, 0}}, ZP_TEXT},
+    [ZN_ACTOR_SET] = {"actor_set", "Set Actor Variable / Array Element", "Variables", 4, 1, {{"", E, 0},{"Actor (0 self)",F,0},{"Index",F,0},{"Value",F,0}}, {{"",E,0}}, ZP_TEXT},
+    [ZN_VALUE_TEXT_GET] = {"value_text_get", "Get Actor String to Text Variable", "Variables", 3, 1, {{"",E,0},{"Actor (0 self)",F,0},{"Index",F,0}}, {{"",E,0}}, ZP_TEXT | ZP_TEXT2},
+    [ZN_VALUE_TEXT_SET] = {"value_text_set", "Set Actor String from Text Variable", "Variables", 3, 1, {{"",E,0},{"Actor (0 self)",F,0},{"Index",F,0}}, {{"",E,0}}, ZP_TEXT | ZP_TEXT2},
+    [ZN_VALUE_COPY] = {"value_copy", "Copy Typed Variable to Actor", "Variables", 2, 1, {{"",E,0},{"Actor (0 self)",F,0}}, {{"",E,0}}, ZP_TEXT | ZP_TEXT2},
+    [ZN_VALUE_LENGTH]={"value_length","Actor Array / String Length","Variables",1,1,{{"Actor (0 self)",F,0}},{{"Length",F,0}},ZP_TEXT},
+    [ZN_VALUE_RESIZE]={"value_resize","Resize Actor Array","Variables",3,1,{{"",E,0},{"Actor (0 self)",F,0},{"Length",F,0}},{{"",E,0}},ZP_TEXT},
     [ZN_GET_VAR] = {"get_var", "Get Variable", "Variables", 0, 1, {{0}}, {{"Value", F, 0}}, ZP_VAR},
     [ZN_SET_VAR] = {"set_var", "Set Variable", "Variables", 2, 1, {{"", E, 0}, {"Value", F, 0}}, {{"", E, 0}}, ZP_VAR},
 
@@ -262,6 +271,10 @@ void z_graph_disconnect(ZGraph *g, int node, int pin) {
         if (g->links[i].to_node == node && g->links[i].to_pin == pin) { z_graph_remove_link_at(g, i); return; }
 }
 
+ZPinType z_graph_pin_type(const ZGraph*g,const ZGraphNode*n,bool output,int pin){
+ const ZNodeDef*d=z_node_def(n->type);ZPinType t=output?d->out[pin].type:d->in[pin].type;
+ if(((n->type==ZN_GET_VAR&&output&&pin==0)||(n->type==ZN_SET_VAR&&!output&&pin==1))&&n->ivalue>=0&&n->ivalue<g->var_count){static const ZPinType types[]={Z_PIN_FLOAT,Z_PIN_INT,Z_PIN_BOOL,Z_PIN_CHAR,Z_PIN_STRING,Z_PIN_ENTITY,Z_PIN_VEC3,Z_PIN_ARRAY,Z_PIN_DOUBLE,Z_PIN_INT64};int type=g->vars[n->ivalue].value.type;if(type>=0&&type<10)t=types[type];}return t;
+}
 bool z_graph_connect(ZGraph *g, int fn, int fp, int tn, int tp) {
     ZGraphNode *a = z_graph_find_node(g, fn), *b = z_graph_find_node(g, tn);
     if (!a || !b || fn == tn) return false;
@@ -269,7 +282,9 @@ bool z_graph_connect(ZGraph *g, int fn, int fp, int tn, int tp) {
     if (fp < 0 || fp >= da->n_out || tp < 0 || tp >= db->n_in) return false;
     bool ea = da->out[fp].type == Z_PIN_EXEC, eb = db->in[tp].type == Z_PIN_EXEC;
     if (ea != eb) return false;
-    if(db->in[tp].type==Z_PIN_INT && da->out[fp].type!=Z_PIN_INT)return false;
+    ZPinType at=z_graph_pin_type(g,a,true,fp),bt=z_graph_pin_type(g,b,false,tp);
+    if((at>=Z_PIN_STRING||bt>=Z_PIN_STRING)&&at!=bt)return false;
+    if(bt==Z_PIN_INT && at!=Z_PIN_INT)return false;
     if (ea) {   /* an exec output has a single successor */
         const ZGraphLink *old = z_graph_link_from(g, fn, fp);
         if (old) z_graph_remove_link_at(g, (int)(old - g->links));
@@ -287,7 +302,9 @@ int z_graph_add_var(ZGraph *g, const char *name, float def) {
     if (g->var_count >= Z_GRAPH_MAX_VARS) return -1;
     ZGraphVar *v = &g->vars[g->var_count];
     snprintf(v->name, sizeof v->name, "%s", name);
-    v->def = def;
+    memset(v,0,sizeof *v);
+    snprintf(v->name,sizeof v->name,"%s",name);
+    v->def = def; v->value.number[0]=def;
     return g->var_count++;
 }
 
@@ -313,7 +330,8 @@ bool z_graph_save(const ZGraph *g, const char *path) {
     if (!f) { Z_ERROR("Cannot write graph '%s'", path); return false; }
     fprintf(f, "ZGRAPH 1\nname \"%s\"\n", g->name);
     if(g->parent[0])fprintf(f,"parent \"%s\"\n",g->parent);
-    for (int i = 0; i < g->var_count; i++) fprintf(f, "var \"%s\" %g\n", g->vars[i].name, g->vars[i].def);
+    for (int i = 0; i < g->var_count; i++) fprintf(f, "var \"%s\" %.9g\n", g->vars[i].name, g->vars[i].def);
+    for(int i=0;i<g->var_count;i++) { char encoded[5000]; ZValue v=g->vars[i].value;if(v.type==Z_VALUE_FLOAT)v.number[0]=g->vars[i].def;if(z_value_encode(&v,encoded,sizeof encoded))fprintf(f,"value %d %s\n",i,encoded); }
     for (int i = 0; i < g->node_count; i++) {
         const ZGraphNode *n = &g->nodes[i];
         fprintf(f, "node %d %s %g %g %d %d %g %g %g %g %g \"%s\" \"%s\"\n", n->id, z_node_def(n->type)->key, n->x, n->y, n->ivalue,
@@ -371,6 +389,8 @@ bool z_graph_load(ZGraph *g, const char *path) {
         } else if (strncmp(line, "var ", 4) == 0) {
             char nm[32]; float def = 0;
             if (quoted(line, nm, sizeof nm)) { sscanf(strrchr(line, '"') + 1, "%f", &def); z_graph_add_var(&fresh, nm, def); }
+        } else if (strncmp(line,"value ",6)==0) {
+            int index,used=0;if(sscanf(line+6,"%d %n",&index,&used)!=1||index<0||index>=fresh.var_count||!z_value_decode(&fresh.vars[index].value,line+6+used)){z_graph_free(&fresh);z_free(text);return false;}if(fresh.vars[index].value.type==Z_VALUE_FLOAT)fresh.vars[index].def=(float)fresh.vars[index].value.number[0];
         } else if (strncmp(line, "node ", 5) == 0) {
             int id, iv, iv2; char key[48]; float x, y, d[5] = {0};
             if (sscanf(line + 5, "%d %47s %f %f %d %d %f %f %f %f %f", &id, key, &x, &y, &iv, &iv2, &d[0], &d[1], &d[2], &d[3], &d[4]) < 6) continue;
@@ -470,7 +490,9 @@ static char *expr_out(const ZGraph *g, const ZGraphNode *n, int pin, int depth) 
     switch (n->type) {
     case ZN_ON_UPDATE: r = dupf("c->dt"); break;
     case ZN_REPEAT: r = dupf("(float)loop_%d", n->id); break;
-    case ZN_GET_VAR: r = dupf("c->script->vars[%d]", n->ivalue < 0 ? 0 : n->ivalue % Z_GRAPH_MAX_VARS); break;
+    case ZN_ACTOR_FIND:case ZN_ACTOR_GET:case ZN_ACTOR_COUNT:{char *t=cstr(n->text),*a=expr_in(g,n,0,depth),*b=expr_in(g,n,1,depth);if(n->type==ZN_ACTOR_FIND)r=dupf("z_sapi_actor_find(c,%s,%s,%s)",t,a,b);else if(n->type==ZN_ACTOR_COUNT)r=dupf("z_sapi_actor_count(c,%s,%s)",t,a);else r=dupf("z_sapi_actor_get(c,%s,%s,%s)",a,t,b);z_free(t);z_free(a);z_free(b);break;}
+    case ZN_VALUE_LENGTH:{char*t=cstr(n->text),*a=expr_in(g,n,0,depth);r=dupf("z_sapi_value_length(c,%s,%s)",a,t);z_free(t);z_free(a);break;}
+    case ZN_GET_VAR: r = dupf("z_sapi_var_get(c,%d)", n->ivalue < 0 ? 0 : n->ivalue % Z_GRAPH_MAX_VARS); break;
     case ZN_ADD: BIN("+"); break;
     case ZN_SUB: BIN("-"); break;
     case ZN_MUL: BIN("*"); break;
@@ -540,7 +562,11 @@ static char *expr_out(const ZGraph *g, const ZGraphNode *n, int pin, int depth) 
     return r;
 }
 
-static const char *g_ident;
+#ifdef _MSC_VER
+static __declspec(thread) const char *g_ident;
+#else
+static _Thread_local const char *g_ident;
+#endif
 static const ZGraphNode *find_function(const ZGraph *g, const char *name);
 static void emit_chain(const ZGraph *g, SB *sb, int node_id, int indent, int depth);
 
@@ -593,9 +619,11 @@ static void emit_chain(const ZGraph *g, SB *sb, int node_id, int ind, int depth)
         emit_next(g, sb, n, 1, ind, depth);
         return;
     }
+    case ZN_ACTOR_SET:case ZN_VALUE_TEXT_GET:case ZN_VALUE_TEXT_SET:case ZN_VALUE_COPY:{char *a=expr_in(g,n,1,depth),*b=expr_in(g,n,2,depth),*v=expr_in(g,n,3,depth),*t=cstr(n->text),*u=cstr(n->text2);if(n->type==ZN_ACTOR_SET)sb_add(sb,"%*sz_sapi_actor_set(c,%s,%s,%s,%s);\n",ind,"",a,t,b,v);else if(n->type==ZN_VALUE_COPY)sb_add(sb,"%*sz_sapi_value_copy(c,%s,%s,%s);\n",ind,"",a,t,u);else sb_add(sb,"%*sz_sapi_value_text(c,%s,%s,%s,%s,%s);\n",ind,"",a,t,u,b,n->type==ZN_VALUE_TEXT_SET?"true":"false");z_free(a);z_free(b);z_free(v);z_free(t);z_free(u);break;}
+    case ZN_VALUE_RESIZE:{char*t=cstr(n->text),*a=expr_in(g,n,1,depth),*b=expr_in(g,n,2,depth);sb_add(sb,"%*sz_sapi_value_resize(c,%s,%s,%s);\n",ind,"",a,t,b);z_free(t);z_free(a);z_free(b);break;}
     case ZN_SET_VAR: {
         char *v = expr_in(g, n, 1, depth);
-        sb_add(sb, "%*sc->script->vars[%d] = %s;\n", ind, "", n->ivalue < 0 ? 0 : n->ivalue % Z_GRAPH_MAX_VARS, v);
+        sb_add(sb, "%*sz_sapi_var_set(c,%d,%s);\n", ind, "", n->ivalue < 0 ? 0 : n->ivalue % Z_GRAPH_MAX_VARS, v);
         z_free(v);
         break;
     }
@@ -837,6 +865,8 @@ static char *graph_to_c_flat(const ZGraph *g, const char *ident) {
     for (int i = 0; i < g->var_count && i < Z_GRAPH_MAX_VARS; i++) {
         char *v = lit(g->vars[i].def);
         sb_add(&sb, "    s->vars[%d] = %s;   /* %s */\n", i, v, g->vars[i].name);
+        char encoded[5000];ZValue value=g->vars[i].value;if(value.type==Z_VALUE_FLOAT)value.number[0]=g->vars[i].def;
+        if(z_value_encode(&value,encoded,sizeof encoded)){char *name=cstr(g->vars[i].name),*data=cstr(encoded);sb_add(&sb,"    z_script_value_init(s, %d, %s, %s);\n",i,name,data);z_free(name);z_free(data);}
         z_free(v);
     }
     sb_add(&sb, "}\n\n");

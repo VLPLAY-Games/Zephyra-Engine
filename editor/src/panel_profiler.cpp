@@ -2,7 +2,7 @@
 #include "editor.h"
 
 void panel_profiler() {
-    if (!ed.show_profiler) { z_prof_set_enabled(false); return; }
+    if (!ed.show_profiler) { z_prof_set_enabled(false);z_debug_capture(false,false); return; }
     z_prof_set_enabled(true);
     ImGui::SetNextWindowSize(ImVec2(420, 360), ImGuiCond_FirstUseEver);
     if (!ImGui::Begin("Profiler", &ed.show_profiler)) { ImGui::End(); return; }
@@ -23,6 +23,19 @@ void panel_profiler() {
         ImGui::Text("Streamed textures %.1f MiB | uploads %d",render.streamed_texture_bytes/1048576.0,render.streamed_texture_uploads);
     }
     ImGui::Separator();
+    static bool capture=false,freeze=false;
+    ImGui::Checkbox("Frame debugger / GPU timing",&capture);ImGui::SameLine();ImGui::Checkbox("Freeze capture",&freeze);z_debug_capture(capture,freeze);
+    const auto*f=z_debug_frame();
+    if(capture&&ImGui::CollapsingHeader("Render graph / draws",ImGuiTreeNodeFlags_DefaultOpen)){
+        ImGui::TextDisabled("%s. Timing arrives asynchronously; no waits. Mesh submissions listed below.",f->gpu_ready?"GPU result ready":"GPU pending / unavailable");
+        for(int i=0;i<f->graph.pass_count;i++){const auto&p=f->graph.passes[i];ImGui::PushID(i);if(ImGui::TreeNode(p.name?p.name:"Pass")){ImGui::Text("GPU %.4f ms; reads 0x%x writes 0x%x",f->gpu_ms[i],p.reads,p.writes);for(int j=0;j<f->draw_count;j++)if(f->draws[j].pass==i)ImGui::Text("Draw %d: %d indices x %d instances",j,f->draws[j].indices,f->draws[j].instances);ImGui::TreePop();}ImGui::PopID();}
+        for(int i=0;i<f->graph.resource_count;i++){const auto&r=f->graph.resources[i];ImGui::Text("Resource %s: lifetime %d..%d%s",r.name,r.first_use,r.last_use,r.imported?" imported":"");}
+        ImGui::Text("Dropped draws: %d",f->dropped_draws);
+    }
+    if(ImGui::CollapsingHeader("Memory")){auto m=z_memory_snapshot();ImGui::Text("Tracked CPU: %.2f MiB; peak %.2f; %zu blocks",m.live_bytes/1048576.0,m.peak_bytes/1048576.0,m.allocations);ImGui::Text("Font cache: %.2f MiB; streamed GPU textures %.2f MiB",z_font_cache_bytes()/1048576.0,render.streamed_texture_bytes/1048576.0);ImGui::TextDisabled("CPU tracking uses engine allocator in Debug. GPU figures are estimates, not driver residency.");ImGui::Text("Estimated render targets/shadows: %.2f MiB",z_render3d_target_bytes()/1048576.0);static ZMemorySnapshot previous{};if(ImGui::Button("Take snapshot"))previous=m;ImGui::Text("Delta from snapshot: %.2f MiB",((double)m.live_bytes-previous.live_bytes)/1048576.0);for(int i=0;i<z_memory_tag_count();i++){ZMemorySnapshot tag{};const char*name=z_memory_tag_at(i,&tag);ImGui::Text("%s: %zu bytes / %zu allocations",name,tag.live_bytes,tag.allocations);}}
+    if(ImGui::CollapsingHeader("Physics")){ImGui::Checkbox("Draw collider gizmos",&ed.show_gizmos);int colliders=0;for(int i=0;i<ed.scene.count;i++){const auto&d=ed.scene.slots[i];if(d.alive&&(d.mask&(Z_COMP_COLLIDER|Z_COMP_COLLIDER3D))){colliders++;ImGui::Text("%s: %s",d.name,(d.mask&Z_COMP_COLLIDER3D)?"3D collider":"2D collider");}}ImGui::Text("%d colliders; active pairs 2D %d / 3D %d",colliders,ed.rt.physics.pair_count,ed.rt.physics3d.pair_count);if(ed.rt_active)for(int i=0;i<ed.rt.physics3d.event_count;i++){auto&e=ed.rt.physics3d.events[i];ImGui::Text("3D event %u / %u",e.a,e.b);}}
+
+    if(ImGui::CollapsingHeader("Recent physics queries")){for(int i=0;i<z_debug_query_count();i++){auto q=z_debug_query_at(i);ImGui::Text("%s at %.2f %.2f %.2f: %d hits",q.kind==0?"Ray":q.kind==1?"Sphere":"Box",q.origin.x,q.origin.y,q.origin.z,q.hits);}}
     if (ImGui::BeginTable("##scopes", 3, ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp)) {
         ImGui::TableSetupColumn("Scope");
         ImGui::TableSetupColumn("ms", ImGuiTableColumnFlags_WidthFixed, 70);
@@ -34,7 +47,7 @@ void panel_profiler() {
             ImGui::TableNextRow();
             ImGui::TableSetColumnIndex(0);
             ImGui::Indent((float)sc.depth * 12);
-            ImGui::TextUnformatted(sc.name);
+            ImGui::Text("%s [thread %llx]",sc.name,(unsigned long long)sc.thread);
             ImGui::Unindent((float)sc.depth * 12);
             ImGui::TableSetColumnIndex(1);
             ImGui::Text("%.3f", sc.ms);

@@ -1196,6 +1196,8 @@ static void pass_post(void *ctx) {
     glBindFramebuffer(GL_FRAMEBUFFER,(GLuint)f->fbo);
 }
 ZRender3DStats z_render3d_stats(void) { return R3.stats; }
+size_t z_render3d_target_bytes(void){size_t bytes=(size_t)R3.shadow_resolution*R3.shadow_resolution*R3.shadow_capacity*4;for(int i=0;i<MAX_RENDER_SURFACES;i++){RenderSurface*s=&R3.surfaces[i];const ZRenderTarget*targets[]={&s->hdr,&s->bloom[0],&s->bloom[1],&s->ao[0],&s->ao[1],&s->scratch,&s->effects,&s->history};for(int j=0;j<8;j++)if(targets[j]->fbo)bytes+=(size_t)targets[j]->color.width*targets[j]->color.height*(8+(targets[j]->has_depth?4:0));size_t pixels=(size_t)s->hdr.color.width*s->hdr.color.height;if(s->normal)bytes+=pixels*8;if(s->motion)bytes+=pixels*8;if(s->ms_fbo)bytes+=pixels*s->ms_samples*(s->gbuffer?28:12);}return bytes;}
+
 void z_render3d_scene(const ZScene *s, const ZRenderView3D *v, int w, int h) {
     if (!s || !v || w <= 0 || h <= 0) return;
     if (w > 16384 || h > 16384) { Z_ERROR("Forward+ view exceeds supported dimensions"); return; }

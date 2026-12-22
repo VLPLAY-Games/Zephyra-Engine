@@ -40,6 +40,7 @@ struct Editor {
     bool settings_dirty = false, show_settings = false, focus_settings = false;
     int saves_view_slot = 1;
     bool run_after_build = false;
+    bool show_editor_settings=false,show_build=false;
     bool relaunch = false;   // restart into the project hub
 
     // Document
@@ -193,6 +194,17 @@ ZEntity ed_create_physics_box(const char *name, ZBodyType type);
 bool ed_open_graph(const std::string &path);
 bool ed_save_graph();
 bool ed_create_graph(const std::string &path);
+// Personal settings and build backend
+struct EditorPreferences {int jobs=0;float ui_scale=1,fly_speed=8;int autosave_seconds=120;bool dark=true;int shortcuts[11]={18,13,14,25,24,3,2,23,21,0,15};bool preview_grid=true;char library[512]="",build_cache[512]="",blender[512]="";};
+extern EditorPreferences editor_preferences;
+void editor_preferences_load();
+bool editor_preferences_save();
+int editor_build_jobs();
+void panel_editor_settings();
+void editor_preferences_tick();
+void panel_build();
+void build_shutdown();
+void build_cancel();
 // build (build.cpp)
 void ed_start_build(bool run);
 bool ed_is_selected(ZEntity e);
@@ -215,6 +227,8 @@ bool ed_save_settings();
 std::string ed_game_exe_name();     // file name of the built game, from the product name
 void panel_settings();
 void ed_flush_build_logs();     // call from the UI thread
+struct BuildOptions {std::string profile="Release",target="native";int jobs=0;bool dependency_only=false;};
+extern BuildOptions build_options;
 bool build_project(const std::string &start_scene_override, void (*log)(const char *line, void *user), void *user);
 void ed_generate_default_assets();
 void ed_tick(float dt);
@@ -231,7 +245,13 @@ void panel_scene_view();
 void panel_game_view();
 void panel_content();
 void panel_console();
-void panel_graph();
+void panel_graph(bool embedded=false);
+void actor_editor_open(const std::string&);
+void actor_editor_panel();
+void actor_editor_shutdown();
+bool actor_editor_focused();
+bool actor_editor_documents_clean();
+void actor_editor_guard_quit();
 void panel_animation();
 void panel_controller();
 void panel_profiler();
@@ -297,3 +317,5 @@ void panel_authoring_restore(const std::vector<unsigned char>&);
 void panel_authoring_open(const std::string&);
 
 void panel_authoring_smoke(int step);
+
+void actor_editor_smoke(int step);

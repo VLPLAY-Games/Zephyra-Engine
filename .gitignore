@@ -18,3 +18,7 @@ third_party/imgui/backends/*
 Library/
 __pycache__/
 *.pyc
+
+.zephyra-jobs.lock
+Library.before-move
+Library.next

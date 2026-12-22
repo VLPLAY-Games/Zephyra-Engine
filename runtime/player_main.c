@@ -4,6 +4,7 @@
 #include <stdio.h>
 
 #include "zephyra/zephyra.h"
+#include "debug_console.h"
 
 #ifndef ZG_START_SCENE
 #define ZG_START_SCENE "Assets/Scenes/Main.zscene"
@@ -31,6 +32,9 @@ int main(void) {
     z_window_set_vsync(win, st.vsync);
     if (!z_renderer_init()) return 1;
     z_audio_init();
+#ifndef NDEBUG
+    z_log_set_callback(debug_console_log,NULL);
+#endif
     zg_register_all();
 
     char save_dir[512];
@@ -67,6 +71,10 @@ int main(void) {
         z_window_new_frame(win);
         ZEvent ev;
         while (z_window_poll(win, &ev)) {
+            #ifndef NDEBUG
+            debug_console_event(&ev,&scene,&rt);
+            if(debug_console.open&&ev.type!=Z_EVENT_CLOSE)continue;
+            #endif
             if (ev.type == Z_EVENT_CLOSE) running = false;
             if (ev.type == Z_EVENT_KEY && ev.down && ev.key == Z_KEY_ESCAPE && (ev.mods & Z_MOD_SHIFT)) running = false;
             if (ev.type == Z_EVENT_KEY && ev.down && !ev.repeat && ev.key == Z_KEY_ENTER && (ev.mods & Z_MOD_ALT))
@@ -85,7 +93,16 @@ int main(void) {
         input_system.deadzone=actions.deadzone;
         if(modern_input) z_input_system_update(&input_system);
         z_input_map_update(&actions);
+#ifndef NDEBUG
+        ZInput blocked={0};const ZInput*normal=rt.input;ZInputMap*map=rt.actions;
+        bool capture_input=debug_console.open||debug_console.release_input;
+        if(capture_input){rt.input=&blocked;rt.actions=NULL;rt.mouse_down=false;rt.mouse_wheel=0;}
+        if(!debug_console.paused)z_runtime_update(&rt,dt);
+        rt.input=normal;rt.actions=map;
+        if(debug_console.release_input&&!debug_console.open){bool held=false;for(int key=0;key<Z_KEY_COUNT;key++)held|=normal->key_down[key];for(int button=0;button<Z_MOUSE_COUNT;button++)held|=normal->mouse_down[button];for(int action=0;action<actions.count;action++)held|=actions.actions[action].down;if(!held)debug_console.release_input=false;}
+#else
         z_runtime_update(&rt, dt);
+#endif
         if (rt.quit_requested) running = false;
         if(rt.resolution_w>0){z_window_resize(win,rt.resolution_w,rt.resolution_h);rt.resolution_w=rt.resolution_h=0;}
         if (rt.fullscreen_request >= 0) { z_window_set_fullscreen(win, rt.fullscreen_request != 0); rt.fullscreen_request = -1; }
@@ -107,6 +124,9 @@ int main(void) {
         z_rt_bind(NULL, w, h);
         Z_PROF("render") z_scene_render_cameras(&scene, w, h);
         z_ui_render(&scene, w, h);
+#ifndef NDEBUG
+        debug_console_draw(w,h,dt);
+#endif
         z_window_swap(win);
 
         if (st.fps_cap > 0) {   /* frame limiter on top of (or instead of) vsync */

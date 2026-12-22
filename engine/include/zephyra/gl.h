@@ -216,6 +216,8 @@ Z_GL_FUNCS(Z_GL_DECLARE)
 
 /* Loads all entry points through the given loader; returns false on failure. */
 typedef void *(*ZGLLoader)(const char *name);
+extern void (*g_glQueryCounter)(GLuint,GLenum);
+extern void (*g_glGetQueryObjectui64v)(GLuint,GLenum,uint64_t*);
 bool z_gl_load(ZGLLoader loader);
 
 #ifdef __cplusplus

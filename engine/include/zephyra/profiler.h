@@ -11,7 +11,7 @@ extern "C" {
 #define Z_PROF_MAX_SCOPES 96
 #define Z_PROF_HISTORY 180
 
-typedef struct ZProfScope { const char *name; double ms; int depth; int calls; } ZProfScope;
+typedef struct ZProfScope { const char *name; double ms; int depth; int calls; uint64_t thread; } ZProfScope;
 
 void z_prof_set_enabled(bool on);            /* off = near zero cost */
 bool z_prof_enabled(void);
@@ -26,7 +26,11 @@ ZProfScope z_prof_scope(int index);
 double z_prof_frame_ms(void);                /* wall time of the last frame */
 int  z_prof_history(float *out_ms, int max); /* oldest first; returns the count */
 
+#if defined(NDEBUG) && !defined(ZEPHYRA_EDITOR_DIAGNOSTICS)
+#define Z_PROF(name) for(int _zp=0;!_zp;_zp=1)
+#else
 #define Z_PROF(name) for (int _zp = (z_prof_begin(name), 0); !_zp; _zp = (z_prof_end(), 1))
+#endif
 
 #ifdef __cplusplus
 }

@@ -1,5 +1,6 @@
 #include "zephyra/render_graph.h"
 #include <string.h>
+#include "zephyra/diagnostics.h"
 void z_rg_init(ZRenderGraph *g) { memset(g, 0, sizeof *g); }
 int z_rg_resource(ZRenderGraph *g, const char *name, bool imported) {
     g->compiled = false;
@@ -60,6 +61,12 @@ bool z_rg_compile(ZRenderGraph *g) {
 }
 bool z_rg_execute(ZRenderGraph *g) {
     if (!g->compiled && !z_rg_compile(g)) return false;
-    for (int i = 0; i < g->pass_count; i++) { ZRGPass *p = &g->passes[g->order[i]]; p->execute(p->context); }
+#if !defined(NDEBUG) || defined(ZEPHYRA_EDITOR_DIAGNOSTICS)
+    bool debug=z_debug_capturing();if(debug)z_debug_graph_begin(g);
+    for (int i = 0; i < g->pass_count; i++) {int index=g->order[i]; ZRGPass *p = &g->passes[index];if(debug)z_debug_pass_begin(index); p->execute(p->context);if(debug)z_debug_pass_end(index); }
+    if(debug)z_debug_graph_end();
+#else
+    for(int i=0;i<g->pass_count;i++){ZRGPass*p=&g->passes[g->order[i]];p->execute(p->context);}
+#endif
     return true;
 }

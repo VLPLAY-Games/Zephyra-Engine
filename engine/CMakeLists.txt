@@ -7,6 +7,10 @@ file(GLOB RECAST_SOURCES CONFIGURE_DEPENDS
   ../third_party/recast/DetourCrowd/Source/*.cpp)
 add_library(zephyra STATIC
   src/core.c
+  src/value.c
+  src/diagnostics.cpp
+  src/commands.cpp
+  src/script_values.c
   src/assets.c
   src/gl.c
   src/platform_common.c
@@ -53,7 +57,7 @@ add_library(zephyra STATIC
   src/texture_stream.c
   src/post3d.c
   src/render3d.c
-  src/profiler.c
+  src/profiler.cpp
   src/pathfinding.c
   src/localization.c
   src/postfx.c
@@ -69,6 +73,9 @@ add_library(zephyra STATIC
   src/actor.cpp)
 
 target_include_directories(zephyra PUBLIC include)
+if(ZEPHYRA_BUILD_EDITOR)
+  target_compile_definitions(zephyra PUBLIC ZEPHYRA_EDITOR_DIAGNOSTICS)
+endif()
 target_include_directories(zephyra PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../third_party/stb)
 
 if(MSVC)
@@ -98,9 +105,9 @@ target_include_directories(zephyra PRIVATE ../third_party/harfbuzz/src
   ../third_party/sheenbidi/Headers ../third_party/unibreak)
 set_source_files_properties(../third_party/harfbuzz/src/harfbuzz.cc PROPERTIES
   COMPILE_DEFINITIONS "HB_NO_SUBSET;HB_NO_MT;HB_NO_MMAP;HB_NO_OPEN;HB_NO_SETLOCALE;HB_NO_GETENV")
-# HarfBuzz's amalgamated object generates large debug sections. Keep its normal
-# optimization/feature flags and omit only debug info; other engine sources keep it.
+# HarfBuzz keeps debug information in Debug. Other configurations omit only
+# its debug sections; optimization and feature flags are unchanged.
 if(NOT MSVC AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
-  set_property(SOURCE ../third_party/harfbuzz/src/harfbuzz.cc APPEND PROPERTY COMPILE_OPTIONS -g0)
+  set_property(SOURCE ../third_party/harfbuzz/src/harfbuzz.cc APPEND PROPERTY COMPILE_OPTIONS "$<$<CONFIG:Debug>:-g>" "$<$<NOT:$<CONFIG:Debug>>:-g0>")
 endif()
 set_source_files_properties(../third_party/sheenbidi/Source/SheenBidi.c PROPERTIES COMPILE_DEFINITIONS SB_CONFIG_UNITY)

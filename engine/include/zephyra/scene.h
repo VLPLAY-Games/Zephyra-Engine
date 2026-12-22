@@ -140,17 +140,22 @@ typedef struct ZCollider {
     bool one_way;       /* box only: solid only when approached from above (local +Y) */
 } ZCollider;
 
+#include "zephyra/value.h"
 #define Z_SCRIPT_MAX_VARS 16
 #define Z_SCRIPT_MAX_TEXTS 6
 
 /* Visual script attached to an entity; the graph lives in a .zgraph asset. */
 typedef struct ZScript {
     char graph[256];
+    ZValue values[Z_SCRIPT_MAX_VARS];
+    char value_names[Z_SCRIPT_MAX_VARS][32];
+    int value_count;
     float vars[Z_SCRIPT_MAX_VARS];  /* runtime instance variables */
     struct { char name[24]; char value[64]; } texts[Z_SCRIPT_MAX_TEXTS];   /* runtime text variables, created by name on first use */
     float arrays[4][32]; /* runtime, bounded numeric arrays */
     int exposed_count;
-    struct { char name[32]; float value; } exposed[Z_SCRIPT_MAX_VARS];
+    struct { char name[32]; float value; bool typed; ZValue data; } exposed[Z_SCRIPT_MAX_VARS];
+    bool initialized;
     bool started;
 } ZScript;
 

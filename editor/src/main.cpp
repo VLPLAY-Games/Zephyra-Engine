@@ -71,7 +71,8 @@ int main(int argc, char **argv) {
         std::error_code bec;
         fs::current_path(argv[2], bec);
         if (bec) { fprintf(stderr, "Cannot open project '%s'\n", argv[2]); return 1; }
-        std::string scene = argc > 3 ? argv[3] : "";
+        editor_preferences_load();std::string scene;
+        for(int i=3;i<argc;i++){std::string a=argv[i];if(a=="--dependencies")build_options.dependency_only=true;else if(a=="--debug")build_options.profile="Debug";else if(a=="--release")build_options.profile="Release";else if(a=="--jobs"&&i+1<argc){try{build_options.jobs=std::stoi(argv[++i]);}catch(...){return 2;}if(build_options.jobs<1||build_options.jobs>256)return 2;}else if(a=="--target"&&i+1<argc)build_options.target=argv[++i];else if(a.size()&&a[0]!='-')scene=a;else return 2;}
         return build_project(scene, [](const char *line, void *) { printf("%s\n", line); fflush(stdout); }, nullptr) ? 0 : 1;
     }
 
@@ -107,6 +108,7 @@ int main(int argc, char **argv) {
     imgui_platform_init(ed.window);
     ImGui_ImplOpenGL3_Init("#version 330 core");
 
+    editor_preferences_load();
     ed_init();
     if(getenv("ZEPHYRA_AUTOTEST")&&!strcmp(getenv("ZEPHYRA_AUTOTEST"),"assetimport"))show_asset_import=true;
     z_assets_load("Assets/.zassets");
@@ -389,6 +391,7 @@ int main(int argc, char **argv) {
                 ed.game_input.key_pressed[Z_KEY_E] = true;
             if (autotest && !strcmp(autotest, "play") && frame_no > 60 && frame_no < 140)
                 ed.game_input.key_down[Z_KEY_RIGHT] = true;
+            if(autotest&&!strcmp(autotest,"workspace")&&frame_no>=36&&frame_no<=39)actor_editor_smoke(frame_no-36);
             ed_tick(dt);
             ed_handle_shortcuts();
             ed_draw_menu_bar();
@@ -430,14 +433,19 @@ int main(int argc, char **argv) {
             panel_material();
             panel_animation();
             panel_authoring();
+            actor_editor_panel();
             panel_controller();
             panel_profiler();
             panel_timeline();
             panel_settings();
+            editor_preferences_tick();
+            panel_editor_settings();
+            panel_build();
             if (ed.show_demo)
                 ImGui::ShowDemoWindow(&ed.show_demo);
 
             ed_draw_status_bar(status_h);
+            actor_editor_guard_quit();
             ed_commit_if_idle();
             editor_scenes_sync();
         }
@@ -460,7 +468,7 @@ int main(int argc, char **argv) {
         if (autotest &&
             (!strcmp(autotest, "materials") || !strcmp(autotest, "post3d") || !strcmp(autotest, "optimization") ||
              !strcmp(autotest, "sprite2d") || !strcmp(autotest, "animation3d") || !strcmp(autotest, "aiaudio") ||
-             !strcmp(autotest, "runtimeui") || !strcmp(autotest, "assetimport") || !strcmp(autotest, "content") || !strcmp(autotest,"editing") || !strcmp(autotest,"leveltools") || !strcmp(autotest,"authoring")) &&
+             !strcmp(autotest, "runtimeui") || !strcmp(autotest, "assetimport") || !strcmp(autotest, "content") || !strcmp(autotest,"editing") || !strcmp(autotest,"leveltools") || !strcmp(autotest,"authoring") || !strcmp(autotest,"workspace")) &&
             frame_no == 90) {
             const char *path = getenv("ZEPHYRA_SMOKE_SCREENSHOT");
             if (path) {
@@ -478,6 +486,8 @@ int main(int argc, char **argv) {
 
     content_browser_shutdown();
     content_preview_shutdown();
+    build_shutdown();
+    actor_editor_shutdown();
     panel_authoring_shutdown();
     panel_material_shutdown();
     asset_import_shutdown();
@@ -489,6 +499,7 @@ int main(int argc, char **argv) {
     z_rt_destroy(&ed.game_rt);
     z_lighting_shutdown();
     z_postfx_shutdown();
+    z_debug_shutdown();
     z_render3d_shutdown();
     z_renderer_shutdown();
     z_assets_clear();

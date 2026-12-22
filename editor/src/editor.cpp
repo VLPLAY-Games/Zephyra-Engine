@@ -1656,6 +1656,8 @@ void ed_draw_menu_bar() {
             ImGui::EndMenu();
         }
         if (ImGui::BeginMenu("Build")) {
+            if(ImGui::MenuItem("Build Window..."))ed.show_build=true;
+            if(ImGui::MenuItem("Editor Settings..."))ed.show_editor_settings=true;
             if (ImGui::MenuItem("Build Game (generate C + compile)", nullptr, false, !ed.build_running)) ed_start_build(false);
             if (ImGui::MenuItem("Build and Run", nullptr, false, !ed.build_running)) ed_start_build(true);
             ImGui::Separator();
@@ -1680,6 +1682,8 @@ void ed_draw_menu_bar() {
             if (ImGui::MenuItem("Animator Controller", nullptr, &ed.show_ctrl)) ed.focus_ctrl = ed.show_ctrl;
             ImGui::MenuItem("Timeline", nullptr, &ed.show_timeline);
             ImGui::MenuItem("Profiler", nullptr, &ed.show_profiler);
+            ImGui::MenuItem("Editor Settings",nullptr,&ed.show_editor_settings);
+            ImGui::MenuItem("Build Window",nullptr,&ed.show_build);
             if (ImGui::MenuItem("Project Settings", nullptr, &ed.show_settings)) ed.focus_settings = ed.show_settings;
             ImGui::MenuItem("Statistics", nullptr, &ed.show_stats);
             ImGui::Separator();
@@ -1846,22 +1850,22 @@ void ed_draw_status_bar(float height) {
 
 void ed_handle_shortcuts() {
     ImGuiIO &io = ImGui::GetIO();
-    if (io.WantTextInput) return;
+    if (io.WantTextInput || actor_editor_focused()) return;
     bool ctrl = io.KeyCtrl, shift = io.KeyShift;
-    if (ctrl && ImGui::IsKeyPressed(ImGuiKey_S, false)) {
+    if (ctrl && ImGui::IsKeyPressed((ImGuiKey)(ImGuiKey_A+editor_preferences.shortcuts[0]), false)) {
         if (shift) { snprintf(g_save_as_buf, sizeof g_save_as_buf, "%s", ed.scene_path.c_str()); g_save_as_popup = true; }
         else ed_save_scene(ed.scene_path);
     }
-    if (ctrl && ImGui::IsKeyPressed(ImGuiKey_N, false)) { ed_stop(); ed_new_scene(); }
-    if (ctrl && ImGui::IsKeyPressed(ImGuiKey_O, false)) g_open_scene_popup = true;
-    if (ctrl && ImGui::IsKeyPressed(ImGuiKey_Z, true)) { if (shift) ed_redo(); else ed_undo(); }
-    if (ctrl && ImGui::IsKeyPressed(ImGuiKey_Y, true)) ed_redo();
-    if (ctrl && ImGui::IsKeyPressed(ImGuiKey_D, false)) ed_duplicate_selected();
-    if (ctrl && ImGui::IsKeyPressed(ImGuiKey_C, false)) ed_copy_selected();
-    if (ctrl && ImGui::IsKeyPressed(ImGuiKey_X, false)) ed_cut_selected();
-    if (ctrl && ImGui::IsKeyPressed(ImGuiKey_V, false)) ed_paste();
-    if (ctrl && ImGui::IsKeyPressed(ImGuiKey_A, false)) ed_select_all();
-    if (ctrl && ImGui::IsKeyPressed(ImGuiKey_P, false)) { if (ed.play == PlayState::Edit) ed_play(); else ed_stop(); }
+    if (ctrl && ImGui::IsKeyPressed((ImGuiKey)(ImGuiKey_A+editor_preferences.shortcuts[1]), false)) { ed_stop(); ed_new_scene(); }
+    if (ctrl && ImGui::IsKeyPressed((ImGuiKey)(ImGuiKey_A+editor_preferences.shortcuts[2]), false)) g_open_scene_popup = true;
+    if (ctrl && ImGui::IsKeyPressed((ImGuiKey)(ImGuiKey_A+editor_preferences.shortcuts[3]), true)) { if (shift) ed_redo(); else ed_undo(); }
+    if (ctrl && ImGui::IsKeyPressed((ImGuiKey)(ImGuiKey_A+editor_preferences.shortcuts[4]), true)) ed_redo();
+    if (ctrl && ImGui::IsKeyPressed((ImGuiKey)(ImGuiKey_A+editor_preferences.shortcuts[5]), false)) ed_duplicate_selected();
+    if (ctrl && ImGui::IsKeyPressed((ImGuiKey)(ImGuiKey_A+editor_preferences.shortcuts[6]), false)) ed_copy_selected();
+    if (ctrl && ImGui::IsKeyPressed((ImGuiKey)(ImGuiKey_A+editor_preferences.shortcuts[7]), false)) ed_cut_selected();
+    if (ctrl && ImGui::IsKeyPressed((ImGuiKey)(ImGuiKey_A+editor_preferences.shortcuts[8]), false)) ed_paste();
+    if (ctrl && ImGui::IsKeyPressed((ImGuiKey)(ImGuiKey_A+editor_preferences.shortcuts[9]), false)) ed_select_all();
+    if (ctrl && ImGui::IsKeyPressed((ImGuiKey)(ImGuiKey_A+editor_preferences.shortcuts[10]), false)) { if (ed.play == PlayState::Edit) ed_play(); else ed_stop(); }
     if (!ctrl && ImGui::IsKeyPressed(ImGuiKey_Delete, false)) ed_delete_selected();
     if (!ctrl && ImGui::IsKeyPressed(ImGuiKey_F2, false) && ed.selected) ed_begin_rename(ed.selected);
     if (!ctrl && !io.KeyAlt && !io.MouseDown[1]) {

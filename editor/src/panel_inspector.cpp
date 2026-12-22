@@ -1,5 +1,6 @@
 // Inspector panel: name/active, transform and component editors.
 #include "editor.h"
+#include "value_widget.h"
 #include "zephyra/nav_poly.h"
 
 #include <algorithm>
@@ -1522,6 +1523,15 @@ void panel_inspector() {
                 ImGui::EndPopup();
             }
             ImGui::EndTable();
+            ZGraph local{},resolved{};z_graph_init(&local,"");z_graph_init(&resolved,"");
+            if(sc.graph[0]&&z_graph_load(&local,sc.graph)&&z_graph_resolve(&local,&resolved))for(int i=0;i<resolved.var_count;i++){
+                ImGui::PushID(i);if(ImGui::TreeNode(resolved.vars[i].name)){
+                    ZValue value=resolved.vars[i].value;if(value.type==Z_VALUE_FLOAT)value.number[0]=resolved.vars[i].def;
+                    int override=-1;for(int j=0;j<sc.exposed_count;j++)if(!strcmp(sc.exposed[j].name,resolved.vars[i].name)){override=j;if(sc.exposed[j].typed)value=sc.exposed[j].data;else value.number[0]=sc.exposed[j].value;}
+                    int type=value.type;if(value_widget(value)){if(value.type!=type)Z_WARN("Instance variable type is defined by Actor class");else if(z_actor_value_override(&ed.scene,ed.selected,resolved.vars[i].name,&value))ed_mark_edited();}
+                    if(override>=0&&ImGui::Button("Reset to class default")){memmove(&sc.exposed[override],&sc.exposed[override+1],(--sc.exposed_count-override)*sizeof sc.exposed[0]);ed_mark_edited();}ImGui::TreePop();
+                }ImGui::PopID();
+            }z_graph_free(&local);z_graph_free(&resolved);
         }
     }
     if (remove_mesh) { d->mask &= ~Z_COMP_MESH; ed_mark_edited(); }
