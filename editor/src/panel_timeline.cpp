@@ -24,6 +24,9 @@ void record_key(const ZTrack &tr, ZKeyframe &k) {
     const ZEntityData *d = z_entity_get_const(&ed.scene, e);
     if (!d) return;
     switch (tr.type) {
+    case Z_TRACK_POSITION3: k.v[0] = d->transform.position.x; k.v[1] = d->transform.position.y; k.v[2] = d->transform.z; break;
+    case Z_TRACK_ROTATION3: k.v[0] = d->transform.rot_x; k.v[1] = d->transform.rot_y; k.v[2] = d->transform.rotation; break;
+    case Z_TRACK_SCALE3: k.v[0] = d->transform.scale.x; k.v[1] = d->transform.scale.y; k.v[2] = d->transform.scale_z; break;
     case Z_TRACK_POSITION: k.v[0] = d->transform.position.x; k.v[1] = d->transform.position.y; break;
     case Z_TRACK_ROTATION: k.v[0] = d->transform.rotation; break;
     case Z_TRACK_SCALE: k.v[0] = d->transform.scale.x; k.v[1] = d->transform.scale.y; break;
@@ -192,6 +195,7 @@ void panel_timeline() {
         k.time = roundf(time_at_mouse * 20.0f) / 20.0f;
         k.v[0] = tr.type == Z_TRACK_BURST ? 20.0f : tr.type == Z_TRACK_SOUND ? 1.0f : tr.type == Z_TRACK_SCALE ? 1.0f : 0.0f;
         if (tr.type == Z_TRACK_SCALE) k.v[1] = 1;
+        if (tr.type == Z_TRACK_SCALE3) k.v[0] = k.v[1] = k.v[2] = 1;
         if (tr.type == Z_TRACK_COLOR) k.v[0] = k.v[1] = k.v[2] = k.v[3] = 1;
         record_key(tr, k);
         int idx = z_timeline_add_key(&tr, &k);
@@ -253,6 +257,15 @@ void panel_timeline() {
             }
             ImGui::SetNextItemWidth(260);
             switch (tr.type) {
+            case Z_TRACK_CAMERA:
+                if(ImGui::InputText("Source camera",k.text,sizeof k.text)|ImGui::DragFloat("Blend-in seconds",k.v,.01f,0,30))mark();break;
+            case Z_TRACK_EVENT: case Z_TRACK_ANIM_PARAMETER:
+                if(ImGui::InputText("Event / parameter",k.text,sizeof k.text))mark();
+                if(ImGui::DragFloat("Value",k.v,.01f))mark();break;
+            case Z_TRACK_CAMERA_FOV: case Z_TRACK_LIGHT_INTENSITY:
+                if(ImGui::DragFloat("Value",k.v,.01f))mark();break;
+            case Z_TRACK_POSITION3: case Z_TRACK_ROTATION3: case Z_TRACK_SCALE3:
+                if (ImGui::DragFloat3("XYZ", k.v, 0.02f)) mark(); break;
             case Z_TRACK_POSITION: case Z_TRACK_SCALE: if (ImGui::DragFloat2("Value", k.v, 0.02f)) mark(); break;
             case Z_TRACK_ROTATION: if (ImGui::DragFloat("Degrees", &k.v[0], 0.5f)) mark(); break;
             case Z_TRACK_COLOR: if (ImGui::ColorEdit4("Color", k.v, ImGuiColorEditFlags_AlphaBar)) mark(); break;
@@ -267,6 +280,16 @@ void panel_timeline() {
                 if (tr.type == Z_TRACK_SOUND) { ImGui::SetNextItemWidth(260); if (ImGui::SliderFloat("Volume", &k.v[0], 0, 1)) mark(); }
                 break;
             }
+            }
+
+            if(!z_track_is_event(tr.type)&&ImGui::CollapsingHeader("Curve editor")){
+                static int channel=0;ImGui::SliderInt("Channel",&channel,0,3);
+                float lo=0,hi=1;for(int i=0;i<tr.key_count;i++){lo=std::min(lo,tr.keys[i].v[channel]);hi=std::max(hi,tr.keys[i].v[channel]);}float pad=(hi-lo)*.1f;lo-=pad;hi+=pad;
+                ImVec2 p=ImGui::GetCursorScreenPos(),sz(ImGui::GetContentRegionAvail().x,150);ImGui::InvisibleButton("Curve canvas",sz);auto*draw=ImGui::GetWindowDrawList();draw->AddRectFilled(p,ImVec2(p.x+sz.x,p.y+sz.y),IM_COL32(20,23,28,255));
+                auto screen=[&](float t,float v){return ImVec2(p.x+t/std::max(.01f,tl.duration)*sz.x,p.y+sz.y-(v-lo)/(hi-lo)*sz.y);};float v[4];ImVec2 prev{};for(int i=0;i<=256;i++){float time=tl.duration*i/256.f;if(z_timeline_sample(&tr,time,v)){auto pt=screen(time,v[channel]);if(i)draw->AddLine(prev,pt,IM_COL32(90,210,140,255),2);prev=pt;}}
+                for(int i=0;i<tr.key_count;i++){auto pt=screen(tr.keys[i].time,tr.keys[i].v[channel]);draw->AddCircleFilled(pt,5,i==ed.tl_key?IM_COL32(255,190,50,255):~0u);if(ImGui::IsItemHovered()&&ImGui::IsMouseClicked(0)&&hypotf(pt.x-ImGui::GetIO().MousePos.x,pt.y-ImGui::GetIO().MousePos.y)<10)ed.tl_key=i;}
+                if(ImGui::IsItemActive()&&ImGui::IsMouseDragging(0)&&ed.tl_key>=0){auto&key=tr.keys[ed.tl_key];key.time=z_clamp((ImGui::GetIO().MousePos.x-p.x)/sz.x*tl.duration,0,tl.duration);key.v[channel]=lo+(p.y+sz.y-ImGui::GetIO().MousePos.y)/sz.y*(hi-lo);mark();}
+                if(ImGui::IsItemDeactivatedAfterEdit()||ImGui::IsMouseReleased(0))z_timeline_sort_keys(&tr);
             }
             if (!z_track_is_event(tr.type) && ImGui::Button("Record current values")) { record_key(tr, k); mark(); }
             ImGui::SameLine();

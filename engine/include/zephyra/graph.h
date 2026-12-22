@@ -13,7 +13,7 @@
 extern "C" {
 #endif
 
-typedef enum ZPinType { Z_PIN_EXEC, Z_PIN_FLOAT, Z_PIN_BOOL } ZPinType;
+typedef enum ZPinType { Z_PIN_EXEC, Z_PIN_FLOAT, Z_PIN_BOOL, Z_PIN_INT } ZPinType;
 
 typedef enum ZNodeType {
     /* events */
@@ -57,6 +57,11 @@ typedef enum ZNodeType {
     ZN_GET_POS_Z, ZN_SET_POSITION3, ZN_TRANSLATE3, ZN_ROTATE3, ZN_SET_ROTATION3, ZN_SET_SCALE3, ZN_SET_MESH_COLOR,
     /* text variables */
     ZN_TEXT_SET, ZN_TEXT_FROM_UI, ZN_TEXT_TO_UI, ZN_TEXT_TO_SAVE, ZN_TEXT_FROM_SAVE, ZN_TEXT_EQUALS, ZN_TEXT_LENGTH,
+    ZN_EVENT_VALUE, ZN_TO_INT,
+    ZN_ARRAY_GET, ZN_ARRAY_SET, ZN_ARRAY_CLEAR, ZN_RENDER_SET, ZN_RENDER_GET, ZN_RENDER_SAVE, ZN_RENDER_LOAD, ZN_LUT_SET,
+    ZN_FILE_READ_PROJECT, ZN_FILE_READ_USER, ZN_FILE_WRITE_USER, ZN_SET_RESOLUTION,
+    ZN_FLOOR, ZN_CEIL, ZN_ATAN2, ZN_MOD,
+    ZN_CALL_PARENT,
     ZN_COUNT
 } ZNodeType;
 
@@ -95,6 +100,7 @@ typedef struct ZGraphVar { char name[32]; float def; } ZGraphVar;
 typedef struct ZGraph {
     char name[64];
     char path[256];
+    char parent[256]; /* project-relative graph class, empty for legacy graphs */
     ZGraphNode *nodes; int node_count, node_cap;
     ZGraphLink *links; int link_count, link_cap;
     ZGraphVar vars[Z_GRAPH_MAX_VARS]; int var_count;
@@ -120,6 +126,8 @@ int  z_graph_add_var(ZGraph *g, const char *name, float def);        /* index or
 
 bool z_graph_save(const ZGraph *g, const char *path);
 bool z_graph_load(ZGraph *g, const char *path);
+/* Resolves inheritance into an independent executable graph; output must be initialized. */
+bool z_graph_resolve(const ZGraph *local, ZGraph *out);
 
 /* Keys offered by key nodes. */
 int z_graph_key_count(void);

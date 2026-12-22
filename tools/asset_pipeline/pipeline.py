@@ -33,7 +33,7 @@ TYPES = {
     'texture': '.png .jpg .jpeg .bmp .tga .psd .hdr .ase .aseprite',
     'model': '.obj .gltf .glb .fbx .usd .usda .usdc .usdz',
     'audio': '.wav .ogg .mp3 .flac',
-    'scene': '.zscene', 'scene_set': '.zscenes', 'prefab': '.zprefab', 'material': '.zmat',
+    'scene': '.zscene', 'scene_set': '.zscenes', 'actor': '.zactor', 'prefab': '.zprefab', 'material': '.zmat',
     'shader': '.zshader .zshadergraph .glsl .vert .frag', 'script': '.zgraph',
     'animation': '.zanim .zanim3d .zctrl', 'font': '.ttf .otf .zfont',
     'localization': '.zloc', 'atlas': '.zatlas', 'skeleton': '.zskel2d', 'timeline': '.ztimeline',
@@ -42,7 +42,7 @@ TYPES = {
 EXTENSIONS = {ext: kind for kind, exts in TYPES.items() for ext in exts.split()}
 PROFILES = {'desktop': {'max_resolution': 2048}, 'switch': {'max_resolution': 1024},
             'mobile': {'max_resolution': 512}}
-TEXT_FORMATS = {'.zscatter','.zbrush','.zspline','.zscenes','.zscene','.zprefab','.zmat','.zshader','.zshadergraph','.zgraph','.zanim','.zanim3d',
+TEXT_FORMATS = {'.zactor','.zretarget','.zscatter','.zbrush','.zspline','.zscenes','.zscene','.zprefab','.zmat','.zshader','.zshadergraph','.zgraph','.zanim','.zanim3d',
                 '.zctrl','.zfont','.zloc','.zatlas','.zskel2d','.ztimeline','.zaudioevent','.zbt','.zinput','.zpipeline'}
 CANCEL = threading.Event()
 CANCEL_FILE = None
@@ -314,8 +314,8 @@ class Database:
                     continue  # Translations are arbitrary display text, never asset references.
                 field = values[0]
                 quoted = [a for a,b in tokens if a]
-                if ext in ('.zscene','.zprefab'):
-                    if field in ('entity','name','tag','scene','uiinput','uistyle','camrig','joint','meshanim'):
+                if ext in ('.zscene','.zprefab','.zactor'):
+                    if field in ('entity','name','tag','scene','uiinput','uistyle','camrig','camrig3','exposed','joint','meshanim'):
                         continue
                     if field == 'ui':
                         values = quoted[1:]  # text, font, image: only the last two are references.
@@ -325,7 +325,9 @@ class Database:
                         values = quoted[:2]
                 elif ext == '.zgraph':
                     # These graph node keys have ZP_AUDIO/ANIM/PREFAB/SCENE flags.
-                    if len(values)<3 or field!='node' or values[2] not in ('play_sound','play_music','play_animation','spawn_prefab','load_scene'):
+                    if field == 'parent':
+                        values = quoted[:1]
+                    elif len(values)<3 or field!='node' or values[2] not in ('play_sound','play_music','play_animation','spawn_prefab','load_scene','lut_set'):
                         continue
                     values = quoted[:1]
                 elif ext == '.zaudioevent' and field == 'clip':

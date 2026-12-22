@@ -287,3 +287,13 @@ const ZScene *editor_scenes_view();
 
 bool editor_scenes_documents_clean();
 void editor_scenes_content_changed(const std::string &from, const std::string &to);
+
+void panel_authoring();
+void panel_authoring_show();
+void panel_authoring_shutdown();
+std::vector<unsigned char> panel_authoring_capture();
+void panel_authoring_restore(const std::vector<unsigned char>&);
+
+void panel_authoring_open(const std::string&);
+
+void panel_authoring_smoke(int step);

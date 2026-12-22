@@ -23,11 +23,11 @@ def native_rewrite(text, ext, mapping):
         if not values or ext == '.zloc':
             out.append(line); continue
         field = values[0]
-        if field in ('name','var') or (ext in ('.zscene','.zprefab') and field in
-                ('entity','name','tag','scene','uiinput','uistyle','camrig','joint','meshanim')):
+        if field in ('name','var') or (ext in ('.zscene','.zprefab','.zactor') and field in
+                ('entity','name','tag','scene','uiinput','uistyle','camrig','camrig3','exposed','joint','meshanim')):
             out.append(line); continue
-        if ext == '.zgraph' and (len(values)<3 or field!='node' or values[2] not in
-                ('play_sound','play_music','play_animation','spawn_prefab','load_scene')):
+        if ext == '.zgraph' and field != 'parent' and (len(values)<3 or field!='node' or values[2] not in
+                ('play_sound','play_music','play_animation','spawn_prefab','load_scene','lut_set')):
             out.append(line); continue
         # Only known asset tokens. UI's first quoted token is display text.
         quoted_index = 0
@@ -38,7 +38,7 @@ def native_rewrite(text, ext, mapping):
             if quoted:
                 quoted_index += 1
             if ext == '.zgraph' and quoted_index > 1: return m.group(0)
-            if ext in ('.zscene','.zprefab'):
+            if ext in ('.zscene','.zprefab','.zactor'):
                 if field == 'ui' and quoted and quoted_index == 1: return m.group(0)
                 if field in ('spriteatlas','spriteskeleton') and quoted_index > 1: return m.group(0)
                 if field == 'ai' and quoted_index > 2: return m.group(0)
@@ -227,7 +227,7 @@ def create_asset(db, kind, destination, expected=None):
     root=db.root;dest=destination_path(db,destination)
     if (root/dest).exists() or (root/(dest+'.zmeta')).exists(): raise AssetError('Destination already exists')
     if EXTENSIONS.get(Path(dest).suffix.lower(),'data')!=kind: raise AssetError('Extension does not match the registered type')
-    formats={'texture':'.png','audio':'.wav','model':'.obj','localization':'.zloc','atlas':'.zatlas','skeleton':'.zskel2d',
+    formats={'actor':'.zactor','texture':'.png','audio':'.wav','model':'.obj','localization':'.zloc','atlas':'.zatlas','skeleton':'.zskel2d',
              'audio_event':'.zaudioevent','font':'.zfont','lut':'.cube','shader':'.glsl'}
     if kind in formats and Path(dest).suffix.lower()!=formats[kind]: raise AssetError('Default creator requires '+formats[kind])
     helper='Assets/GeneratedDefaults/' +uuid.uuid4().hex
@@ -247,6 +247,7 @@ def create_asset(db, kind, destination, expected=None):
     elif kind=='model': data='v -0.5 0 0\nv 0.5 0 0\nv 0 1 0\nf 1 2 3\n'
     elif kind=='localization': data='ZLOC 1\nlanguages en\n"hello" "Hello"\n'
     elif kind=='atlas': data='zatlas 1 1 1\ntexture "'+white()+'"\nregion "default" 0 0 1 1\n'
+    elif kind=='actor': data='ZSCENE 1\nscene \"Actor\"\nentity 1 0 1 \"Actor\"\nidentity 1 0\ntransform 0 0 0 1 1\nend\n'
     elif kind=='skeleton': data='zskel2d 1\ntexture "'+white()+'"\nbone "root" -1 0 0 0 1 1\nmesh "triangle" "-" 0 1 1 1 1\nv 0 0 0 0 0 1 0 0 0 0 0 0\nv 1 0 1 0 0 1 0 0 0 0 0 0\nv 0 1 0 1 0 1 0 0 0 0 0 0\ntri 0 1 2\n'
     elif kind=='audio_event':
         import os

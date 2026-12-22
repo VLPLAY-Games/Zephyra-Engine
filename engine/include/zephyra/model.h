@@ -27,6 +27,8 @@ typedef struct ZModelPart {
     int skin;                   /* -1 when not skinned */
     ZMeshRenderer mat;          /* factors of the glTF material (texture paths unused) */
     ZTexture *color_tex, *normal_tex;
+    unsigned char *color_image, *normal_image; /* encoded offline export sources, CPU load only */
+    size_t color_image_size, normal_image_size;
 } ZModelPart;
 
 typedef struct ZModelChannel { int node, path, linear; int count; float *times, *values; } ZModelChannel;   /* path: 0 translation, 1 rotation, 2 scale; linear: 0 STEP, 1 LINEAR, 2 CUBICSPLINE (triplet tangents/value) */

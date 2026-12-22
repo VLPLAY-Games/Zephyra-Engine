@@ -2,6 +2,7 @@
 #include "zephyra/ui_runtime.h"
 #include "zephyra/ai.h"
 #include "zephyra/script.h"
+#include "zephyra/runtime_settings.h"
 #include "zephyra/audio.h"
 #include "zephyra/animation.h"
 #include "zephyra/model.h"
@@ -194,6 +195,21 @@ void z_sapi_text_from_save(ZGraphCtx *c, const char *var, const char *key) {
 }
 float z_sapi_text_equals(ZGraphCtx *c, const char *var, const char *value) { char *v = text_var(c, var, false); return strcmp(v ? v : "", value) == 0 ? 1.0f : 0.0f; }
 float z_sapi_text_length(ZGraphCtx *c, const char *var) { char *v = text_var(c, var, false); return v ? (float)strlen(v) : 0.0f; }
+float z_sapi_integer(float v){return isfinite(v)?truncf(z_clamp(v,-16777216.f,16777216.f)):0;}
+static int array_index(float f,int max){return isfinite(f)&&f>=0&&f<max&&floorf(f)==f?(int)f:-1;}
+float z_sapi_array_get(ZGraphCtx*c,float a,float i){int x=array_index(a,4),y=array_index(i,32);return x>=0&&y>=0?c->script->arrays[x][y]:0;}
+void z_sapi_array_set(ZGraphCtx*c,float a,float i,float v){int x=array_index(a,4),y=array_index(i,32);if(x>=0&&y>=0&&isfinite(v))c->script->arrays[x][y]=v;}
+void z_sapi_array_clear(ZGraphCtx*c,float a){int x=array_index(a,4);if(x>=0)memset(c->script->arrays[x],0,sizeof c->script->arrays[x]);}
+void z_sapi_render_save(ZGraphCtx*c,const char*p){if(z_script_quality_save(c->scene,p))z_save_flush();}
+void z_sapi_render_load(ZGraphCtx*c,const char*p){z_script_quality_load(c->scene,p);}
+void z_sapi_render_set(ZGraphCtx*c,const char*k,float v){z_runtime_render_set(c->scene,k,v);}
+float z_sapi_render_get(ZGraphCtx*c,const char*k,float v){return z_runtime_render_get(c->scene,k,v);}
+void z_sapi_lut_set(ZGraphCtx*c,const char*p,float v){z_runtime_lut_set(c->scene,p,v);}
+void z_sapi_file_read_project(ZGraphCtx*c,const char*p,const char*v){char text[64];if(z_script_file_read(false,p,text,sizeof text))z_sapi_text_set(c,v,text);}
+void z_sapi_file_read_user(ZGraphCtx*c,const char*p,const char*v){char text[64];if(z_script_file_read(true,p,text,sizeof text))z_sapi_text_set(c,v,text);}
+void z_sapi_file_write_user(ZGraphCtx*c,const char*p,const char*v){char*t=text_var(c,v,false);if(t)z_script_file_write(p,t);}
+void z_sapi_set_resolution(ZGraphCtx*c,float w,float h){if(isfinite(w)&&isfinite(h)&&w>=320&&w<=7680&&h>=200&&h<=4320){c->rt->resolution_w=(int)w;c->rt->resolution_h=(int)h;z_save_set_float("__graphics.width",w);z_save_set_float("__graphics.height",h);}}
+
 void z_sapi_save_ui_text(ZGraphCtx *c, const char *target, const char *key) {
     const ZEntityData *d = z_entity_get_const(c->scene, target[0] ? find_by_name(c->scene, target) : c->self);
     if (d && (d->mask & Z_COMP_UI)) z_save_set_string(key, d->ui.text);
@@ -372,6 +388,14 @@ static float eval_out(Interp *I, const ZGraphNode *n, int pin, int depth) {
     case ZN_KEY_DOWN: return z_sapi_key_down(c, n->ivalue);
     case ZN_GET_UI_VALUE: return z_sapi_get_ui_value(c, n->text);
     case ZN_TEXT_EQUALS: return z_sapi_text_equals(c, n->text, n->text2);
+    case ZN_EVENT_VALUE: return c->event_value;
+    case ZN_TO_INT: return z_sapi_integer(IN(0));
+    case ZN_ARRAY_GET: return z_sapi_array_get(c,IN(0),IN(1));
+    case ZN_RENDER_GET: return z_sapi_render_get(c,n->text,IN(0));
+    case ZN_FLOOR: return floorf(IN(0));
+    case ZN_CEIL: return ceilf(IN(0));
+    case ZN_ATAN2: return atan2f(IN(0),IN(1));
+    case ZN_MOD: {float b=IN(1);return b!=0?fmodf(IN(0),b):0;}
     case ZN_TEXT_LENGTH: return z_sapi_text_length(c, n->text);
     case ZN_ACTION_VALUE: return z_sapi_action_value(c, n->text);
     case ZN_ACTION_DOWN: return z_sapi_action_down(c, n->text);
@@ -427,6 +451,16 @@ static void exec_node(Interp *I, int id, int depth) {
         run_from(I, n, 1, depth);
         return;
     }
+    case ZN_ARRAY_SET: z_sapi_array_set(c,IN(1),IN(2),IN(3)); break;
+    case ZN_ARRAY_CLEAR: z_sapi_array_clear(c,IN(1)); break;
+    case ZN_RENDER_SAVE: z_sapi_render_save(c,n->text);break;
+    case ZN_RENDER_LOAD: z_sapi_render_load(c,n->text);break;
+    case ZN_RENDER_SET: z_sapi_render_set(c,n->text,IN(1)); break;
+    case ZN_LUT_SET: z_sapi_lut_set(c,n->text,IN(1)); break;
+    case ZN_FILE_READ_PROJECT: z_sapi_file_read_project(c,n->text,n->text2);break;
+    case ZN_FILE_READ_USER: z_sapi_file_read_user(c,n->text,n->text2);break;
+    case ZN_FILE_WRITE_USER: z_sapi_file_write_user(c,n->text,n->text2);break;
+    case ZN_SET_RESOLUTION: z_sapi_set_resolution(c,IN(1),IN(2));break;
     case ZN_TEXT_SET: z_sapi_text_set(c, n->text, n->text2); break;
     case ZN_TEXT_FROM_UI: z_sapi_text_from_ui(c, n->text, n->text2); break;
     case ZN_TEXT_TO_UI: z_sapi_text_to_ui(c, n->text, n->text2); break;
@@ -563,7 +597,9 @@ static const ZGraph *find_graph(const char *path) {
     CacheEntry *e = z_alloc(sizeof *e);
     snprintf(e->path, sizeof e->path, "%s", path);
     z_graph_init(&e->graph, "");
-    e->ok = z_graph_load(&e->graph, path);
+    ZGraph local;z_graph_init(&local,"");
+    e->ok = z_graph_load(&local, path) && z_graph_resolve(&local,&e->graph);
+    z_graph_free(&local);
     g_cache[g_cache_count++] = e;
     return e->ok ? &e->graph : NULL;
 }
@@ -593,12 +629,22 @@ static void dispatch(ZRuntime *rt, ZEntity e, Event ev, ZEntity other, int key) 
     if (ev == EV_TIMER) interpret_timer(g, &c, key); else interpret(g, &c, ev, key);
 }
 
+static void timeline_named(ZScene*s,ZEntity e,const char*name,float value,void*user){
+    ZRuntime*rt=user;ZEntityData*d=z_entity_get(s,e);if(!d||!(d->mask&Z_COMP_SCRIPT))return;
+    ZGraphCtx c={rt,s,e,Z_NULL_ENTITY,&d->script,rt->dt,rt->time,value};
+    const ZScriptVTable*vt=find_compiled(d->script.graph);if(vt&&vt->on_named){vt->on_named(&c,name);return;}
+    const ZGraph*g=find_graph(d->script.graph);if(!g)return;
+    Interp interpreter={0};interpreter.g=g;interpreter.c=&c;
+    for(int i=0;i<g->node_count;i++)if(g->nodes[i].type==ZN_FUNCTION&&!strcmp(g->nodes[i].text,name))run_from(&interpreter,&g->nodes[i],0,0);
+}
 static void init_script(ZRuntime *rt, ZEntityData *d) {
-    memset(d->script.vars, 0, sizeof d->script.vars);
-    const ZScriptVTable *vt = find_compiled(d->script.graph);
-    if (vt) { if (vt->init) vt->init(&d->script); return; }
-    const ZGraph *g = find_graph(d->script.graph);
-    if (g) for (int i = 0; i < g->var_count; i++) d->script.vars[i] = g->vars[i].def;
+    memset(d->script.vars,0,sizeof d->script.vars);
+    memset(d->script.arrays,0,sizeof d->script.arrays);
+    const ZScriptVTable *vt=find_compiled(d->script.graph);
+    const ZGraph *g=find_graph(d->script.graph);
+    if(vt&&vt->init)vt->init(&d->script);
+    else if(g)for(int i=0;i<g->var_count;i++)d->script.vars[i]=g->vars[i].def;
+    if(g)for(int i=0;i<d->script.exposed_count&&i<Z_SCRIPT_MAX_VARS;i++)for(int j=0;j<g->var_count;j++)if(!strcmp(d->script.exposed[i].name,g->vars[j].name))d->script.vars[j]=d->script.exposed[i].value;
     (void)rt;
 }
 
@@ -752,7 +798,7 @@ void z_runtime_update(ZRuntime *rt, float dt) {
     }
     run_timers(rt, dt);
     z_cameras_update(s, dt, rt->view_h > 0 ? (float)rt->view_w / (float)rt->view_h : 16.0f / 9.0f);
-    Z_PROF("timelines") z_timelines_update(s, dt);
+    Z_PROF("timelines") z_timelines_update_events(s, dt,timeline_named,rt);
     flush_destroys(rt);
     Z_PROF("AI") z_ai_runtime_update(rt->ai,s,dt,rt->time);
     Z_PROF("animation") { z_animators_update(s, dt); z_models_update(s, dt); }

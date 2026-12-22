@@ -4,13 +4,17 @@
 
 #include "zephyra/audio.h"
 #include "zephyra/particles.h"
+#include "zephyra/animation3d.h"
+static ZTimelineEventHook event_hook;
+static void *event_user;
+void z_timeline_set_event_hook(ZTimelineEventHook hook,void *user){event_hook=hook;event_user=user;}
 
 const char *z_track_type_name(int t) {
-    static const char *names[] = {"Position", "Rotation", "Scale", "Color", "Active", "Play Sound", "Particle Burst", "Play Animation"};
+    static const char *names[] = {"Position", "Rotation", "Scale", "Color", "Active", "Play Sound", "Particle Burst", "Play Animation", "Position 3D", "Rotation 3D", "Scale 3D", "Camera FOV", "Light Intensity", "Animator Parameter", "Event", "Camera Blend"};
     return t >= 0 && t < Z_TRACK_TYPE_COUNT ? names[t] : "?";
 }
 
-bool z_track_is_event(int t) { return t == Z_TRACK_SOUND || t == Z_TRACK_BURST || t == Z_TRACK_ANIMATION; }
+bool z_track_is_event(int t) { return t == Z_TRACK_SOUND || t == Z_TRACK_BURST || t == Z_TRACK_ANIMATION || t == Z_TRACK_EVENT; }
 
 void z_timeline_init(ZTimeline *t) {
     memset(t, 0, sizeof *t);
@@ -159,6 +163,10 @@ static void sample(const ZTrack *tr, float time, float out[4]) {
     }
 }
 
+bool z_timeline_sample(const ZTrack *tr,float time,float out[4]) {
+    if(!tr||!out||tr->key_count<1||tr->key_count>Z_TL_MAX_KEYS||!isfinite(time))return false;
+    sample(tr,time,out);return true;
+}
 void z_timeline_apply(ZScene *scene, const ZTimeline *tl, ZEntity self, float prev, float time, bool fire) {
     for (int i = 0; i < tl->track_count; i++) {
         const ZTrack *tr = &tl->tracks[i];
@@ -170,7 +178,8 @@ void z_timeline_apply(ZScene *scene, const ZTimeline *tl, ZEntity self, float pr
             for (int k = 0; k < tr->key_count; k++) {
                 const ZKeyframe *kf = &tr->keys[k];
                 if (!(kf->time > prev && kf->time <= time)) continue;
-                if (tr->type == Z_TRACK_SOUND) z_audio_play(z_audio_clip_get(kf->text), kf->v[0] > 0 ? kf->v[0] : 1.0f, 1.0f, false);
+                if (tr->type == Z_TRACK_EVENT) { if(event_hook)event_hook(scene,e,kf->text,kf->v[0],event_user); }
+                else if (tr->type == Z_TRACK_SOUND) z_audio_play(z_audio_clip_get(kf->text), kf->v[0] > 0 ? kf->v[0] : 1.0f, 1.0f, false);
                 else if (tr->type == Z_TRACK_BURST) z_particles_burst(scene, e, (int)kf->v[0]);
                 else if (tr->type == Z_TRACK_ANIMATION) {
                     if (!(d->mask & Z_COMP_ANIMATOR)) z_entity_add_animator(d);
@@ -181,9 +190,19 @@ void z_timeline_apply(ZScene *scene, const ZTimeline *tl, ZEntity self, float pr
             continue;
         }
         if (!tr->key_count) continue;
+        if(tr->type==Z_TRACK_CAMERA){int key=0;for(int k=1;k<tr->key_count;k++)if(tr->keys[k].time<=time)key=k;const ZKeyframe*b=&tr->keys[key],*a=&tr->keys[key?key-1:key];float t=b->v[0]>0?z_clamp((time-b->time)/b->v[0],0,1):1;z_camera_blend(scene,e,find_target(scene,a->text,self),find_target(scene,b->text,self),t);continue;}
         float v[4];
         sample(tr, time, v);
         switch (tr->type) {
+        case Z_TRACK_CAMERA_FOV: if(d->mask&Z_COMP_CAMERA)d->camera.fov=z_clamp(v[0],5,170); break;
+        case Z_TRACK_LIGHT_INTENSITY: if(d->mask&Z_COMP_LIGHT)d->light.intensity=fmaxf(0,v[0]); break;
+        case Z_TRACK_ANIM_PARAMETER: z_anim3d_set_parameter(scene,e,tr->keys[0].text,v[0]); break;
+        case Z_TRACK_POSITION3:
+            d->transform.position = z_v2(v[0], v[1]); d->transform.z = v[2]; break;
+        case Z_TRACK_ROTATION3:
+            d->transform.rot_x = v[0]; d->transform.rot_y = v[1]; d->transform.rotation = v[2]; break;
+        case Z_TRACK_SCALE3:
+            d->transform.scale = z_v2(v[0], v[1]); d->transform.scale_z = v[2]; break;
         case Z_TRACK_POSITION: d->transform.position = z_v2(v[0], v[1]); break;
         case Z_TRACK_ROTATION: d->transform.rotation = v[0]; break;
         case Z_TRACK_SCALE: d->transform.scale = z_v2(v[0], v[1]); break;
@@ -220,4 +239,9 @@ void z_timelines_update(ZScene *scene, float dt) {
         }
         d = &scene->slots[i];   /* events may have changed the slot array */
     }
+}
+
+void z_timelines_update_events(ZScene *scene,float dt,ZTimelineEventHook hook,void *user){
+    ZTimelineEventHook previous=event_hook;void *data=event_user;event_hook=hook;event_user=user;
+    z_timelines_update(scene,dt);event_hook=previous;event_user=data;
 }

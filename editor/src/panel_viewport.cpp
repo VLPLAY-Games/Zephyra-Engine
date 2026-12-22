@@ -373,6 +373,7 @@ void panel_scene_view() {
 
     ImVec2 avail = ImGui::GetContentRegionAvail();
     int w = (int)avail.x, h = (int)avail.y;
+    if(ed.play!=PlayState::Edit&&ed.rt.resolution_w>0){w=ed.rt.resolution_w;h=ed.rt.resolution_h;}
     if (w < 8 || h < 8) { ImGui::End(); return; }
 
     render_scene_target(w, h);
@@ -544,6 +545,7 @@ void panel_game_view() {
 
     ImVec2 avail = ImGui::GetContentRegionAvail();
     int w = (int)avail.x, h = (int)avail.y;
+    if(ed.play!=PlayState::Edit&&ed.rt.resolution_w>0){w=ed.rt.resolution_w;h=ed.rt.resolution_h;}
     if (w < 8 || h < 8) { ImGui::End(); return; }
 
     z_rt_set_depth(&ed.game_rt, true);

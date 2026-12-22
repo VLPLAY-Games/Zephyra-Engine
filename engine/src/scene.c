@@ -7,6 +7,7 @@
 #include "zephyra/animation3d.h"
 #include "zephyra/tilemap.h"
 #include "zephyra/particles.h"
+#include "zephyra/physics3d.h"
 
 #include <stdarg.h>
 #include <stdio.h>
@@ -753,6 +754,8 @@ static void write_comps(Out *o, const ZEntityData *d, uint32_t only) {
     if ((d->mask & Z_COMP_CAMERA) && (!only || only == Z_COMP_CAMERA)) {
         const ZCamera *c = &d->camera;
         out_printf(o, "camera %g %g %g %g %g %d\n", c->ortho_size, c->clear_color.r, c->clear_color.g, c->clear_color.b, c->clear_color.a, c->primary);
+        if(c->look_at[0] || c->follow_z || c->look_speed || c->collision_radius)
+            out_printf(o,"camrig3 %g %g %g \"%s\"\n",c->follow_z,c->look_speed,c->collision_radius,c->look_at);
         if (c->perspective) out_printf(o, "cam3d %g %g %g\n", c->fov, c->near_clip, c->far_clip);
         if (c->fx.enabled || c->fx.bloom)
             out_printf(o, "postfx %d %d %g %g %g %g %g %g %g %g %g %g %g %g %g\n", c->fx.enabled, c->fx.bloom, c->fx.bloom_threshold, c->fx.bloom_intensity,
@@ -897,7 +900,10 @@ static void write_comps(Out *o, const ZEntityData *d, uint32_t only) {
     if ((d->mask & Z_COMP_AUDIO) && (!only || only==Z_COMP_AUDIO)) out_printf(o, "audioadvanced %d %d\n", d->audio.streaming, d->audio.hrtf);
     if ((d->mask & Z_COMP_ANIMATOR) && (!only || only == Z_COMP_ANIMATOR))
         out_printf(o, "animator %g %d \"%s\" \"%s\"\n", d->animator.speed, d->animator.playing, d->animator.clip, d->animator.controller);
-    if ((d->mask & Z_COMP_SCRIPT) && (!only || only == Z_COMP_SCRIPT)) out_printf(o, "script \"%s\"\n", d->script.graph);
+    if ((d->mask & Z_COMP_SCRIPT) && (!only || only == Z_COMP_SCRIPT)) {
+        out_printf(o,"script \"%s\"\n",d->script.graph);
+        for(int i=0;i<d->script.exposed_count&&i<Z_SCRIPT_MAX_VARS;i++)out_printf(o,"exposed \"%s\" %g\n",d->script.exposed[i].name,d->script.exposed[i].value);
+    }
 }
 
 static void write_entity(Out *o, const ZScene *s, ZEntity e, int parent_id, int *next_id) {
@@ -1264,6 +1270,9 @@ bool z_scene_prepare_text_budget(ZScene *s, char *text, size_t budget) {
                 sscanf(line + 7, "%d %d %f %f %f %f %f %f %f %f %f %f %f %f %f", &en, &bl, &f->bloom_threshold, &f->bloom_intensity, &f->vignette,
                        &f->saturation, &f->contrast, &f->brightness, &f->tint.r, &f->tint.g, &f->tint.b, &f->tint.a, &f->scanlines, &f->aberration, &f->pixelate);
                 f->enabled = en != 0; f->bloom = bl != 0;
+            } else if (strncmp(line, "camrig3 ", 8) == 0) {
+                sscanf(line+8,"%f %f %f",&d->camera.follow_z,&d->camera.look_speed,&d->camera.collision_radius);
+                const char *q=strchr(line,'"');if(q)sscanf(q,"\"%63[^\"]\"",d->camera.look_at);
             } else if (strncmp(line, "cam3d ", 6) == 0) {
                 d->camera.perspective = true;
                 sscanf(line + 6, "%f %f %f", &d->camera.fov, &d->camera.near_clip, &d->camera.far_clip);
@@ -1340,6 +1349,8 @@ bool z_scene_prepare_text_budget(ZScene *s, char *text, size_t budget) {
                 d->animator.playing = pl != 0;
                 read_quoted_n(line, 0, d->animator.clip, sizeof d->animator.clip);
                 read_quoted_n(line, 1, d->animator.controller, sizeof d->animator.controller);
+            } else if (strncmp(line,"exposed ",8)==0) {
+                if(d->script.exposed_count<Z_SCRIPT_MAX_VARS){int i=d->script.exposed_count;float v;char name[32];if(sscanf(line+8,"\"%31[^\"]\" %f",name,&v)==2&&isfinite(v)){snprintf(d->script.exposed[i].name,32,"%s",name);d->script.exposed[i].value=v;d->script.exposed_count++;}}
             } else if (strncmp(line, "script ", 7) == 0) {
                 d->mask |= Z_COMP_SCRIPT;
                 d->script.graph[0] = 0;
@@ -1470,6 +1481,15 @@ void z_camera_shake(ZScene *s, ZEntity cam, float amount) {
     if (d && (d->mask & Z_COMP_CAMERA)) d->camera.trauma = z_clamp(d->camera.trauma + amount, 0, 1);
 }
 
+bool z_camera_blend(ZScene*s,ZEntity output,ZEntity from,ZEntity to,float t){
+    ZEntityData*out=z_entity_get(s,output);const ZEntityData*a=z_entity_get_const(s,from),*b=z_entity_get_const(s,to);
+    if(!out||!a||!b||!(out->mask&Z_COMP_CAMERA)||!(a->mask&Z_COMP_CAMERA)||!(b->mask&Z_COMP_CAMERA)||!isfinite(t))return false;
+    t=z_clamp(t,0,1);ZVec3 ap,ar,as,bp,br,bs;z_mat4_decompose(z_entity_world_matrix(s,from),&ap,&ar,&as);z_mat4_decompose(z_entity_world_matrix(s,to),&bp,&br,&bs);
+    ZVec3 pos=z_v3_add(ap,z_v3_mul(z_v3_sub(bp,ap),t)),rot=z_v3(ar.x+remainderf(br.x-ar.x,360)*t,ar.y+remainderf(br.y-ar.y,360)*t,ar.z+remainderf(br.z-ar.z,360)*t);
+    ZMat4 world=z_mat4_trs3(pos,rot,z_v3(1,1,1));if(out->parent)world=z_mat4_mul(z_mat4_inverse_affine(z_entity_world_matrix(s,out->parent)),world);
+    ZVec3 local,angles,scale;z_mat4_decompose(world,&local,&angles,&scale);out->transform.position=z_v2(local.x,local.y);out->transform.z=local.z;out->transform.rot_x=angles.x;out->transform.rot_y=angles.y;out->transform.rotation=angles.z;
+    out->camera.fov=z_lerp(a->camera.fov,b->camera.fov,t);out->camera.ortho_size=z_lerp(a->camera.ortho_size,b->camera.ortho_size,t);out->camera.near_clip=z_lerp(a->camera.near_clip,b->camera.near_clip,t);out->camera.far_clip=z_lerp(a->camera.far_clip,b->camera.far_clip,t);out->camera.perspective=t<.5f?a->camera.perspective:b->camera.perspective;return true;
+}
 void z_cameras_update(ZScene *s, float dt, float aspect) {
     for (int i = 0; i < s->count; i++) {
         ZEntityData *d = &s->slots[i];
@@ -1479,6 +1499,25 @@ void z_cameras_update(ZScene *s, float dt, float aspect) {
         ZMat4 m = z_entity_world_matrix(s, e);
         ZVec2 pos = z_v2(m.m[12], m.m[13]);
 
+        if(c->perspective){
+            ZVec3 world=z_v3(m.m[12],m.m[13],m.m[14]);
+            ZEntity target=c->follow[0]?find_named(s,c->follow):Z_NULL_ENTITY;
+            if(target){ZMat4 tm=z_entity_world_matrix(s,target);ZVec3 aim=z_v3(tm.m[12],tm.m[13],tm.m[14]);
+                ZVec3 desired=z_v3(aim.x+c->follow_offset.x,aim.y+c->follow_offset.y,aim.z+c->follow_z);
+                ZVec3 delta=z_v3_sub(desired,aim);float len=z_v3_len(delta);ZRayHit3D hit;
+                if(c->collision_radius>0&&len>1e-5f&&z_physics3d_raycast(s,aim,z_v3_mul(delta,1/len),len,~0u,target,&hit))desired=z_v3_add(aim,z_v3_mul(delta,fmaxf(0,hit.distance-c->collision_radius)/len));
+                float k=c->follow_speed>0?1-expf(-c->follow_speed*fmaxf(0,dt)):1;world=z_v3_add(world,z_v3_mul(z_v3_sub(desired,world),k));
+                ZMat4 parent=z_mat4_identity();if(d->parent)parent=z_entity_world_matrix(s,d->parent);ZVec3 local=z_mat4_point3(z_mat4_inverse_affine(parent),world);
+                d->transform.position=z_v2(local.x,local.y);d->transform.z=local.z;
+            }
+            ZEntity look=c->look_at[0]?find_named(s,c->look_at):Z_NULL_ENTITY;
+            if(look){ZMat4 tm=z_entity_world_matrix(s,look);ZVec3 dir=z_v3_sub(z_v3(tm.m[12],tm.m[13],tm.m[14]),world);if(z_v3_len(dir)>1e-5f){
+                float yaw=atan2f(-dir.x,-dir.z)/Z_DEG2RAD,pitch=atan2f(dir.y,sqrtf(dir.x*dir.x+dir.z*dir.z))/Z_DEG2RAD;
+                float k=c->look_speed>0?1-expf(-c->look_speed*fmaxf(0,dt)):1;
+                d->transform.rot_y+=remainderf(yaw-d->transform.rot_y,360)*k;d->transform.rot_x+=remainderf(pitch-d->transform.rot_x,360)*k;
+            }}
+            continue;
+        }
         if (c->zoom_target > 0.01f) {
             float k = c->zoom_speed > 0 ? 1.0f - expf(-c->zoom_speed * dt) : 1.0f;
             c->ortho_size += (c->zoom_target - c->ortho_size) * k;

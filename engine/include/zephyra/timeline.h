@@ -20,6 +20,11 @@ typedef enum ZTrackType {
     Z_TRACK_SOUND,      /* event: plays clip `text` */
     Z_TRACK_BURST,      /* event: emits v0 particles from the target emitter */
     Z_TRACK_ANIMATION,  /* event: plays animation clip `text` on the target */
+    Z_TRACK_POSITION3, /* xyz local position */
+    Z_TRACK_ROTATION3, /* xyz Euler degrees */
+    Z_TRACK_SCALE3,    /* xyz local scale */
+    Z_TRACK_CAMERA_FOV, Z_TRACK_LIGHT_INTENSITY, Z_TRACK_ANIM_PARAMETER,
+    Z_TRACK_EVENT, Z_TRACK_CAMERA,
     Z_TRACK_TYPE_COUNT
 } ZTrackType;
 
@@ -62,10 +67,15 @@ void z_timeline_cache_clear(void);
 
 /* Samples value tracks at `time` and fires event keys in (prev_time, time]. `self` is the target of
  * tracks without a name. Pass fire_events = false when scrubbing in an editor. */
+typedef void (*ZTimelineEventHook)(ZScene *, ZEntity, const char *, float, void *);
+void z_timeline_set_event_hook(ZTimelineEventHook hook, void *user);
+/* Public sampler shared by the curve editor and runtime. */
+bool z_timeline_sample(const ZTrack *track, float time, float out[4]);
 void z_timeline_apply(ZScene *scene, const ZTimeline *t, ZEntity self, float prev_time, float time, bool fire_events);
 
 /* Advances every playing timeline component. */
 void z_timelines_update(ZScene *scene, float dt);
+void z_timelines_update_events(ZScene *scene,float dt,ZTimelineEventHook hook,void *user);
 
 #ifdef __cplusplus
 }

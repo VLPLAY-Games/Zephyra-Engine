@@ -77,6 +77,7 @@ bool build_project(const std::string &start_override, LogFn log, void *user) {
         snprintf(g.path,sizeof g.path,"%s",path.c_str());
         std::string id = identifier_for(path);
         char *code = z_graph_to_c(&g, id.c_str());
+        if(!code){z_graph_free(&g);log(("Invalid graph inheritance: "+path).c_str(),user);return false;}
         z_write_file((gen / (id + ".c")).string().c_str(), code, strlen(code));
         z_free(code);
         z_graph_free(&g);

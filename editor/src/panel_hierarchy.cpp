@@ -191,6 +191,7 @@ void panel_hierarchy() {
         if (n) ed_select(n);
         g_prefab_drop.clear();
     }
+    if(g_move.valid&&z_actor_inherited(&ed.scene,g_move.src,0)){Z_WARN("Inherited Actor hierarchy: edit the base class");g_move.valid=false;}
     if (g_move.valid && z_entity_set_parent(&ed.scene, g_move.src, g_move.parent, g_move.before, true)) ed_mark_edited();
 
     if (g_open_rename) { ImGui::OpenPopup("##rename"); g_open_rename = false; }

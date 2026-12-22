@@ -311,6 +311,7 @@ void create_menu() {
                                        {"Localization", "localization", "NewStrings.zloc"},
                                        {"Sprite Atlas", "atlas", "NewAtlas.zatlas"},
                                        {"Skeleton 2D", "skeleton", "NewSkeleton.zskel2d"},
+                                       {"Actor Class", "actor", "NewActor.zactor"},
                                        {"Audio Event", "audio_event", "NewEvent.zaudioevent"},
                                        {"Font (from imported face)", "font", "NewFont.zfont"},
                                        {"LUT (identity)", "lut", "NewLUT.cube"},
@@ -710,6 +711,7 @@ void panel_content() {
         if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(0)) {
             if (it.dir)
                 ed.content_dir = gp;
+            else if(extension==".zactor"||extension==".zanim3d"||extension==".zskel2d")panel_authoring_open(gp);
             else if (icon == Icon::Scene) {
                 ed_stop();
                 ed_open_scene(gp);

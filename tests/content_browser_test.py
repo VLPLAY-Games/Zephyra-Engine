@@ -41,6 +41,18 @@ class Content(unittest.TestCase):
         with self.assertRaises(p.AssetError): self.op('history-undo',revision)
         self.assertEqual(target.read_text(),'original')
 
+    def test_actor_and_graph_parent_follow_moves(self):
+        self.file('Assets/Base/base.zgraph','ZGRAPH 1\nname "Base"\n')
+        self.file('Assets/Base/base.zactor','ZSCENE 1\nscene "Base"\nentity 1 0 1 "Base"\nidentity 1 0\ntransform 0 0 0 1 1\nend\n')
+        self.file('Assets/child.zgraph','ZGRAPH 1\nparent "Assets/Base/base.zgraph"\n')
+        self.file('Assets/child.zactor','ZSCENE 1\nprefab "Assets/Base/base.zactor"\nscript "Assets/child.zgraph"\n')
+        db=self.db()
+        self.assertEqual(db.entries['Assets/child.zactor']['type'],'actor')
+        self.assertIn('Assets/Base/base.zgraph',db.entries['Assets/child.zgraph']['dependencies'])
+        self.op('move','Assets/Base','Assets/Renamed')
+        self.assertIn('Assets/Renamed/base.zgraph',(self.root/'Assets/child.zgraph').read_text())
+        self.assertIn('Assets/Renamed/base.zactor',(self.root/'Assets/child.zactor').read_text())
+
     def test_level_sources_layers_and_weights_follow_moves(self):
         self.file('Assets/Level/source.zbrush','ZBRUSH 1\n8 6 1\n')
         self.file('Assets/Level/path.zspline','ZSPLINE 1\n')

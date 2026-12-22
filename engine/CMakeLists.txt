@@ -16,13 +16,16 @@ add_library(zephyra STATIC
   src/platform_x11.c
   src/physics.c
   src/graph.c
+  src/graph_inheritance.cpp
   src/script.c
+  src/runtime_settings.cpp
   src/audio_event.c
   src/audio.c
   src/audio_mp3.c
   src/audio_alsa.c
   src/audio_win32.c
   src/animation.c
+  src/animation_tools.cpp
   src/animation3d.c
   src/animation3d_asset.c
   src/ui.c
@@ -62,7 +65,8 @@ add_library(zephyra STATIC
   src/renderer.c
   src/scene_stream.cpp
   src/scene.c
-  src/prefab.c)
+  src/prefab.c
+  src/actor.cpp)
 
 target_include_directories(zephyra PUBLIC include)
 target_include_directories(zephyra PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../third_party/stb)

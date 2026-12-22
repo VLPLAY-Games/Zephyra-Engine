@@ -226,6 +226,11 @@ bool z_model_is_path(const char *p) {
     return (n > 5 && !strcasecmp(p + n - 5, ".gltf")) || (n > 4 && !strcasecmp(p + n - 4, ".glb"));
 }
 
+static unsigned char *export_image(const Ctx*c,int texture,size_t*size){
+    const J*tex=jat(jget(c->root,"textures"),texture);const J*img=jat(jget(c->root,"images"),jint(jget(tex,"source"),-1));if(!img)return NULL;
+    if(jget(img,"uri"))return load_uri(c,jstr(jget(img,"uri"))?jstr(jget(img,"uri")):"",size);
+    const unsigned char*data=view_data(c,jint(jget(img,"bufferView"),-1),size,NULL);if(!data||!*size)return NULL;unsigned char*copy=z_alloc(*size);memcpy(copy,data,*size);return copy;
+}
 static ZTexture *load_texture(ZModel *m, const Ctx *c, int tex_index) {
     if (c->cpu_only) return NULL;
     const J *tex = jat(jget(c->root, "textures"), tex_index);
@@ -249,7 +254,7 @@ static ZTexture *load_texture(ZModel *m, const Ctx *c, int tex_index) {
 
 void z_model_free(ZModel *m) {
     if (!m) return;
-    for (int i = 0; i < m->part_count; i++) z_mesh_free(m->parts[i].mesh);
+    for (int i = 0; i < m->part_count; i++){z_mesh_free(m->parts[i].mesh);z_free(m->parts[i].color_image);z_free(m->parts[i].normal_image);}
     for (int i = 0; i < m->texture_count; i++) z_texture_destroy(&m->textures[i]);
     for (int i = 0; i < m->anim_count; i++) {
         for (int k = 0; k < m->anims[i].channel_count; k++) { z_free(m->anims[i].channels[k].times); z_free(m->anims[i].channels[k].values); }
@@ -387,6 +392,10 @@ static ZModel *model_load(const char *path, bool cpu_only) {
                 part->mat.double_sided = jget(mat, "doubleSided") && jget(mat, "doubleSided")->num != 0;
                 const J *bt = jget(pbr, "baseColorTexture"), *nt = jget(mat, "normalTexture");
                 if (bt) part->color_tex = (ZTexture *)(intptr_t)(jint(jget(bt, "index"), -1) + 1);   /* resolved below (indices into a texture table) */
+                if(cpu_only){
+                    if(bt)part->color_image=export_image(&c,jint(jget(bt,"index"),-1),&part->color_image_size);
+                    if(nt)part->normal_image=export_image(&c,jint(jget(nt,"index"),-1),&part->normal_image_size);
+                }
                 if (nt) part->normal_tex = (ZTexture *)(intptr_t)(jint(jget(nt, "index"), -1) + 1);
             }
         }

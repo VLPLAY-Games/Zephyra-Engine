@@ -16,7 +16,7 @@ struct Documents {
     ZInputMap actions{};
     std::string settings_path;
     std::unique_ptr<ZTimeline> timeline;
-    std::vector<unsigned char> material;
+    std::vector<unsigned char> material,authoring;
     bool graph_open, clip_open, ctrl_open, timeline_open;
     uint64_t selected = 0, workspace_id = 0;
     std::vector<uint64_t> multi;
@@ -45,6 +45,7 @@ struct Documents {
         if (ed.timeline)
             timeline = std::make_unique<ZTimeline>(*ed.timeline);
         material = panel_material_capture();
+        authoring = panel_authoring_capture();
         if (auto *d = z_entity_get(&ed.scene, ed.selected))
             selected = d->persistent_id;
         for (auto e : ed.multi)
@@ -57,7 +58,7 @@ struct Documents {
     }
     size_t bytes() const {
         return sizeof(*this) + z_scene_memory_usage(&scene) + sizeof(ZGraphNode) * (size_t)graph.node_count +
-               sizeof(ZGraphLink) * (size_t)graph.link_count + (timeline ? sizeof(ZTimeline) : 0) + material.size();
+               sizeof(ZGraphLink) * (size_t)graph.link_count + (timeline ? sizeof(ZTimeline) : 0) + material.size()+authoring.size();
     }
     void restore() const {
         editor_scenes_activate(workspace_id);
@@ -99,6 +100,7 @@ struct Documents {
         ed.ctrl_dirty = ctrl_open;
         ed.timeline_dirty = timeline_open;
         panel_material_restore(material);
+        panel_authoring_restore(authoring);
         z_scene_copy(&ed.baseline, &ed.scene);
         ed.edit_pending = false;
     }
@@ -131,10 +133,10 @@ bool different(const Documents &a, const Documents &b) {
         return false;
     if (memcmp(&a.settings, &b.settings, sizeof a.settings) || memcmp(&a.actions, &b.actions, sizeof a.actions) ||
         (ed.edit_pending && scene_changed(a.scene, b.scene)) || memcmp(&a.clip, &b.clip, sizeof a.clip) ||
-        memcmp(&a.controller, &b.controller, sizeof a.controller) || a.material != b.material)
+        memcmp(&a.controller, &b.controller, sizeof a.controller) || a.material != b.material || a.authoring != b.authoring)
         return true;
     if (a.graph.node_count != b.graph.node_count || a.graph.link_count != b.graph.link_count ||
-        a.graph.var_count != b.graph.var_count || a.graph.next_id != b.graph.next_id ||
+        strcmp(a.graph.parent,b.graph.parent) || a.graph.var_count != b.graph.var_count || a.graph.next_id != b.graph.next_id ||
         memcmp(a.graph.vars, b.graph.vars, sizeof a.graph.vars))
         return true;
     if (a.graph.node_count && memcmp(a.graph.nodes, b.graph.nodes, sizeof(ZGraphNode) * (size_t)a.graph.node_count))

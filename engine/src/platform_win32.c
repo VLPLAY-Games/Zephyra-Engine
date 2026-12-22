@@ -284,6 +284,7 @@ void z_window_set_fullscreen(ZWindow *w, bool on) {
 
 bool z_window_is_fullscreen(const ZWindow *w) { return w->fullscreen; }
 
+void z_window_resize(ZWindow*w,int width,int height){if(!w||width<1||height<1)return;RECT r={0,0,width,height};AdjustWindowRect(&r,GetWindowLong(w->hwnd,GWL_STYLE),FALSE);SetWindowPos(w->hwnd,NULL,0,0,r.right-r.left,r.bottom-r.top,SWP_NOMOVE|SWP_NOZORDER);}
 void z_window_set_resizable(ZWindow *w, bool on) {
     LONG style = GetWindowLong(w->hwnd, GWL_STYLE);
     if (on) style |= WS_THICKFRAME | WS_MAXIMIZEBOX; else style &= ~(WS_THICKFRAME | WS_MAXIMIZEBOX);

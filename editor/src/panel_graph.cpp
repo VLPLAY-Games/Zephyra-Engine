@@ -25,6 +25,7 @@ bool g_show_code = false;
 ImU32 pin_color(ZPinType t) {
     switch (t) {
     case Z_PIN_EXEC: return IM_COL32(240, 240, 245, 255);
+    case Z_PIN_INT: return IM_COL32(90,190,230,255);
     case Z_PIN_FLOAT: return IM_COL32(130, 220, 100, 255);
     default: return IM_COL32(230, 80, 80, 255);
     }
@@ -239,6 +240,19 @@ void panel_graph() {
     }
     ZGraph &g = ed.graph;
 
+    if(ImGui::InputText("Parent graph",g.parent,sizeof g.parent))mark();
+    if(g.parent[0] && ImGui::TreeNode("Inherited members (read only)")){
+        ZGraph merged;z_graph_init(&merged,"");
+        if(z_graph_resolve(&g,&merged)){
+            for(int i=0;i<merged.var_count;i++){
+                ImGui::Text("%s = %g",merged.vars[i].name,merged.vars[i].def);ImGui::SameLine();ImGui::PushID(i);
+                if(ImGui::SmallButton("Override default")){z_graph_add_var(&g,merged.vars[i].name,merged.vars[i].def);mark();}ImGui::PopID();
+            }
+            for(int i=0;i<merged.node_count;i++)if(merged.nodes[i].type==ZN_FUNCTION)ImGui::Text("Function: %s",merged.nodes[i].text);
+            ImGui::TextWrapped("Local events override matching parent events. Call Parent uses on_start, on_update, on_key_pressed_<key code>, or a function name.");
+        }else ImGui::TextUnformatted("Invalid parent / cycle / capacity exceeded");
+        z_graph_free(&merged);ImGui::TreePop();
+    }
     // Toolbar
     ImGui::Text("%s", g.path);
     if (ed.graph_dirty) { ImGui::SameLine(); ImGui::TextColored(ImVec4(1, 0.8f, 0.3f, 1), "*"); }
@@ -466,6 +480,7 @@ void panel_graph() {
             char ident[64];
             snprintf(ident, sizeof ident, "preview");
             char *code = z_graph_to_c(&g, ident);
+            if(!code){ImGui::TextUnformatted("Cannot generate: invalid inheritance / Call Parent");ImGui::End();return;}
             if (ImGui::Button("Copy")) ImGui::SetClipboardText(code);
             ImGui::SameLine();
             ImGui::TextDisabled("This is what \"Build Game\" compiles for this graph.");

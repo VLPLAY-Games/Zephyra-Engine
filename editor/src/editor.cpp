@@ -260,6 +260,7 @@ void ed_init() {
     z_audio_init();
     std::error_code sec;
     fs::create_directories("Saves", sec);
+    z_script_storage_init(".","Saves");
     z_save_init("Saves", ed.settings.default_slot);   // editor play sessions keep their save data inside the project
     z_scene_init(&ed.scene, "Main");
     z_scene_init(&ed.baseline, "Main");
@@ -713,7 +714,8 @@ void ed_apply_prefab(ZEntity e) {
     if (!d) return;
     std::string path = d->prefab;
     ZVec2 pos = d->transform.position;
-    if (!z_prefab_save(&ed.scene, root, path.c_str())) { Z_ERROR("Cannot write %s", path.c_str()); return; }
+    bool actor=fs::path(path).extension()==".zactor";
+    if (!(actor?z_actor_class_apply(&ed.scene,root,path.c_str()):z_prefab_save(&ed.scene, root, path.c_str()))) { Z_ERROR("Cannot write %s", path.c_str()); return; }
     z_prefab_clear_overrides(&ed.scene, root);
     // other instances: rebuilt from the new file, each keeping its own overrides
     int n = z_scene_refresh_prefabs(&ed.scene);
@@ -982,7 +984,7 @@ bool ed_save_scene(const std::string &path) {
 void ed_delete_selected() {
     std::vector<ZEntity> roots = ed_selection_roots();
     if (roots.empty()) return;
-    for (ZEntity e : roots) z_entity_destroy(&ed.scene, e);
+    for (ZEntity e : roots) {if(z_actor_inherited(&ed.scene,e,0)){Z_WARN("Inherited Actor component: edit the base class or unpack the instance first");continue;}z_entity_destroy(&ed.scene, e);}
     ed.selected = Z_NULL_ENTITY;
     ed.multi.clear();
     ed_mark_edited();
@@ -1254,7 +1256,7 @@ static void hot_reload_poll() {
         else if (ext == ".spriteglsl") z_sprite_effect_reload(p.c_str());
         else if (ext == ".zgraph") { if (!(ed.graph_open && ed.graph_dirty)) z_script_cache_clear(); }
         else if (ext == ".wav" || ext == ".ogg") z_audio_clip_invalidate(p.c_str());
-        else if (ext == ".zprefab") z_prefab_cache_clear();
+        else if (ext == ".zprefab" || ext == ".zactor") z_prefab_cache_clear();
         else if (ext == ".ttf") z_font_cache_clear();
         else if (ext == ".zloc") z_loc_load(p.c_str());
         else if (ext == ".zinput" && !ed.actions_dirty) ed_load_actions();
@@ -1665,6 +1667,7 @@ void ed_draw_menu_bar() {
             ImGui::MenuItem("Hierarchy", nullptr, &ed.show_hierarchy);
             ImGui::MenuItem("Scenes", nullptr, &ed.show_scenes);
             ImGui::MenuItem("Level Tools", nullptr, &show_level_tools);
+            if(ImGui::MenuItem("Animation Tools / Actor Classes"))panel_authoring_show();
             ImGui::MenuItem("Inspector", nullptr, &ed.show_inspector);
             ImGui::MenuItem("Scene", nullptr, &ed.show_scene);
             ImGui::MenuItem("Game", nullptr, &ed.show_game);

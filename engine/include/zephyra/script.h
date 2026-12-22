@@ -38,6 +38,7 @@ typedef struct ZRuntime {
     /* runtime -> host */
     char pending_scene[256];
     bool quit_requested;
+    int resolution_w, resolution_h; /* pending window client size; zero means no request */
     int fullscreen_request;     /* -1 none, 0 windowed, 1 fullscreen */
 } ZRuntime;
 
@@ -53,6 +54,7 @@ typedef struct ZGraphCtx {
     ZScript *script;
     float dt;
     double time;
+    float event_value;
 } ZGraphCtx;
 
 /* Compiled form of a graph, produced by z_graph_to_c(). */
@@ -67,6 +69,7 @@ typedef struct ZScriptVTable {
     void (*on_key_pressed)(ZGraphCtx *, int key);
     void (*on_ui_click)(ZGraphCtx *);
     void (*on_timer)(ZGraphCtx *, int id);
+    void (*on_named)(ZGraphCtx *, const char *);
 } ZScriptVTable;
 
 /* Compiled scripts take priority over interpreting the .zgraph file. */
@@ -77,6 +80,19 @@ void z_script_cache_clear(void);   /* drop cached interpreted graphs (after edit
 typedef void (*ZScriptDebugHook)(void *user, const char *graph_path, int node_id);
 void z_script_set_debug_hook(ZScriptDebugHook hook, void *user);
 
+float z_sapi_integer(float value);
+float z_sapi_array_get(ZGraphCtx *c,float array,float index);
+void z_sapi_array_set(ZGraphCtx *c,float array,float index,float value);
+void z_sapi_array_clear(ZGraphCtx *c,float array);
+void z_sapi_render_save(ZGraphCtx *c,const char *relative);
+void z_sapi_render_load(ZGraphCtx *c,const char *relative);
+void z_sapi_render_set(ZGraphCtx *c,const char *key,float value);
+float z_sapi_render_get(ZGraphCtx *c,const char *key,float fallback);
+void z_sapi_lut_set(ZGraphCtx *c,const char *path,float strength);
+void z_sapi_file_read_project(ZGraphCtx *c,const char *path,const char *variable);
+void z_sapi_file_read_user(ZGraphCtx *c,const char *path,const char *variable);
+void z_sapi_file_write_user(ZGraphCtx *c,const char *path,const char *variable);
+void z_sapi_set_resolution(ZGraphCtx *c,float width,float height);
 void z_runtime_init(ZRuntime *rt, ZScene *scene, const ZInput *input);
 struct ZProjectSettings;
 void z_runtime_apply_settings(ZRuntime *rt, const struct ZProjectSettings *settings);   /* gravity, solver, step */

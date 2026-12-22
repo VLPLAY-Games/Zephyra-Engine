@@ -284,6 +284,7 @@ void z_window_set_fullscreen(ZWindow *w, bool on) {
 
 bool z_window_is_fullscreen(const ZWindow *w) { return w->fullscreen; }
 
+void z_window_resize(ZWindow*w,int width,int height){if(!w||width<1||height<1)return;XResizeWindow(w->dpy,w->win,(unsigned)width,(unsigned)height);XFlush(w->dpy);}
 void z_window_set_resizable(ZWindow *w, bool on) {
     w->resizable = on;
     XSizeHints *h = XAllocSizeHints();

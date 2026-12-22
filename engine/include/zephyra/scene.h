@@ -97,6 +97,8 @@ typedef struct ZCamera {
     float trauma, shake_clock, shake_x, shake_y;   /* runtime */
     ZPostFX fx;                 /* post-processing, see z_scene_render_final */
     /* 3D: a perspective camera makes the scene render as 3D (see render3d.h) */
+    char look_at[64];
+    float follow_z, look_speed, collision_radius; /* perspective rig; collider ray clearance */
     bool perspective;
     float fov;                  /* vertical field of view, degrees */
     float near_clip, far_clip;
@@ -146,6 +148,9 @@ typedef struct ZScript {
     char graph[256];
     float vars[Z_SCRIPT_MAX_VARS];  /* runtime instance variables */
     struct { char name[24]; char value[64]; } texts[Z_SCRIPT_MAX_TEXTS];   /* runtime text variables, created by name on first use */
+    float arrays[4][32]; /* runtime, bounded numeric arrays */
+    int exposed_count;
+    struct { char name[32]; float value; } exposed[Z_SCRIPT_MAX_VARS];
     bool started;
 } ZScript;
 
@@ -578,6 +583,9 @@ ZEntity z_prefab_refresh(ZScene *s, ZEntity root, bool keep_overrides);   /* ret
 int     z_scene_refresh_prefabs(ZScene *s);                    /* refresh all top-level instances; returns how many */
 bool    z_prefab_revert_part(ZScene *s, ZEntity e, uint32_t bit);         /* take one overridden part back from the prefab */
 void    z_prefab_clear_overrides(ZScene *s, ZEntity root);     /* after applying: the instance equals its prefab */
+
+/* Blend distinct source cameras into an output camera; world-space transforms. */
+bool z_camera_blend(ZScene *scene,ZEntity output,ZEntity from,ZEntity to,float weight);
 
 /* Scene (de)serialization: human readable, diff-friendly text (.zscene). */
 bool z_scene_save(const ZScene *s, const char *path);

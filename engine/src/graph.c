@@ -8,6 +8,7 @@
 #define E Z_PIN_EXEC
 #define F Z_PIN_FLOAT
 #define B Z_PIN_BOOL
+#define I Z_PIN_INT
 
 static const ZNodeDef g_defs[ZN_COUNT] = {
     [ZN_ON_START]           = {"on_start", "On Start", "Events", 0, 1, {{0}}, {{"", E, 0}}, 0},
@@ -128,6 +129,25 @@ static const ZNodeDef g_defs[ZN_COUNT] = {
     [ZN_SET_ROTATION3]  = {"set_rotation3", "Set Rotation 3D", "3D", 4, 1, {{"", E, 0}, {"X", F, 0}, {"Y", F, 0}, {"Z", F, 0}}, {{"", E, 0}}, 0},
     [ZN_SET_SCALE3]     = {"set_scale3", "Set Scale 3D", "3D", 4, 1, {{"", E, 0}, {"X", F, 1}, {"Y", F, 1}, {"Z", F, 1}}, {{"", E, 0}}, 0},
     [ZN_SET_MESH_COLOR] = {"set_mesh_color", "Set Mesh Color", "3D", 4, 1, {{"", E, 0}, {"R", F, 1}, {"G", F, 1}, {"B", F, 1}}, {{"", E, 0}}, 0},
+    [ZN_EVENT_VALUE] = {"event_value","Event Value","Timeline",0,1,{{0}},{{"Value",F,0}},0},
+    [ZN_TO_INT] = {"to_int","To Integer","Math",1,1,{{"Value",F,0}},{{"Integer",I,0}},0},
+    [ZN_ARRAY_GET] = {"array_get","Array Get","Arrays",2,1,{{"Array (0..3)",I,0},{"Index (0..31)",I,0}},{{"Value",F,0}},0},
+    [ZN_ARRAY_SET] = {"array_set","Array Set","Arrays",4,1,{{"",E,0},{"Array",I,0},{"Index",I,0},{"Value",F,0}},{{"",E,0}},0},
+    [ZN_ARRAY_CLEAR] = {"array_clear","Array Clear","Arrays",2,1,{{"",E,0},{"Array",I,0}},{{"",E,0}},0},
+    [ZN_RENDER_SAVE] = {"render_save","Save User Graphics","Graphics",1,1,{{"",E,0}},{{"",E,0}},ZP_TEXT},
+    [ZN_RENDER_LOAD] = {"render_load","Load User Graphics","Graphics",1,1,{{"",E,0}},{{"",E,0}},ZP_TEXT},
+    [ZN_RENDER_SET] = {"render_set","Set Render Setting","Graphics",2,1,{{"",E,0},{"Value",F,0}},{{"",E,0}},ZP_TEXT},
+    [ZN_RENDER_GET] = {"render_get","Get Render Setting","Graphics",1,1,{{"Fallback",F,0}},{{"Value",F,0}},ZP_TEXT},
+    [ZN_LUT_SET] = {"lut_set","Set Color LUT","Graphics",2,1,{{"",E,0},{"Strength",F,1}},{{"",E,0}},ZP_TEXT},
+    [ZN_FILE_READ_PROJECT] = {"file_read_project","Read Project Text","Files",1,1,{{"",E,0}},{{"",E,0}},ZP_TEXT|ZP_TEXT2},
+    [ZN_FILE_READ_USER] = {"file_read_user","Read User Text","Files",1,1,{{"",E,0}},{{"",E,0}},ZP_TEXT|ZP_TEXT2},
+    [ZN_FILE_WRITE_USER] = {"file_write_user","Write User Text","Files",1,1,{{"",E,0}},{{"",E,0}},ZP_TEXT|ZP_TEXT2},
+    [ZN_SET_RESOLUTION] = {"set_resolution","Set Resolution","Graphics",3,1,{{"",E,0},{"Width",F,1280},{"Height",F,720}},{{"",E,0}},0},
+    [ZN_FLOOR] = {"floor","Floor","Math",1,1,{{"Value",F,0}},{{"Value",F,0}},0},
+    [ZN_CEIL] = {"ceil","Ceil","Math",1,1,{{"Value",F,0}},{{"Value",F,0}},0},
+    [ZN_ATAN2] = {"atan2","Atan2","Math",2,1,{{"Y",F,0},{"X",F,1}},{{"Radians",F,0}},0},
+    [ZN_MOD] = {"mod","Modulo","Math",2,1,{{"Value",F,0},{"Divisor",F,1}},{{"Remainder",F,0}},0},
+    [ZN_CALL_PARENT] = {"call_parent", "Call Parent", "Flow", 1, 1, {{"", E, 0}}, {{"", E, 0}}, ZP_TEXT},
     [ZN_FUNCTION]       = {"function", "Function", "Flow", 0, 1, {{0}}, {{"", E, 0}}, ZP_TEXT},
     [ZN_CALL_FUNCTION]  = {"call_function", "Call Function", "Flow", 1, 1, {{"", E, 0}}, {{"", E, 0}}, ZP_TEXT},
     [ZN_DELAY]          = {"delay", "Delay", "Flow", 2, 1, {{"", E, 0}, {"Seconds", F, 1}}, {{"Then", E, 0}}, 0},
@@ -249,6 +269,7 @@ bool z_graph_connect(ZGraph *g, int fn, int fp, int tn, int tp) {
     if (fp < 0 || fp >= da->n_out || tp < 0 || tp >= db->n_in) return false;
     bool ea = da->out[fp].type == Z_PIN_EXEC, eb = db->in[tp].type == Z_PIN_EXEC;
     if (ea != eb) return false;
+    if(db->in[tp].type==Z_PIN_INT && da->out[fp].type!=Z_PIN_INT)return false;
     if (ea) {   /* an exec output has a single successor */
         const ZGraphLink *old = z_graph_link_from(g, fn, fp);
         if (old) z_graph_remove_link_at(g, (int)(old - g->links));
@@ -291,6 +312,7 @@ bool z_graph_save(const ZGraph *g, const char *path) {
     FILE *f = fopen(path, "wb");
     if (!f) { Z_ERROR("Cannot write graph '%s'", path); return false; }
     fprintf(f, "ZGRAPH 1\nname \"%s\"\n", g->name);
+    if(g->parent[0])fprintf(f,"parent \"%s\"\n",g->parent);
     for (int i = 0; i < g->var_count; i++) fprintf(f, "var \"%s\" %g\n", g->vars[i].name, g->vars[i].def);
     for (int i = 0; i < g->node_count; i++) {
         const ZGraphNode *n = &g->nodes[i];
@@ -342,6 +364,8 @@ bool z_graph_load(ZGraph *g, const char *path) {
         if (!header) {
             if (strncmp(line, "ZGRAPH", 6) != 0) { Z_ERROR("'%s' is not a Zephyra graph", path); z_free(text); z_graph_free(&fresh); return false; }
             header = true;
+        } else if (strncmp(line, "parent ", 7) == 0) {
+            quoted(line,fresh.parent,sizeof fresh.parent);
         } else if (strncmp(line, "name ", 5) == 0) {
             quoted(line, fresh.name, sizeof fresh.name);
         } else if (strncmp(line, "var ", 4) == 0) {
@@ -469,6 +493,12 @@ static char *expr_out(const ZGraph *g, const ZGraphNode *n, int pin, int depth) 
     case ZN_KEY_DOWN: r = dupf("z_sapi_key_down(c, %d)", n->ivalue); break;
     case ZN_GET_UI_VALUE: { char *t = cstr(n->text); r = dupf("z_sapi_get_ui_value(c, %s)", t); z_free(t); break; }
     case ZN_TEXT_EQUALS: { char *t = cstr(n->text), *t2 = cstr(n->text2); r = dupf("z_sapi_text_equals(c, %s, %s)", t, t2); z_free(t); z_free(t2); break; }
+    case ZN_EVENT_VALUE: r=dupf("c->event_value");break;
+    case ZN_TO_INT: {char*a=expr_in(g,n,0,depth);r=dupf("z_sapi_integer(%s)",a);z_free(a);break;}
+    case ZN_ARRAY_GET: {char*a=expr_in(g,n,0,depth),*b=expr_in(g,n,1,depth);r=dupf("z_sapi_array_get(c,%s,%s)",a,b);z_free(a);z_free(b);break;}
+    case ZN_RENDER_GET: {char*k=cstr(n->text),*a=expr_in(g,n,0,depth);r=dupf("z_sapi_render_get(c,%s,%s)",k,a);z_free(k);z_free(a);break;}
+    case ZN_FLOOR: case ZN_CEIL: {char*a=expr_in(g,n,0,depth);r=dupf("%s(%s)",n->type==ZN_FLOOR?"floorf":"ceilf",a);z_free(a);break;}
+    case ZN_ATAN2: case ZN_MOD: {char*a=expr_in(g,n,0,depth),*b=expr_in(g,n,1,depth);r=n->type==ZN_ATAN2?dupf("atan2f(%s,%s)",a,b):dupf("((%s)!=0?fmodf(%s,%s):0)",b,a,b);z_free(a);z_free(b);break;}
     case ZN_TEXT_LENGTH: { char *t = cstr(n->text); r = dupf("z_sapi_text_length(c, %s)", t); z_free(t); break; }
     case ZN_ACTION_VALUE: { char *t = cstr(n->text); r = dupf("z_sapi_action_value(c, %s)", t); z_free(t); break; }
     case ZN_ACTION_DOWN: { char *t = cstr(n->text); r = dupf("z_sapi_action_down(c, %s)", t); z_free(t); break; }
@@ -615,6 +645,12 @@ static void emit_chain(const ZGraph *g, SB *sb, int node_id, int ind, int depth)
     case ZN_LOAD_SLOT: emit_call(g, sb, n, "load_slot", 1, ind, depth); break;
     case ZN_DELETE_SAVE: emit_call(g, sb, n, "delete_save", 1, ind, depth); break;
     case ZN_SET_FULLSCREEN: emit_call(g, sb, n, "set_fullscreen", 1, ind, depth); break;
+    case ZN_ARRAY_SET: emit_call(g,sb,n,"array_set",3,ind,depth);break;
+    case ZN_ARRAY_CLEAR: emit_call(g,sb,n,"array_clear",1,ind,depth);break;
+    case ZN_SET_RESOLUTION: emit_call(g,sb,n,"set_resolution",2,ind,depth);break;
+    case ZN_RENDER_SAVE: case ZN_RENDER_LOAD:{char*p=cstr(n->text);sb_add(sb,"%*sz_sapi_%s(c,%s);\n",ind,"",n->type==ZN_RENDER_SAVE?"render_save":"render_load",p);z_free(p);break;}
+    case ZN_RENDER_SET: case ZN_LUT_SET: {char*k=cstr(n->text),*v=expr_in(g,n,1,depth);sb_add(sb,"%*sz_sapi_%s(c,%s,%s);\n",ind,"",n->type==ZN_RENDER_SET?"render_set":"lut_set",k,v);z_free(k);z_free(v);break;}
+    case ZN_FILE_READ_PROJECT: case ZN_FILE_READ_USER: case ZN_FILE_WRITE_USER:{char*p=cstr(n->text),*v=cstr(n->text2);sb_add(sb,"%*sz_sapi_%s(c,%s,%s);\n",ind,"",n->type==ZN_FILE_READ_PROJECT?"file_read_project":n->type==ZN_FILE_READ_USER?"file_read_user":"file_write_user",p,v);z_free(p);z_free(v);break;}
     case ZN_SET_VOLUME: emit_call(g, sb, n, "set_volume", 1, ind, depth); break;
     case ZN_CAMERA_SHAKE: emit_call(g, sb, n, "camera_shake", 1, ind, depth); break;
     case ZN_SET_CAMERA_ZOOM: emit_call(g, sb, n, "set_camera_zoom", 1, ind, depth); break;
@@ -790,7 +826,7 @@ static void emit_event_fn(const ZGraph *g, SB *sb, const char *ident, const char
     sb_add(sb, "}\n\n");
 }
 
-char *z_graph_to_c(const ZGraph *g, const char *ident) {
+static char *graph_to_c_flat(const ZGraph *g, const char *ident) {
     SB sb = {0};
     sb_add(&sb, "/* Generated by Zephyra Engine from graph \"%s\". Do not edit. */\n", g->name);
     sb_add(&sb, "#include \"zephyra/script.h\"\n\n");
@@ -843,6 +879,12 @@ char *z_graph_to_c(const ZGraph *g, const char *ident) {
         {"on_start", ZN_ON_START}, {"on_update", ZN_ON_UPDATE}, {"on_collision_enter", ZN_ON_COLLISION_ENTER},
         {"on_collision_exit", ZN_ON_COLLISION_EXIT}, {"on_trigger_enter", ZN_ON_TRIGGER_ENTER}, {"on_key_pressed", ZN_ON_KEY_PRESSED},
         {"on_ui_click", ZN_ON_UI_CLICK}};
+    sb_add(&sb,"static void zg_%s_on_named(ZGraphCtx *c,const char *name){\n    (void)c;(void)name;\n",ident);
+    for(int i=0;i<g->node_count;i++)if(g->nodes[i].type==ZN_FUNCTION&&g->nodes[i].text[0]!='@'){
+        char *name=cstr(g->nodes[i].text);sb_add(&sb,"    if(!strcmp(name,%s))zg_%s_fn_%d(c);\n",name,ident,g->nodes[i].id);z_free(name);
+    }
+    for(int i=0;i<g->node_count;i++)if(g->nodes[i].type==ZN_FUNCTION&&g->nodes[i].text[0]=='@')sb_add(&sb,"    (void)zg_%s_fn_%d;\n",ident,g->nodes[i].id);
+    sb_add(&sb,"}\n");
     sb_add(&sb, "const ZScriptVTable zg_%s_vtable = {\n    \"%s\",\n    zg_%s_init,\n", ident, g->path, ident);
     for (size_t i = 0; i < Z_ARRAY_LEN(evs); i++) {
         bool used = false;
@@ -850,6 +892,13 @@ char *z_graph_to_c(const ZGraph *g, const char *ident) {
         if (used) sb_add(&sb, "    zg_%s_%s,\n", ident, evs[i].fn); else sb_add(&sb, "    0,\n");
     }
     if (delays) sb_add(&sb, "    zg_%s_on_timer,\n", ident); else sb_add(&sb, "    0,\n");
+    sb_add(&sb,"    zg_%s_on_named,\n",ident);
     sb_add(&sb, "};\n");
     return sb.s;
+}
+
+char *z_graph_to_c(const ZGraph *g,const char *ident){
+    ZGraph resolved;z_graph_init(&resolved,"");
+    if(!z_graph_resolve(g,&resolved))return NULL;
+    char *text=graph_to_c_flat(&resolved,ident);z_graph_free(&resolved);return text;
 }

@@ -80,6 +80,7 @@ typedef enum ZCursor { Z_CURSOR_ARROW, Z_CURSOR_IBEAM, Z_CURSOR_HAND, Z_CURSOR_R
 ZWindow *z_window_create(const char *title, int width, int height);
 void     z_window_destroy(ZWindow *w);
 void     z_window_set_title(ZWindow *w, const char *title);
+void     z_window_resize(ZWindow *w,int width,int height);
 void     z_window_size(ZWindow *w, int *width, int *height);
 void     z_window_swap(ZWindow *w);
 void     z_window_set_vsync(ZWindow *w, bool on);

@@ -64,7 +64,8 @@ static bool component_header(const char *label, bool *removed, Icon icon, uint32
     if (removed || ovr) {
         if (ImGui::BeginPopupContextItem("##ctx")) {
             if (ovr && ImGui::MenuItem("Revert to Prefab")) { if (z_prefab_revert_part(&ed.scene, ed.selected, ovr_bit)) ed_mark_edited(); }
-            if (removed && ImGui::MenuItem("Remove Component")) *removed = true;
+            bool inherited=z_actor_inherited(&ed.scene,ed.selected,ovr_bit);
+            if (removed && ImGui::MenuItem(inherited?"Inherited: remove in base class":"Remove Component",nullptr,false,!inherited)) *removed = true;
             ImGui::EndPopup();
         }
     }
@@ -551,6 +552,9 @@ void panel_inspector() {
     if (d->mask & Z_COMP_CAMERA) {
         if (component_header("Camera", &remove_camera, Icon::Camera, Z_COMP_CAMERA) && begin_props("##camera")) {
             ZCamera &c = d->camera;
+            if(c.perspective){
+                if(ImGui::InputText("Look at target",c.look_at,sizeof c.look_at)|ImGui::DragFloat("Follow Z offset",&c.follow_z,.05f)|ImGui::DragFloat("Look damping",&c.look_speed,.05f,0,50)|ImGui::DragFloat("Collision clearance",&c.collision_radius,.01f,0,5))ed_mark_edited();
+            }
             begin_row("Projection");
             { const char *pr[] = {"Orthographic (2D)", "Perspective (3D)"}; int pi = c.perspective; if (ImGui::Combo("##proj", &pi, pr, 2)) { c.perspective = pi == 1; ed_mark_edited(); } }
             if (c.perspective) {

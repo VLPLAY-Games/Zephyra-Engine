@@ -359,6 +359,7 @@ int main(int argc, char **argv) {
         } else {
             ed_history_begin_frame();
             ed_update_game_input();
+            if(autotest && !strcmp(autotest,"authoring") && frame_no>=36 && frame_no<=46)panel_authoring_smoke(frame_no-36);
             if(autotest && !strcmp(autotest,"leveltools") && frame_no>=36 && frame_no<=63) level_tools_smoke(frame_no-36);
             if(autotest && !strcmp(autotest,"editing") && frame_no>35) {
                 static int step=0; static uint64_t entity_id=0; static float x=0;
@@ -428,6 +429,7 @@ int main(int argc, char **argv) {
             panel_graph();
             panel_material();
             panel_animation();
+            panel_authoring();
             panel_controller();
             panel_profiler();
             panel_timeline();
@@ -458,7 +460,7 @@ int main(int argc, char **argv) {
         if (autotest &&
             (!strcmp(autotest, "materials") || !strcmp(autotest, "post3d") || !strcmp(autotest, "optimization") ||
              !strcmp(autotest, "sprite2d") || !strcmp(autotest, "animation3d") || !strcmp(autotest, "aiaudio") ||
-             !strcmp(autotest, "runtimeui") || !strcmp(autotest, "assetimport") || !strcmp(autotest, "content") || !strcmp(autotest,"editing") || !strcmp(autotest,"leveltools")) &&
+             !strcmp(autotest, "runtimeui") || !strcmp(autotest, "assetimport") || !strcmp(autotest, "content") || !strcmp(autotest,"editing") || !strcmp(autotest,"leveltools") || !strcmp(autotest,"authoring")) &&
             frame_no == 90) {
             const char *path = getenv("ZEPHYRA_SMOKE_SCREENSHOT");
             if (path) {
@@ -476,6 +478,7 @@ int main(int argc, char **argv) {
 
     content_browser_shutdown();
     content_preview_shutdown();
+    panel_authoring_shutdown();
     panel_material_shutdown();
     asset_import_shutdown();
     editor_scenes_shutdown();

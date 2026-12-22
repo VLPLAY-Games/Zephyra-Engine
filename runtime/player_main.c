@@ -36,6 +36,7 @@ int main(void) {
     char save_dir[512];
     z_user_data_dir(st.product[0] ? st.product : "ZephyraGame", save_dir, sizeof save_dir);
     z_save_init(save_dir, st.default_slot);
+    z_script_storage_init(".",save_dir);
 
     ZScene scene;
     z_scene_init(&scene, "Game");
@@ -45,6 +46,8 @@ int main(void) {
     ZRuntime rt;
     z_runtime_init(&rt, &scene, z_window_input(win));
     z_runtime_apply_settings(&rt, &st);
+    float saved_w=z_save_get_float("__graphics.width",0),saved_h=z_save_get_float("__graphics.height",0);
+    if(isfinite(saved_w)&&isfinite(saved_h)&&saved_w>=320&&saved_w<=7680&&saved_h>=200&&saved_h<=4320)z_window_resize(win,(int)saved_w,(int)saved_h);
     ZInputSystem input_system;
     bool modern_input=z_input_system_init(&input_system,NULL);
     ZInputMap actions;
@@ -84,6 +87,7 @@ int main(void) {
         z_input_map_update(&actions);
         z_runtime_update(&rt, dt);
         if (rt.quit_requested) running = false;
+        if(rt.resolution_w>0){z_window_resize(win,rt.resolution_w,rt.resolution_h);rt.resolution_w=rt.resolution_h=0;}
         if (rt.fullscreen_request >= 0) { z_window_set_fullscreen(win, rt.fullscreen_request != 0); rt.fullscreen_request = -1; }
         if (rt.pending_scene[0]) {
             ZScene next;

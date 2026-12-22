@@ -47,3 +47,9 @@
 #include "zephyra/scene_stream.h"
 
 #include "zephyra/level_tools.h"
+
+#include "zephyra/animation_tools.h"
+
+#include "zephyra/runtime_settings.h"
+
+#include "zephyra/actor.h"
