@@ -177,6 +177,10 @@ Isolate toolchain/libnx, window/display/EGL and available GL backend, Joy-Con/Pr
 
 Versioned host/target/architecture/engine ABI/compiler/flags/dependency manifests; toolchain discovery; static runtime+headers+target libraries+compiler+packager bundles. Cover Windows→Linux/Switch and Linux→Windows/Switch, validating libc/sysroot/backend/compiler compatibility. A runtime archive alone is insufficient. Verify clean-host offline builds, package sizes and redistribution licenses; do not assume a portable Switch toolchain exists on every host.
 
+Add a **Verify Toolchain** action in Build Game and run the same pre-flight automatically before starting every build. Verify the installed plugin against its published SHA-256 manifest using an established hash implementation; check all required compiler, linker and packager binaries (including `elf2nro`), executable permissions, system headers/libraries and available disk space for temporary and final outputs. Missing, corrupt or incompatible components must stop the build with a plain-language explanation naming the component and an action opening **Zephyra Hub → Plugins** to install/reinstall it, rather than raw compiler errors. Test missing files, corrupted packages, non-executable tools and insufficient space.
+
+Expose explicit build phases with a current step and failure location: for example **[1/4] C11 AOT generation**, **[2/4] Compilation and linking**, **[3/4] data.zpak packaging**, **[4/4] .exe/.nro creation**. Adapt the sequence to the actual target and packaging mode; do not display steps that did not run. On failure, show **Copy Diagnostic Report** in Build Game. Copy the engine version, host OS/architecture, target platform, installed plugin version, Verify Toolchain result and last **40 lines** of the build log into a ready-to-paste GitHub Issues report. Verify clipboard behavior and reports for both pre-flight and later build failures.
+
 ### 4.5. Catalog repository and starter assets — S + M
 
 Create `VLPLAY-Games/zephyra-assets`: stable IDs/versions/engine-host-target requirements/sizes/SHA-256/dependencies/licenses/URLs. Releases hold archives; Pages hosts the index. Provide original/licensed textures up to 2048² and smaller variants, materials/shaders/meshes/rigs/2D–3D animations/LUTs. Validate provenance/import/platform profiles, starting with a small coherent set.
@@ -189,6 +193,8 @@ Use libcurl on Linux and WinHTTP on Windows behind one interface: progress/cance
 
 Build on catalog/download/install services: engine/project lists; install/update/remove engines; compatible build plugins; assets with preview/license; progress/cancel/errors/retry; project engine selection and rollback. Installation updates and project migrations remain separate; preview and back up migrations.
 
+Mark cross-build plugins (**Cross-Windows/Linux** and **Switch 1 .nro**) with a discreet **Beta** badge in both Hub and Build Game. Keep install/reinstall navigation and pre-flight status consistent between these interfaces.
+
 ### 4.8. Full CI/CD matrix — M
 
 Run CPU, genuinely executed headless OpenGL 3.3, ASAN/UBSAN/available thread checks, Linux/Windows Release, Switch compilation, export/pack/unpack/migration smoke, plugin builds and index validation on each push where runners exist. Preserve artifacts/logs/notices/reproducible toolchain versions. Skipped GL tests do not count as coverage. Real Switch/GPU gates use explicit hardware runners; compilation does not replace them.
@@ -199,11 +205,18 @@ Create an original engine icon: editable vector source, multiple PNG sizes and m
 
 Version project/scene/prefab/graph/asset formats and migrations; retain immutable 1.0.0 fixtures for later 1.x.x. Preserve unknown extensions where possible, reject unsupported major versions clearly and never overwrite originals after failed migration. Guarantee supported migration of 1.0.0 projects to newer 1.x.x; new features do not automatically run in old engines. Stage 5.2 adds explicit compatible-save/export of the common 1.0.0 subset, tested in the actual older engine. Document importer versions and Library rebuilds separately.
 
+Prepare release-facing repository documentation and contribution templates:
+
+- `.github/ISSUE_TEMPLATE/bug_report.md`: engine/plugin versions, host OS and GPU or Switch revision/Atmosphere version, reproduction steps, expected/actual behavior and Diagnostic Report/build-log insertion.
+- `.github/ISSUE_TEMPLATE/feature_request.md`: problem, proposed behavior and relevant use cases.
+- `.github/PULL_REQUEST_TEMPLATE.md`: change summary, linked issue and validation evidence.
+- Root `README.md`: C11 architecture and AOT visual graphs, a roughly **3 MB** minimal-game size claim tied to a reproducible measured configuration (separate game/runtime size from editor/SDK size), platform/support status for **Windows x64**, **Linux x64** and **Nintendo Switch 1 .nro homebrew**, quick start through Zephyra Hub, a link to the public template/demo and the **Apache 2.0** license. Publish actual links and verified support levels; do not present planned support or unmeasured sizes as established facts.
+
 Release candidate → end-to-end target projects → empty/loaded 2D–3D FPS/frame times, game/SDK sizes and peak RAM/VRAM → blocker fixes → docs/examples/licenses → tag 1.0.0 and publish packages.
 
 ### Stage 4 exit criteria
 
-Editor, Hub, exports and plugins install/run on declared host/target combinations. Full CI, explicit hardware validation, compatibility and known limits are documented. No release blockers remain; mock/compile-only results are never represented as hardware verification.
+Editor, Hub, exports and plugins install/run on declared host/target combinations. Full CI, explicit hardware validation, compatibility and known limits are documented. Toolchain pre-flight, actionable recovery, Beta labels, phased build diagnostics and clipboard reports are verified; repository templates, Hub quick start and the public demo link are ready. No release blockers remain; mock/compile-only results are never represented as hardware verification.
 
 ## Stage 5. Version 1.1.0 — OpenXR, completion and editor expansion
 
