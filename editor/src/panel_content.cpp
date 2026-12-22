@@ -5,6 +5,8 @@
 #include "content_browser.h"
 #include "content_preview.h"
 #include "content_search.h"
+#include "content_listing.h"
+#include "imgui_internal.h"
 #include <fstream>
 #include <iomanip>
 #include <sstream>
@@ -23,6 +25,37 @@ static char g_filter[256];
 static std::string g_selected;
 
 namespace {
+// UI regression aid, active only in the explicit contentfixes autotest mode.
+struct ContentSmoke {
+    bool active = getenv("ZEPHYRA_AUTOTEST") && !strcmp(getenv("ZEPHYRA_AUTOTEST"), "contentfixes");
+    std::unordered_map<std::string, ImVec2> targets;
+    std::vector<std::string> listing;
+    std::string click;
+    int phase = 0, button = 0, step = 0, creator = 0, wait = 0;
+    double started = 0;
+    uint64_t marker = 0;
+    bool saw_background = false, saw_mutation = false, invalid_attempt = false;
+} smoke;
+void smoke_item(const char *label) {
+    if (!smoke.active || !ImGui::IsItemVisible() || (ImGui::GetItemFlags() & ImGuiItemFlags_Disabled))
+        return;
+    auto a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+    smoke.targets[label] = ImVec2((a.x + b.x) * .5f, (a.y + b.y) * .5f);
+}
+bool content_button(const char *label) {
+    bool clicked = ImGui::Button(label);
+    smoke_item(label);
+    if (clicked && smoke.active)
+        Z_INFO("Content UI smoke: activated %s", label);
+    return clicked;
+}
+bool content_create_item(const char *label) {
+    bool clicked = ImGui::MenuItem(label);
+    smoke_item(label);
+    if (clicked && smoke.active)
+        Z_INFO("Content UI smoke: activated %s", label);
+    return clicked;
+}
 struct AssetRow {
     std::string path, type, id, tags;
     std::vector<std::string> deps;
@@ -38,10 +71,12 @@ struct CommandResult {
     std::string log;
 };
 std::future<CommandResult> command_job;
+bool command_mutates = false;
 void command_output(const char *line, void *user) { *static_cast<std::string *>(user) += std::string(line) + "\n"; }
 void launch_command(std::vector<std::string> args) {
     std::error_code ec;
     fs::remove("Library/.cancel-content", ec);
+    command_mutates = args.size() > 1 && args[1] != "list";
     command_job = std::async(std::launch::async, [args = std::move(args)]() {
         CommandResult result{args, false, {}};
         try {
@@ -60,7 +95,12 @@ bool index_needed = true, recursive = false, show_links = false, incoming = fals
 bool documents_clean() {
     return ed.play == PlayState::Edit && !ed.build_running && !asset_import_busy() && !ed.dirty && !ed.graph_dirty &&
            !ed.clip_dirty && !ed.ctrl_dirty && !ed.timeline_dirty && !ed.actions_dirty && !ed.settings_dirty &&
-           !panel_material_dirty() && editor_scenes_documents_clean();
+           !panel_material_dirty() && editor_scenes_documents_clean() && actor_editor_documents_clean();
+}
+bool operation_requires_clean(const std::string &op) { return op == "move" || op == "delete"; }
+bool operation_ready(const std::string &op) {
+    return ed.play == PlayState::Edit && !ed.build_running && !asset_import_busy() && !command_job.valid() &&
+           (!operation_requires_clean(op) || documents_clean());
 }
 void read_index() {
     database.clear();
@@ -169,18 +209,20 @@ void asset_menu(const std::string &gp, bool dir) {
         ImGui::EndMenu();
     }
     ImGui::Separator();
-    ImGui::BeginDisabled(!documents_clean());
+    ImGui::BeginDisabled(!operation_ready("move"));
     if (ImGui::MenuItem("Move / Rename..."))
         request_operation("move", gp);
+    if (ImGui::MenuItem("Delete safely..."))
+        request_operation("delete", gp);
+    ImGui::EndDisabled();
+    ImGui::BeginDisabled(!operation_ready("duplicate"));
     if (ImGui::MenuItem("Duplicate...", nullptr, false, !dir))
         request_operation("duplicate", gp);
     if (ImGui::MenuItem("Edit tags..."))
         request_operation("tags", gp);
-    if (ImGui::MenuItem("Delete safely..."))
-        request_operation("delete", gp);
     ImGui::EndDisabled();
     if (!documents_clean())
-        ImGui::TextDisabled("Save all documents; stop Play/build/import to edit files.");
+        ImGui::TextDisabled("Save all documents before moving or deleting existing assets.");
     if (dir && ImGui::BeginMenu("Create in folder")) {
         std::string old = ed.content_dir;
         ed.content_dir = gp;
@@ -212,9 +254,14 @@ void operation_dialog() {
                     break;
                 }
     }
-    ImGui::TextDisabled("All documents must be saved. Clean documents are reloaded after file operations.");
-    ImGui::BeginDisabled(!documents_clean());
-    if (ImGui::Button(operation == "delete" ? "Delete" : "Apply")) {
+    if (operation_requires_clean(operation) && !documents_clean())
+        ImGui::TextWrapped("Save all documents before moving or deleting existing assets.");
+    else if (!operation_ready(operation))
+        ImGui::TextWrapped("Wait for the current operation/import/build to finish and stop Play.");
+    else
+        ImGui::TextDisabled("New assets keep all open documents and unsaved edits.");
+    ImGui::BeginDisabled(!operation_ready(operation));
+    if (content_button(operation == "delete" ? "Delete" : "Apply")) {
         pending = {"browser", operation, operation == "copy-in" ? std::string(import_source) : operation_source};
         if (operation == "tags") {
             pending.push_back("--tags");
@@ -227,15 +274,13 @@ void operation_dialog() {
     }
     ImGui::EndDisabled();
     ImGui::SameLine();
-    if (ImGui::Button("Cancel"))
+    if (content_button("Cancel"))
         ImGui::CloseCurrentPopup();
     ImGui::EndPopup();
 }
 void create_menu() {
     bool native_created = false;
-    if (ImGui::IsMouseReleased(0))
-        index_needed = true;
-    ImGui::BeginDisabled(ed.play != PlayState::Edit || asset_import_busy() || ed.build_running);
+    ImGui::BeginDisabled(!operation_ready("create"));
     if (ImGui::MenuItem("Folder") && (native_created = true)) {
         std::error_code ec;
         fs::create_directories(unique_path(ed.content_dir + "/New Folder"), ec);
@@ -317,7 +362,7 @@ void create_menu() {
                                        {"LUT (identity)", "lut", "NewLUT.cube"},
                                        {"Data file", "data", "NewData.txt"}};
     for (const auto &c : creators)
-        if (ImGui::MenuItem(c.label)) {
+        if (content_create_item(c.label)) {
             request_operation("create", c.kind);
             snprintf(destination, sizeof destination, "%s", unique_path(ed.content_dir + "/" + c.file).c_str());
         }
@@ -346,59 +391,67 @@ void create_menu() {
     }
     ImGui::TextDisabled("Texture, model, audio, font, localization, atlas, skeleton, navmesh, LUT, etc.");
     ImGui::EndDisabled();
-    if (native_created)
+    if (native_created) {
+        index_needed = true;
         asset_import_request();
+    }
 }
 
 void apply_content_result(const std::vector<std::string> &args) {
-            index_needed = true;
-            ed_rescan_assets(true);
-            if (args[1] != "tags") {
-                if (args[1] == "move" || args[1] == "delete")
-                    asset_import_content_changed(args[2], args[1] == "move" ? args.back() : "");
-                // No ImGui draw data exists yet: invalidate asset pointers before submitting this frame.
-                content_preview_shutdown();
-                ed_timeline_preview_end();
-                z_texture_stream_clear();
-                z_assets_clear();
-                z_script_cache_clear();
-                z_anim_cache_clear();
-                z_anim3d_cache_clear();
-                z_sprite2d_cache_clear();
-                z_audio_clip_cache_clear();
-                z_model_cache_clear();
-                z_mesh_cache_clear();
-                z_texture_cache_clear();
-                z_prefab_cache_clear();
-                std::string scene = ed.scene_path;
-                if (args[1] == "move" && (scene == args[2] || scene.find(args[2] + "/") == 0))
-                    scene = args.back() + scene.substr(args[2].size());
-                ed.graph_open = ed.clip_open = ed.ctrl_open = ed.timeline_open = false;
-                panel_material_close_document();
-                if (fs::exists(scene))
-                    ed_open_scene(scene);
-                else {
-                    ed.scene_path.clear();
-                    z_scene_free(&ed.scene);
-                    z_scene_init(&ed.scene, "Untitled");
-                    ed.dirty = false;
-                }
-                for (auto &s : ed.undo)
-                    z_scene_free(&s);
-                ed.undo.clear();
-                for (auto &s : ed.redo)
-                    z_scene_free(&s);
-                ed.redo.clear();
-                z_scene_copy(&ed.baseline, &ed.scene);
-                ed.edit_pending = false;
-                if (!ed.settings_path.empty())
-                    z_project_settings_load(&ed.settings, ed.settings_path.c_str());
-                if (!fs::exists(ed.content_dir))
-                    ed.content_dir = "Assets";
-                editor_scenes_content_changed((args[1]=="move" || args[1]=="delete") ? args[2] : "", args[1]=="move" ? args.back() : "");
-                asset_import_request();
-            }
-
+    index_needed = true;
+    ed_rescan_assets(true);
+    if (args[1] != "move" && args[1] != "delete") {
+        // Adding an independent asset must not reload the scene, close
+        // graph documents, or discard unsaved work.
+        if (args[1] != "tags") {
+            g_selected = args.back();
+            asset_import_request();
+        }
+        return;
+    }
+    asset_import_content_changed(args[2], args[1] == "move" ? args.back() : "");
+    // No ImGui draw data exists yet: invalidate asset pointers before submitting this frame.
+    content_preview_shutdown();
+    ed_timeline_preview_end();
+    z_texture_stream_clear();
+    z_assets_clear();
+    z_script_cache_clear();
+    z_anim_cache_clear();
+    z_anim3d_cache_clear();
+    z_sprite2d_cache_clear();
+    z_audio_clip_cache_clear();
+    z_model_cache_clear();
+    z_mesh_cache_clear();
+    z_texture_cache_clear();
+    z_prefab_cache_clear();
+    std::string scene = ed.scene_path;
+    if (args[1] == "move" && (scene == args[2] || scene.find(args[2] + "/") == 0))
+        scene = args.back() + scene.substr(args[2].size());
+    ed.graph_open = ed.clip_open = ed.ctrl_open = ed.timeline_open = false;
+    panel_material_close_document();
+    if (fs::exists(scene))
+        ed_open_scene(scene);
+    else {
+        ed.scene_path.clear();
+        z_scene_free(&ed.scene);
+        z_scene_init(&ed.scene, "Untitled");
+        ed.dirty = false;
+    }
+    for (auto &s : ed.undo)
+        z_scene_free(&s);
+    ed.undo.clear();
+    for (auto &s : ed.redo)
+        z_scene_free(&s);
+    ed.redo.clear();
+    z_scene_copy(&ed.baseline, &ed.scene);
+    ed.edit_pending = false;
+    if (!ed.settings_path.empty())
+        z_project_settings_load(&ed.settings, ed.settings_path.c_str());
+    if (!fs::exists(ed.content_dir))
+        ed.content_dir = "Assets";
+    editor_scenes_content_changed((args[1] == "move" || args[1] == "delete") ? args[2] : "",
+                                  args[1] == "move" ? args.back() : "");
+    asset_import_request();
 }
 } // namespace
 void content_browser_poll() {
@@ -425,44 +478,73 @@ void content_browser_poll() {
         if (command_job.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
             return;
         CommandResult result = command_job.get();
+        command_mutates = false;
         auto args = result.args;
         if (!result.log.empty())
             Z_INFO("[Content] %s", result.log.c_str());
         if (args[1] == "list") {
-            if (result.ok)
+            if (result.ok) {
                 read_index();
-            else
-                status = result.log;
+                status = "Asset database updated.";
+            } else
+                status = result.log.empty() ? "Asset database update failed; use Refresh to retry." : result.log;
             return;
         }
         status = result.ok ? "Content operation completed." : result.log;
         if (result.ok) {
             apply_content_result(args);
-            auto marker=result.log.find("CONTENT_HISTORY ");
-            if(marker!=std::string::npos) {
-                std::string revision=result.log.substr(marker+16,32);
-                size_t bytes=0; std::error_code ec;
-                for(auto &entry:fs::directory_iterator("Library/content-history/"+revision,ec)) if(entry.is_regular_file()) bytes+=(size_t)entry.file_size();
-                ed_history_external_end("Content "+args[1],bytes,[args,revision](bool forward) {
-                    if(ed.play!=PlayState::Edit || ed.build_running || asset_import_busy() || command_job.valid()) return false;
+            auto marker = result.log.find("CONTENT_HISTORY ");
+            if (marker != std::string::npos) {
+                std::string revision = result.log.substr(marker + 16, 32);
+                size_t bytes = 0;
+                std::error_code ec;
+                for (auto &entry : fs::directory_iterator("Library/content-history/" + revision, ec))
+                    if (entry.is_regular_file())
+                        bytes += (size_t)entry.file_size();
+                ed_history_external_end("Content " + args[1], bytes, [args, revision](bool forward) {
+                    if (ed.play != PlayState::Edit || ed.build_running || asset_import_busy() || command_job.valid())
+                        return false;
                     std::string log;
-                    bool ok=asset_pipeline_command({"browser",forward?"history-redo":"history-undo",revision},command_output,&log);
-                    if(!ok) { status=log; Z_WARN("[Undo] %s",log.c_str()); return false; }
-                    auto refresh=args;
-                    if(!forward && args[1]=="move") { refresh[2]=args.back(); refresh.back()=args[2]; }
-                    apply_content_result(refresh); return true;
+                    bool ok = asset_pipeline_command({"browser", forward ? "history-redo" : "history-undo", revision},
+                                                     command_output, &log);
+                    if (!ok) {
+                        status = log;
+                        Z_WARN("[Undo] %s", log.c_str());
+                        return false;
+                    }
+                    auto refresh = args;
+                    if (!forward && args[1] == "move") {
+                        refresh[2] = args.back();
+                        refresh.back() = args[2];
+                    }
+                    apply_content_result(refresh);
+                    return true;
                 });
-            } else { ed_history_external_cancel(); ed_history_reset(); status="Operation completed; document history cleared (no reversible file changes)."; }
-        } else ed_history_external_cancel();
+            } else {
+                ed_history_external_cancel();
+                ed_history_reset();
+                status = "Operation completed; document history cleared (no reversible file changes).";
+            }
+        } else
+            ed_history_external_cancel();
     }
     if (!pending.empty()) {
-        auto args = pending;
-        pending.clear();
-        if (!documents_clean()) {
-            status = "Save all documents and wait for Play/build/import to stop.";
+        // An import may finish and start its inspection between Apply and this
+        // poll. Keep the accepted operation queued instead of dropping it.
+        if (asset_import_busy()) {
+            status = "Content operation queued; waiting for asset import.";
             return;
         }
-        content_preview_shutdown();
+        auto args = pending;
+        pending.clear();
+        if (!operation_ready(args[1])) {
+            status = operation_requires_clean(args[1]) && !documents_clean()
+                         ? "Save all documents before moving or deleting existing assets."
+                         : "Wait for Play/build/import to stop, then retry the operation.";
+            return;
+        }
+        if (operation_requires_clean(args[1]))
+            content_preview_shutdown();
         ed_timeline_preview_end();
         z_texture_stream_clear();
         ed_history_external_begin();
@@ -475,6 +557,7 @@ void content_browser_poll() {
     }
 }
 bool content_browser_working() { return command_job.valid(); }
+bool content_browser_editing_locked() { return command_job.valid() && command_mutates; }
 void content_browser_cancel() {
     std::ofstream f("Library/.cancel-content");
     f << "cancel";
@@ -558,18 +641,20 @@ void panel_content() {
     ed_rescan_assets(false);
 
     // Top bar.
-    if (ImGui::Button("+ Add"))
+    if (content_button("+ Add"))
         ImGui::OpenPopup("##add");
     if (ImGui::BeginPopup("##add")) {
         create_menu();
         ImGui::EndPopup();
     }
     ImGui::SameLine();
-    if (ImGui::Button("Refresh")) {
+    ImGui::BeginDisabled(content_browser_working() || asset_import_busy() || ed.build_running);
+    if (content_button("Refresh")) {
         ed_rescan_assets(true);
         asset_import_request();
         index_needed = true;
     }
+    ImGui::EndDisabled();
     ImGui::SameLine();
     draw_breadcrumbs();
     ImGui::SameLine(ImGui::GetWindowWidth() - 330);
@@ -587,6 +672,7 @@ void panel_content() {
     ImGui::InputTextWithHint("##tag", "Tag filter", tag_filter, sizeof tag_filter);
     ImGui::SameLine();
     ImGui::Checkbox("Recursive", &recursive);
+    smoke_item("Recursive");
     content_audio_controls();
     if (!status.empty())
         ImGui::TextWrapped("%s", status.c_str());
@@ -632,40 +718,23 @@ void panel_content() {
     // Right: grid.
     ImGui::BeginChild("##grid", ImVec2(0, 0));
     std::error_code ec;
-    struct Item {
-        fs::path path;
-        bool dir;
-    };
-    std::vector<Item> items;
-    for (fs::recursive_directory_iterator
-             it((g_filter[0] || type_filter[0] || tag_filter[0] || recursive) ? "Assets" : ed.content_dir, ec),
-         end;
-         !ec && it != end; it.increment(ec)) {
-        if (!g_filter[0] && !type_filter[0] && !tag_filter[0] && !recursive && it->is_directory())
-            it.disable_recursion_pending();
-        if (it->is_symlink()) {
-            it.disable_recursion_pending();
-            continue;
-        }
-        std::string n = it->path().filename().string();
-        // Import metadata and generated manifests are internal files, not user assets.
-        if ((!n.empty() && n[0] == '.') || it->path().extension() == ".zmeta" || it->path().extension() == ".zimport")
-            continue;
-        if (!matches(it->path().generic_string(), it->is_directory()))
-            continue;
-        items.push_back({it->path(), it->is_directory()});
+    auto items = content_list_folder(ed.content_dir, recursive || g_filter[0] || type_filter[0] || tag_filter[0], ec);
+    items.erase(std::remove_if(items.begin(), items.end(),
+                               [](const ContentItem &item) { return !matches(item.path.generic_string(), item.dir); }),
+                items.end());
+    if (smoke.active) {
+        smoke.listing.clear();
+        for (auto &item : items)
+            smoke.listing.push_back(item.path.generic_string());
     }
-    std::sort(items.begin(), items.end(), [](const Item &a, const Item &b) {
-        if (a.dir != b.dir)
-            return a.dir;
-        return a.path.filename() < b.path.filename();
-    });
+    if (ec)
+        ImGui::TextWrapped("Cannot read folder: %s", ec.message().c_str());
 
     float cell = g_thumb, pad = 10, label_h = ImGui::GetFontSize() + 6;
     int cols = std::max(1, (int)((ImGui::GetContentRegionAvail().x + pad) / (cell + pad)));
     ImDrawList *dl = ImGui::GetWindowDrawList();
     int idx = 0;
-    for (const Item &it : items) {
+    for (const ContentItem &it : items) {
         std::string gp = it.path.generic_string(), name = it.path.filename().string();
         std::string extension = lower(it.path.extension().string());
         Icon icon = icon_for_path(gp, it.dir);
@@ -711,7 +780,8 @@ void panel_content() {
         if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(0)) {
             if (it.dir)
                 ed.content_dir = gp;
-            else if(extension==".zactor"||extension==".zanim3d"||extension==".zskel2d")panel_authoring_open(gp);
+            else if (extension == ".zactor" || extension == ".zanim3d" || extension == ".zskel2d")
+                panel_authoring_open(gp);
             else if (icon == Icon::Scene) {
                 ed_stop();
                 ed_open_scene(gp);
@@ -741,7 +811,8 @@ void panel_content() {
         }
         if (ImGui::BeginPopupContextItem("##ctx")) {
             asset_menu(gp, it.dir);
-            if (!it.dir && (icon == Icon::Prefab || extension==".zactor") && ImGui::MenuItem("Instantiate in Scene")) {
+            if (!it.dir && (icon == Icon::Prefab || extension == ".zactor") &&
+                ImGui::MenuItem("Instantiate in Scene")) {
                 ZEntity n = ed_instantiate_prefab(gp, Z_NULL_ENTITY, nullptr);
                 if (n)
                     ed_select(n);
@@ -776,11 +847,6 @@ void panel_content() {
         ImGui::PopID();
         idx++;
     }
-    if (ImGui::BeginPopupContextWindow("##contentblank",
-                                       ImGuiPopupFlags_MouseButtonRight | ImGuiPopupFlags_NoOpenOverItems)) {
-        create_menu();
-        ImGui::EndPopup();
-    }
     if (items.empty())
         ImGui::TextDisabled("No matching assets");
     // Dropping a hierarchy entity here turns it into a prefab.
@@ -788,12 +854,225 @@ void panel_content() {
     ImVec2 rest = ImGui::GetContentRegionAvail();
     if (rest.x > 4 && rest.y > 4) {
         ImGui::InvisibleButton("##dropzone", rest);
+        smoke_item("blank grid");
+        // The drop target is an item covering the blank grid. Forward its
+        // right-click to the same popup as the uncovered window background.
+        ImGui::OpenPopupOnItemClick("##contentblank", ImGuiPopupFlags_MouseButtonRight);
         if (ImGui::BeginDragDropTarget()) {
             if (const ImGuiPayload *pl = ImGui::AcceptDragDropPayload("ENTITY"))
                 ed_create_prefab(*(const ZEntity *)pl->Data);
             ImGui::EndDragDropTarget();
         }
     }
+    if (ImGui::BeginPopupContextWindow("##contentblank",
+                                       ImGuiPopupFlags_MouseButtonRight | ImGuiPopupFlags_NoOpenOverItems)) {
+        create_menu();
+        ImGui::EndPopup();
+    }
     ImGui::EndChild();
     ImGui::End();
+}
+
+void content_browser_smoke_input() {
+    if (!smoke.active || smoke.click.empty())
+        return;
+    auto target = smoke.targets.find(smoke.click);
+    if (target == smoke.targets.end()) {
+        Z_ERROR("Content UI smoke: missing target %s (step %d)", smoke.click.c_str(), smoke.step);
+        std::abort();
+    }
+    auto &io = ImGui::GetIO();
+    if (smoke.phase <= 2)
+        io.AddMousePosEvent(target->second.x, target->second.y);
+    if (smoke.phase == 1)
+        io.AddMouseButtonEvent(smoke.button, true);
+    if (smoke.phase == 2)
+        io.AddMouseButtonEvent(smoke.button, false);
+    if (++smoke.phase == 5) {
+        smoke.click.clear();
+        smoke.phase = 0;
+    }
+}
+
+void content_browser_smoke_frame() {
+    if (!smoke.active)
+        return;
+    auto require = [](bool ok, const char *why) {
+        if (!ok) {
+            Z_ERROR("Content UI smoke failed: %s (step %d, status: %s)", why, smoke.step, status.c_str());
+            std::abort();
+        }
+    };
+    if (!smoke.started)
+        smoke.started = z_time_now();
+    require(z_time_now() - smoke.started < 180, "timed out waiting for completion");
+    if (content_browser_working()) {
+        auto *content = ImGui::FindWindowByName("Content Browser");
+        auto *scene = ImGui::FindWindowByName("Scene");
+        require(content && content->Active && scene && scene->Active && !content->DrawList->VtxBuffer.empty() &&
+                    !scene->DrawList->VtxBuffer.empty(),
+                "editor windows disappeared during job");
+        if (content_browser_editing_locked())
+            smoke.saw_mutation = true;
+        else
+            smoke.saw_background = true;
+    }
+    if (!smoke.click.empty())
+        return;
+    auto click = [&](const char *label, int next, int button = 0) {
+        require(smoke.targets.count(label) != 0, label);
+        smoke.click = label;
+        smoke.button = button;
+        smoke.step = next;
+    };
+    bool idle = !content_browser_working() && !asset_import_busy() && !index_needed && pending.empty();
+    static const char *creators[] = {"Actor Class",
+                                     "Texture (white)",
+                                     "Static Mesh (triangle)",
+                                     "Audio (silence)",
+                                     "Custom Shader (GLSL)",
+                                     "Localization",
+                                     "Sprite Atlas",
+                                     "Skeleton 2D",
+                                     "Audio Event",
+                                     "Font (from imported face)",
+                                     "LUT (identity)",
+                                     "Data file"};
+    static const char *files[] = {"NewActor.zactor",      "NewTexture.png",  "NewMesh.obj",     "NewAudio.wav",
+                                  "NewShader.glsl",       "NewStrings.zloc", "NewAtlas.zatlas", "NewSkeleton.zskel2d",
+                                  "NewEvent.zaudioevent", "NewFont.zfont",   "NewLUT.cube",     "NewData.txt"};
+    switch (smoke.step) {
+    case 0:
+        if (!idle || ++smoke.wait < 8)
+            break;
+        require(!fs::exists("Assets/ContentSmoke"), "use a fresh fixture project");
+        fs::create_directories("Assets/ContentSmoke/Empty");
+        fs::create_directories("Assets/ContentSmoke/Scoped/Nested");
+        std::ofstream("Assets/ContentSmoke/Scoped/direct.txt") << "direct";
+        std::ofstream("Assets/ContentSmoke/Scoped/Nested/deep.txt") << "deep";
+        std::ofstream("Assets/ContentSmoke/outside.txt") << "outside";
+        ed.content_dir = "Assets/ContentSmoke/Empty";
+        smoke.marker =
+            z_entity_get(&ed.scene, z_entity_create(&ed.scene, "Unsaved content regression", 0))->persistent_id;
+        ed.dirty = true;
+        if (!ed.graph_open)
+            z_graph_init(&ed.graph, "Unsaved graph");
+        ed.graph_open = ed.graph_dirty = true;
+        ImGui::SetWindowFocus("Content Browser");
+        click("Refresh", 1);
+        break;
+    case 1:
+        if (idle) {
+            smoke.targets.clear();
+            smoke.step = 2;
+        }
+        break;
+    case 2:
+        click("blank grid", 3, 1);
+        break;
+    case 3:
+        require(!content_browser_working() && !index_needed, "opening context menu triggered indexing");
+        click(creators[smoke.creator], 4);
+        break;
+    case 4:
+        require(operation == "create" && operation_ready(operation), "creation Apply disabled for dirty documents");
+        require(ImGui::FindWindowByName("Content operation") && ImGui::FindWindowByName("Content operation")->Active,
+                "creation dialog was not opened");
+        if (smoke.creator == 11 && !smoke.invalid_attempt) {
+            smoke.invalid_attempt = true;
+            snprintf(destination, sizeof destination, "../escaped-content-smoke.txt");
+            click("Apply", 15);
+        } else
+            click("Apply", 5);
+        break;
+    case 5:
+        if (!idle)
+            break;
+        if (!fs::exists(fs::path("Assets/ContentSmoke/Empty") / files[smoke.creator])) {
+            Z_ERROR("Content UI smoke expected %s, current source %s, pending %zu, dialog active %d",
+                    files[smoke.creator], operation_source.c_str(), pending.size(),
+                    ImGui::FindWindowByName("Content operation")->Active);
+            require(false, "creation did not publish file");
+        }
+        require(ed.dirty && ed.graph_open && ed.graph_dirty && z_scene_find_id(&ed.scene, smoke.marker),
+                "creation discarded unsaved scene/graph");
+        if (smoke.creator == 0) {
+            ZScene actor{};
+            z_scene_init(&actor, "check");
+            require(z_scene_load(&actor, "Assets/ContentSmoke/Empty/NewActor.zactor") && actor.root_first,
+                    "created Actor cannot reopen");
+            z_scene_free(&actor);
+            Z_INFO("Content UI smoke: empty-folder context and Actor Apply passed");
+        }
+        if (++smoke.creator < int(sizeof creators / sizeof *creators)) {
+            click("+ Add", 6);
+        } else {
+            ed.content_dir = "Assets/ContentSmoke/Scoped";
+            smoke.step = 8;
+        }
+        break;
+    case 6:
+        require(!content_browser_working() && !index_needed, "opening Add triggered indexing");
+        click(creators[smoke.creator], 4);
+        break;
+    case 8:
+        require(smoke.listing.size() == 2, "nonrecursive folder scope");
+        click("Recursive", 9);
+        break;
+    case 9:
+        require(recursive && smoke.listing.size() == 3, "recursive folder scope");
+        for (const auto &path : smoke.listing)
+            require(path.find("Assets/ContentSmoke/Scoped/") == 0, "recursive listing escaped selected folder");
+        snprintf(g_filter, sizeof g_filter, "deep");
+        smoke.step = 10;
+        break;
+    case 10:
+        require(smoke.listing.size() == 1 && smoke.listing[0] == "Assets/ContentSmoke/Scoped/Nested/deep.txt",
+                "search scope");
+        g_filter[0] = 0;
+        snprintf(type_filter, sizeof type_filter, "data");
+        smoke.step = 11;
+        break;
+    case 11:
+        require(smoke.listing.size() == 2, "type-filter scope");
+        type_filter[0] = 0;
+        recursive = false;
+        smoke.step = 12;
+        break;
+    case 12:
+        require(smoke.listing.size() == 2, "recursive toggle did not restore direct children");
+        click("Refresh", 13);
+        break;
+    case 13:
+        if (!idle)
+            break;
+        launch_command({"browser", "list"});
+        content_browser_cancel();
+        smoke.step = 17;
+        break;
+    case 15:
+        if (!idle)
+            break;
+        require(!fs::exists("../escaped-content-smoke.txt") && status != "Content operation completed.",
+                "invalid destination did not report failure");
+        require(ed.dirty && ed.graph_dirty && z_scene_find_id(&ed.scene, smoke.marker), "failure changed documents");
+        click("+ Add", 6);
+        break;
+    case 17:
+        if (!idle)
+            break;
+        require(!database.empty(), "cancelled indexing discarded the previous index");
+        click("Refresh", 18);
+        break;
+    case 18:
+        if (!idle)
+            break;
+        require(smoke.saw_background && smoke.saw_mutation, "background/mutation rendering was not exercised");
+        Z_INFO("Content UI smoke: all 12 creation dialogs, dirty-document preservation, Add/Refresh rendering and "
+               "scoped filters passed");
+        ed.graph_dirty = ed.dirty = false;
+        ed.want_quit = true;
+        smoke.step = 14;
+        break;
+    }
 }

@@ -1,6 +1,6 @@
 # Zephyra roadmap: stages 2–5 — releases 1.0.0 and 1.1.0
 
-Status: stages 2 and 3.1–3.8 are implemented within their documented limits. The 3.7–3.8 package also added an isolated Actor Editor and typed variables. The pre-stage-4 fixes below remain open. **Stage 4 has not started; start it only after those fixes are verified and I explicitly authorize stage 4.** Stage 4 ends with 1.0.0; stage 5 starts afterward and targets 1.1.0, including OpenXR and unfinished work.
+Status: stages 2 and 3.1–3.8 are implemented within their documented limits. The 3.7–3.8 package also added an isolated Actor Editor and typed variables. The four pre-stage-4 fixes below are implemented and verified. **Stage 4 has not started; start it only after I explicitly authorize stage 4.** Stage 4 ends with 1.0.0; stage 5 starts afterward and targets 1.1.0, including OpenXR and unfinished work.
 
 This document distinguishes completed work from future requirements. S/M/L indicate relative complexity, not delivery dates. New stage 5 entries are plans, not implemented features.
 
@@ -15,7 +15,7 @@ This document distinguishes completed work from future requirements. S/M/L indic
 - Keep the core C API isolated from C++ SDKs/tools. Heavy import SDKs and decoders must not automatically enter every game.
 - Before adopting a dependency, verify its API, platforms, license and size. Apache-2.0 does not replace dependency licenses/notices.
 - My default work package is the next two items in the current stage, unless I explicitly narrow or change it. After implementation and verification, commit and push under my configured identity, then report results. Complete the current stage before advancing.
-- The current update is documentation-only: no fixes or stage 5 implementation are authorized by this update.
+- The four Content Browser follow-up defects are fixed. Stop here until a new instruction; stage 4 and stage 5 remain unstarted.
 
 ## Existing foundation
 
@@ -135,20 +135,29 @@ Actor supplement: double-click opens an isolated tabbed Actor Editor; dragging p
 
 Validation for 3.7–3.8: **59/59 CTest**, **11 executed GL scenarios**, **47/47 CPU ASAN/UBSAN**. GUI checks cover Actor isolation/components/Undo/Redo/save, preference persistence/locking/Library relocation+rollback and process-group cancellation. Exported Debug console stats/pause/resume/F11/shutdown and packed Release player were exercised. Local logs: `build/stage3738-*` (not source-controlled).
 
-### Required fixes before stage 4 — open, implementation not started
+### Required fixes before stage 4 — implemented and verified
 
-These are stage 3 follow-up defects and block transition to stage 4. This documentation update does not implement them.
+These stage 3 follow-up defects have been fixed without starting stage 4. The list retains the original reproduction requirements and records the verified changes below.
 
 1. **Empty-folder context menu:** right-clicking empty space in an empty Content Browser folder must open the appropriate menu. Verify empty/nonempty folders, nested folders and file/background hit testing.
 2. **Add/Refresh indexing and black flash:** Add currently stays at “Updating asset database” without completing; Add and Refresh briefly turn the whole editor black. Reproduce both paths, correct job completion/error/cancellation/state restoration and keep normal editor rendering visible while indexing. Verify successful additions/refreshes, repeated operations, failures and project changes.
 3. **Recursive folder scope:** recursive browsing must search the selected current folder and descendants, rather than always starting at the project root. Verify toggling Recursive, navigating folders, search/type filters and root behavior.
 4. **Apply in creation dialogs:** Actor Class creation and other affected creation dialogs must actually apply the entered data/create the asset, report validation failures and close or remain open consistently. Audit all dialogs using the same action path; verify saved assets reopen correctly and appear in Content Browser.
 
-Completion requires reproducing each defect, fixing it, relevant automated checks and actual editor interaction checks. Commit/push and document results before requesting/starting stage 4; keep unfinished defects visibly open.
+Implemented results:
+
+- The grid drop target now forwards right-click to the blank-space creation popup, including in an empty folder, while file/folder context actions remain separate.
+- Opening Add no longer requests indexing on mouse release. Only an actual creation/change or explicit Refresh requests work. Background indexing keeps the full editor drawing and interactive; mutations retain visible viewports/panels with controls temporarily disabled and cancellation available. Import and content writers are not launched concurrently; failed/cancelled indexing preserves the previous index, and successful Refresh clears stale failure status.
+- Recursive and nonempty search/type/tag filters enumerate only the current folder and descendants. Unfiltered/nonrecursive listing shows direct children; hidden directories, sidecars and symlinks are excluded from traversal.
+- Creation/copy/duplicate/tag operations no longer require clean scene/graph documents or reload/discard them after success. Apply explains temporary job/Play restrictions, and accepted commands wait through a newly started import instead of being dropped. Move/delete still require saved documents, including Actor workspaces, because existing references can change.
+
+Verification: **59/59 CTest**, including **11 real OpenGL scenarios**; **47/47 CPU ASAN/UBSAN**. The `editor_runtime` test covers actual grid enumeration, nested/root/empty/missing folders, hidden metadata and symlink exclusion. The real-window `ZEPHYRA_AUTOTEST=contentfixes` scenario clicks empty-grid context, Add and Apply for all twelve shared creators, reopens the new Actor, preserves dirty scene/graph state, checks rendered windows during indexing/mutations, exercises scoped Recursive/search/type filters, rejects an invalid destination and cancels/refreshes indexing successfully. Local logs/screenshots: `build/content-fixes-*` (not source-controlled). [Workflow and reproduction](docs/CONTENT_BROWSER.md#content-browser-regression-checks).
+
+All four follow-up defects are closed. **Do not begin stage 4 without a new instruction.**
 
 ### Stage 3 exit criteria
 
-A new project completes import → search/move → scenes/prefabs/terrain → animation/graphs → standalone build → diagnostics in the editor. Verify cold/warm import, Undo/Redo, corrupt cache, cancellation, reopen and legacy projects. Formats/APIs are ready for platform stabilization. **The four follow-up defects above must also be closed before stage 4.**
+A new project completes import → search/move → scenes/prefabs/terrain → animation/graphs → standalone build → diagnostics in the editor. Verify cold/warm import, Undo/Redo, corrupt cache, cancellation, reopen and legacy projects. Formats/APIs are ready for platform stabilization. **The four follow-up defects above are closed; stage 4 still requires a new instruction.**
 
 ## Stage 4. Polish and release 1.0.0
 
@@ -322,7 +331,7 @@ Close the 5.1 registry, migration/export defects and hardware gates → 1.1.0 re
 
 ## Resuming the plan
 
-Start with the first unfinished item of the current stage. After each completed item, append status, evidence/examples, measurements and remaining limits. Stages 2.1–2.5 and 3.1–3.8 are complete within the documented bounds above; the four pre-stage-4 defects remain open. **This revision changes documentation only. Do not implement fixes or begin stage 4/5 until a new implementation instruction.** Stage 5 follows the released 1.0.0 and retains all earlier OpenXR/modular-runtime/compatibility commitments.
+Start with the first unfinished item of the current stage. After each completed item, append status, evidence/examples, measurements and remaining limits. Stages 2.1–2.5 and 3.1–3.8 are complete within the documented bounds above; the four pre-stage-4 defects are now fixed and verified. **Do not begin stage 4/5 until a new implementation instruction.** Stage 5 follows the released 1.0.0 and retains all earlier OpenXR/modular-runtime/compatibility commitments.
 
 ## Historical verification record
 

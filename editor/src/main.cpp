@@ -346,54 +346,53 @@ int main(int argc, char **argv) {
 
         imgui_platform_new_frame(ed.window, dt);
         ImGui_ImplOpenGL3_NewFrame();
+        content_browser_smoke_input();
         ImGui::NewFrame();
         imgui_platform_apply_cursor();
 
         z_prof_frame_begin();
-        if (content_browser_working()) {
-            ImGui::SetNextWindowSize(ImVec2(430, 145), ImGuiCond_Always);
-            ImGui::Begin("Content Browser operation", nullptr, ImGuiWindowFlags_NoCollapse);
-            ImGui::TextWrapped("Updating the asset database. File changes are validated before publication.");
-            ImGui::Text("Working%s", int(z_time_now() * 2) % 2 ? "..." : "");
-            if (ImGui::Button("Cancel operation"))
-                content_browser_cancel();
-            ImGui::End();
-        } else {
-            ed_history_begin_frame();
-            ed_update_game_input();
-            if(autotest && !strcmp(autotest,"authoring") && frame_no>=36 && frame_no<=46)panel_authoring_smoke(frame_no-36);
-            if(autotest && !strcmp(autotest,"leveltools") && frame_no>=36 && frame_no<=63) level_tools_smoke(frame_no-36);
-            if(autotest && !strcmp(autotest,"editing") && frame_no>35) {
-                static int step=0; static uint64_t entity_id=0; static float x=0;
-                if(step==0) {
-                    auto e=ed.scene.root_first;
-                    if(!e)e=z_entity_create(&ed.scene,"History smoke",0);
-                    auto *d=z_entity_get(&ed.scene,e); entity_id=d->persistent_id; x=d->transform.position.x;
-                    d->transform.position.x=x+3; ed.selected=e; ed_mark_edited();
-                } else if(step==1) ed_undo();
-                else if(step==2) {
-                    auto *d=z_entity_get(&ed.scene,z_scene_find_id(&ed.scene,entity_id));
-                    if(!d || fabsf(d->transform.position.x-x)>.001f) { Z_ERROR("Editor history smoke: undo failed"); return 2; }
-                    ed_redo();
-                } else if(step==3) {
-                    auto *d=z_entity_get(&ed.scene,z_scene_find_id(&ed.scene,entity_id));
-                    if(!d || fabsf(d->transform.position.x-x-3)>.001f) { Z_ERROR("Editor history smoke: redo failed"); return 2; }
-                    Z_INFO("Editor history smoke: undo/redo passed");
-                } else if(step==4) {
-                    auto cube=z_entity_create(&ed.scene,"Multi-edit cube",0);
-                    z_entity_add_mesh(z_entity_get(&ed.scene,cube),"primitive:cube");
-                    z_entity_get(&ed.scene,cube)->transform.position.x=2;
-                    ed.selected=cube; ed.multi_for=cube; ed.multi={ed.scene.root_first}; ed.view3d=true; ed_mark_edited();
+        const bool content_locked = content_browser_editing_locked();
+        // Keep the dockspace and all viewports drawing during background work.
+        // Mutations freeze editing, while ordinary indexing remains interactive.
+        {
+            if (!content_locked) {
+                ed_history_begin_frame();
+                ed_update_game_input();
+                if(autotest && !strcmp(autotest,"authoring") && frame_no>=36 && frame_no<=46)panel_authoring_smoke(frame_no-36);
+                if(autotest && !strcmp(autotest,"leveltools") && frame_no>=36 && frame_no<=63) level_tools_smoke(frame_no-36);
+                if(autotest && !strcmp(autotest,"editing") && frame_no>35) {
+                    static int step=0; static uint64_t entity_id=0; static float x=0;
+                    if(step==0) {
+                        auto e=ed.scene.root_first;
+                        if(!e)e=z_entity_create(&ed.scene,"History smoke",0);
+                        auto *d=z_entity_get(&ed.scene,e); entity_id=d->persistent_id; x=d->transform.position.x;
+                        d->transform.position.x=x+3; ed.selected=e; ed_mark_edited();
+                    } else if(step==1) ed_undo();
+                    else if(step==2) {
+                        auto *d=z_entity_get(&ed.scene,z_scene_find_id(&ed.scene,entity_id));
+                        if(!d || fabsf(d->transform.position.x-x)>.001f) { Z_ERROR("Editor history smoke: undo failed"); return 2; }
+                        ed_redo();
+                    } else if(step==3) {
+                        auto *d=z_entity_get(&ed.scene,z_scene_find_id(&ed.scene,entity_id));
+                        if(!d || fabsf(d->transform.position.x-x-3)>.001f) { Z_ERROR("Editor history smoke: redo failed"); return 2; }
+                        Z_INFO("Editor history smoke: undo/redo passed");
+                    } else if(step==4) {
+                        auto cube=z_entity_create(&ed.scene,"Multi-edit cube",0);
+                        z_entity_add_mesh(z_entity_get(&ed.scene,cube),"primitive:cube");
+                        z_entity_get(&ed.scene,cube)->transform.position.x=2;
+                        ed.selected=cube; ed.multi_for=cube; ed.multi={ed.scene.root_first}; ed.view3d=true; ed_mark_edited();
+                    }
+                    ++step;
                 }
-                ++step;
+                if (autotest && !strcmp(autotest, "play") && (frame_no == 100 || frame_no == 118))
+                    ed.game_input.key_pressed[Z_KEY_E] = true;
+                if (autotest && !strcmp(autotest, "play") && frame_no > 60 && frame_no < 140)
+                    ed.game_input.key_down[Z_KEY_RIGHT] = true;
+                if(autotest&&!strcmp(autotest,"workspace")&&frame_no>=36&&frame_no<=39)actor_editor_smoke(frame_no-36);
+                ed_tick(dt);
+                ed_handle_shortcuts();
             }
-            if (autotest && !strcmp(autotest, "play") && (frame_no == 100 || frame_no == 118))
-                ed.game_input.key_pressed[Z_KEY_E] = true;
-            if (autotest && !strcmp(autotest, "play") && frame_no > 60 && frame_no < 140)
-                ed.game_input.key_down[Z_KEY_RIGHT] = true;
-            if(autotest&&!strcmp(autotest,"workspace")&&frame_no>=36&&frame_no<=39)actor_editor_smoke(frame_no-36);
-            ed_tick(dt);
-            ed_handle_shortcuts();
+            ImGui::BeginDisabled(content_locked);
             ed_draw_menu_bar();
 
             const float toolbar_h = 40, status_h = 26;
@@ -445,10 +444,25 @@ int main(int argc, char **argv) {
                 ImGui::ShowDemoWindow(&ed.show_demo);
 
             ed_draw_status_bar(status_h);
+            ImGui::EndDisabled();
             actor_editor_guard_quit();
-            ed_commit_if_idle();
-            editor_scenes_sync();
+            if (!content_locked) {
+                ed_commit_if_idle();
+                editor_scenes_sync();
+            }
         }
+        if (content_browser_working()) {
+            ImGui::SetNextWindowSize(ImVec2(430, 145), ImGuiCond_Always);
+            ImGui::Begin("Content Browser operation", nullptr, ImGuiWindowFlags_NoCollapse);
+            ImGui::TextWrapped(content_locked ? "Applying validated file changes. Editing resumes when the operation completes."
+                                             : "Updating the asset database in the background.");
+            ImGui::Text("Working%s", int(z_time_now() * 2) % 2 ? "..." : "");
+            if (ImGui::Button("Cancel operation"))
+                content_browser_cancel();
+            ImGui::End();
+        }
+
+        content_browser_smoke_frame();
 
         char title[256];
         snprintf(title, sizeof title, "Zephyra Editor - %s - %s%s", ed.project_name.c_str(), ed.scene.name,
@@ -465,11 +479,13 @@ int main(int argc, char **argv) {
         z_rt_bind(nullptr, w, h);
         z_renderer_clear({0.07f, 0.07f, 0.08f, 1});
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
-        if (autotest &&
+        const bool screenshot_mode = autotest &&
             (!strcmp(autotest, "materials") || !strcmp(autotest, "post3d") || !strcmp(autotest, "optimization") ||
              !strcmp(autotest, "sprite2d") || !strcmp(autotest, "animation3d") || !strcmp(autotest, "aiaudio") ||
-             !strcmp(autotest, "runtimeui") || !strcmp(autotest, "assetimport") || !strcmp(autotest, "content") || !strcmp(autotest,"editing") || !strcmp(autotest,"leveltools") || !strcmp(autotest,"authoring") || !strcmp(autotest,"workspace")) &&
-            frame_no == 90) {
+             !strcmp(autotest, "runtimeui") || !strcmp(autotest, "assetimport") || !strcmp(autotest, "content") ||
+             !strcmp(autotest, "editing") || !strcmp(autotest, "leveltools") || !strcmp(autotest, "authoring") ||
+             !strcmp(autotest, "workspace"));
+        if ((screenshot_mode && frame_no == 90) || (autotest && !strcmp(autotest, "contentfixes") && ed.want_quit)) {
             const char *path = getenv("ZEPHYRA_SMOKE_SCREENSHOT");
             if (path) {
                 std::vector<unsigned char> pixels((size_t)w * h * 4);

@@ -1,5 +1,6 @@
 #include "editor.h"
 #include "asset_import.h"
+#include "content_browser.h"
 #include <atomic>
 #include <algorithm>
 #include <filesystem>
@@ -106,7 +107,7 @@ void log_line(const char *line, void *) {
     messages.emplace_back(line);
 }
 void start(std::vector<std::string> args) {
-    if (busy || ed.build_running)
+    if (busy || ed.build_running || content_browser_working())
         return;
     if (worker.joinable())
         worker.join();

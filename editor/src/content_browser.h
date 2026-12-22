@@ -5,3 +5,10 @@ void content_browser_shutdown();
 bool content_browser_working();
 
 void content_browser_cancel();
+
+// Read-only indexing does not lock editing; mutations retain transaction isolation.
+bool content_browser_editing_locked();
+
+// Explicit GUI regression mode; no effect during ordinary editor sessions.
+void content_browser_smoke_input();
+void content_browser_smoke_frame();

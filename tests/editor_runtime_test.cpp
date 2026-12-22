@@ -1,4 +1,5 @@
 #include "zephyra/zephyra.h"
+#include "../editor/src/content_listing.h"
 #include <cassert>
 #include <filesystem>
 #include <thread>
@@ -12,6 +13,40 @@ static void init_value(ZScript &s, int i, const char *name, ZValue v) {
 int main() {
     fs::create_directories("editor-runtime-test");
     fs::current_path("editor-runtime-test");
+    // Actual folder enumeration used by Content Browser: deep searches must
+    // never escape the selected folder, expose sidecars, or follow links.
+    fs::remove_all("listing");
+    fs::create_directories("listing/Assets/Selected/Nested");
+    fs::create_directories("listing/Assets/Selected/Empty");
+    fs::create_directories("listing/Assets/Selected/.hidden");
+    auto touch = [](const char *name) {
+        FILE *f = fopen(name, "w");
+        assert(f);
+        fclose(f);
+    };
+    touch("listing/Assets/Selected/direct.txt");
+    touch("listing/Assets/Selected/direct.txt.zmeta");
+    touch("listing/Assets/Selected/direct.txt.zimport");
+    touch("listing/Assets/Selected/Nested/deep.txt");
+    touch("listing/Assets/Selected/.hidden/invisible.txt");
+    touch("listing/Assets/outside.txt");
+    std::error_code ec;
+    fs::create_directory_symlink(fs::absolute("listing/Assets"), "listing/Assets/Selected/link", ec);
+    // Windows may lack symlink privileges; the remaining cases still run.
+    ec.clear();
+    auto shallow = content_list_folder("listing/Assets/Selected", false, ec);
+    assert(!ec && shallow.size() == 3);
+    auto deep = content_list_folder("listing/Assets/Selected", true, ec);
+    assert(!ec && deep.size() == 4);
+    for (auto &item : deep) {
+        assert(item.path.string().find("outside") == std::string::npos);
+        assert(item.path.string().find("hidden") == std::string::npos);
+        assert(item.path.extension() != ".zmeta" && item.path.extension() != ".zimport");
+    }
+    assert(content_list_folder("listing/Assets/Selected/Empty", true, ec).empty() && !ec);
+    assert(content_list_folder("listing/Assets", true, ec).size() == 6 && !ec);
+    assert(content_list_folder("listing/missing", true, ec).empty() && ec);
+    fs::remove_all("listing");
     // All value types, Unicode/quotes/newlines, exact int64, corrupt encodings.
     for (int type = 0; type < 10; type++) {
         ZValue v{};
@@ -138,12 +173,43 @@ int main() {
     assert(z_memory_snapshot().live_bytes == before.live_bytes);
 #endif
     // Defaults for all Actors are initialized before any OnStart executes.
-    ZGraph writer{};z_graph_init(&writer,"Writer");int begin=z_graph_add_node(&writer,ZN_ON_START,0,0),find=z_graph_add_node(&writer,ZN_ACTOR_FIND,100,0),write=z_graph_add_node(&writer,ZN_ACTOR_SET,300,0);
-    strcpy(z_graph_find_node(&writer,find)->text,"Reader");strcpy(z_graph_find_node(&writer,write)->text,"value1");z_graph_find_node(&writer,write)->defaults[3]=91;
-    assert(z_graph_connect(&writer,begin,0,write,0)&&z_graph_connect(&writer,find,0,write,1));assert(z_graph_save(&writer,"writer.zgraph"));
-    ZScene starts{};z_scene_init(&starts,"Start order");auto first=z_entity_create(&starts,"Writer",0),second=z_entity_create(&starts,"Reader",0);auto*f=z_entity_get(&starts,first);auto*r=z_entity_get(&starts,second);f->mask|=Z_COMP_SCRIPT;r->mask|=Z_COMP_SCRIPT;strcpy(f->script.graph,"writer.zgraph");strcpy(r->script.graph,"typed.zgraph");
-    ZValue override{};override.type=Z_VALUE_STRING;strcpy(override.text[0],"instance override");assert(z_actor_value_override(&starts,second,"value4",&override));assert(z_scene_save(&starts,"override.zscene"));ZScene reopened{};z_scene_init(&reopened,"");assert(z_scene_load(&reopened,"override.zscene"));auto*restored=z_entity_get(&reopened,z_scene_find_name(&reopened,"Reader"));assert(restored->script.exposed[0].typed&&!strcmp(restored->script.exposed[0].data.text[0],override.text[0]));z_scene_free(&reopened);
-    ZRuntime boot{};z_runtime_init(&boot,&starts,nullptr);z_runtime_update(&boot,.01f);assert(r->script.vars[1]==91);assert(!strcmp(r->script.values[4].text[0],"instance override"));z_runtime_free(&boot);z_scene_free(&starts);z_graph_free(&writer);
+    ZGraph writer{};
+    z_graph_init(&writer, "Writer");
+    int begin = z_graph_add_node(&writer, ZN_ON_START, 0, 0), find = z_graph_add_node(&writer, ZN_ACTOR_FIND, 100, 0),
+        write = z_graph_add_node(&writer, ZN_ACTOR_SET, 300, 0);
+    strcpy(z_graph_find_node(&writer, find)->text, "Reader");
+    strcpy(z_graph_find_node(&writer, write)->text, "value1");
+    z_graph_find_node(&writer, write)->defaults[3] = 91;
+    assert(z_graph_connect(&writer, begin, 0, write, 0) && z_graph_connect(&writer, find, 0, write, 1));
+    assert(z_graph_save(&writer, "writer.zgraph"));
+    ZScene starts{};
+    z_scene_init(&starts, "Start order");
+    auto first = z_entity_create(&starts, "Writer", 0), second = z_entity_create(&starts, "Reader", 0);
+    auto *f = z_entity_get(&starts, first);
+    auto *r = z_entity_get(&starts, second);
+    f->mask |= Z_COMP_SCRIPT;
+    r->mask |= Z_COMP_SCRIPT;
+    strcpy(f->script.graph, "writer.zgraph");
+    strcpy(r->script.graph, "typed.zgraph");
+    ZValue override{};
+    override.type = Z_VALUE_STRING;
+    strcpy(override.text[0], "instance override");
+    assert(z_actor_value_override(&starts, second, "value4", &override));
+    assert(z_scene_save(&starts, "override.zscene"));
+    ZScene reopened{};
+    z_scene_init(&reopened, "");
+    assert(z_scene_load(&reopened, "override.zscene"));
+    auto *restored = z_entity_get(&reopened, z_scene_find_name(&reopened, "Reader"));
+    assert(restored->script.exposed[0].typed && !strcmp(restored->script.exposed[0].data.text[0], override.text[0]));
+    z_scene_free(&reopened);
+    ZRuntime boot{};
+    z_runtime_init(&boot, &starts, nullptr);
+    z_runtime_update(&boot, .01f);
+    assert(r->script.vars[1] == 91);
+    assert(!strcmp(r->script.values[4].text[0], "instance override"));
+    z_runtime_free(&boot);
+    z_scene_free(&starts);
+    z_graph_free(&writer);
     z_runtime_free(&runtime);
     z_scene_free(&scene);
     z_graph_free(&g);
