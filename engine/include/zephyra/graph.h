@@ -144,6 +144,7 @@ int z_graph_key_index(int code);
 /* Generates C source for the graph. `ident` must be a valid C identifier
  * fragment; the vtable is named zg_<ident>_vtable. Free with z_free. */
 char *z_graph_to_c(const ZGraph *g, const char *ident);
+char *z_graph_compile(const ZGraph *g, const char *ident, int *problem_node, char *error, size_t capacity);
 
 #ifdef __cplusplus
 }

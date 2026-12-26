@@ -1,3 +1,4 @@
+#include "save_review.h"
 #include "editor.h"
 #include "editor_history.h"
 #include "zephyra/scene_stream.h"
@@ -211,4 +212,25 @@ void panel_scenes() {
     ImGui::TextDisabled("Scene-set files preserve instance namespaces; save edited scenes with Ctrl+S.");
     ImGui::EndDisabled();
     ImGui::End();
+}
+
+void append_scene_saves(std::vector<PendingSave> &rows) {
+    if (active && primary_dirty)
+        rows.push_back({primary_path, [] {
+            if (!z_scene_save(&primary, primary_path.c_str())) return false;
+            primary_dirty = false;
+            return true;
+        }});
+    for (auto &entry : documents) {
+        auto id = entry.first;
+        if (id == active || !entry.second.dirty) continue;
+        rows.push_back({entry.second.path, [id] {
+            auto it = documents.find(id);
+            if (it == documents.end() || !scenes || id == active) return false;
+            auto *scene = z_scene_set_get(scenes, id);
+            if (!scene || !z_scene_save(scene, it->second.path.c_str())) return false;
+            it->second.dirty = false;
+            return true;
+        }});
+    }
 }

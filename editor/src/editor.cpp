@@ -1,3 +1,4 @@
+#include "save_review.h"
 // Editor document model: undo/redo, play mode, scene operations, menus, toolbar.
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #include "stb_image_write.h"
@@ -1616,6 +1617,7 @@ void ed_draw_menu_bar() {
             if (ImGui::MenuItem("Open Scene...", "Ctrl+O")) g_open_scene_popup = true;
             ImGui::Separator();
             if (ImGui::MenuItem("Save", "Ctrl+S")) ed_save_scene(ed.scene_path);
+            if (ImGui::MenuItem("Save All...", "Ctrl+Alt+S", false, ed.play == PlayState::Edit)) request_save_review();
             if (ImGui::MenuItem("Save As...", "Ctrl+Shift+S")) {
                 snprintf(g_save_as_buf, sizeof g_save_as_buf, "%s", ed.scene_path.c_str());
                 g_save_as_popup = true;
@@ -1711,6 +1713,7 @@ void ed_draw_menu_bar() {
     }
 
     if (g_open_scene_popup) { ImGui::OpenPopup("Open Scene"); g_open_scene_popup = false; }
+    draw_save_review();
     if (g_save_as_popup) { ImGui::OpenPopup("Save Scene As"); g_save_as_popup = false; }
     if (g_about_popup) { ImGui::OpenPopup("About Zephyra"); g_about_popup = false; }
 
@@ -1856,6 +1859,10 @@ void ed_draw_status_bar(float height) {
 
 void ed_handle_shortcuts() {
     ImGuiIO &io = ImGui::GetIO();
+    if (!io.WantTextInput && io.KeyCtrl && io.KeyAlt && ImGui::IsKeyPressed(ImGuiKey_S, false)) {
+        if (ed.play == PlayState::Edit) request_save_review();
+        return;
+    }
     if (io.WantTextInput || actor_editor_focused()) return;
     bool ctrl = io.KeyCtrl, shift = io.KeyShift;
     if (ctrl && ImGui::IsKeyPressed((ImGuiKey)(ImGuiKey_A+editor_preferences.shortcuts[0]), false)) {

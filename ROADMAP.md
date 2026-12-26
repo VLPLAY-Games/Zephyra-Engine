@@ -336,6 +336,9 @@ Give each scene a dedicated visual script analogous to a level Blueprint, access
 
 ### 5.8. Asset property editors and discoverable Content Browser menus — M
 
+- [x] Searchable right-click and Add menus, grouped creation categories, empty results and Enter activation. Linux content UI regression passed for all 12 creation dialogs, including empty-folder right-click, Apply, scoped search and unsaved document preservation.
+- [ ] WAV defaults, .zinput and remaining property editors.
+
 1. **WAV/audio settings:** expose editable file/source path, default volume, looping and other supported playback/import settings, with preview, validation, persistence, Undo and correct runtime defaults/instance overrides. Path changes must update references through the asset workflow rather than leave stale data.
 2. **Other asset types:** audit registered extensions, including `.zinput`, and provide appropriate settings/properties editors for currently unsupported ones. Keep a capability table; display unsupported fields/types honestly rather than an empty panel.
 3. **Searchable context actions:** right-click a file or empty space to open a context menu with search at the top. Typing while it is open automatically focuses/updates search. Filter available actions/create types, preserve keyboard navigation and show an explicit empty result.
@@ -354,6 +357,12 @@ Give each scene a dedicated visual script analogous to a level Blueprint, access
 6. Add Scene optimization/debug view modes, including **Unlit**, triangle counts/density and other supported geometry/render-cost views comparable in purpose to UE. Explain the metric/legend, preserve picking/gizmos and restore normal rendering without mutating saved materials or gameplay settings. Validate mode costs and compatibility with the render graph.
 
 ### 5.10. In-editor visual-script compilation and selective Save All — M
+
+- [x] Visual Script and Actor graph Compile action with shared export validation, C11 generation, diagnostics and last successful preview. Compile does not invoke the native compiler.
+- [x] File → Save All (Ctrl+Alt+S) lists dirty scenes, graphs, Actors, materials, animation documents, timelines, project settings and input actions. Companion files are grouped. Build checks outstanding documents and save failures.
+- [ ] Finish scene-script integration, dependency invalidation on external edits and undo, close prompts, and targeted UI checks for failed writes, partial save and reopen.
+
+Checkpoint after 82b7660: Linux CPU and OpenGL tests passed 60/60, the Content Browser interaction test passed and the MinGW Windows editor linked. Native Windows confirmation remains open. Resume stage 4 with hosted CI failures in input_actions and lighting3d, Windows smoke validation, package download checks and full cross-toolchains. Stages 4 and 5 remain in progress.
 
 Provide a visible Compile action/status in the visual-script/Actor/scene editors to validate and compile graphs directly, with node-linked errors/warnings and clear dirty/out-of-date/success indicators. Use the same resolver/type checking/code generation as exported games; preserve the last valid result on failure and do not require a full game export merely to check a graph. Define safe Play interaction and dependent-graph invalidation.
 

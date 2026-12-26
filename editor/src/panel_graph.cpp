@@ -4,13 +4,21 @@
 
 #include <algorithm>
 #include <map>
+#include <filesystem>
+#include <chrono>
 
 namespace {
 
 const float kNodeW = 224, kTitleH = 24, kRowH = 24, kParamH = 30, kPinR = 5.5f;
 
 struct LinkDrag {bool active=false;int node=0,pin=0;bool from_output=true;};
-struct GraphUI {LinkDrag link,pending;ImVec2 pan{40,40},context{};int drag=-1;bool pan_moved=false,open_context=false,show_code=false;char search[48]{};};
+struct GraphUI {
+    std::string generated, issue;
+    int problem = -1;
+    bool stale = true;
+    std::vector<std::pair<std::string, std::filesystem::file_time_type>> dependencies;
+    double check_after = 0;
+    LinkDrag link,pending;ImVec2 pan{40,40},context{};int drag=-1;bool pan_moved=false,open_context=false,show_code=false;char search[48]{};};
 GraphUI default_ui;GraphUI*ui=&default_ui;
 std::map<std::string,GraphUI> graph_ui;
 struct GraphSession {GraphUI*previous;GraphSession(bool embedded){previous=ui;ui=&graph_ui[std::string(embedded?"Actor:":"Graph:")+ed.graph.path];}~GraphSession(){ui=previous;}};
@@ -92,7 +100,7 @@ bool near_bezier(ImVec2 a, ImVec2 b, ImVec2 m, float tol) {
     return false;
 }
 
-void mark() { ed.graph_dirty = true; }
+void mark() { ed.graph_dirty = true; ui->stale = true; }
 
 // Adds a node of `type` at canvas position and wires it to the pending link (if any).
 void create_node(ZNodeType type, ImVec2 canvas_pos) {
@@ -235,6 +243,34 @@ void draw_node_widgets(ZGraph &g, ZGraphNode &n, const NodeBox &b, const ZNodeDe
 
 }  // namespace
 
+static void compile_preview(ZGraph &graph) {
+    char issue[512]{};
+    char *text = z_graph_compile(&graph, "preview", &ui->problem, issue, sizeof issue);
+    ui->issue = issue;
+    ui->stale = false;
+    if (!text) {
+        Z_ERROR("[Graph] %s: %s", graph.path, issue);
+        return;
+    }
+    ui->generated = text;
+    z_free(text);
+    ui->dependencies.clear();
+    std::string path = graph.parent;
+    for (int depth = 0; !path.empty() && depth < 16; ++depth) {
+        std::error_code ec;
+        auto time = std::filesystem::last_write_time(path, ec);
+        if (ec) { ui->stale = true; break; }
+        ui->dependencies.emplace_back(path, time);
+        ZGraph parent;
+        z_graph_init(&parent, "");
+        bool loaded = z_graph_load(&parent, path.c_str());
+        path = parent.parent;
+        z_graph_free(&parent);
+        if (!loaded) { ui->stale = true; break; }
+    }
+    Z_INFO("[Graph] Generated C11 for %s", graph.path);
+}
+
 void panel_graph(bool embedded) {
     GraphSession session(embedded);
     if (!ed.show_graph) return;
@@ -264,13 +300,41 @@ void panel_graph(bool embedded) {
     // Toolbar
     ImGui::Text("%s", g.path);
     if (ed.graph_dirty) { ImGui::SameLine(); ImGui::TextColored(ImVec4(1, 0.8f, 0.3f, 1), "*"); }
-    ImGui::SameLine(ImGui::GetWindowWidth() - 300);
-    if (ImGui::Button("Save")) ed_save_graph();
+    if (!embedded) {
+        ImGui::SameLine();
+        if (ImGui::Button("Save")) ed_save_graph();
+    }
     ImGui::SameLine();
-    if (ImGui::Button("View C Code")) g_show_code = true;
+    ImGui::BeginDisabled(ed.play != PlayState::Edit);
+    if (ImGui::Button("Compile")) compile_preview(g);
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    if (ImGui::Button("View C Code")) {
+        if (ed.play == PlayState::Edit) compile_preview(g);
+        g_show_code = true;
+    }
     ImGui::SameLine();
     if (ImGui::Button("Add Node")) { g_ctx_canvas_pos = ImVec2(100 - g_pan.x, 100 - g_pan.y); g_open_ctx = true; g_pending.active = false; }
     ImGui::Separator();
+
+    if (!ui->stale && z_time_now() >= ui->check_after) {
+        ui->check_after = z_time_now() + 0.5;
+        for (auto &dep : ui->dependencies) {
+            std::error_code ec;
+            if (std::filesystem::last_write_time(dep.first, ec) != dep.second || ec) ui->stale = true;
+        }
+    }
+    if (ui->stale) ImGui::TextDisabled("Compile to validate current graph");
+    else if (!ui->issue.empty()) {
+        ImGui::TextColored(ImVec4(1,.4f,.4f,1), "%s", ui->issue.c_str());
+        if (auto *n = z_graph_find_node(&g, ui->problem)) {
+            ImGui::SameLine();
+            if (ImGui::SmallButton("Go to node")) {
+                ed.graph_selected = n->id;
+                g_pan = ImVec2(48-n->x, 48-n->y);
+            }
+        }
+    } else ImGui::TextColored(ImVec4(.42f,.9f,.62f,1), "Validated and generated C11");
 
     // Variables sidebar
     ImGui::BeginChild("##vars", ImVec2(190, 0), ImGuiChildFlags_Borders);
@@ -485,15 +549,14 @@ void panel_graph(bool embedded) {
     if (g_show_code) {
         ImGui::SetNextWindowSize(ImVec2(720, 520), ImGuiCond_Appearing);
         if (ImGui::Begin("Generated C", &g_show_code)) {
-            char ident[64];
-            snprintf(ident, sizeof ident, "preview");
-            char *code = z_graph_to_c(&g, ident);
-            if(!code){ImGui::TextUnformatted("Cannot generate: invalid inheritance / Call Parent");ImGui::End();return;}
-            if (ImGui::Button("Copy")) ImGui::SetClipboardText(code);
-            ImGui::SameLine();
-            ImGui::TextDisabled("This is what \"Build Game\" compiles for this graph.");
-            ImGui::InputTextMultiline("##code", code, strlen(code) + 1, ImVec2(-FLT_MIN, -FLT_MIN), ImGuiInputTextFlags_ReadOnly);
-            z_free(code);
+            if (ui->generated.empty()) ImGui::TextWrapped("No successful compilation yet.");
+            else {
+                if (ImGui::Button("Copy")) ImGui::SetClipboardText(ui->generated.c_str());
+                ImGui::SameLine();
+                ImGui::TextDisabled(ui->stale || !ui->issue.empty() ? "Last successful output (out of date)" : "Generated C11");
+                ImGui::InputTextMultiline("##code", ui->generated.data(), ui->generated.size()+1,
+                                          ImVec2(-FLT_MIN,-FLT_MIN), ImGuiInputTextFlags_ReadOnly);
+            }
         }
         ImGui::End();
     }

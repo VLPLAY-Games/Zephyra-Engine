@@ -1,3 +1,4 @@
+#include "save_review.h"
 // Shader DAG authoring, shared material properties and a live engine-rendered preview.
 #include "editor.h"
 #include "zephyra/gl.h"
@@ -298,4 +299,9 @@ void panel_material_restore(const std::vector<unsigned char> &bytes) {
     memcpy(asset_path,d.asset_path,sizeof asset_path); memcpy(graph_path,d.graph_path,sizeof graph_path);
     memcpy(glsl_path,d.glsl_path,sizeof glsl_path); memcpy(glsl,d.glsl,sizeof glsl);
     dirty=initialized; selected=-1; ed.show_material=initialized;
+}
+
+void append_material_save(std::vector<PendingSave> &rows) {
+    if (dirty) rows.push_back({asset_path, save_all, material.shader_kind == Z_MATERIAL_GRAPH ? graph_path :
+                               material.shader_kind == Z_MATERIAL_GLSL ? glsl_path : ""});
 }

@@ -275,9 +275,8 @@ ZPinType z_graph_pin_type(const ZGraph*g,const ZGraphNode*n,bool output,int pin)
  const ZNodeDef*d=z_node_def(n->type);ZPinType t=output?d->out[pin].type:d->in[pin].type;
  if(((n->type==ZN_GET_VAR&&output&&pin==0)||(n->type==ZN_SET_VAR&&!output&&pin==1))&&n->ivalue>=0&&n->ivalue<g->var_count){static const ZPinType types[]={Z_PIN_FLOAT,Z_PIN_INT,Z_PIN_BOOL,Z_PIN_CHAR,Z_PIN_STRING,Z_PIN_ENTITY,Z_PIN_VEC3,Z_PIN_ARRAY,Z_PIN_DOUBLE,Z_PIN_INT64};int type=g->vars[n->ivalue].value.type;if(type>=0&&type<10)t=types[type];}return t;
 }
-bool z_graph_connect(ZGraph *g, int fn, int fp, int tn, int tp) {
-    ZGraphNode *a = z_graph_find_node(g, fn), *b = z_graph_find_node(g, tn);
-    if (!a || !b || fn == tn) return false;
+static bool graph_link_valid(const ZGraph *g, const ZGraphNode *a, int fp, const ZGraphNode *b, int tp) {
+    if (!a || !b || a->id == b->id) return false;
     const ZNodeDef *da = z_node_def(a->type), *db = z_node_def(b->type);
     if (fp < 0 || fp >= da->n_out || tp < 0 || tp >= db->n_in) return false;
     bool ea = da->out[fp].type == Z_PIN_EXEC, eb = db->in[tp].type == Z_PIN_EXEC;
@@ -285,6 +284,14 @@ bool z_graph_connect(ZGraph *g, int fn, int fp, int tn, int tp) {
     ZPinType at=z_graph_pin_type(g,a,true,fp),bt=z_graph_pin_type(g,b,false,tp);
     if((at>=Z_PIN_STRING||bt>=Z_PIN_STRING)&&at!=bt)return false;
     if(bt==Z_PIN_INT && at!=Z_PIN_INT)return false;
+    return true;
+}
+
+bool z_graph_connect(ZGraph *g, int fn, int fp, int tn, int tp) {
+    ZGraphNode *a = z_graph_find_node(g, fn), *b = z_graph_find_node(g, tn);
+    if (!graph_link_valid(g, a, fp, b, tp)) return false;
+    bool ea = z_node_def(a->type)->out[fp].type == Z_PIN_EXEC;
+    bool eb = ea;
     if (ea) {   /* an exec output has a single successor */
         const ZGraphLink *old = z_graph_link_from(g, fn, fp);
         if (old) z_graph_remove_link_at(g, (int)(old - g->links));
@@ -928,8 +935,51 @@ static char *graph_to_c_flat(const ZGraph *g, const char *ident) {
     return sb.s;
 }
 
-char *z_graph_to_c(const ZGraph *g,const char *ident){
-    ZGraph resolved;z_graph_init(&resolved,"");
-    if(!z_graph_resolve(g,&resolved))return NULL;
-    char *text=graph_to_c_flat(&resolved,ident);z_graph_free(&resolved);return text;
+char *z_graph_compile(const ZGraph *g, const char *ident, int *problem_node, char *error, size_t capacity) {
+    if (problem_node) *problem_node = -1;
+    if (error && capacity) error[0] = 0;
+    if (!g || !ident || !ident[0]) return NULL;
+    for (int i = 0; i < g->var_count; ++i) {
+        bool invalid = !g->vars[i].name[0];
+        for (int j = 0; j < i; ++j)
+            if (!strcmp(g->vars[j].name, g->vars[i].name)) invalid = true;
+        if (invalid) {
+            if (error && capacity) snprintf(error, capacity, "Variable %d needs a unique, non-empty name", i+1);
+            return NULL;
+        }
+    }
+    for (int i = 0; i < g->node_count; ++i) {
+        const ZGraphNode *node = &g->nodes[i];
+        if (node->type == ZN_CALL_PARENT && !g->parent[0]) {
+            if (problem_node) *problem_node = node->id;
+            if (error && capacity) snprintf(error, capacity, "Node %d calls a parent but no parent graph is set", node->id);
+            return NULL;
+        }
+    }
+    ZGraph resolved;
+    z_graph_init(&resolved, "");
+    if (!z_graph_resolve(g, &resolved)) {
+        z_graph_free(&resolved);
+        if (error && capacity) snprintf(error, capacity, "Cannot resolve graph inheritance. Check parent paths, cycles and overrides.");
+        return NULL;
+    }
+    // Revalidate existing links after changes to variable types.
+    for (int i = 0; i < resolved.link_count; ++i) {
+        const ZGraphLink *link = &resolved.links[i];
+        ZGraphNode *a = z_graph_find_node(&resolved, link->from_node);
+        ZGraphNode *b = z_graph_find_node(&resolved, link->to_node);
+        if (!graph_link_valid(&resolved, a, link->from_pin, b, link->to_pin)) {
+            if (problem_node && !g->parent[0]) *problem_node = link->to_node;
+            if (error && capacity) snprintf(error, capacity, "Invalid pin connection from node %d to node %d", link->from_node, link->to_node);
+            z_graph_free(&resolved);
+            return NULL;
+        }
+    }
+    char *text = graph_to_c_flat(&resolved, ident);
+    z_graph_free(&resolved);
+    return text;
+}
+
+char *z_graph_to_c(const ZGraph *g, const char *ident) {
+    return z_graph_compile(g, ident, NULL, NULL, 0);
 }

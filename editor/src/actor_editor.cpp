@@ -1,3 +1,4 @@
+#include "save_review.h"
 // A class document owns its scene and graph; opening never edits the level.
 #include "editor.h"
 #include "value_widget.h"
@@ -185,7 +186,30 @@ void graph(Document &d) {
     ed.graph_dirty = dirty;
     ed.show_graph = show;
 }
+bool save_actor(Document &d) {
+    if ((d.graph_open && !z_graph_save(&d.graph, d.graph.path)) ||
+        !z_actor_class_save(&d.scene, d.root, d.path.c_str(), d.parent.c_str())) {
+        Z_ERROR("Cannot save Actor %s", d.path.c_str());
+        return false;
+    }
+    d.dirty = false;
+    z_prefab_cache_clear();
+    z_script_cache_clear();
+    Z_INFO("Saved Actor %s", d.path.c_str());
+    return true;
+}
 } // namespace
+
+void append_actor_saves(std::vector<PendingSave> &rows) {
+    for (auto &doc : docs) {
+        if (!doc->dirty) continue;
+        rows.push_back({doc->path, [name=doc->path] {
+            for (auto &current : docs)
+                if (current->path == name) return save_actor(*current);
+            return false;
+        }, doc->graph_open ? doc->graph.path : ""});
+    }
+}
 void actor_editor_open(const std::string &p) {
     if (ed.play != PlayState::Edit)
         return;
@@ -237,18 +261,9 @@ void actor_editor_panel() {
         z_scene_copy(&d.before, &d.scene);
     ImGui::BeginDisabled(ed.play != PlayState::Edit);
     if (ImGui::Button("Save Class + Graph") ||
-        (focused && ImGui::GetIO().KeyCtrl && !ImGui::GetIO().WantTextInput &&
+        (focused && ImGui::GetIO().KeyCtrl && !ImGui::GetIO().KeyAlt && !ImGui::GetIO().WantTextInput &&
          ImGui::IsKeyPressed((ImGuiKey)(ImGuiKey_A + editor_preferences.shortcuts[0]), false))) {
-        bool ok = true;
-        if (d.graph_open)
-            ok = z_graph_save(&d.graph, d.graph.path);
-        if (ok && z_actor_class_save(&d.scene, d.root, d.path.c_str(), d.parent.c_str())) {
-            d.dirty = false;
-            z_prefab_cache_clear();
-            z_script_cache_clear();
-            Z_INFO("Saved Actor %s", d.path.c_str());
-        } else
-            Z_ERROR("Cannot save Actor %s", d.path.c_str());
+        save_actor(d);
     }
     ImGui::SameLine();
     if (ImGui::Button("Undo") && !d.undo.empty()) {

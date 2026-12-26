@@ -1,3 +1,4 @@
+#include "save_review.h"
 #include "player_plugins.h"
 // "Build Game": compiles every visual script to C, generates a CMake project
 // around the player runtime and builds a standalone executable in <project>/Build.
@@ -288,10 +289,11 @@ bool build_project(const std::string &start_override, LogFn log, void *user) {
         }
         snprintf(g.path, sizeof g.path, "%s", path.c_str());
         std::string id = identifier_for(path);
-        char *code = z_graph_to_c(&g, id.c_str());
+        char issue[512];
+        char *code = z_graph_compile(&g, id.c_str(), nullptr, issue, sizeof issue);
         if (!code) {
             z_graph_free(&g);
-            log(("Invalid graph inheritance: " + path).c_str(), user);
+            log((path + ": " + issue).c_str(), user);
             return false;
         }
         if (portable) {
@@ -507,16 +509,16 @@ void ed_start_build(bool run) {
         return;
     if (build_worker.joinable())
         build_worker.join();
-    if (!actor_editor_documents_clean()) {
-        Z_WARN("Save Actor documents before building");
+    if (!actor_editor_documents_clean() || !editor_scenes_documents_clean() || panel_material_dirty() ||
+        ed.actions_dirty || ed.timeline_dirty || ed.clip_dirty || ed.ctrl_dirty) {
+        request_save_review();
+        Z_WARN("Save outstanding documents before building");
         return;
     }
-    ed_save_settings();
+    if (ed.settings_dirty && !ed_save_settings()) return;
     ed.run_after_build = run;
-    if (ed.dirty)
-        ed_save_scene(ed.scene_path);
-    if (ed.graph_open && ed.graph_dirty)
-        ed_save_graph();
+    if (ed.dirty && !ed_save_scene(ed.scene_path)) return;
+    if (ed.graph_open && ed.graph_dirty && !ed_save_graph()) return;
     verification = verify_tools(build_options);
     report.clear();
     const auto profile = build_options.profile;

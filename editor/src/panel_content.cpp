@@ -174,27 +174,69 @@ std::string unique_path(const std::string &base) {
     }
     return "";
 }
-void create_menu();
-void asset_menu(const std::string &gp, bool dir) {
-    if (ImGui::MenuItem("Copy path"))
+// Each open context popup owns one query. Search also finds actions in submenus.
+struct ActionFilter {
+    std::string query;
+    int count = 0;
+    bool enter = false;
+    bool taken = false;
+    ActionFilter() {
+        static char input[128]{};
+        if (ImGui::IsWindowAppearing()) {
+            input[0] = 0;
+            ImGui::SetKeyboardFocusHere();
+        }
+        ImGui::SetNextItemWidth(270);
+        enter = ImGui::InputTextWithHint("##actions", "Search actions...", input, sizeof input,
+                                         ImGuiInputTextFlags_EnterReturnsTrue);
+        query = lower(input);
+        ImGui::Separator();
+    }
+    bool matches(const char *name, const char *category = "") const {
+        std::istringstream terms(query);
+        std::string word, text = lower(std::string(category)+" "+name);
+        while (terms >> word) if (text.find(word) == std::string::npos) return false;
+        return true;
+    }
+    bool item(const char *label, bool enabled = true, const char *category = "") {
+        if (!matches(label, category)) return false;
+        ++count;
+        ImGui::BeginDisabled(!enabled);
+        bool clicked = content_create_item(label);
+        if (enter && !query.empty() && !taken && !(ImGui::GetItemFlags() & ImGuiItemFlags_Disabled)) {
+            clicked = taken = true;
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndDisabled();
+        return clicked;
+    }
+    ~ActionFilter() {
+        if (!count) ImGui::TextDisabled("No matching actions");
+    }
+};
+void create_menu(ActionFilter &filter);
+void asset_menu(const std::string &gp, bool dir, ActionFilter &filter) {
+    if (filter.query.empty()) ImGui::SeparatorText("References and settings");
+    if (filter.item("Copy path"))
         ImGui::SetClipboardText(gp.c_str());
     if (auto a = asset_row(gp))
-        if (ImGui::MenuItem("Copy stable reference"))
+        if (filter.item("Copy stable reference"))
             ImGui::SetClipboardText(("asset:" + a->id).c_str());
-    if (ImGui::MenuItem("Dependencies")) {
+    if (filter.item("Dependencies")) {
         g_selected = gp;
         show_links = true;
         incoming = false;
     }
-    if (ImGui::MenuItem("Who uses this asset?")) {
+    if (filter.item("Who uses this asset?")) {
         g_selected = gp;
         show_links = true;
         incoming = true;
     }
-    if (ImGui::MenuItem("Import settings", nullptr, false, !dir)) {
+    if (filter.item("Import settings", !dir)) {
         asset_import_select(gp);
     }
-    if (!dir && icon_for_path(gp, false) == Icon::Image && ImGui::BeginMenu("Texture sampling")) {
+    if (!dir && icon_for_path(gp, false) == Icon::Image && filter.matches("Texture sampling") &&
+        (++filter.count, ImGui::BeginMenu("Texture sampling"))) {
         ImGui::BeginDisabled(asset_import_busy() || ed.build_running || ed.play != PlayState::Edit);
         ZTextureImport st = z_texture_import_get(gp.c_str());
         bool changed = false;
@@ -208,27 +250,27 @@ void asset_menu(const std::string &gp, bool dir) {
         ImGui::EndDisabled();
         ImGui::EndMenu();
     }
-    ImGui::Separator();
+    if (filter.query.empty()) ImGui::SeparatorText("File operations");
     ImGui::BeginDisabled(!operation_ready("move"));
-    if (ImGui::MenuItem("Move / Rename..."))
+    if (filter.item("Move / Rename..."))
         request_operation("move", gp);
-    if (ImGui::MenuItem("Delete safely..."))
+    if (filter.item("Delete safely..."))
         request_operation("delete", gp);
     ImGui::EndDisabled();
     ImGui::BeginDisabled(!operation_ready("duplicate"));
-    if (ImGui::MenuItem("Duplicate...", nullptr, false, !dir))
+    if (filter.item("Duplicate...", !dir))
         request_operation("duplicate", gp);
-    if (ImGui::MenuItem("Edit tags..."))
+    if (filter.item("Edit tags..."))
         request_operation("tags", gp);
     ImGui::EndDisabled();
     if (!documents_clean())
         ImGui::TextDisabled("Save all documents before moving or deleting existing assets.");
-    if (dir && ImGui::BeginMenu("Create in folder")) {
+    if (dir && (!filter.query.empty() || (++filter.count, ImGui::BeginMenu("Create in folder")))) {
         std::string old = ed.content_dir;
         ed.content_dir = gp;
-        create_menu();
+        create_menu(filter);
         ed.content_dir = old;
-        ImGui::EndMenu();
+        if (filter.query.empty()) ImGui::EndMenu();
     }
 }
 void operation_dialog() {
@@ -278,118 +320,152 @@ void operation_dialog() {
         ImGui::CloseCurrentPopup();
     ImGui::EndPopup();
 }
-void create_menu() {
+void create_menu(ActionFilter &filter) {
     bool native_created = false;
     ImGui::BeginDisabled(!operation_ready("create"));
-    if (ImGui::MenuItem("Folder") && (native_created = true)) {
-        std::error_code ec;
-        fs::create_directories(unique_path(ed.content_dir + "/New Folder"), ec);
-        if (ec)
-            status = ec.message();
-    }
-    if (ImGui::MenuItem("Timeline") && (native_created = true))
-        ed_create_timeline(unique_path(ed.content_dir + "/NewTimeline.ztimeline"));
-    if (ImGui::MenuItem("Animation Clip") && (native_created = true))
-        ed_create_clip(unique_path(ed.content_dir + "/NewAnimation.zanim"));
-    if (ImGui::MenuItem("Animator Controller") && (native_created = true))
-        ed_create_ctrl(unique_path(ed.content_dir + "/NewController.zctrl"));
-    if (ImGui::MenuItem("Material / Shader Graph") && (native_created = true)) {
-        std::string shader = unique_path(ed.content_dir + "/NewShader.zshadergraph"),
-                    path = unique_path(ed.content_dir + "/NewMaterial.zmat");
-        ZMaterialGraph graph;
-        z_material_graph_init(&graph, "New Shader");
-        ZMaterial material;
-        z_material_defaults(&material);
-        material.shader_kind = Z_MATERIAL_GRAPH;
-        snprintf(material.shader, sizeof material.shader, "%s", shader.c_str());
-        if (z_material_graph_save(&graph, shader.c_str()) && z_material_save(&material, path.c_str()))
-            ed_open_material(path);
-    }
-    if (ImGui::MenuItem("Visual Script") && (native_created = true))
-        ed_create_graph(unique_path(ed.content_dir + "/NewScript.zgraph"));
-    if (ImGui::MenuItem("Scene") && (native_created = true)) {
-        ZScene s;
-        z_scene_init(&s, "NewScene");
-        std::string p = unique_path(ed.content_dir + "/NewScene.zscene");
-        z_scene_save(&s, p.c_str());
-        z_scene_free(&s);
-    }
-    if (ImGui::MenuItem("Prefab from selected entity", nullptr, false, ed.selected != 0) && (native_created = true))
-        ed_create_prefab(ed.selected);
-    if (ImGui::MenuItem("Input Actions") && (native_created = true)) {
-        ZInputMap map;
-        z_input_map_init(&map, nullptr);
-        z_input_map_save(&map, unique_path(ed.content_dir + "/NewInput.zinput").c_str());
-        z_input_map_free(&map);
-    }
-    if (ImGui::MenuItem("Render Pipeline") && (native_created = true)) {
-        ZRenderPipelineSettings p;
-        z_render_pipeline_defaults(&p);
-        z_render_pipeline_save(&p, unique_path(ed.content_dir + "/NewPipeline.zpipeline").c_str());
-    }
-    if (ImGui::MenuItem("Behavior Tree") && (native_created = true)) {
-        ZBehaviorTree tree{};
-        tree.count = 1;
-        tree.nodes[0] = {Z_BT_ACTION, -1, -1, 0, 0};
-        z_ai_tree_save(&tree, unique_path(ed.content_dir + "/NewBehavior.zbt").c_str());
-    }
-    if (ImGui::MenuItem("3D Animator") && (native_created = true)) {
-        ZAnim3DAsset a;
-        z_anim3d_asset_default(&a);
-        z_anim3d_asset_save(&a, unique_path(ed.content_dir + "/NewAnimator.zanim3d").c_str());
-    }
-    if (ImGui::MenuItem("Navigation (bake static scene)") && (native_created = true)) {
-        ZPolyNav *nav = z_poly_nav_build_scene(&ed.scene, z_poly_nav_defaults());
-        if (nav) {
-            z_poly_nav_save(nav, unique_path(ed.content_dir + "/NewNavigation.znav").c_str());
-            z_poly_nav_free(nav);
-        } else
-            status = "Navmesh bake failed: add walkable static scene geometry.";
-    }
     struct Creator {
-        const char *label, *kind, *file;
+        const char *category, *label, *kind, *file;
     };
-    static const Creator creators[] = {{"Texture (white)", "texture", "NewTexture.png"},
-                                       {"Static Mesh (triangle)", "model", "NewMesh.obj"},
-                                       {"Audio (silence)", "audio", "NewAudio.wav"},
-                                       {"Custom Shader (GLSL)", "shader", "NewShader.glsl"},
-                                       {"Localization", "localization", "NewStrings.zloc"},
-                                       {"Sprite Atlas", "atlas", "NewAtlas.zatlas"},
-                                       {"Skeleton 2D", "skeleton", "NewSkeleton.zskel2d"},
-                                       {"Actor Class", "actor", "NewActor.zactor"},
-                                       {"Audio Event", "audio_event", "NewEvent.zaudioevent"},
-                                       {"Font (from imported face)", "font", "NewFont.zfont"},
-                                       {"LUT (identity)", "lut", "NewLUT.cube"},
-                                       {"Data file", "data", "NewData.txt"}};
-    for (const auto &c : creators)
-        if (content_create_item(c.label)) {
-            request_operation("create", c.kind);
-            snprintf(destination, sizeof destination, "%s", unique_path(ed.content_dir + "/" + c.file).c_str());
+    static const Creator creators[] = {{"Rendering", "Texture (white)", "texture", "NewTexture.png"},
+                                       {"Rendering", "Static Mesh (triangle)", "model", "NewMesh.obj"},
+                                       {"Audio", "Audio (silence)", "audio", "NewAudio.wav"},
+                                       {"Rendering", "Custom Shader (GLSL)", "shader", "NewShader.glsl"},
+                                       {"UI and data", "Localization", "localization", "NewStrings.zloc"},
+                                       {"2D", "Sprite Atlas", "atlas", "NewAtlas.zatlas"},
+                                       {"2D", "Skeleton 2D", "skeleton", "NewSkeleton.zskel2d"},
+                                       {"Gameplay", "Actor Class", "actor", "NewActor.zactor"},
+                                       {"Audio", "Audio Event", "audio_event", "NewEvent.zaudioevent"},
+                                       {"UI and data", "Font (from imported face)", "font", "NewFont.zfont"},
+                                       {"Rendering", "LUT (identity)", "lut", "NewLUT.cube"},
+                                       {"UI and data", "Data file", "data", "NewData.txt"}};
+    for (const char *category : {"Files", "Gameplay", "Animation", "Rendering", "2D", "Audio", "AI", "UI and data"}) {
+        const bool grouped = filter.query.empty();
+        if (grouped) {
+            ++filter.count;
+            if (!ImGui::BeginMenu(category)) continue;
         }
-    if (ImGui::BeginMenu("Project templates (all asset types)")) {
+        if (!strcmp(category, "Files")) {
+            if (filter.item("Folder", true, category) && (native_created = true)) {
+                std::error_code ec;
+                fs::create_directories(unique_path(ed.content_dir + "/New Folder"), ec);
+                if (ec)
+                    status = ec.message();
+            }
+        }
+        if (!strcmp(category, "Animation")) {
+            if (filter.item("Timeline", true, category) && (native_created = true))
+                ed_create_timeline(unique_path(ed.content_dir + "/NewTimeline.ztimeline"));
+        }
+        if (!strcmp(category, "Animation")) {
+            if (filter.item("Animation Clip", true, category) && (native_created = true))
+                ed_create_clip(unique_path(ed.content_dir + "/NewAnimation.zanim"));
+        }
+        if (!strcmp(category, "Animation")) {
+            if (filter.item("Animator Controller", true, category) && (native_created = true))
+                ed_create_ctrl(unique_path(ed.content_dir + "/NewController.zctrl"));
+        }
+        if (!strcmp(category, "Rendering")) {
+            if (filter.item("Material / Shader Graph", true, category) && (native_created = true)) {
+                std::string shader = unique_path(ed.content_dir + "/NewShader.zshadergraph"),
+                            path = unique_path(ed.content_dir + "/NewMaterial.zmat");
+                ZMaterialGraph graph;
+                z_material_graph_init(&graph, "New Shader");
+                ZMaterial material;
+                z_material_defaults(&material);
+                material.shader_kind = Z_MATERIAL_GRAPH;
+                snprintf(material.shader, sizeof material.shader, "%s", shader.c_str());
+                if (z_material_graph_save(&graph, shader.c_str()) && z_material_save(&material, path.c_str()))
+                    ed_open_material(path);
+            }
+        }
+        if (!strcmp(category, "Gameplay")) {
+            if (filter.item("Visual Script", true, category) && (native_created = true))
+                ed_create_graph(unique_path(ed.content_dir + "/NewScript.zgraph"));
+        }
+        if (!strcmp(category, "Gameplay")) {
+            if (filter.item("Scene", true, category) && (native_created = true)) {
+                ZScene s;
+                z_scene_init(&s, "NewScene");
+                std::string p = unique_path(ed.content_dir + "/NewScene.zscene");
+                z_scene_save(&s, p.c_str());
+                z_scene_free(&s);
+            }
+        }
+        if (!strcmp(category, "Gameplay")) {
+            if (filter.item("Prefab from selected entity", ed.selected != 0, category) && (native_created = true))
+                ed_create_prefab(ed.selected);
+        }
+        if (!strcmp(category, "Gameplay")) {
+            if (filter.item("Input Actions", true, category) && (native_created = true)) {
+                ZInputMap map;
+                z_input_map_init(&map, nullptr);
+                z_input_map_save(&map, unique_path(ed.content_dir + "/NewInput.zinput").c_str());
+                z_input_map_free(&map);
+            }
+        }
+        if (!strcmp(category, "Rendering")) {
+            if (filter.item("Render Pipeline", true, category) && (native_created = true)) {
+                ZRenderPipelineSettings p;
+                z_render_pipeline_defaults(&p);
+                z_render_pipeline_save(&p, unique_path(ed.content_dir + "/NewPipeline.zpipeline").c_str());
+            }
+        }
+        if (!strcmp(category, "AI")) {
+            if (filter.item("Behavior Tree", true, category) && (native_created = true)) {
+                ZBehaviorTree tree{};
+                tree.count = 1;
+                tree.nodes[0] = {Z_BT_ACTION, -1, -1, 0, 0};
+                z_ai_tree_save(&tree, unique_path(ed.content_dir + "/NewBehavior.zbt").c_str());
+            }
+        }
+        if (!strcmp(category, "Animation")) {
+            if (filter.item("3D Animator", true, category) && (native_created = true)) {
+                ZAnim3DAsset a;
+                z_anim3d_asset_default(&a);
+                z_anim3d_asset_save(&a, unique_path(ed.content_dir + "/NewAnimator.zanim3d").c_str());
+            }
+        }
+        if (!strcmp(category, "AI")) {
+            if (filter.item("Navigation (bake static scene)", true, category) && (native_created = true)) {
+                ZPolyNav *nav = z_poly_nav_build_scene(&ed.scene, z_poly_nav_defaults());
+                if (nav) {
+                    z_poly_nav_save(nav, unique_path(ed.content_dir + "/NewNavigation.znav").c_str());
+                    z_poly_nav_free(nav);
+                } else
+                    status = "Navmesh bake failed: add walkable static scene geometry.";
+            }
+        }
+        for (const auto &c : creators)
+            if (!strcmp(category, c.category) && filter.item(c.label, true, category)) {
+                request_operation("create", c.kind);
+                snprintf(destination, sizeof destination, "%s", unique_path(ed.content_dir + "/" + c.file).c_str());
+            }
+        if (grouped) ImGui::EndMenu();
+    }
+    if (!filter.query.empty() || (++filter.count, ImGui::BeginMenu("Project templates"))) {
         std::error_code ec;
         bool any = false;
         for (fs::directory_iterator it("Editor/ContentTemplates", ec), end; !ec && it != end; it.increment(ec))
             if (it->is_regular_file()) {
                 any = true;
                 std::string p = it->path().generic_string();
-                if (ImGui::MenuItem(it->path().filename().string().c_str())) {
+                if (filter.item(it->path().filename().string().c_str(), true, "Project templates")) {
                     request_operation("template", p);
                     snprintf(destination, sizeof destination, "%s",
                              unique_path(ed.content_dir + "/" + it->path().filename().string()).c_str());
                 }
             }
-        if (!any)
+        if (!any && filter.query.empty())
             ImGui::TextDisabled("Place valid assets in Editor/ContentTemplates to register templates.");
-        ImGui::EndMenu();
+        if (filter.query.empty()) ImGui::EndMenu();
     }
-    ImGui::Separator();
-    if (ImGui::MenuItem("Import file (any registered type)...")) {
+    if (filter.query.empty()) ImGui::Separator();
+    if (filter.item("Import file (any registered type)...")) {
         request_operation("copy-in", "");
         snprintf(destination, sizeof destination, "%s/", ed.content_dir.c_str());
         import_source[0] = 0;
     }
-    ImGui::TextDisabled("Texture, model, audio, font, localization, atlas, skeleton, navmesh, LUT, etc.");
+
     ImGui::EndDisabled();
     if (native_created) {
         index_needed = true;
@@ -592,7 +668,7 @@ static void draw_folder_tree(const fs::path &dir) {
     if (ImGui::IsItemClicked(0) && !ImGui::IsItemToggledOpen())
         ed.content_dir = gp;
     if (ImGui::BeginPopupContextItem("folder context")) {
-        asset_menu(gp, true);
+        { ActionFilter filter; asset_menu(gp, true, filter); }
         ImGui::EndPopup();
     }
     if (open) {
@@ -644,7 +720,7 @@ void panel_content() {
     if (content_button("+ Add"))
         ImGui::OpenPopup("##add");
     if (ImGui::BeginPopup("##add")) {
-        create_menu();
+        { ActionFilter filter; create_menu(filter); }
         ImGui::EndPopup();
     }
     ImGui::SameLine();
@@ -810,9 +886,10 @@ void panel_content() {
             ImGui::EndDragDropSource();
         }
         if (ImGui::BeginPopupContextItem("##ctx")) {
-            asset_menu(gp, it.dir);
+            { ActionFilter filter;
+            asset_menu(gp, it.dir, filter);
             if (!it.dir && (icon == Icon::Prefab || extension == ".zactor") &&
-                ImGui::MenuItem("Instantiate in Scene")) {
+                filter.item("Instantiate in Scene")) {
                 ZEntity n = ed_instantiate_prefab(gp, Z_NULL_ENTITY, nullptr);
                 if (n)
                     ed_select(n);
@@ -820,8 +897,9 @@ void panel_content() {
             if (!it.dir &&
                 (icon == Icon::Image || extension == ".ico" || extension == ".ttf" || extension == ".otf" ||
                  extension == ".zfont") &&
-                ImGui::MenuItem("Preview"))
+                filter.item("Preview"))
                 content_preview_open(gp);
+            }
             ImGui::EndPopup();
         }
         if (!it.dir && icon == Icon::Audio && (hov || content_audio_playing(gp))) {
@@ -866,7 +944,7 @@ void panel_content() {
     }
     if (ImGui::BeginPopupContextWindow("##contentblank",
                                        ImGuiPopupFlags_MouseButtonRight | ImGuiPopupFlags_NoOpenOverItems)) {
-        create_menu();
+        { ActionFilter filter; create_menu(filter); }
         ImGui::EndPopup();
     }
     ImGui::EndChild();
@@ -972,7 +1050,9 @@ void content_browser_smoke_frame() {
         break;
     case 3:
         require(!content_browser_working() && !index_needed, "opening context menu triggered indexing");
-        click(creators[smoke.creator], 4);
+        smoke.targets.erase(creators[smoke.creator]);
+        ImGui::GetIO().AddInputCharactersUTF8(creators[smoke.creator]);
+        smoke.step = 19;
         break;
     case 4:
         require(operation == "create" && operation_ready(operation), "creation Apply disabled for dirty documents");
@@ -1013,7 +1093,12 @@ void content_browser_smoke_frame() {
         break;
     case 6:
         require(!content_browser_working() && !index_needed, "opening Add triggered indexing");
-        click(creators[smoke.creator], 4);
+        smoke.targets.erase(creators[smoke.creator]);
+        ImGui::GetIO().AddInputCharactersUTF8(creators[smoke.creator]);
+        smoke.step = 19;
+        break;
+    case 19:
+        if (smoke.targets.count(creators[smoke.creator])) click(creators[smoke.creator], 4);
         break;
     case 8:
         require(smoke.listing.size() == 2, "nonrecursive folder scope");
