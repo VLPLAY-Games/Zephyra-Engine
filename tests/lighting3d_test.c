@@ -11,6 +11,7 @@ static void hdr_fixture(const char *path) {
 int main(void) {
     hdr_fixture("lighting_test.hdr"); ZEnvironment3D env={0}; CHECK(z_environment_load(&env,"lighting_test.hdr"));
     CHECK(env.width==32 && env.height==16);
+    if (env.rgb) fprintf(stderr, "HDR first pixel %g, middle %g\n", env.rgb[0], env.rgb[3*8*32]);
     ZVec3 c=z_environment_sample(&env,z_v3(1,0,0)); CHECK(NEAR(c.x,4,0.001f));
     c=z_sh_irradiance(env.sh,z_v3(0,1,0)); CHECK(NEAR(c.x,4*Z_PI,0.1f));
     c=z_environment_prefilter(&env,z_v3(0,0,1),0.7f,64); CHECK(NEAR(c.x,4,0.001f));

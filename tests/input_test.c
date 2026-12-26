@@ -82,7 +82,7 @@ int main(void) {
         z_graph_connect(&g, ax, 0, setv, 1);
         z_graph_connect(&g, setv, 0, setr, 0);
         z_graph_connect(&g, ray, 0, setr, 1);
-        z_graph_save(&g, "act.zgraph");
+        CHECK(z_graph_save(&g, "act.zgraph"), "write action graph");
         z_graph_free(&g);
 
         ZScene s; z_scene_init(&s, "t");
@@ -102,9 +102,10 @@ int main(void) {
         rt.actions = &n;
         in.key_down[Z_KEY_RIGHT] = true;
         z_input_map_update(&n);
+        CHECK(z_input_axis(&n, "Left", "Right") == 1, "loaded Right action, axis=%g", z_input_axis(&n, "Left", "Right"));
         for (int i = 0; i < 30; i++) z_runtime_update(&rt, 1.0f / 60.0f);
         pd = z_entity_get(&s, p);
-        CHECK(pd->transform.position.x > 0.4f, "Action Axis moved the player, x=%f", pd->transform.position.x);
+        CHECK(pd->transform.position.x > 0.4f, "Action Axis moved the player, x=%f, axis=%g, velocity=%g, t=%g", pd->transform.position.x, z_input_axis(&n, "Left", "Right"), pd->body.velocity.x, rt.time);
         CHECK(fabsf(pd->script.vars[0] - 3.5f) < 0.1f, "raycast distance to the floor surface (ground top -2.5 from y=1), got %f", pd->script.vars[0]);
         z_runtime_free(&rt);
         z_scene_free(&s);

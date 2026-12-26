@@ -24,6 +24,7 @@ jobs:
             export CFLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer"
             export CXXFLAGS="$CFLAGS"
             export LDFLAGS="$CFLAGS"
+            printf "CFLAGS=%s\nLDFLAGS=%s\n" "$CFLAGS" "$LDFLAGS" >> "$GITHUB_ENV"
           fi
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug
           cmake --build build -j2

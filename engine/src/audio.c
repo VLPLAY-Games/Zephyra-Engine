@@ -3,12 +3,6 @@
 
 #include <stdio.h>
 
-#define STB_VORBIS_NO_PUSHDATA_API
-#include "stb_vorbis.c"
-#undef L
-#undef C
-#undef R
-
 #include <stdatomic.h>
 #include <limits.h>
 #ifdef _WIN32
@@ -17,6 +11,14 @@
 #else
 #include <pthread.h>
 #endif
+
+/* stb_vorbis redefines __forceinline under MinGW. Parse the Windows SDK first. */
+#define STB_VORBIS_NO_PUSHDATA_API
+#include "stb_vorbis.c"
+#undef L
+#undef C
+#undef R
+
 #define MAX_VOICES 256
 #define REAL_VOICES 64
 #define COMMANDS 1024
