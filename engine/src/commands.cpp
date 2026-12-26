@@ -8,6 +8,13 @@ struct Command {
     const char *name, *help;
 };
 const Command commands[] = {{"help", "List commands"},
+                            {"clear", "Clear console output, keep command history"},
+                            {"stat", "stat fps|render|memory|all|off"},
+                            {"stat fps", "Toggle FPS and frame time"},
+                            {"stat render", "Toggle submitted draws and triangles"},
+                            {"stat memory", "Toggle tracked CPU memory"},
+                            {"stat all", "Show all counters"},
+                            {"stat off", "Hide counters"},
                             {"stats", "FPS is shown by host; entities, draw calls, CPU memory"},
                             {"entities", "List live entities"},
                             {"render.get", "render.get <key>"},
@@ -28,7 +35,23 @@ bool z_command_execute(ZCommandContext *c, const char *line, char *out, size_t c
     in >> cmd;
     std::ostringstream result;
     bool ok = true;
-    if (cmd == "help") {
+    c->clear_log = false;
+    if (cmd == "clear") {
+        ok = !(in >> key);
+        c->clear_log = ok;
+    } else if (cmd == "stat") {
+        std::string extra;
+        in >> key;
+        if (in >> extra) ok = false;
+        else if (key == "fps") c->stats ^= Z_STAT_FPS;
+        else if (key == "render") c->stats ^= Z_STAT_RENDER;
+        else if (key == "memory") c->stats ^= Z_STAT_MEMORY;
+        else if (key == "off") c->stats = 0;
+        else if (key == "all") c->stats = Z_STAT_ALL;
+        else if (key.empty()) c->stats = c->stats ? 0 : Z_STAT_ALL;
+        else ok = false;
+        if (ok) result << (c->stats ? "Statistics enabled" : "Statistics hidden");
+    } else if (cmd == "help") {
         for (auto &v : commands)
             result << v.name << " : " << v.help << '\n';
     } else if (cmd == "stats") {

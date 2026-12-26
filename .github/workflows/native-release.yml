@@ -20,6 +20,10 @@ jobs:
           install: mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-python mingw-w64-ucrt-x86_64-mesa
       - if: runner.os == 'Windows'
         shell: msys2 {0}
+        env:
+          GALLIUM_DRIVER: llvmpipe
+          LIBGL_ALWAYS_SOFTWARE: "1"
+          LP_NUM_THREADS: "2"
         run: cmake -P tests/native_release.cmake
       - if: runner.os == 'Linux'
         run: xvfb-run -a cmake -P tests/native_release.cmake
@@ -56,12 +60,13 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: player-${{ matrix.target }}-release
-          path: editor
+          path: package
       - name: Export using the opposite desktop runtime
         shell: bash
         run: |
           if [[ "$RUNNER_OS" == Linux ]]; then
-            chmod +x editor/zephyra_editor editor/zephyra_assets editor/sdk/windows/zephyra_player.exe
+            chmod +x editor/zephyra_editor editor/zephyra_assets
           fi
+          ./editor/zephyra_editor --install-player ${{ matrix.platform }} package/sdk/${{ matrix.platform }}
           ./editor/zephyra_editor --build editor/demo --release --target ${{ matrix.platform }}
-          cmp editor/demo/Build/${{ matrix.binary }} editor/sdk/${{ matrix.platform }}/zephyra_player*
+          cmp editor/demo/Build/${{ matrix.binary }} package/sdk/${{ matrix.platform }}/zephyra_player*

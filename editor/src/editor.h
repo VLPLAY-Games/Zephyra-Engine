@@ -247,6 +247,7 @@ void panel_scene_view();
 void panel_game_view();
 void panel_content();
 void panel_console();
+void scene_stats_overlay(ImVec2 origin, bool three_d);
 void panel_graph(bool embedded=false);
 void actor_editor_open(const std::string&);
 void actor_editor_panel();
@@ -282,6 +283,7 @@ void load_fonts(const std::string &exe_dir);
 
 // icons.cpp - vector icons drawn with ImDrawList (font independent)
 enum class Icon { Light, Timeline, Brush, Particles, Tilemap, Prefab, UIElement, Audio, Animation, Graph, Body, Collider, Play, Pause, Step, Stop, Hand, Move, Rotate, Scale, Folder, File, Image, Scene, Plus, Eye, Camera, Sprite, Entity, Grid };
+void apply_editor_icon(ZWindow *window, const std::string &dir);
 void draw_icon(ImDrawList *dl, Icon icon, ImVec2 center, float size, ImU32 color);
 bool icon_button(const char *id, Icon icon, bool active, ImVec2 size, ImU32 active_color = 0, const char *tooltip = nullptr);
 Icon icon_for_path(const std::string &path, bool is_dir);

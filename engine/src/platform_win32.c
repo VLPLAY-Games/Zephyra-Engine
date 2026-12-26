@@ -30,6 +30,7 @@ typedef BOOL(WINAPI *PFNWGLSWAPINTERVALEXT)(int);
 
 struct ZWindow {
     HWND hwnd;
+    HICON custom_icon;
     HDC dc;
     HGLRC rc;
     int width, height;
@@ -244,6 +245,7 @@ void z_window_destroy(ZWindow *w) {
     if (w->rc) wglDeleteContext(w->rc);
     ReleaseDC(w->hwnd, w->dc);
     DestroyWindow(w->hwnd);
+    if (w->custom_icon) DestroyIcon(w->custom_icon);
     z_free(w->clip);
     z_free(w);
 }
@@ -301,7 +303,7 @@ void z_window_set_icon(ZWindow *w, const unsigned char *rgba, int width, int hei
     unsigned char *bgra = z_alloc(n * 4), *mask = z_alloc(((size_t)width + 7) / 8 * (size_t)height);
     for (size_t i = 0; i < n; i++) { bgra[i * 4] = rgba[i * 4 + 2]; bgra[i * 4 + 1] = rgba[i * 4 + 1]; bgra[i * 4 + 2] = rgba[i * 4]; bgra[i * 4 + 3] = rgba[i * 4 + 3]; }
     HICON icon = CreateIcon(GetModuleHandleW(NULL), width, height, 1, 32, mask, bgra);
-    if (icon) { SendMessageW(w->hwnd, WM_SETICON, ICON_BIG, (LPARAM)icon); SendMessageW(w->hwnd, WM_SETICON, ICON_SMALL, (LPARAM)icon); }
+    if (icon) { if (w->custom_icon) DestroyIcon(w->custom_icon); w->custom_icon = icon; SendMessageW(w->hwnd, WM_SETICON, ICON_BIG, (LPARAM)icon); SendMessageW(w->hwnd, WM_SETICON, ICON_SMALL, (LPARAM)icon); }
     z_free(bgra);
     z_free(mask);
 }

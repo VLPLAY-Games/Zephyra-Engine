@@ -42,10 +42,13 @@ void z_debug_query(int kind, ZVec3 origin, ZVec3 end, int hits);
 int z_debug_query_count(void);
 ZDebugQuery z_debug_query_at(int index);
 /* Shared command registry. Editor supplies explicit context; runtime Debug only. */
+enum { Z_STAT_FPS=1, Z_STAT_RENDER=2, Z_STAT_MEMORY=4, Z_STAT_ALL=7 };
 typedef struct ZCommandContext {
     ZScene *scene;
     ZRuntime *runtime;
     bool editor;
+    unsigned stats;
+    bool clear_log;
 } ZCommandContext;
 int z_command_count(void);
 const char *z_command_name(int index);

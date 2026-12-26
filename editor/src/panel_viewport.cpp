@@ -530,6 +530,7 @@ void panel_scene_view() {
             dl->AddRect(v.origin, ImVec2(v.origin.x + avail.x, v.origin.y + avail.y), IM_COL32(60, 190, 110, 160), 0.0f, 3.0f);
         }
     }
+    scene_stats_overlay(v.origin, false);
     dl->PopClipRect();
     ImGui::End();
 }

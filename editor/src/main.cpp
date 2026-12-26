@@ -1,3 +1,4 @@
+#include "player_plugins.h"
 // Zephyra Editor entry point.
 #include "editor.h"
 #include "starter.h"
@@ -62,6 +63,11 @@ static void build_default_layout(ImGuiID dock) {
 int main(int argc, char **argv) {
     ed.exe_dir = executable_dir();
 
+    if (argc == 4 && !strcmp(argv[1], "--install-player")) {
+        auto error = install_player_package(fs::u8path(argv[3]), fs::u8path(ed.exe_dir)/"sdk", argv[2]);
+        if (!error.empty()) fprintf(stderr, "%s\n", error.c_str());
+        return error.empty() ? 0 : 1;
+    }
     if (argc == 4 && !strcmp(argv[1], "--install-starter")) {
         StarterJob job;
         auto error = job.install(fs::u8path(argv[2]), fs::u8path(argv[3]));
@@ -101,6 +107,7 @@ int main(int argc, char **argv) {
 
     ed.window = z_window_create("Zephyra Editor", 1680, 960);
     if (!ed.window) return 1;
+    apply_editor_icon(ed.window, ed.exe_dir);
     z_window_set_vsync(ed.window, true);
     if (!z_renderer_init()) return 1;
 

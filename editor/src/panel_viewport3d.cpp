@@ -408,7 +408,7 @@ void panel_scene_view_3d() {
     bool open = ImGui::Begin("Scene", &ed.show_scene, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
     ImGui::PopStyleVar();
     if (!open) { ImGui::End(); return; }
-    ImGui::SetNextItemWidth(110); ImGui::Combo("##viewmode",&ed.viewport_mode,"Lit\0Wireframe\0");
+    ImGui::SetNextItemWidth(110); ImGui::Combo("##viewmode",&ed.viewport_mode,"Lit\0Wireframe\0Unlit\0Normals\0Triangles\0");
     ImGui::SameLine(); ImGui::SetNextItemWidth(110); ImGui::Combo("##quality",&ed.viewport_quality,"Low\0Medium\0High\0");
     ImGui::SameLine(); ImGui::Checkbox("Surface snap",&ed.surface_snap);
     ImVec2 avail = ImGui::GetContentRegionAvail();
@@ -427,10 +427,17 @@ void panel_scene_view_3d() {
         v.view = c.view; v.proj = c.proj; v.eye = c.eye;
         v.clear = {0.5f, 0.62f, 0.78f, 1}; v.sky = true; v.default_light = true;
         v.wireframe = ed.viewport_mode == 1;
+        v.debug_view = ed.viewport_mode >= 2 ? ed.viewport_mode - 1 : 0;
+        if (v.debug_view) v.history_id = 0;
         ZRenderPipeline pipeline; z_render_pipeline_init(&pipeline);
         pipeline.settings = ed.scene.render_settings;
         if (ed.viewport_quality < 2) { pipeline.settings.ssao=false; pipeline.settings.bloom=false; }
         if (ed.viewport_quality == 0) { pipeline.settings.shadows=false; z_post3d_defaults(&pipeline.settings.post); pipeline.settings.post.aa=Z_AA_NONE; }
+        if (v.debug_view) {
+            pipeline.settings.ssao = pipeline.settings.bloom = pipeline.settings.shadows = false;
+            z_post3d_defaults(&pipeline.settings.post);
+            pipeline.settings.post.aa = Z_AA_NONE;
+        }
         v.pipeline=&pipeline;
         Z_PROF("render scene 3d") z_render3d_scene(editor_scenes_view(), &v, w, h);
     }
@@ -583,6 +590,14 @@ void panel_scene_view_3d() {
 
     if (gizmo_on && has_sel) { fr = gizmo_frame(c, ed.selected); draw_gizmo(dl, c, fr, hover); }
     dl->AddText(ImVec2(c.origin.x + 10, c.origin.y + 8), IM_COL32(230, 230, 235, 200), "3D  |  RMB + WASD fly   MMB pan   Alt+LMB orbit   F focus");
+    if (ed.viewport_mode == 4) {
+        const ImVec2 p(c.origin.x+8, c.origin.y+avail.y-26);
+        dl->AddRectFilled(p, ImVec2(p.x+342,p.y+22), IM_COL32(8,14,24,220));
+        dl->AddText(ImVec2(p.x+5,p.y+3), IM_COL32(96,240,157,255), "< 1k");
+        dl->AddText(ImVec2(p.x+61,p.y+3), IM_COL32(255,194,80,255), "1k - 9999");
+        dl->AddText(ImVec2(p.x+146,p.y+3), IM_COL32(255,108,106,255), "10k+ triangles per mesh");
+    }
+    scene_stats_overlay(c.origin, true);
     dl->PopClipRect();
     ImGui::End();
 }

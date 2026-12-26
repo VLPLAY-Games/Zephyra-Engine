@@ -146,6 +146,12 @@ int main() {
     char output[8192];
     assert(z_command_execute(&command, "help", output, sizeof output));
     assert(strstr(output, "render.set"));
+    assert(z_command_execute(&command, "stat fps", output, sizeof output) && command.stats == Z_STAT_FPS);
+    assert(z_command_execute(&command, "stat all", output, sizeof output) && command.stats == Z_STAT_ALL);
+    assert(!z_command_execute(&command, "stat fps extra", output, sizeof output) && command.stats == Z_STAT_ALL);
+    assert(z_command_execute(&command, "clear", output, sizeof output) && command.clear_log);
+    assert(!z_command_execute(&command, "clear now", output, sizeof output) && !command.clear_log);
+    assert(z_command_execute(&command, "stat off", output, sizeof output) && !command.stats);
     assert(z_command_execute(&command, "render.set exposure 1.75", output, sizeof output));
     assert(z_runtime_render_get(&scene, "exposure", 0) == 1.75f);
     assert(!z_command_execute(&command, "render.set exposure nan", output, sizeof output));

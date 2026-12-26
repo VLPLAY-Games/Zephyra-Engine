@@ -1,3 +1,4 @@
+#include "player_plugins.h"
 #include "project.h"
 #include "starter.h"
 #include <future>
@@ -286,7 +287,7 @@ void draw_hub(Hub &h) {
     ImGui::SetCursorPosX(24);
     ImGui::TextDisabled("Engine  v%s", ZEPHYRA_VERSION_STRING);
     ImGui::SetCursorPosY(110);
-    const char *tabs[] = {"Projects", "New Project", "Starter Assets"};
+    const char *tabs[] = {"Projects", "New Project", "Starter Assets", "Plugins"};
     for (int i = 0; i < IM_ARRAYSIZE(tabs); i++) {
         ImGui::SetCursorPosX(12);
         ImGui::PushStyleColor(ImGuiCol_Button, h.tab == i ? ImVec4(0.17f, 0.30f, 0.52f, 1) : ImVec4(0, 0, 0, 0));
@@ -305,7 +306,9 @@ void draw_hub(Hub &h) {
     ImGui::BeginGroup();
     float w = ImGui::GetContentRegionAvail().x - 30;
 
-    if (h.tab == 2) {
+    if (h.tab == 3) {
+        player_plugins_panel();
+    } else if (h.tab == 2) {
         ImGui::TextUnformatted("Zephyra Starter 0.1.0");
         ImGui::TextDisabled("26 assets  /  19,014 bytes  /  Apache 2.0");
         ImGui::TextWrapped("Materials, shaders, grid textures, animated rigs and a warm LUT. Existing Starter folders are preserved.");
@@ -438,6 +441,7 @@ void draw_hub(Hub &h) {
 bool run_hub(const std::string &exe_dir, ProjectInfo &chosen) {
     ZWindow *win = z_window_create("Zephyra - Projects", 980, 600);
     if (!win) return false;
+    apply_editor_icon(win, exe_dir);
     z_window_set_vsync(win, true);
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();

@@ -4,13 +4,18 @@ static struct {
     bool open, full, paused, release_input;
     char input[512], history[64][512], log[128][1024];
     int history_count, history_pos, log_count, scroll;
+    unsigned stats;
+    ZLogLevel levels[128];
     ZFont *font;
 } debug_console;
 static void debug_console_log(ZLogLevel level, const char *message, void *user) {
-    (void)level;
+
     (void)user;
     int at = debug_console.log_count++ % 128;
-    snprintf(debug_console.log[at], 1024, "%s", message);
+    debug_console.levels[at] = level;
+    const char *label = level == Z_LOG_ERROR ? "ERROR" : level == Z_LOG_WARN ? "WARN" :
+                        level == Z_LOG_TRACE ? "TRACE" : "INFO";
+    snprintf(debug_console.log[at], 1024, "[%s] %s", label, message);
 }
 static void debug_console_event(const ZEvent *e, ZScene *s, ZRuntime *rt) {
     if (e->type == Z_EVENT_KEY && e->down && !e->repeat && e->key == Z_KEY_GRAVE) {
@@ -56,8 +61,9 @@ static void debug_console_event(const ZEvent *e, ZScene *s, ZRuntime *rt) {
     }
     if (e->key == Z_KEY_ENTER && *debug_console.input) {
         char out[8192];
-        ZCommandContext c = {s, rt, false};
-        z_command_execute(&c, debug_console.input, out, sizeof out);
+        ZCommandContext c = {s, rt, false, debug_console.stats, false};
+        bool ok = z_command_execute(&c, debug_console.input, out, sizeof out);
+        debug_console.stats = c.stats;
         if (!strcmp(debug_console.input, "pause"))
             debug_console.paused = true;
         if (!strcmp(debug_console.input, "resume"))
@@ -69,29 +75,62 @@ static void debug_console_event(const ZEvent *e, ZScene *s, ZRuntime *rt) {
             snprintf(debug_console.history[63], 512, "%s", debug_console.input);
         }
         debug_console.history_pos = debug_console.history_count;
-        Z_INFO("> %s\n%s", debug_console.input, out);
+        if (c.clear_log) debug_console.log_count = debug_console.scroll = 0;
+        else if (ok) Z_INFO("> %s: %s", debug_console.input, out);
+        else Z_WARN("> %s: %s", debug_console.input, out);
         debug_console.input[0] = 0;
     }
 }
 static void debug_console_draw(int w, int h, float dt) {
-    if (!debug_console.open)
-        return;
+    if (!debug_console.open && !debug_console.stats) return;
     int height = debug_console.full ? h : h / 2;
     z_renderer_begin(z_mat4_ortho(0, w, h, 0, -1, 1));
-    ZVec2 quad[4] = {{0, 0}, {w, 0}, {w, height}, {0, height}};
-    z_draw_quad_points(NULL, quad, (ZColor){.02f, .025f, .035f, .96f});
+    if (debug_console.open) {
+        ZVec2 quad[4] = {{0, 0}, {w, 0}, {w, height}, {0, height}};
+        z_draw_quad_points(NULL, quad, (ZColor){.02f, .025f, .035f, .96f});
+    }
     if (!debug_console.font)
         debug_console.font = z_font_get("DebugConsole.ttf", 16);
     ZFont *f = debug_console.font;
     char line[1024];
     ZRender3DStats r = z_render3d_stats();
+    if (!debug_console.open) {
+        ZColor color = {.55f, 1, .8f, 1};
+        int y = 10;
+        if (debug_console.stats & Z_STAT_FPS) {
+            snprintf(line, sizeof line, "%.1f FPS | %.2f ms/frame", dt > 0 ? 1/dt : 0, dt*1000);
+            z_font_draw(f, 10, y, line, color); y += 20;
+        }
+        if (debug_console.stats & Z_STAT_RENDER) {
+            snprintf(line, sizeof line, "Mesh passes: %d draws | %llu triangles", r.mesh_draw_calls,
+                     (unsigned long long)r.submitted_triangles);
+            z_font_draw(f, 10, y, line, color); y += 20;
+        }
+        if (debug_console.stats & Z_STAT_MEMORY) {
+            snprintf(line, sizeof line, "Tracked CPU: %.2f MiB", z_memory_snapshot().live_bytes/1048576.);
+            z_font_draw(f, 10, y, line, color);
+        }
+        z_renderer_end();
+        return;
+    }
     snprintf(line, sizeof line, "Debug console | %.1f FPS %.2f ms | %d draws | F11 fullscreen | ` close | Tab help",
              dt > 0 ? 1 / dt : 0, dt * 1000, r.mesh_draw_calls);
     z_font_draw(f, 8, 8, line, (ZColor){1, 1, 1, 1});
     int rows = (height - 70) / 18, count = debug_console.log_count < 128 ? debug_console.log_count : 128;
-    for (int i = 0; i < rows && i + debug_console.scroll < count; i++) {
+    int hints = 0;
+    for (int i=0; *debug_console.input && i<z_command_count() && hints<4 && hints<rows; ++i) {
+        if (strncmp(z_command_name(i), debug_console.input, strlen(debug_console.input))) continue;
+        snprintf(line,sizeof line,"%s  -  %s", z_command_name(i), z_command_help(i));
+        z_font_draw(f,8,height-44-hints*18,line,(ZColor){.45f,.78f,1,1});
+        ++hints;
+    }
+    for (int i = 0; i < rows-hints && i + debug_console.scroll < count; i++) {
         int at = (debug_console.log_count - 1 - i - debug_console.scroll + 128) % 128;
-        z_font_draw(f, 8, (float)(height - 60 - i * 18), debug_console.log[at], (ZColor){.8f, .85f, .9f, 1});
+        ZLogLevel level = debug_console.levels[at];
+        ZColor color = level == Z_LOG_ERROR ? (ZColor){1,.4f,.4f,1} :
+                       level == Z_LOG_WARN ? (ZColor){1,.8f,.3f,1} :
+                       level == Z_LOG_TRACE ? (ZColor){.55f,.6f,.7f,1} : (ZColor){.8f,.85f,.9f,1};
+        z_font_draw(f, 8, (float)(height - 60 - (i+hints) * 18), debug_console.log[at], color);
     }
     snprintf(line, sizeof line, "> %s_", debug_console.input);
     z_font_draw(f, 8, (float)height - 24, line, (ZColor){.4f, 1, .5f, 1});

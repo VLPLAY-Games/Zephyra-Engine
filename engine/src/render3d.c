@@ -52,7 +52,7 @@ static const char *FS_MESH =
     "in vec3 vPos; in vec3 vN; in vec2 vUV; in vec3 vT; in float vS; in vec2 vLightUV; in vec4 vColor; in vec3 vLocalPosition; in vec4 vPreviousClip,vCurrentClip; layout(location=0) out vec4 oCol; layout(location=1) out vec4 oNormal; layout(location=2) out vec4 oMotion;\n"
     "uniform mat4 uPreviousInvProjection;\n"
     "uniform vec4 uColor; uniform vec3 uEmissive; uniform float uMetal; uniform float uRough; uniform vec2 uUVScale;\n"
-    "uniform sampler2D uTex; uniform int uHasTex; uniform sampler2D uNormalTex; uniform int uHasNormal; uniform int uUnlit;\n"
+    "uniform sampler2D uTex; uniform int uHasTex; uniform sampler2D uNormalTex; uniform int uHasNormal; uniform int uUnlit; uniform int uMeshTriangles;\n"
     "uniform vec3 uEye; uniform vec3 uAmbient; uniform vec3 uSky;\n"
     "uniform sampler2D uLights; uniform usampler2D uTiles; uniform int uTileColumns;\n"
     "uint tileWord(int i){ return texelFetch(uTiles, ivec2(i % 1024, i / 1024), 0).r; }\n"
@@ -71,6 +71,8 @@ static const char *FS_MESH =
     "#ifdef ZM_DEPTH_PASS\n  oCol=vec4(0); return;\n#endif\n"
     "  oNormal=vec4(zmNormalize(surface.normal)*.5+.5,clamp(surface.roughness,0.04,1.0));\n"
     "  vec2 current=vCurrentClip.xy/max(vCurrentClip.w,1e-5)*.5+.5,previous=vPreviousClip.xy/max(vPreviousClip.w,1e-5)*.5+.5; vec4 previousPosition=uPreviousInvProjection*vPreviousClip; oMotion=vec4(current-previous,-previousPosition.z/max(previousPosition.w,1e-5),clamp(surface.metallic,0.0,1.0));\n"
+    "  if (uUnlit == 2) { oCol=vec4(oNormal.xyz,surface.color.a); return; }\n"
+    "  if (uUnlit == 3) { vec3 heat=uMeshTriangles<1000?vec3(.03,.8,.3):(uMeshTriangles<10000?vec3(1,.55,.02):vec3(1,.04,.02)); oCol=vec4(heat,surface.color.a);return; }\n"
     "  if (uUnlit == 1) { oCol = vec4(surface.color.rgb + surface.emission,surface.color.a); return; }\n"
     "  vec3 albedo=max(surface.color.rgb,vec3(0)); float alpha=clamp(surface.color.a,0.0,1.0),metallic=clamp(surface.metallic,0.0,1.0); N=zmNormalize(surface.normal);\n"
     "  vec3 V = normalize(uEye - vPos); float rough = clamp(surface.roughness, 0.04, 1.0); float a = rough * rough; float a2 = a * a;\n"
@@ -549,7 +551,7 @@ static void set_skin(GLuint prog, const Item *it) {
     if (it->bones) glUniformMatrix4fv(U(prog, "uBones[0]"), it->nbones, GL_FALSE, it->bones[0].m);
 }
 
-static void item_bind(const Item *it, GLuint prog) {
+static void item_bind(const Item *it, GLuint prog, int mode) {
     const ZMeshRenderer *m = &it->mr;
     set_mat(prog, "uModel", it->model);
     glUniform4f(U(prog, "uColor"), m->color.r, m->color.g, m->color.b, m->color.a);
@@ -557,7 +559,8 @@ static void item_bind(const Item *it, GLuint prog) {
     glUniform1f(U(prog, "uMetal"), m->metallic);
     glUniform1f(U(prog, "uRough"), m->roughness);
     glUniform2f(U(prog, "uUVScale"), m->uv_scale.x != 0 ? m->uv_scale.x : 1, m->uv_scale.y != 0 ? m->uv_scale.y : 1);
-    glUniform1i(U(prog, "uUnlit"), m->unlit);
+    glUniform1i(U(prog, "uUnlit"), mode ? mode : m->unlit);
+    if (mode == 3) glUniform1i(U(prog, "uMeshTriangles"), it->mesh->index_count / 3);
     glUniform1i(U(prog, "uReceive"), m->receive_shadow);
     set_skin(prog, it);
     glActiveTexture(GL_TEXTURE0);
@@ -725,7 +728,7 @@ static void bind_submission(Frame3D *f,const Item *item,GLuint program,bool dept
     if(depth) { glUseProgram(program); set_mat(program,"uVP",vp); }
     else { mesh_setup(f,program); glUniform1i(U(program,"uUseAO"),f->ssao&&!item->transparent); }
     bind_previous(f,item,program);
-    item_bind(item,program); material_bind(item,program,f->v->eye,f->v->time);
+    item_bind(item,program,f->v->debug_view); material_bind(item,program,f->v->eye,f->v->time);
     glUniform1i(U(program,"uInstanced"),0); R3.stats.material_switches++;
 }
 static void submit_group(Frame3D *f,Item *const *items,int count,bool depth,ZMat4 vp) {
@@ -735,21 +738,21 @@ static void submit_group(Frame3D *f,Item *const *items,int count,bool depth,ZMat
     bool moved=false;
     if(temporal) for(int i=0;i<count;i++) { ZMat4 previous=previous_model(f,items[i]); if(memcmp(&previous,&items[i]->model,sizeof previous)) moved=true; }
     if(moved) instancing=false;
-    bool same_mesh=true,static_allowed=!moved&&f->pipeline.settings.static_batching;
+    bool same_mesh=true,static_allowed=f->v->debug_view!=3&&!moved&&f->pipeline.settings.static_batching;
     for(int i=0;i<count;i++) { if(items[i]->mesh!=first->mesh) same_mesh=false; if(!items[i]->can_static||!same_properties(first,items[i],true)) static_allowed=false; }
     if(count>1&&static_allowed&&(!same_mesh||!instancing)) {
         ZMesh *batch=static_mesh(items,count);
-        if(batch) { set_mat(program,"uPreviousModel",z_mat4_identity()); set_mat(program,"uModel",z_mat4_identity()); z_mesh_draw(batch); R3.stats.mesh_draw_calls++; R3.stats.batch_draw_calls++; R3.stats.batched_meshes+=count; return; }
+        if(batch) { set_mat(program,"uPreviousModel",z_mat4_identity()); set_mat(program,"uModel",z_mat4_identity()); z_mesh_draw(batch); R3.stats.submitted_triangles += batch->index_count/3; R3.stats.mesh_draw_calls++; R3.stats.batch_draw_calls++; R3.stats.batched_meshes+=count; return; }
     }
     if(count>1&&same_mesh&&instancing) {
         ZMeshInstance *instances=z_alloc(sizeof *instances*(size_t)count);
         for(int i=0;i<count;i++) instances[i]=(ZMeshInstance){items[i]->model,items[i]->mr.color};
         glUniform1i(U(program,"uInstanced"),1); z_mesh_draw_instanced(first->mesh,instances,count); glUniform1i(U(program,"uInstanced"),0); z_free(instances);
-        R3.stats.mesh_draw_calls++; R3.stats.instance_draw_calls++; R3.stats.instances+=count; return;
+        R3.stats.submitted_triangles += (uint64_t)(first->mesh->index_count/3)*count; R3.stats.mesh_draw_calls++; R3.stats.instance_draw_calls++; R3.stats.instances+=count; return;
     }
     for(int i=0;i<count;i++) {
-        if(i) { bind_previous(f,items[i],program); item_bind(items[i],program); material_bind(items[i],program,f->v->eye,f->v->time); }
-        z_mesh_draw(items[i]->mesh); R3.stats.mesh_draw_calls++;
+        if(i) { bind_previous(f,items[i],program); item_bind(items[i],program,f->v->debug_view); material_bind(items[i],program,f->v->eye,f->v->time); }
+        z_mesh_draw(items[i]->mesh); R3.stats.submitted_triangles += items[i]->mesh->index_count/3; R3.stats.mesh_draw_calls++;
     }
 }
 static void submit_opaque(Frame3D *f,bool depth,bool shadows,ZMat4 vp) {
@@ -1107,7 +1110,7 @@ static void pass_transparent(void *ctx) {
     for (int i = 0; i < f->n; i++) if (f->items[i].transparent && f->items[i].visible) tr[tn++] = f->items[i];
     qsort(tr, (size_t)tn, sizeof(Item), cmp_far_first);
     glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA); glDepthMask(GL_FALSE);
-    for (int i = 0; i < tn; i++) { Item *item=&tr[i]; bind_submission(f,item,item_program(item,false),false,z_mat4_mul(v->proj,v->view)); z_mesh_draw(item->mesh); R3.stats.mesh_draw_calls++; }
+    for (int i = 0; i < tn; i++) { Item *item=&tr[i]; bind_submission(f,item,item_program(item,false),false,z_mat4_mul(v->proj,v->view)); z_mesh_draw(item->mesh); R3.stats.submitted_triangles += item->mesh->index_count/3; R3.stats.mesh_draw_calls++; }
     z_free(tr);
     {   /* 3D particles: camera-facing quads, depth tested, no depth writes */
         ZVec3 right = z_v3_norm(z_v3(v->view.m[0], v->view.m[4], v->view.m[8])), up = z_v3_norm(z_v3(v->view.m[1], v->view.m[5], v->view.m[9]));

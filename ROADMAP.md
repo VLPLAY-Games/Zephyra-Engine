@@ -231,7 +231,8 @@ Built the ARM64 demo with libnx, EGL, audout, RomFS and NACP. The NRO layout and
 - [x] Build steps, basic host checks and diagnostic report UI.
 - [x] Embedded SHA-256 checks for the host player and native asset helper. Linux preflight rejected an altered player. Added negative CI cases for both components.
 - [x] Beta desktop player package generation and export selection. Verified Linux to Windows export by byte comparison. Windows editor cross-compiled locally.
-- [ ] Windows to Linux execution, authenticated cross SDK distribution, cross-AOT, Switch packaging in the editor, full preflight and plugin recovery.
+- [x] Windows to Linux export under Wine, verified by binary comparison. Hub and Build Game share an offline plugin installer with SHA-256 checks, staging and retained backups. Tested reinstall and rejection of a corrupt upgrade on Linux.
+- [ ] Native Windows verification, authenticated cross SDK distribution, cross-AOT, Switch packaging in the editor and full preflight.
 
 Versioned host/target/architecture/engine ABI/compiler/flags/dependency manifests; toolchain discovery; static runtime+headers+target libraries+compiler+packager bundles. Cover Windows→Linux/Switch and Linux→Windows/Switch, validating libc/sysroot/backend/compiler compatibility. A runtime archive alone is insufficient. Verify clean-host offline builds, package sizes and redistribution licenses; do not assume a portable Switch toolchain exists on every host.
 
@@ -266,6 +267,9 @@ Mark cross-build plugins (**Cross-Windows/Linux** and **Switch 1 .nro**) with a 
 Run CPU, genuinely executed headless OpenGL 3.3, ASAN/UBSAN/available thread checks, Linux/Windows Release, Switch compilation, export/pack/unpack/migration smoke, plugin builds and index validation on each push where runners exist. Preserve artifacts/logs/notices/reproducible toolchain versions. Skipped GL tests do not count as coverage. Real Switch/GPU gates use explicit hardware runners; compilation does not replace them.
 
 ### 4.9. Repository and distribution readiness — M
+
+- [x] Original marshmallow icon, SVG, 16–256 px PNGs, multi-resolution ICO, Windows executable resource, Hub/editor window icons and Linux build-tree desktop entry.
+- [ ] Verify installed desktop launchers and native taskbar rendering.
 
 Create an original engine icon: editable vector source, multiple PNG sizes and multi-size ICO; integrate editor/Hub windows, Windows executables and Linux desktop entries, checking small/taskbar rendering and source licensing. Engine and game icons are separate assets.
 
@@ -338,6 +342,9 @@ Give each scene a dedicated visual script analogous to a level Blueprint, access
 4. **Categorized menus:** group creation/actions by meaningful categories instead of one flat list, respecting selection/type/folder context. Search spans categories; Add and right-click share the action registry where applicable. Keep empty-folder right-click and creation Apply regression tests from the pre-stage-4 fixes.
 
 ### 5.9. Console, logs and Scene diagnostic view modes — M
+
+- [x] Shared clear/stat commands with registry tests, editor suggestions and severity colors, Debug console hints and counters. Scene modes include Unlit, Normals and per-mesh triangle cost. Linux CPU and GL suite passed 60/60.
+- [ ] Complete structured attribution, runtime suggestion selection and interactive validation across platforms.
 
 1. Extend the shared editor/Debug command registry with `clear` and other useful documented commands, consistent help/arguments/history/context and error feedback.
 2. Add `stat` commands that enable live statistics **over the Scene preview**, analogous to UE viewport statistics, not only text printed once in Console. Define command aliases if retaining existing `stats`, toggles/reset and overlay lifetime; cover FPS/frame time/draw calls/triangles and available CPU/GPU/memory data without inventing unavailable measurements.

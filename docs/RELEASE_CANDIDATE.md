@@ -68,3 +68,11 @@ The editor embeds SHA-256 digests of its own native player and asset utility. An
 In Zephyra Hub, choose Starter Assets and select an existing project directory containing a .zproject. Click Download and install or supply the local [starter-0.1.0.zip](https://github.com/VLPLAY-Games/zephyra-assets/releases/download/starter-0.1.0/starter-0.1.0.zip) path. The offline CLI equivalent is `zephyra_editor --install-starter PROJECT ARCHIVE`. The editor verifies this specific archive against a pinned digest, stages files under Assets and renames the completed folder to Assets/Starter. Existing installations are preserved.
 
 Linux builds need libcurl development headers and a shared libcurl runtime. Verification uses libcrypto.so.3 on Linux and BCrypt on Windows. The Windows downloader uses WinHTTP.
+
+Install an extracted desktop package via **Hub → Plugins** or **Build Game → Zephyra Hub / Plugins**. Select the directory containing player.manifest. The headless equivalent is `zephyra_editor --install-player windows /path/to/sdk/windows` or the corresponding Linux target. Reinstallation preserves the previous folder under sdk, and the Plugins panel can restore a compatible backup.
+
+## Console and Scene inspection
+
+Use `stat fps`, `stat render` and `stat memory` to toggle individual counters, `stat all` to enable them and `stat off` to hide them. These settings last for the session. `stats` prints a snapshot. `clear` removes output and keeps command history. In the editor, use arrows and Tab to select a suggestion, or click it and press Enter. In Debug games, close the console to see the overlay.
+
+Mesh submission counts include repeated depth and shadow passes. The Scene Triangles mode colors individual meshes by index count after visibility selection. Green means under 1,000 triangles, amber means 1,000–9,999 and red means at least 10,000. This view disables static batching to preserve object boundaries. Unlit and Normals are preview modes and leave project settings intact.

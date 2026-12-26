@@ -1,3 +1,4 @@
+#include "player_plugins.h"
 // "Build Game": compiles every visual script to C, generates a CMake project
 // around the player runtime and builds a standalone executable in <project>/Build.
 #include "editor.h"
@@ -173,14 +174,7 @@ static fs::path runtime_for(const BuildOptions &options) {
 
 static std::string verify_player(const BuildOptions &options) {
     if (options.target == "native") return sdk_check(runtime_for(options), PLAYER_SHA256);
-    std::ifstream manifest(sdk_for(options) / "player.manifest");
-    std::string magic, schema, engine, target, arch, profile, digest, extra;
-    if (!(manifest >> magic >> schema >> engine >> target >> arch >> profile >> digest) ||
-        magic != "ZPLAYER" || schema != "1" || engine != ZEPHYRA_VERSION_STRING ||
-        target != options.target || arch != "x64" || profile != "Release" ||
-        digest.size() != 64 || manifest >> extra)
-        return "Install the matching " + options.target + " x64 player package in sdk/" + options.target;
-    return sdk_check(runtime_for(options), digest.c_str());
+    return verify_player_package(sdk_for(options), options.target);
 }
 
 static std::string verify_tools(const BuildOptions &options) {
@@ -622,7 +616,13 @@ void panel_build() {
     if (!verification.empty()) ImGui::TextWrapped("%s", verification.c_str());
     if (!ed.build_running && !report.empty() && ImGui::Button("Copy Diagnostic Report"))
         ImGui::SetClipboardText(report.c_str());
-    ImGui::TextDisabled("Switch (Beta) requires the separate devkitPro build.");
+    if (ImGui::Button("Zephyra Hub / Plugins")) ImGui::OpenPopup("Build plugins");
+    ImGui::SetNextWindowSize(ImVec2(530, 390), ImGuiCond_Appearing);
+    if (ImGui::BeginPopupModal("Build plugins")) {
+        player_plugins_panel();
+        if (ImGui::Button("Close")) ImGui::CloseCurrentPopup();
+        ImGui::EndPopup();
+    }
     ImGui::Checkbox("Include start-scene dependencies only", &build_options.dependency_only);
     ImGui::SetItemTooltip(
         "Dynamic loads must be declared in .zimport dependencies_explicit; otherwise use all assets.");

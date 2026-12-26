@@ -185,3 +185,11 @@ Icon icon_for_path(const std::string &path, bool is_dir) {
     if (ends(".zanim") || ends(".zctrl")) return Icon::Animation;
     return Icon::File;
 }
+
+void apply_editor_icon(ZWindow *window, const std::string &dir) {
+    int w = 0, h = 0;
+    auto *pixels = z_image_load_rgba((dir + "/assets/icons/zephyra-128.png").c_str(), &w, &h);
+    if (!pixels) return;
+    z_window_set_icon(window, pixels, w, h);
+    z_image_free(pixels);
+}

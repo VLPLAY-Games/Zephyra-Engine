@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Zephyra Engine
+Comment=Create 2D and 3D games
+Exec="@ZEPHYRA_INSTALL_ROOT@/zephyra_editor"
+Icon=@ZEPHYRA_INSTALL_ROOT@/assets/icons/zephyra-256.png
+Categories=Development;Graphics;
+Terminal=false

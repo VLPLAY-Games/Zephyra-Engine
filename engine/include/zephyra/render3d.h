@@ -22,6 +22,7 @@ typedef struct ZRenderView3D {
     uint64_t history_id;     /* stable unique view ID; zero disables temporal accumulation */
     bool reset_history;      /* camera cut / teleport */
     float bloom_intensity, bloom_threshold; /* HDR bloom; intensity zero disables */
+    int debug_view; /* 0 lit, 1 unlit, 2 world normals, 3 triangles per visible mesh */
 } ZRenderView3D;
 
 /* Forward+ graph: IBL/probes/lightmaps, CSM/multiple shadows, depth prepass,
@@ -35,6 +36,7 @@ typedef struct ZRender3DStats {
     size_t streamed_texture_bytes; int streamed_texture_uploads;
     int post_passes, msaa_samples; bool temporal_history_used;
     int passes, lights, dropped_lights, tiles, light_indices, max_lights_per_tile;
+    uint64_t submitted_triangles; /* Includes repeated depth and shadow submissions. */
     int mesh_draw_calls, instance_draw_calls, instances, batched_meshes, batch_draw_calls, material_switches, shader_compiles, shader_errors, material_fallbacks;
     int shadow_lights, shadow_maps, dropped_shadow_lights, probes, dropped_probes, lightmapped_meshes, dropped_lightmaps;
 } ZRender3DStats;
