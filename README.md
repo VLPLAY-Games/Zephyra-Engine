@@ -4,7 +4,19 @@ AI/navigation and audio runtime: [guide, runnable example and limits](examples/a
 Polygon Recast/Detour navmeshes, behavior trees/sensors/crowd and scene AI Agents;
 command-queue audio mixer, streaming WAV/OGG, bus FX, analytical HRTF and audio events.
 
-2D game engine for Linux and Windows. Core in pure C11, editor in C++17 on Dear ImGui (docking).
+Zephyra is a 2D and 3D engine with a C11 runtime, C++ middleware and a C++17 Dear ImGui editor. Development builds can compile visual graphs ahead of time to C11. The portable Release SDK uses a prebuilt host player and interpreted graphs.
+
+## Quick start
+
+Extract the **entire** native artifact and launch `zephyra_editor` or `zephyra_editor.exe`. Keep `assets/fonts`, the native asset utility and `sdk/native` beside the executable. In Zephyra Hub, create a project or open a writable copy of the [demo project](tests/fixtures/v1). Choose Play to preview, then Build Game → Verify Toolchain → Build. Distribute the player together with its project settings, assets or archive and licenses.
+
+- Linux x64 is the reference desktop host. The Release demo executable measured 3,173,784 bytes (3.03 MiB) in a local Linux build of `zephyra_demo` using the [fixture](tests/fixtures/v1). This excludes data, editor, SDK and system libraries.
+- Windows x64 is under validation. Wine smoke tests cover selected paths. Native Windows validation is outstanding.
+- Nintendo Switch 1 homebrew has an experimental .nro build through devkitPro. See [build instructions and checks](docs/RELEASE_CANDIDATE.md) for emulator and hardware limits.
+
+Portable export covers runtime-ready assets, all-assets packaging and Release. Advanced conversion, dependency filtering and AOT require the development tools. Python is optional for building the editor and required for the advanced pipeline. Games do not ship Python.
+
+Zephyra is licensed under [Apache 2.0](LICENSE). Third-party components retain their own licenses.
 
 ## Build
 
@@ -18,7 +30,7 @@ cmake --build build
 
 Projects live outside the engine folder (default `~/ZephyraProjects/<name>`), each with a `<name>.zproject` file and an `Assets/` folder.
 
-Linux needs X11 + OpenGL development headers. Windows (Win32/WGL) code is written but not yet tested.
+Linux needs X11 + OpenGL development headers. Windows uses Win32/WGL.
 
 ## Layout
 

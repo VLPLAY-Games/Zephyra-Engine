@@ -31,26 +31,32 @@ void completed_command(const std::vector<std::string> &args) {
 bool asset_pipeline_command(const std::vector<std::string> &args, AssetImportLog log, void *user) {
     const char *python_override = getenv("ZEPHYRA_PYTHON");
     std::string python = python_override && *python_override ? python_override : ZEPHYRA_PYTHON;
-    if (!python_override && !fs::exists(python)) {
+    fs::path base = fs::u8path(ed.exe_dir);
+    fs::path script = base / "asset_pipeline/pipeline.py";
+    bool native = !fs::is_regular_file(script) || (!python_override && !fs::is_regular_file(python));
 #ifdef _WIN32
-        python = "python";
+    fs::path tool = base / "zephyra_assets.exe";
 #else
-        python = "python3";
+    fs::path tool = base / "zephyra_assets";
 #endif
+    if (native && !fs::is_regular_file(tool)) {
+        log("Missing zephyra_assets. Restore the complete editor package beside the executable.", user);
+        return false;
     }
-    fs::path script = fs::path(ed.exe_dir) / "asset_pipeline/pipeline.py";
-    if (!fs::exists(script))
-        script = fs::path(ZEPHYRA_SOURCE_DIR) / "tools/asset_pipeline/pipeline.py";
 #ifdef _WIN32
     fs::path codec = fs::path(ed.exe_dir) / "zephyra_asset_codec.exe";
 #else
     fs::path codec = fs::path(ed.exe_dir) / "zephyra_asset_codec";
 #endif
     std::vector<std::string> command = {python, script.string(), "--project", fs::current_path().string()};
+    if (native) command = {tool.u8string()};
     for (const auto &arg : args)
         command.push_back(arg == ZEPHYRA_ASSET_CODEC && fs::exists(codec) ? codec.string() : arg);
 #ifdef _WIN32
-    if (!windows_command(command, log, user)) return false;
+    if (!windows_command(command, log, user)) {
+        log(("Asset job failed using " + command.front()).c_str(), user);
+        return false;
+    }
     completed_command(args);
     return true;
 #else

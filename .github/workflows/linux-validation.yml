@@ -1,0 +1,41 @@
+name: Linux validation
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [debug, asan-ubsan]
+    env:
+      MESA_GL_VERSION_OVERRIDE: '3.3'
+      MESA_GLSL_VERSION_OVERRIDE: '330'
+      LIBGL_ALWAYS_SOFTWARE: '1'
+      UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+      ASAN_OPTIONS: detect_leaks=0
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y libx11-dev libgl-dev libsdl2-dev libgl1-mesa-dri xvfb xauth ninja-build
+      - name: Configure and build
+        run: |
+          if [[ '${{ matrix.mode }}' == asan-ubsan ]]; then
+            export CFLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer"
+            export CXXFLAGS="$CFLAGS"
+            export LDFLAGS="$CFLAGS"
+          fi
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug
+          cmake --build build -j2
+      - name: Run CPU and OpenGL tests
+        run: |
+          set -o pipefail
+          xvfb-run -a ctest --test-dir build --output-on-failure | tee validation.log
+          if grep -E 'Skipped|Not Run' validation.log; then exit 1; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: linux-${{ matrix.mode }}-logs
+          path: |
+            validation.log
+            build/Testing/Temporary/

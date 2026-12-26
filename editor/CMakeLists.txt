@@ -47,9 +47,13 @@ find_package(Threads REQUIRED)
 target_link_libraries(zephyra_editor PRIVATE zephyra imgui Threads::Threads)
 target_compile_definitions(zephyra_editor PRIVATE ZEPHYRA_SOURCE_DIR="${CMAKE_SOURCE_DIR}" ZEPHYRA_CMAKE="${CMAKE_COMMAND}")
 target_include_directories(zephyra_editor PRIVATE src ${CMAKE_SOURCE_DIR}/third_party/stb)
+if(WIN32)
+  target_link_libraries(zephyra_editor PRIVATE ole32 shell32 uuid)
+  set_target_properties(zephyra_editor PROPERTIES WIN32_EXECUTABLE ON)
+endif()
 if(MSVC)
   target_compile_options(zephyra_editor PRIVATE /W4)
-  set_target_properties(zephyra_editor PROPERTIES WIN32_EXECUTABLE ON)
+  target_link_options(zephyra_editor PRIVATE /ENTRY:mainCRTStartup)
 else()
   target_compile_options(zephyra_editor PRIVATE -Wall -Wextra -Wno-unused-parameter)
 endif()
@@ -65,6 +69,7 @@ set_property(TARGET zephyra_editor APPEND PROPERTY LINK_DEPENDS
   ${CMAKE_SOURCE_DIR}/tools/asset_pipeline/blender_adapter.py)
 add_custom_command(TARGET zephyra_editor POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:zephyra_asset_codec> $<TARGET_FILE_DIR:zephyra_editor>
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:zephyra_assets> $<TARGET_FILE_DIR:zephyra_editor>
   COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:zephyra_editor>/asset_pipeline
   COMMAND ${CMAKE_COMMAND} -E copy_if_different
     ${CMAKE_SOURCE_DIR}/tools/asset_pipeline/pipeline.py

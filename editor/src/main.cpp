@@ -488,7 +488,7 @@ int main(int argc, char **argv) {
              !strcmp(autotest, "sprite2d") || !strcmp(autotest, "animation3d") || !strcmp(autotest, "aiaudio") ||
              !strcmp(autotest, "runtimeui") || !strcmp(autotest, "assetimport") || !strcmp(autotest, "content") ||
              !strcmp(autotest, "editing") || !strcmp(autotest, "leveltools") || !strcmp(autotest, "authoring") ||
-             !strcmp(autotest, "workspace"));
+             !strcmp(autotest, "workspace") || !strcmp(autotest, "widgets") || !strcmp(autotest, "play"));
         if ((screenshot_mode && frame_no == 90) || (autotest && !strcmp(autotest, "contentfixes") && ed.want_quit)) {
             const char *path = getenv("ZEPHYRA_SMOKE_SCREENSHOT");
             if (path) {

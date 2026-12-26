@@ -137,10 +137,59 @@ static std::string exe_name_for(const ZProjectSettings &st) {
     return n.empty() ? "game" : n;
 }
 
+static void copy_output(const fs::path &source, const fs::path &target, std::error_code &ec) {
+#ifdef _WIN32
+    if (CopyFileW(source.c_str(), target.c_str(), FALSE))
+        ec.clear();
+    else
+        ec = std::error_code(GetLastError(), std::system_category());
+#else
+    fs::copy_file(source, target, fs::copy_options::overwrite_existing, ec);
+#endif
+}
+
+static fs::path native_sdk() { return fs::u8path(ed.exe_dir) / "sdk/native"; }
+#ifdef _WIN32
+static constexpr auto player_name = "zephyra_player.exe";
+static constexpr auto assets_name = "zephyra_assets.exe";
+static constexpr auto host = "Windows";
+#else
+static constexpr auto player_name = "zephyra_player";
+static constexpr auto assets_name = "zephyra_assets";
+static constexpr auto host = "Linux";
+#endif
+
+static std::string verify_tools(const BuildOptions &options) {
+    if (options.target != "native") return "Cross-target SDK missing for " + options.target;
+    std::error_code ec;
+    auto space = fs::space(".", ec);
+    if (ec || space.available < 32ull*1024*1024) return "Free at least 32 MiB on the project drive.";
+    std::vector<fs::path> tools;
+    if (fs::exists(native_sdk())) {
+        if (options.profile != "Release") return "This portable SDK only contains a Release player.";
+        if (options.dependency_only) return "Portable export requires all assets. Disable dependency filtering.";
+        tools = {native_sdk()/player_name, fs::u8path(ed.exe_dir)/assets_name};
+    } else {
+        if (!fs::is_regular_file(fs::path(ZEPHYRA_SOURCE_DIR)/"engine/CMakeLists.txt"))
+            return "Missing native SDK. Restore the sdk/native folder from the editor package.";
+        tools = {ZEPHYRA_CMAKE};
+    }
+    for (auto &file : tools) {
+        if (!fs::is_regular_file(file, ec)) return "Missing build component: " + file.u8string();
+#ifndef _WIN32
+        if (access(file.c_str(), X_OK)) return "Missing execute permission: " + file.string();
+#endif
+    }
+    return {};
+}
+
+static std::string verification, report;
 bool build_project(const std::string &start_override, LogFn log, void *user) {
     const BuildOptions options = build_options;
-    if (options.target != "native") {
-        log("Target toolchain unavailable; Windows/Switch cross-packagers arrive in stage 4", user);
+    const bool portable = fs::exists(native_sdk());
+    const auto error = verify_tools(options);
+    if (!error.empty()) {
+        log(error.c_str(), user);
         return false;
     }
     if (options.profile != "Release" && options.profile != "Debug") {
@@ -157,17 +206,20 @@ bool build_project(const std::string &start_override, LogFn log, void *user) {
     std::string exe = exe_name_for(st);
     std::error_code ec;
     fs::path build = "Build", gen = build / "generated";
-    if (!fs::exists("Assets")) {
+    if (!fs::is_directory("Assets")) {
         log("No Assets folder in the current project", user);
         return false;
     }
 
-    log("== Build: generating C from visual scripts ==", user);
+
     fs::remove_all(gen, ec);
-    fs::create_directories(gen, ec);
+    if (ec || (!fs::create_directories(gen, ec) && ec)) {
+        log(("Cannot prepare generated files: " + ec.message()).c_str(), user);
+        return false;
+    }
 
     fs::remove("Library/.cancel-import", ec);
-    log("== Build: importing desktop asset profile ==", user);
+    log("[1/4] Importing desktop assets", user);
     std::vector<std::string> import_args = {"--cancel-file", "Library/.cancel-import", "import", "--profile", "desktop",
                                             "--codec",       ZEPHYRA_ASSET_CODEC};
     import_args.insert(import_args.end(),
@@ -199,6 +251,7 @@ bool build_project(const std::string &start_override, LogFn log, void *user) {
     if (cancelled)
         return false;
     progress = 35;
+    log(portable ? "[2/4] Validating interpreted graphs" : "[2/4] Generating C11 from visual scripts", user);
     std::vector<std::string> idents;
     for (fs::recursive_directory_iterator it("Assets", ec), end; !ec && it != end; it.increment(ec)) {
         if (!it->is_regular_file() || it->path().extension() != ".zgraph")
@@ -219,6 +272,11 @@ bool build_project(const std::string &start_override, LogFn log, void *user) {
             log(("Invalid graph inheritance: " + path).c_str(), user);
             return false;
         }
+        if (portable) {
+            z_free(code);
+            z_graph_free(&g);
+            continue;
+        }
         z_write_file((gen / (id + ".c")).string().c_str(), code, strlen(code));
         z_free(code);
         z_graph_free(&g);
@@ -233,7 +291,7 @@ bool build_project(const std::string &start_override, LogFn log, void *user) {
     for (auto &id : idents)
         reg += "    z_script_register(&zg_" + id + "_vtable);\n";
     reg += "}\n";
-    z_write_file((gen / "registry.c").string().c_str(), reg.c_str(), reg.size());
+    if (!portable) z_write_file((gen / "registry.c").string().c_str(), reg.c_str(), reg.size());
 
     if (cancelled)
         return false;
@@ -242,7 +300,7 @@ bool build_project(const std::string &start_override, LogFn log, void *user) {
     fs::remove_all(assets_out, ec);
     fs::remove(build / "data.zpak", ec);
     if (st.pack_assets) {
-        log("== Build: packing assets into data.zpak ==", user);
+        log("[3/4] Packing data.zpak", user);
         ZPakWriter *pw = z_pak_begin((build / "data.zpak").string().c_str());
         if (!pw) {
             log("Cannot create data.zpak", user);
@@ -255,20 +313,28 @@ bool build_project(const std::string &start_override, LogFn log, void *user) {
             std::string p = it->path().generic_string();
             size_t sz = 0;
             char *data = z_read_file(p.c_str(), &sz);
-            if (!data)
-                continue;
+            if (!data) {
+                log(("Cannot read " + p).c_str(), user);
+                z_pak_end(pw);
+                return false;
+            }
             std::string logical = fs::relative(it->path(), cooked).generic_string();
-            z_pak_add(pw, logical.c_str(), data, sz);
+            bool added = z_pak_add(pw, logical.c_str(), data, sz);
             z_free(data);
+            if (!added) {
+                log(("Cannot pack " + logical).c_str(), user);
+                z_pak_end(pw);
+                return false;
+            }
             packed++;
         }
-        if (!z_pak_end(pw)) {
+        if (!z_pak_end(pw) || ec) {
             log("Writing data.zpak failed", user);
             return false;
         }
         log(("  packed " + std::to_string(packed) + " files").c_str(), user);
     } else {
-        log("== Build: copying assets ==", user);
+        log("[3/4] Copying loose assets", user);
         fs::copy(cooked / "Assets", assets_out, fs::copy_options::recursive, ec);
         if (ec) {
             log(("Asset copy failed: " + ec.message()).c_str(), user);
@@ -276,7 +342,7 @@ bool build_project(const std::string &start_override, LogFn log, void *user) {
         }
     }
 
-    std::string src = ZEPHYRA_SOURCE_DIR;
+    std::string src = portable ? native_sdk().generic_u8string() : ZEPHYRA_SOURCE_DIR;
     // Include notices for dependencies linked into exported players.
     fs::create_directories(build / "licenses", ec);
     const std::pair<const char *, const char *> runtime_notices[] = {
@@ -286,70 +352,90 @@ bool build_project(const std::string &start_override, LogFn log, void *user) {
         {"third_party/sheenbidi/LICENSE", "SheenBidi.txt"},
         {"third_party/unibreak/LICENCE", "libunibreak.txt"}};
     for (const auto &notice : runtime_notices) {
-        fs::copy_file(fs::path(src) / notice.first, build / "licenses" / notice.second,
-                      fs::copy_options::overwrite_existing, ec);
+        copy_output(fs::path(src) / notice.first, build / "licenses" / notice.second, ec);
         if (ec) {
             log(("License copy failed: " + ec.message()).c_str(), user);
             return false;
         }
     }
 
-    std::string cm = "cmake_minimum_required(VERSION 3.16)\nproject(Game C CXX)\nset(CMAKE_CXX_STANDARD "
-                     "17)\nset(CMAKE_C_STANDARD 11)\n";
-    cm += "add_subdirectory(\"" + src + "/engine\" zephyra_engine)\n";
-    cm += "file(GLOB GENERATED generated/*.c)\n";
-    cm += "add_executable(game \"" + src + "/runtime/player_main.c\" ${GENERATED})\n";
-    cm += "if(MINGW)\n  enable_language(RC)\n  target_sources(game PRIVATE \"" + src + "/runtime/windows.rc\")\n";
-    cm += "  target_include_directories(game PRIVATE \"" + src + "/runtime\")\n  target_link_options(game PRIVATE -static)\nendif()\n";
-    cm += "set_target_properties(game PROPERTIES OUTPUT_NAME \"" + exe + "\")\n";
-    cm += "target_link_libraries(game PRIVATE zephyra)\n";
-    cm += "target_compile_definitions(game PRIVATE ZG_START_SCENE=\"" + start_scene + "\")\n";
-    cm += "set_target_properties(game PROPERTIES RUNTIME_OUTPUT_DIRECTORY \"${CMAKE_CURRENT_SOURCE_DIR}\"\n";
-    cm += "  RUNTIME_OUTPUT_DIRECTORY_RELEASE \"${CMAKE_CURRENT_SOURCE_DIR}\" RUNTIME_OUTPUT_DIRECTORY_DEBUG "
-          "\"${CMAKE_CURRENT_SOURCE_DIR}\")\n";
-    z_write_file((build / "CMakeLists.txt").string().c_str(), cm.c_str(), cm.size());
-
-    if (!zproj.empty()) { // the game reads its window / physics / save settings from this copy
-        std::error_code cec;
-        fs::copy_file(zproj, build / "game.zproject", fs::copy_options::overwrite_existing, cec);
-    }
-    if (options.profile == "Debug") {
-        const fs::path font = fs::path(src) / "editor/assets/fonts/Roboto-Medium.ttf";
-        if (fs::exists(font)) {
-            fs::copy_file(font, build / "DebugConsole.ttf", fs::copy_options::overwrite_existing, ec);
-            fs::copy_file(fs::path(src) / "editor/assets/fonts/Roboto-LICENSE.txt", build / "licenses/Roboto.txt",
-                          fs::copy_options::overwrite_existing, ec);
+    if (portable) {
+        log("[4/4] Installing native player (interpreted scripts)", user);
+        if (start_scene.size() >= sizeof st.start_scene) {
+            log("Start scene path too long", user);
+            return false;
+        }
+        snprintf(st.start_scene, sizeof st.start_scene, "%s", start_scene.c_str());
+        if (!z_project_settings_save(&st, "Build/game.zproject")) {
+            log("Cannot save game.zproject", user);
+            return false;
+        }
+        fs::path output = build / exe;
+#ifdef _WIN32
+        output += ".exe";
+#endif
+        copy_output(native_sdk()/player_name, output, ec);
+        if (ec) {
+            log(("Player installation failed: " + ec.message()).c_str(), user);
+            return false;
         }
     } else {
-        fs::remove(build / "DebugConsole.ttf", ec);
-        fs::remove(build / "licenses/Roboto.txt", ec);
-    }
-    log("== Build: compiling ==", user);
-    fs::path cache = build / "_cmake";
-    if (*editor_preferences.build_cache) {
-        std::string id = std::to_string(std::hash<std::string>{}(fs::current_path().string()));
-        cache = fs::path(editor_preferences.build_cache) / id / options.profile;
-    }
-    fs::create_directories(cache, ec);
-    std::vector<std::string> cfg = {ZEPHYRA_CMAKE, "-S",           "Build",
-                                    "-B",          cache.string(), "-DCMAKE_BUILD_TYPE=" + options.profile,"-DZEPHYRA_BUILD_EDITOR=OFF"};
-    if (!run_command(cfg, log, user)) {
-        log("CMake configure failed (is cmake installed and in PATH?)", user);
-        return false;
-    }
-    progress = 65;
-    std::vector<std::string> bld = {ZEPHYRA_CMAKE,
-                                    "--build",
-                                    cache.string(),
-                                    "--config",
-                                    options.profile,
-                                    "--parallel",
-                                    std::to_string(options.jobs > 0 ? options.jobs : editor_build_jobs())};
-    if (!run_command(bld, log, user)) {
-        log("Compilation failed", user);
-        return false;
-    }
+        std::string cm = "cmake_minimum_required(VERSION 3.16)\nproject(Game C CXX)\nset(CMAKE_CXX_STANDARD "
+                         "17)\nset(CMAKE_C_STANDARD 11)\n";
+        cm += "add_subdirectory(\"" + src + "/engine\" zephyra_engine)\n";
+        cm += "file(GLOB GENERATED generated/*.c)\n";
+        cm += "add_executable(game \"" + src + "/runtime/player_main.c\" ${GENERATED})\n";
+        cm += "if(MINGW)\n  enable_language(RC)\n  target_sources(game PRIVATE \"" + src + "/runtime/windows.rc\")\n";
+        cm += "  target_include_directories(game PRIVATE \"" + src + "/runtime\")\n  target_link_options(game PRIVATE -static)\nendif()\n";
+        cm += "set_target_properties(game PROPERTIES OUTPUT_NAME \"" + exe + "\")\n";
+        cm += "target_link_libraries(game PRIVATE zephyra)\n";
+        cm += "target_compile_definitions(game PRIVATE ZG_START_SCENE=\"" + start_scene + "\")\n";
+        cm += "set_target_properties(game PROPERTIES RUNTIME_OUTPUT_DIRECTORY \"${CMAKE_CURRENT_SOURCE_DIR}\"\n";
+        cm += "  RUNTIME_OUTPUT_DIRECTORY_RELEASE \"${CMAKE_CURRENT_SOURCE_DIR}\" RUNTIME_OUTPUT_DIRECTORY_DEBUG "
+              "\"${CMAKE_CURRENT_SOURCE_DIR}\")\n";
+        z_write_file((build / "CMakeLists.txt").string().c_str(), cm.c_str(), cm.size());
 
+        if (!zproj.empty()) { // the game reads its window / physics / save settings from this copy
+            std::error_code cec;
+            copy_output(zproj, build / "game.zproject", cec);
+        }
+        if (options.profile == "Debug") {
+            const fs::path font = fs::path(src) / "editor/assets/fonts/Roboto-Medium.ttf";
+            if (fs::exists(font)) {
+                copy_output(font, build / "DebugConsole.ttf", ec);
+                copy_output(fs::path(src) / "editor/assets/fonts/Roboto-LICENSE.txt", build / "licenses/Roboto.txt", ec);
+            }
+        } else {
+            fs::remove(build / "DebugConsole.ttf", ec);
+            fs::remove(build / "licenses/Roboto.txt", ec);
+        }
+        log("[4/4] Compiling and linking", user);
+        fs::path cache = build / "_cmake";
+        if (*editor_preferences.build_cache) {
+            std::string id = std::to_string(std::hash<std::string>{}(fs::current_path().string()));
+            cache = fs::path(editor_preferences.build_cache) / id / options.profile;
+        }
+        fs::create_directories(cache, ec);
+        std::vector<std::string> cfg = {ZEPHYRA_CMAKE, "-S",           "Build",
+                                        "-B",          cache.string(), "-DCMAKE_BUILD_TYPE=" + options.profile,"-DZEPHYRA_BUILD_EDITOR=OFF"};
+        if (!run_command(cfg, log, user)) {
+            log("CMake configure failed (is cmake installed and in PATH?)", user);
+            return false;
+        }
+        progress = 65;
+        std::vector<std::string> bld = {ZEPHYRA_CMAKE,
+                                        "--build",
+                                        cache.string(),
+                                        "--config",
+                                        options.profile,
+                                        "--parallel",
+                                        std::to_string(options.jobs > 0 ? options.jobs : editor_build_jobs())};
+        if (!run_command(bld, log, user)) {
+            log("Compilation failed", user);
+            return false;
+        }
+
+    }
     progress = 100;
     std::string binary = exe;
 #ifdef _WIN32
@@ -413,18 +499,37 @@ void ed_start_build(bool run) {
         ed_save_scene(ed.scene_path);
     if (ed.graph_open && ed.graph_dirty)
         ed_save_graph();
+    verification = verify_tools(build_options);
+    report.clear();
+    const auto profile = build_options.profile;
     cancelled = false;
     ed.build_running = true;
     const bool launch = run;
     const std::string game_exe = ed_game_exe_name();
-    build_worker = std::thread([launch, game_exe]() {
-        bool ok = build_project(
-            "",
-            [](const char *line, void *) {
-                std::lock_guard<std::mutex> lock(g_mutex);
-                ed.pending_logs.push_back(line);
-            },
-            nullptr);
+    build_worker = std::thread([launch, game_exe, profile]() {
+        std::vector<std::string> tail;
+        auto capture = [](const char *line, void *data) {
+            auto &lines = *static_cast<std::vector<std::string> *>(data);
+            if (lines.size() == 40) lines.erase(lines.begin());
+            lines.emplace_back(line);
+            std::lock_guard<std::mutex> lock(g_mutex);
+            ed.pending_logs.push_back(line);
+        };
+        bool ok = false;
+        try {
+            ok = build_project("", capture, &tail);
+        } catch (const std::exception &e) {
+            capture(e.what(), &tail);
+        }
+        if (!ok) {
+            std::string message = "Zephyra " ZEPHYRA_VERSION_STRING "\nHost: ";
+            message += std::string(host) + (sizeof(void*) == 8 ? " 64-bit" : " 32-bit");
+            message += "\nTarget: native " + profile + "\nPlugin: none\nVerify Toolchain: " +
+                       (verification.empty() ? "passed" : verification) + "\n";
+            for (const auto &line : tail) message += line + "\n";
+            std::lock_guard<std::mutex> lock(g_mutex);
+            report = std::move(message);
+        }
         bool run = ok && launch;
         std::string exe = game_exe;
         ed.build_running = false;
@@ -470,8 +575,16 @@ void panel_build() {
     int profile = build_options.profile == "Debug";
     if (ImGui::Combo("Profile", &profile, "Release\0Debug\0"))
         build_options.profile = profile ? "Debug" : "Release";
-    ImGui::TextUnformatted("Target: native desktop (installed CMake + C/C++ toolchain)");
-    ImGui::TextDisabled("Cross Windows/Linux and Switch packaging: unavailable until stage 4 toolchains.");
+    ImGui::TextUnformatted(fs::exists(native_sdk()) ? "Native desktop / portable player" : "Native desktop / C11 AOT");
+    if (ImGui::Button("Verify Toolchain")) {
+        verification = verify_tools(build_options);
+        if (verification.empty()) Z_INFO("Native build components found");
+        else Z_WARN("%s", verification.c_str());
+    }
+    if (!verification.empty()) ImGui::TextWrapped("%s", verification.c_str());
+    if (!ed.build_running && !report.empty() && ImGui::Button("Copy Diagnostic Report"))
+        ImGui::SetClipboardText(report.c_str());
+    ImGui::TextDisabled("Cross-Windows/Linux and Switch (Beta) SDKs are unavailable.");
     ImGui::Checkbox("Include start-scene dependencies only", &build_options.dependency_only);
     ImGui::SetItemTooltip(
         "Dynamic loads must be declared in .zimport dependencies_explicit; otherwise use all assets.");

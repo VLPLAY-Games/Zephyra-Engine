@@ -1166,6 +1166,7 @@ bool ed_create_ctrl(const std::string &path) {
 
 void ed_play() {
     if (ed.play != PlayState::Edit) return;
+    const double play_begin = z_time_now();
     ed_timeline_preview_end();
     ed_commit_if_idle();
     if (ed.graph_open && ed.graph_dirty) ed_save_graph();
@@ -1174,7 +1175,9 @@ void ed_play() {
     z_script_cache_clear();   // re-read graphs from disk so the latest edits run
     z_anim_cache_clear();
     z_timeline_cache_clear();
+    const double prepared = z_time_now();
     z_scene_copy(&ed.play_backup, &ed.scene);
+    const double copied = z_time_now();
     z_particles_reset();
     if (ed.settings.localization[0] && z_loc_load(ed.settings.localization) && ed.settings.language[0]) z_loc_set_language(ed.settings.language);
     z_navmesh_invalidate();
@@ -1188,7 +1191,9 @@ void ed_play() {
     ed.play = PlayState::Playing;
     ed.play_time = 0;
     ed.focus_game_tab = true;
-    Z_INFO("Entered play mode");
+    Z_INFO("Entered play mode in %.1f ms (prepare %.1f, scene copy %.1f, runtime %.1f)",
+           (z_time_now()-play_begin)*1000, (prepared-play_begin)*1000,
+           (copied-prepared)*1000, (z_time_now()-copied)*1000);
 }
 
 void ed_stop() {
