@@ -39,7 +39,9 @@ bool z_user_data_dir(const char *game, char *out, size_t cap) {
     for (const char *c = game && game[0] ? game : "ZephyraGame"; *c && n < sizeof clean - 1; c++)
         clean[n++] = (*c == '/' || *c == '\\' || *c == ':') ? '_' : *c;
     clean[n] = 0;
-#ifdef _WIN32
+#ifdef __SWITCH__
+    snprintf(out, cap, "sdmc:/switch/%s", clean);
+#elif defined(_WIN32)
     const char *base = getenv("APPDATA");
     snprintf(out, cap, "%s\\%s", base ? base : ".", clean);
 #else

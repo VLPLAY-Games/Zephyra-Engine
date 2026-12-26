@@ -1,0 +1,56 @@
+# Stage 4.1–4.3 engineering builds
+
+These are candidate contracts. The 1.0.0 format freeze, platform certification and redistribution review remain open.
+
+## Candidate data contracts
+
+| Record | Reader and migration contract |
+| --- | --- |
+| ZPROJECT 1 | Quoted metadata, scene path, window, physics, packaging and save settings. Missing fields inherit project defaults. Reject empty and unknown headers before replacing settings. |
+| ZSCENE 1 | Scene, prefab and Actor records share entity and component serialization. Preserve persistent IDs on round trip. |
+| ZGRAPH 1 | Nodes, links, variables and inheritance. Reject unknown headers before replacing a graph. Generated C is disposable. |
+| ZINPUT and ZPIPELINE | Read versions 1 and 2. Convert legacy bindings to the default context and initialize missing render settings through the existing readers. Explicit save writes version 2. |
+| ZPAK 1 | Binary header with a 32-bit version, 64-bit index offset and 32-bit count. Regenerate from source assets. |
+| ZASSETS, ZSCENES, ZOVERRIDES, ZSAVE, ZLOC | Version 1 records. Keep source paths and IDs independent of cache paths. |
+| ZANIM, ZANIM3D, ZRETARGET3D, ZCTRL, ZTIMELINE, ZBEHAVIOR, ZAUDIOEVENT | Version 1 authoring records. |
+| ZMAT, ZSHADERGRAPH, ZFONT, zatlas, zskel2d, ZBRUSH, ZSPLINE, ZSCATTER | Version 1 asset records. |
+| ZHGT | Legacy resolution and float grid without an explicit schema number. Needs a versioned reader before freeze. |
+
+Run the contracts CTest against [v1 samples](../tests/fixtures/v1). It writes new files only in the build directory. These fixtures cover project defaults, scene identity, input and pipeline migration. Graph round trips and future project/graph rejection are also checked. Expand immutable fixtures to all record families and verify unknown-field retention before 4.9. See [asset pipeline](ASSET_PIPELINE.md) for source formats, sidecars and rebuildable Library data. Recompile clients against the matching C headers. Rebuild archives when changing compiler, target, C++ runtime, feature definitions or ABI.
+
+## Distribution inventory
+
+- Runtime uses Recast/Detour (zlib), stb and minimp3 (embedded notices), plus [HarfBuzz, SheenBidi and libunibreak](../third_party/README.unicode.md). Retain the individual notices alongside Zephyra's Apache 2.0 license.
+- Editor adds Dear ImGui (MIT), Roboto (bundled license) and [offline codec dependencies](../third_party/README.assets.md). Python and optional Blender are external tools. Review project fonts, imported content and generated example data individually.
+- Linux uses X11, GL and dynamically loaded ALSA. Windows uses Win32, WGL, IME and waveOut. SDL2 controller support requires an available SDL2 runtime. Audit shipped compiler runtime DLLs and their notices before publication.
+- Switch uses devkitA64, libnx, Mesa EGL/glapi, Nouveau, the compiler runtime, nacptool and elf2nro. Record exact package versions and notices for statically linked libraries and replace or clear the default icon for redistribution. Local builds do not authorize distributing a toolchain.
+
+## Desktop checks
+
+Run `cmake -P tests/native_release.cmake` with Ninja and a GL 3.3 display on Linux or UCRT64 MinGW on Windows. The workflow builds the editor, codec and demo, tests migration, imports a project under a Unicode path, runs the demo for 30 frames and captures the editor. CI artifacts are development builds that still depend on external authoring tools and a source checkout for game export. Verify on native Windows with physical input, DPI, IME, clipboard, audio and an exported game before declaring Windows support.
+
+## Switch 1 homebrew
+
+With devkitPro and Switch EGL portlibs installed, run from the repository root.
+
+```sh
+cmake -S . -B build/nx -DCMAKE_TOOLCHAIN_FILE="$DEVKITPRO/cmake/Switch.cmake" -DCMAKE_BUILD_TYPE=Release
+cmake --build build/nx -j3
+cmake -S . -B build/host
+cmake --build build/host --target check_nro
+build/host/check_nro build/nx/zephyra_nx.nro
+```
+
+The default demo embeds the compatibility scene. For a game, point ZEPHYRA_ROMFS at a clean staging folder with game.zproject and data.zpak or Assets. For scripts set ZEPHYRA_AOT_DIR to the matching Build/generated folder containing registry.c and generated C files. Set ZEPHYRA_GAME_NAME, ZEPHYRA_GAME_AUTHOR, ZEPHYRA_GAME_VERSION and optionally ZEPHYRA_GAME_ICON (256×256 JPEG). The layout checker expects the default demo.
+
+The player mounts RomFS, saves under sdmc:/switch, requests desktop OpenGL 3.3 core through EGL, uses the libnx controller backend and queues stereo PCM through audout. The system owns the fullscreen surface. Desktop clipboard and window controls are unavailable. Check actual GL entry points and shaders, frame pacing, suspend/resume, save persistence, memory pressure, audio, Joy-Con/Pro hot-plug and HD Rumble on hardware. The NRO layout check cannot establish these results.
+
+### Emulator evidence
+
+Tested with devkitA64 r29.2, GCC 15.2.0, libnx 4.12.0, switch-tools 1.13.1, Mesa 20.1.0 and Nouveau 1.0.1. Configure with `-DZEPHYRA_NX_TRACE=ON` for startup diagnostics in `sdmc:/zephyra-startup.log`. The default build leaves tracing disabled. On the Linux test VM the default Vulkan driver failed to initialize. The following invocation selected software rendering for Eden only.
+
+```sh
+VK_DRIVER_FILES=/usr/share/vulkan/icd.d/lvp_icd.json eden-cli build/nx/zephyra_nx.nro
+```
+
+The initial EGL dimensions were zero. Setting and querying the libnx native window fixed the black frame. Eden 0.2.1 displayed the marker against the camera background at 1280×720. A single 22 FPS observation on Lavapipe is not a hardware benchmark. The guest opened a 48 kHz audio device and logged 60 swap calls. Audible playback, controllers, vibration, suspend and device performance remain unverified. The emulator emitted invalid-instruction diagnostics in its Maxwell shader decoder despite the visible frame.

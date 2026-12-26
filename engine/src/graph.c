@@ -380,7 +380,7 @@ bool z_graph_load(ZGraph *g, const char *path) {
     char *save = NULL;
     for (char *line = strtok_r(text, "\r\n", &save); line; line = strtok_r(NULL, "\r\n", &save)) {
         if (!header) {
-            if (strncmp(line, "ZGRAPH", 6) != 0) { Z_ERROR("'%s' is not a Zephyra graph", path); z_free(text); z_graph_free(&fresh); return false; }
+            if (strcmp(line, "ZGRAPH 1") != 0) { Z_ERROR("'%s' is not a Zephyra graph", path); z_free(text); z_graph_free(&fresh); return false; }
             header = true;
         } else if (strncmp(line, "parent ", 7) == 0) {
             quoted(line,fresh.parent,sizeof fresh.parent);
@@ -412,6 +412,7 @@ bool z_graph_load(ZGraph *g, const char *path) {
         }
     }
     z_free(text);
+    if (!header) { z_graph_free(&fresh); return false; }
     z_graph_free(g);
     *g = fresh;
     return true;

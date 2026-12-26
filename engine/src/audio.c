@@ -5,6 +5,9 @@
 
 #define STB_VORBIS_NO_PUSHDATA_API
 #include "stb_vorbis.c"
+#undef L
+#undef C
+#undef R
 
 #include <stdatomic.h>
 #include <limits.h>
@@ -545,11 +548,11 @@ bool z_audio_voice_direction(int id, ZVec3 dir, bool hrtf) {
         float az = asinf(z_clamp(fabsf(dir.x), 0, 1));
         float itd = 0.0875f / 343 * (az + sinf(az)) * A.rate;
         for (int ear = 0; ear < 2; ear++) {
-            bool far = ear == 0 ? dir.x > 0 : dir.x < 0;
-            int delay = far ? (int)roundf(itd) : 0;
+            bool far_ear = ear == 0 ? dir.x > 0 : dir.x < 0;
+            int delay = far_ear ? (int)roundf(itd) : 0;
             delay = delay > 90 ? 90 : delay;
-            float shadow = far ? 0.72f * fabsf(dir.x) : 0;
-            float amp = far ? 1 - 0.35f * fabsf(dir.x) : 1;
+            float shadow = far_ear ? 0.72f * fabsf(dir.x) : 0;
+            float amp = far_ear ? 1 - 0.35f * fabsf(dir.x) : 1;
             float h = amp * (1 - shadow);
             for (int k = delay; k < HRTF_TAPS; k++) {
                 c.voice.ir[ear][k] = h;

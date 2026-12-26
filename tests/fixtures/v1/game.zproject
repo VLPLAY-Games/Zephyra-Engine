@@ -1,0 +1,5 @@
+ZPROJECT 1
+name "Compatibility"
+template "empty"
+product "ZephyraDemo"
+startscene "Assets/Scenes/Main.zscene"

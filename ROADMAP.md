@@ -1,6 +1,6 @@
 # Zephyra roadmap: stages 2–5 — releases 1.0.0 and 1.1.0
 
-Status: stages 2 and 3.1–3.8 are implemented within their documented limits. The 3.7–3.8 package also added an isolated Actor Editor and typed variables. The four pre-stage-4 fixes below are implemented and verified. **Stage 4 has not started; start it only after I explicitly authorize stage 4.** Stage 4 ends with 1.0.0; stage 5 starts afterward and targets 1.1.0, including OpenXR and unfinished work.
+Status: stages 2 and 3.1–3.8 are implemented within their documented limits. The 3.7–3.8 package also added an isolated Actor Editor and typed variables. The four pre-stage-4 fixes below are implemented and verified. **Stage 4 is underway. See 4.1–4.3 for engineering builds and outstanding platform checks.** Stage 4 ends with 1.0.0; stage 5 starts afterward and targets 1.1.0, including OpenXR and unfinished work.
 
 This document distinguishes completed work from future requirements. S/M/L indicate relative complexity, not delivery dates. New stage 5 entries are plans, not implemented features.
 
@@ -165,13 +165,19 @@ A new project completes import → search/move → scenes/prefabs/terrain → an
 
 Inventory formats/dependencies/licenses/third-party data; establish candidate schemas, migrators and compatibility fixtures. Finalize in 4.9. Distinguish file/source-API compatibility from static-library ABI/toolchain compatibility rather than freezing every ABI byte.
 
+Candidate inventory and migration samples are in [Release candidate](docs/RELEASE_CANDIDATE.md). The contracts test passed on Linux and under Wine. Complete coverage of legacy records and redistribution notices remains open.
+
 ### 4.2. Windows and native Release builds — M
 
 Complete Windows platform/window/input/audio/filesystem/process/thread/export/editor integration, including Unicode paths, case sensitivity, DPI, clipboard and IME. Verify actual editor/player execution, not compilation alone. Provide Linux/Windows Release CI artifacts and smoke tests. Native builds become the reference for cross builds.
 
+Linux Release and MinGW x64 editor/player builds launched with GL and audio on Linux and under Wine respectively. Unicode-path import passed with Windows Python. Added native Release CI. Native Windows execution, end-to-end Windows export and hosted CI results remain unverified.
+
 ### 4.3. Switch 1 through the open stack — M, high platform risk
 
 Isolate toolchain/libnx, window/display/EGL and available GL backend, Joy-Con/Pro/HD Rumble, filesystem/audio/threading, memory/render/asset constraints and elf2nro metadata/icon packaging. Produce an example `.nro`; verify actual capabilities/effects rather than assuming matching GL version numbers imply support. Performance/hot-plug/HD Rumble require real hardware. This is a homebrew target without proprietary SDKs, protection bypass or unauthorized components.
+
+Built the ARM64 demo with libnx, EGL, audout, RomFS and NACP. The NRO layout and embedded assets passed verification. Eden 0.2.1 with Lavapipe displayed the blue marker at 1280×720. Guest logs confirmed a 48 kHz audio device and 60 swap calls. Eden logged Maxwell decoder assertions. Investigate these on another backend and verify on hardware. The Linux suite passed 60/60. See [build instructions and remaining checks](docs/RELEASE_CANDIDATE.md).
 
 ### 4.4. Cross-build plugins — L
 
@@ -352,7 +358,7 @@ Close the 5.1 registry, migration/export defects and hardware gates → 1.1.0 re
 
 ## Resuming the plan
 
-Start with the first unfinished item of the current stage. After each completed item, append status, evidence/examples, measurements and remaining limits. Stages 2.1–2.5 and 3.1–3.8 are complete within the documented bounds above; the four pre-stage-4 defects are now fixed and verified. **Do not begin stage 4/5 until a new implementation instruction.** Stage 5 follows the released 1.0.0 and retains all earlier OpenXR/modular-runtime/compatibility commitments.
+Start with the first unfinished item of the current stage. After each completed item, append status, evidence/examples, measurements and remaining limits. Stages 2.1–2.5 and 3.1–3.8 are complete within the documented bounds above; the four pre-stage-4 defects are now fixed and verified. **Resume at the outstanding 4.1–4.3 verification work before continuing to 4.4.** Stage 5 follows the released 1.0.0 and retains all earlier OpenXR/modular-runtime/compatibility commitments.
 
 ## Historical verification record
 

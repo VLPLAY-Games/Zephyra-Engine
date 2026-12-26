@@ -9,7 +9,11 @@
 #include <set>
 #include <thread>
 #ifdef _WIN32
-#include <process.h>
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#define WIN32_LEAN_AND_MEAN
+#include "windows_args.h"
 #endif
 namespace fs = std::filesystem;
 namespace {
@@ -46,17 +50,9 @@ bool asset_pipeline_command(const std::vector<std::string> &args, AssetImportLog
     for (const auto &arg : args)
         command.push_back(arg == ZEPHYRA_ASSET_CODEC && fs::exists(codec) ? codec.string() : arg);
 #ifdef _WIN32
-    // Spawn directly: project filenames never pass through cmd.exe expansion.
-    std::vector<const char *> argv;
-    for (const auto &s : command)
-        argv.push_back(s.c_str());
-    argv.push_back(nullptr);
-    intptr_t status = _spawnvp(_P_WAIT, command[0].c_str(), argv.data());
-    if (status)
-        log("Asset pipeline failed; see process output", user);
-    if (status == 0)
-        completed_command(args);
-    return status == 0;
+    if (!windows_command(command, log, user)) return false;
+    completed_command(args);
+    return true;
 #else
     std::string shell;
     for (const auto &arg : command) {

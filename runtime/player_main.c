@@ -12,7 +12,30 @@
 
 extern void zg_register_all(void);
 
+#ifdef __SWITCH__
+#include <switch.h>
+#include <unistd.h>
+static void unmount_game(void) { romfsExit(); }
+#endif
+#ifdef ZEPHYRA_NX_TRACE
+static void nx_trace(ZLogLevel level, const char *message, void *user) {
+    FILE *file = fopen("sdmc:/zephyra-startup.log", "a");
+    if (!file) return;
+    fprintf(file, "[%d] %s\n", level, message);
+    fclose(file);
+}
+#endif
+
 int main(void) {
+#ifdef ZEPHYRA_NX_TRACE
+    z_log_set_callback(nx_trace, NULL);
+    Z_INFO("Starting Switch player");
+#endif
+#ifdef __SWITCH__
+    if (R_FAILED(romfsInit())) return 1;
+    atexit(unmount_game);
+    if (chdir("romfs:/")) return 1;
+#endif
     z_pak_mount("data.zpak");   /* packed builds keep their assets here; a plain Assets folder works without it */
     z_assets_load("Assets/.zassets");
     ZProjectSettings st;
@@ -32,6 +55,9 @@ int main(void) {
     z_window_set_vsync(win, st.vsync);
     if (!z_renderer_init()) return 1;
     z_audio_init();
+#ifdef ZEPHYRA_NX_TRACE
+    Z_INFO("Renderer and audio initialized");
+#endif
 #ifndef NDEBUG
     z_log_set_callback(debug_console_log,NULL);
 #endif
@@ -60,6 +86,9 @@ int main(void) {
     if(modern_input) z_input_map_attach(&actions,&input_system,0);
     rt.actions = &actions;
 
+#ifdef ZEPHYRA_NX_TRACE
+    Z_INFO("Scene loaded: %s", st.start_scene);
+#endif
     bool running = true;
     double last = z_time_now();
     while (running) {
@@ -128,6 +157,14 @@ int main(void) {
         debug_console_draw(w,h,dt);
 #endif
         z_window_swap(win);
+#ifdef ZEPHYRA_NX_TRACE
+        static unsigned presented;
+        if (++presented == 1 || presented == 60) Z_INFO("Swap %u (%dx%d)", presented, w, h);
+#endif
+#ifdef ZEPHYRA_DEMO
+        static unsigned frames;
+        if (++frames == 30 && getenv("ZEPHYRA_DEMO_SMOKE")) running = false;
+#endif
 
         if (st.fps_cap > 0) {   /* frame limiter on top of (or instead of) vsync */
             double spent = z_time_now() - now, target = 1.0 / (double)st.fps_cap;

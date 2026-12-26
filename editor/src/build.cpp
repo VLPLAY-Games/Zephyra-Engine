@@ -13,7 +13,9 @@
 #include <algorithm>
 #include <chrono>
 #ifdef _WIN32
+#ifndef NOMINMAX
 #define NOMINMAX
+#endif
 #include <windows.h>
 #else
 #include <unistd.h>
@@ -26,26 +28,7 @@ static std::atomic<bool> cancelled{false};
 static std::thread build_worker;
 static std::atomic<int> progress{0};
 #ifdef _WIN32
-static std::string windows_argument(const std::string &arg) {
-    std::string out = "\"";
-    int slashes = 0;
-    for (char c : arg) {
-        if (c == '\\') {
-            slashes++;
-            continue;
-        }
-        if (c == '\"') {
-            out.append(slashes * 2 + 1, '\\');
-            out += c;
-        } else {
-            out.append(slashes, '\\');
-            out += c;
-        }
-        slashes = 0;
-    }
-    out.append(slashes * 2, '\\');
-    return out + "\"";
-}
+#include "windows_args.h"
 #endif
 
 void build_cancel() {
@@ -71,69 +54,7 @@ static std::string identifier_for(const std::string &path) {
 
 static bool run_command(const std::vector<std::string> &args, LogFn log, void *user) {
 #ifdef _WIN32
-    SECURITY_ATTRIBUTES security = {sizeof(security), nullptr, TRUE};
-    HANDLE read = nullptr, write = nullptr;
-    if (!CreatePipe(&read, &write, &security, 0))
-        return false;
-    SetHandleInformation(read, HANDLE_FLAG_INHERIT, 0);
-    STARTUPINFOA si = {};
-    si.cb = sizeof(si);
-    si.dwFlags = STARTF_USESTDHANDLES;
-    si.hStdOutput = si.hStdError = write;
-    si.hStdInput = GetStdHandle(STD_INPUT_HANDLE);
-    PROCESS_INFORMATION pi = {};
-    std::string command;
-    for (const auto &a : args) {
-        if (!command.empty())
-            command += " ";
-        command += windows_argument(a);
-    }
-    bool ok =
-        CreateProcessA(nullptr, command.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi);
-    CloseHandle(write);
-    if (!ok) {
-        CloseHandle(read);
-        return false;
-    }
-    HANDLE job = CreateJobObjectA(nullptr, nullptr);
-    if (job) {
-        JOBOBJECT_EXTENDED_LIMIT_INFORMATION info = {};
-        info.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-        SetInformationJobObject(job, JobObjectExtendedLimitInformation, &info, sizeof info);
-        AssignProcessToJobObject(job, pi.hProcess);
-    }
-    std::string line;
-    char buf[1024];
-    for (;;) {
-        DWORD available = 0, n = 0;
-        PeekNamedPipe(read, nullptr, 0, nullptr, &available, nullptr);
-        if (available && ReadFile(read, buf, std::min<DWORD>(available, sizeof buf), &n, nullptr)) {
-            for (DWORD i = 0; i < n; i++) {
-                if (buf[i] == '\n') {
-                    log(line.c_str(), user);
-                    line.clear();
-                } else if (buf[i] != '\r')
-                    line += buf[i];
-            }
-        } else if (WaitForSingleObject(pi.hProcess, 20) == WAIT_OBJECT_0)
-            break;
-        if (cancelled) {
-            if (job)
-                TerminateJobObject(job, 1);
-            else
-                TerminateProcess(pi.hProcess, 1);
-        }
-    }
-    DWORD status = 1;
-    GetExitCodeProcess(pi.hProcess, &status);
-    if (!line.empty())
-        log(line.c_str(), user);
-    CloseHandle(read);
-    CloseHandle(pi.hThread);
-    CloseHandle(pi.hProcess);
-    if (job)
-        CloseHandle(job);
-    return status == 0 && !cancelled;
+    return windows_command(args, log, user, &cancelled);
 #else
     int fd[2];
     if (pipe(fd))
@@ -356,13 +277,15 @@ bool build_project(const std::string &start_override, LogFn log, void *user) {
     }
 
     std::string src = ZEPHYRA_SOURCE_DIR;
-    // Runtime Unicode dependencies are statically linked; ship their notices.
+    // Include notices for dependencies linked into exported players.
     fs::create_directories(build / "licenses", ec);
-    const std::pair<const char *, const char *> unicode_notices[] = {
+    const std::pair<const char *, const char *> runtime_notices[] = {
+        {"LICENSE", "Zephyra.txt"},
+        {"third_party/recast/License.txt", "Recast.txt"},
         {"third_party/harfbuzz/COPYING", "HarfBuzz.txt"},
         {"third_party/sheenbidi/LICENSE", "SheenBidi.txt"},
         {"third_party/unibreak/LICENCE", "libunibreak.txt"}};
-    for (const auto &notice : unicode_notices) {
+    for (const auto &notice : runtime_notices) {
         fs::copy_file(fs::path(src) / notice.first, build / "licenses" / notice.second,
                       fs::copy_options::overwrite_existing, ec);
         if (ec) {
@@ -376,6 +299,8 @@ bool build_project(const std::string &start_override, LogFn log, void *user) {
     cm += "add_subdirectory(\"" + src + "/engine\" zephyra_engine)\n";
     cm += "file(GLOB GENERATED generated/*.c)\n";
     cm += "add_executable(game \"" + src + "/runtime/player_main.c\" ${GENERATED})\n";
+    cm += "if(MINGW)\n  enable_language(RC)\n  target_sources(game PRIVATE \"" + src + "/runtime/windows.rc\")\n";
+    cm += "  target_include_directories(game PRIVATE \"" + src + "/runtime\")\n  target_link_options(game PRIVATE -static)\nendif()\n";
     cm += "set_target_properties(game PROPERTIES OUTPUT_NAME \"" + exe + "\")\n";
     cm += "target_link_libraries(game PRIVATE zephyra)\n";
     cm += "target_compile_definitions(game PRIVATE ZG_START_SCENE=\"" + start_scene + "\")\n";
@@ -510,12 +435,12 @@ void ed_start_build(bool run) {
             std::string cmd = "cd Build && ./" + exe;
 #endif
 #ifdef _WIN32
-            STARTUPINFOA si = {};
+            STARTUPINFOW si = {};
             si.cb = sizeof si;
             PROCESS_INFORMATION pi = {};
-            std::string path = fs::absolute(fs::path("Build") / (exe + ".exe")).string();
-            std::string directory = fs::absolute("Build").string();
-            if (CreateProcessA(path.c_str(), nullptr, nullptr, nullptr, FALSE, 0, nullptr, directory.c_str(), &si,
+            auto path = fs::absolute(fs::path("Build") / fs::u8path(exe + ".exe"));
+            auto directory = fs::absolute("Build");
+            if (CreateProcessW(path.c_str(), nullptr, nullptr, nullptr, FALSE, 0, nullptr, directory.c_str(), &si,
                                &pi)) {
                 CloseHandle(pi.hThread);
                 CloseHandle(pi.hProcess);

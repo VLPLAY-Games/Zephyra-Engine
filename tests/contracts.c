@@ -1,0 +1,48 @@
+#include "zephyra/graph.h"
+#include "zephyra/render_pipeline.h"
+#include "zephyra/zephyra.h"
+#include <stdio.h>
+#define CHECK(x) do { if (!(x)) { fprintf(stderr, "Failed: %s\n", #x); return 1; } } while (0)
+
+int main(int argc, char **argv) {
+    CHECK(argc == 5);
+    ZProjectSettings project, copy;
+    CHECK(z_project_settings_load(&project, argv[1]));
+    CHECK(!strcmp(project.product, "ZephyraDemo") && project.width == 1280);
+    CHECK(z_project_settings_save(&project, "candidate.zproject"));
+    CHECK(z_project_settings_load(&copy, "candidate.zproject"));
+    CHECK(!strcmp(copy.start_scene, project.start_scene));
+    ZScene scene;
+    z_scene_init(&scene, "Candidate");
+    CHECK(z_scene_load(&scene, argv[2]));
+    CHECK(z_scene_find_id(&scene, 1) != Z_NULL_ENTITY);
+    CHECK(z_scene_save(&scene, "candidate.zscene"));
+    CHECK(z_scene_load(&scene, "candidate.zscene"));
+    CHECK(z_scene_find_id(&scene, 1) == z_scene_find_name(&scene, "Marker"));
+    CHECK(z_scene_find_id(&scene, 1) != Z_NULL_ENTITY);
+    CHECK(z_write_file("future.zproject", "ZPROJECT 10\n", 12));
+    CHECK(!z_project_settings_load(&copy, "future.zproject"));
+    CHECK(!strcmp(copy.product, "ZephyraDemo"));
+    ZInputMap map;
+    z_input_map_init(&map, NULL);
+    CHECK(z_input_map_load(&map, argv[3]));
+    CHECK(z_input_map_save(&map, "migrated.zinput"));
+    CHECK(z_input_map_load(&map, "migrated.zinput"));
+    CHECK(z_input_action_find(&map, "Confirm"));
+    z_input_map_free(&map);
+    ZRenderPipelineSettings pipeline;
+    CHECK(z_render_pipeline_load(&pipeline, argv[4]));
+    CHECK(z_render_pipeline_save(&pipeline, "migrated.zpipeline"));
+    CHECK(z_render_pipeline_load(&pipeline, "migrated.zpipeline"));
+    CHECK(pipeline.batch_limit == 128);
+    ZGraph graph;
+    z_graph_init(&graph, "Original");
+    CHECK(z_graph_save(&graph, "candidate.zgraph"));
+    CHECK(z_graph_load(&graph, "candidate.zgraph"));
+    CHECK(z_write_file("future.zgraph", "ZGRAPH 10\n", 10));
+    CHECK(!z_graph_load(&graph, "future.zgraph"));
+    CHECK(!strcmp(graph.name, "Original"));
+    z_graph_free(&graph);
+    z_scene_free(&scene);
+    return 0;
+}

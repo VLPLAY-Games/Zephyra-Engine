@@ -1,0 +1,12 @@
+ZSCENE 1
+scene "Compatibility"
+entity 1 -1 1 "Marker"
+identity 1 0
+transform 0 0 0 1 1
+sprite 0.1 0.6 1 1 2 2 100 0 0 0 0 ""
+end
+entity 2 -1 1 "Camera"
+identity 2 0
+transform 0 0 0 1 1
+camera 5 0.04 0.08 0.16 1 1
+end

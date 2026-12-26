@@ -30,11 +30,14 @@ static bool quoted(const char *line, char *out, size_t cap) {
 bool z_project_settings_load(ZProjectSettings *s, const char *path) {
     char *text = z_read_file(path, NULL);
     if (!text) return false;
+    ZProjectSettings candidate;
+    ZProjectSettings *destination = s;
+    s = &candidate;
     z_project_settings_default(s);
     bool header = false;
     char *save = NULL;
     for (char *line = strtok_r(text, "\r\n", &save); line; line = strtok_r(NULL, "\r\n", &save)) {
-        if (!header) { if (strncmp(line, "ZPROJECT", 8) != 0) { z_free(text); return false; } header = true; continue; }
+        if (!header) { if (strcmp(line, "ZPROJECT 1") != 0) { z_free(text); return false; } header = true; continue; }
         int a, b, c;
         float f, g;
         if (!strncmp(line, "name ", 5)) quoted(line, s->name, sizeof s->name);
@@ -59,6 +62,9 @@ bool z_project_settings_load(ZProjectSettings *s, const char *path) {
         else if (!strncmp(line, "autosave ", 9) && sscanf(line + 9, "%d", &c) == 1) s->autosave_on_quit = c != 0;
     }
     z_free(text);
+    if (!header) return false;
+    *destination = candidate;
+    s = destination;
     if (!s->product[0]) snprintf(s->product, sizeof s->product, "%s", s->name[0] ? s->name : "Zephyra Game");
     return true;
 }
