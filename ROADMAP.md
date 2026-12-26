@@ -45,7 +45,7 @@ This document distinguishes completed work from future requirements. S/M/L indic
 - [ ] 5.1. Audit candidate systems and register unfinished work
 - [ ] 5.2. Format and migration requirements
 - [ ] 5.3. Complete unfinished stage 2–4 systems
-- [ ] 5.4. Modular static runtime libraries
+- [ ] 5.4. Shared desktop modules and selective 2D/3D linking
 - [ ] 5.5. Warning-free engine builds
 - [ ] 5.6. Native auxiliary editor windows and tabbed documents
 - [ ] 5.7. Scene-owned scripts
@@ -213,6 +213,9 @@ Candidate inventory and migration samples are in [Release candidate](docs/RELEAS
 
 ### 4.2. Windows and native Release builds — M
 
+- [ ] Audit Windows and Linux package assembly, including manual test archives that copied `asset_pipeline/*.py`. Trace every remaining Python dependency in import, conversion, AOT and export. Port required functionality to native tools and remove scripts, bytecode, caches, interpreter dependencies and Python references from the engine pipeline, shipped files and UI. Check archive contents and run end-to-end on clean hosts without Python. Separate repository-only tests from shipped tools.
+- [ ] Fix Windows Release game exports. Link every Release player and generated game with `/SUBSYSTEM:WINDOWS` or the equivalent MinGW flag. Check the PE subsystem for native and cross exports, launch from Explorer without a console flash and retain the console only in Debug.
+
 Ship a relocatable editor with separate fonts, codecs, native asset tools and host SDK. No user-installed Visual Studio or Python should be required. Keep cross-target components optional. Test Play latency, all nine Canvas widgets, native directory selection with fallback, GUI launch without a console and Unicode installation paths.
 
 Complete Windows platform/window/input/audio/filesystem/process/thread/export/editor integration, including Unicode paths, case sensitivity, DPI, clipboard and IME. Verify actual editor/player execution, not compilation alone. Provide Linux/Windows Release CI artifacts and smoke tests. Native builds become the reference for cross builds.
@@ -226,6 +229,8 @@ Isolate toolchain/libnx, window/display/EGL and available GL backend, Joy-Con/Pr
 Built the ARM64 demo with libnx, EGL, audout, RomFS and NACP. The NRO layout and embedded assets passed verification. Eden 0.2.1 with Lavapipe displayed the blue marker at 1280×720. Guest logs confirmed a 48 kHz audio device and 60 swap calls. Eden logged Maxwell decoder assertions. Investigate these on another backend and verify on hardware. The Linux suite passed 60/60. See [build instructions and remaining checks](docs/RELEASE_CANDIDATE.md).
 
 ### 4.4. Cross-build plugins — L
+
+- [ ] In Build Game, mark missing target SDKs or plugins as **[Not Installed]** and disable Build for that target. **Install in Zephyra Hub** opens the matching plugin for download and installation. Refresh availability and rerun verification on return without losing build settings.
 
 - [x] Portable host Release player for interpreted graphs and runtime-ready assets. Linux and Wine smoke checks cover loose files and packed builds. Advanced imports and AOT still require developer tools.
 - [x] Build steps, basic host checks and diagnostic report UI.
@@ -241,6 +246,9 @@ Add a **Verify Toolchain** action in Build Game and run the same pre-flight auto
 Expose explicit build phases with a current step and failure location: for example **[1/4] C11 AOT generation**, **[2/4] Compilation and linking**, **[3/4] data.zpak packaging**, **[4/4] .exe/.nro creation**. Adapt the sequence to the actual target and packaging mode; do not display steps that did not run. On failure, show **Copy Diagnostic Report** in Build Game. Copy the engine version, host OS/architecture, target platform, installed plugin version, Verify Toolchain result and last **40 lines** of the build log into a ready-to-paste GitHub Issues report. Verify clipboard behavior and reports for both pre-flight and later build failures.
 
 ### 4.5. Catalog repository and starter assets — S + M
+
+- [ ] Build a full public asset and plugin storefront on GitHub Pages. Support browsing by category, search, filters, detail pages with previews, descriptions, licenses, versions and compatibility, and direct downloads from GitHub Releases.
+- [ ] Bring the same storefront into the editor using the shared catalog index. Offer the same browsing, search, filters and package details, plus **Install into Project** for assets and project plugins. Show the target project, check compatibility and package integrity, and register installed content without manual extraction. Keep engine-wide build plugins in Hub.
 
 - [x] [Public catalog](https://github.com/VLPLAY-Games/zephyra-assets), [Pages index](https://vlplay-games.github.io/zephyra-assets/index.json) and [Starter 0.1.0](https://github.com/VLPLAY-Games/zephyra-assets/releases/tag/starter-0.1.0). Verified local import and portable export of 26 assets. Package size 19,014 bytes.
 - [ ] Verify Hub installation and the remaining target profiles.
@@ -312,7 +320,10 @@ Use the entire 5.1 registry. For each remainder: data/API → runtime → editor
 
 Each remainder needs implementation, documentation and reproducible evidence; unsupported features/hardware limits stay visible until resolved.
 
-### 5.4. Modular static runtime libraries — L
+### 5.4. Shared desktop modules and selective 2D/3D linking — L
+
+- [ ] Turn the desktop editor and player into thin launchers (`ZephyraEditor.exe` and `ZephyraPlayer.exe` on Windows). Ship `zephyra_core`, `zephyra_render`, `zephyra_physics`, `zephyra_audio`, `zephyra_ui` and editor-only `zephyra_editor` as Windows DLLs and Linux shared objects. Publish versioned C interfaces in `include/zephyra/*.h`.
+- [ ] Package runtime dependencies separately from editor modules. Verify an ABI-compatible module update through Hub without rebuilding or redistributing the launcher or unaffected modules. Check version mismatches, missing modules and rollback. Apply selective static linking below inside renderer builds and on static targets.
 
 Split shared core and independent `libzephyra_2d.a` / `libzephyra_3d.a` (corresponding Windows `.lib`). Analyze scenes/Actors/graphs/asset dependencies/declared dynamic loads and automatically link only required subsystems. Mixed projects link both. Undetectable dynamic requirements use explicit Auto / 2D / 3D / Mixed overrides and diagnostics, never silent omission. Share input/UI/audio/assets/scripts/serialization without duplication; generated-script registration must not pull everything through one symbol table. Coordinate OpenXR and cross-build plugins.
 
@@ -326,6 +337,10 @@ Done when supported clean Debug/Release build logs contain **zero warnings** at 
 
 ### 5.6. Native auxiliary editor windows and tabbed documents — L
 
+- [ ] Reorganize editor panels, Inspector, Actor and visual-script editors into UE5-style collapsible Details categories with accent headers and grouped properties.
+- [ ] Give each `.zactor` its own **Viewport** and **Event Graph** tabs. Store and edit the graph inside the Actor without requiring a separate `.zgraph`. Preserve existing external graph references and verify save, reopen, inheritance, compilation, Play and export.
+- [ ] Add persistent nested folders to Scene Hierarchy. Drag objects and folders between folders and the root, prevent cycles, preserve transforms and support Undo/Redo.
+
 Project Settings, Editor Settings, Actor editing and comparable tools open in an additional native window associated with the main editor, supporting minimize/maximize/restore/resizing and normal OS focus/taskbar behavior. Reuse the auxiliary workspace when it is already open: add or activate tabs across its top instead of creating duplicate native windows/documents. Reopening a settings page focuses its existing tab; Actor documents occupy separate tabs in that workspace.
 
 Retain document state, Undo/Redo, preview render contexts, keyboard focus, dirty-close prompts and safe main-window shutdown. Persist placement/DPI/tab state where appropriate and verify multi-monitor Linux/Windows behavior, minimizing/restoring/maximizing and switching Play/Actor/settings contexts. Native child-window ownership/lifecycle must be explicit; in-editor docking alone does not satisfy this requirement.
@@ -335,6 +350,10 @@ Retain document state, Undo/Redo, preview render contexts, keyboard focus, dirty
 Give each scene a dedicated visual script analogous to a level Blueprint, accessible directly from scene tools. Define scene begin/update/end events, scene-object references and communication with Actors. Connect scene save/load, additive scene-instance ownership, streaming activation/unload, Play resets and generated builds to one execution model. Do not simulate scene ownership with an unexplained hidden Actor. Preserve scenes without scripts and specify reference lifetime across unload.
 
 ### 5.8. Asset property editors and discoverable Content Browser menus — M
+
+- [ ] Create Actors, scenes, materials and other assets immediately in the current folder with a unique default filename. Focus inline rename in the new tile instead of opening a naming dialog. Test collisions, cancel and reference updates.
+- [ ] Add **Save All** beside **Add / Import** using the same review dialog as File → Save All. Hide the internal **Preview Volume** from browsing and search results.
+- [ ] Repair **Exact Type** and provide clickable **All, Actor, Scene, Material, Texture, Audio, Input, Font** filters. Test with search, current-folder and recursive views.
 
 - [x] Searchable right-click and Add menus, grouped creation categories, empty results and Enter activation. Linux content UI regression passed for all 12 creation dialogs, including empty-folder right-click, Apply, scoped search and unsaved document preservation.
 - [ ] WAV defaults, .zinput and remaining property editors.
@@ -346,7 +365,11 @@ Give each scene a dedicated visual script analogous to a level Blueprint, access
 
 ### 5.9. Console, logs and Scene diagnostic view modes — M
 
-- [x] Shared clear/stat commands with registry tests, editor suggestions and severity colors, Debug console hints and counters. Scene modes include Unlit, Normals and per-mesh triangle cost. Linux CPU and GL suite passed 60/60.
+- [ ] Fix Console **Fullscreen** on Windows. A second click must restore the previous compact size and docking layout. Repeat after resizing.
+- [ ] Fix missing log colors observed on Windows. Verify visible, distinct colors for `[import]`, `[info]`, `[warn]`, `[error]` and system/build output using actual import and build logs.
+- [ ] Expand Scene preview settings and matching visual-script nodes for post-processing, shadow quality, anti-aliasing, lighting, exposure and draw distance. Verify live changes from an exported game's settings menu and consistent preview behavior.
+
+- [x] Shared clear/stat commands with registry tests, editor suggestions and initial severity styling (Windows color regression open), Debug console hints and counters. Scene modes include Unlit, Normals and per-mesh triangle cost. Linux CPU and GL suite passed 60/60.
 - [ ] Complete structured attribution, runtime suggestion selection and interactive validation across platforms.
 
 1. Extend the shared editor/Debug command registry with `clear` and other useful documented commands, consistent help/arguments/history/context and error feedback.
@@ -357,6 +380,8 @@ Give each scene a dedicated visual script analogous to a level Blueprint, access
 6. Add Scene optimization/debug view modes, including **Unlit**, triangle counts/density and other supported geometry/render-cost views comparable in purpose to UE. Explain the metric/legend, preserve picking/gizmos and restore normal rendering without mutating saved materials or gameplay settings. Validate mode costs and compatibility with the render graph.
 
 ### 5.10. In-editor visual-script compilation and selective Save All — M
+
+- [ ] Route both the window close button and **File → Exit** through one dirty-document dialog listing every modified scene, Actor and other asset, including inactive tabs. Offer **Save Selected**, **Save All**, **Don't Save** and **Cancel**. Confirm before discarding unchecked changes. Cancel or failed writes must keep the editor open with unsaved work intact.
 
 - [x] Visual Script and Actor graph Compile action with shared export validation, C11 generation, diagnostics and last successful preview. Compile does not invoke the native compiler.
 - [x] File → Save All (Ctrl+Alt+S) lists dirty scenes, graphs, Actors, materials, animation documents, timelines, project settings and input actions. Companion files are grouped. Build checks outstanding documents and save failures.
