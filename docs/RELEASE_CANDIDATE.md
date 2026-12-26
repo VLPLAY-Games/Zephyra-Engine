@@ -54,3 +54,17 @@ VK_DRIVER_FILES=/usr/share/vulkan/icd.d/lvp_icd.json eden-cli build/nx/zephyra_n
 ```
 
 The initial EGL dimensions were zero. Setting and querying the libnx native window fixed the black frame. Eden 0.2.1 displayed the marker against the camera background at 1280×720. A single 22 FPS observation on Lavapipe is not a hardware benchmark. The guest opened a 48 kHz audio device and logged 60 swap calls. Audible playback, controllers, vibration, suspend and device performance remain unverified. The emulator emitted invalid-instruction diagnostics in its Maxwell shader decoder despite the visible frame.
+
+## Desktop player packages
+
+The Native Release workflow produces a host editor and a separate player package for each desktop platform. Extract the entire editor archive first. Extract the opposite platform's player archive beside the editor so that its manifest lives at `sdk/windows/player.manifest` or `sdk/linux/player.manifest`. On Linux, restore executable permissions on the editor, native player and asset tool if the archive format discarded them. For a Linux game copied through Windows, restore executable permissions on the game after transfer.
+
+Select the Beta target under Build Game, choose Release with all assets, then Verify Toolchain and Build. The equivalent CLI invocation is `zephyra_editor --build path/to/project --release --target windows` or `--target linux`. Build and Run is restricted to native games. Export uses the interpreted graph player and supports both loose assets and data.zpak. It does not provide cross-AOT or a Switch toolchain.
+
+The editor embeds SHA-256 digests of its own native player and asset utility. An opposite-platform manifest binds the target player to the platform, architecture, engine version, profile and checksum. This detects accidental file damage. The manifest is part of the package and cannot establish publisher identity. Install packages only from trusted releases.
+
+## Starter pack installation
+
+In Zephyra Hub, choose Starter Assets and select an existing project directory containing a .zproject. Click Download and install or supply the local [starter-0.1.0.zip](https://github.com/VLPLAY-Games/zephyra-assets/releases/download/starter-0.1.0/starter-0.1.0.zip) path. The offline CLI equivalent is `zephyra_editor --install-starter PROJECT ARCHIVE`. The editor verifies this specific archive against a pinned digest, stages files under Assets and renames the completed folder to Assets/Starter. Existing installations are preserved.
+
+Linux builds need libcurl development headers and a shared libcurl runtime. Verification uses libcrypto.so.3 on Linux and BCrypt on Windows. The Windows downloader uses WinHTTP.

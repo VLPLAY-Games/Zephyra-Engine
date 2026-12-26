@@ -1,4 +1,6 @@
 #include "project.h"
+#include "starter.h"
+#include <future>
 #ifdef _WIN32
 #define NOMINMAX
 #include <shobjidl.h>
@@ -129,6 +131,14 @@ void recent_projects_remove(const std::string &path) {
 namespace {
 
 struct Hub {
+    StarterJob starter;
+    std::future<std::string> install;
+    char archive[1024]{};
+    std::string status;
+    ~Hub() {
+        starter.cancel = true;
+        if (install.valid()) install.wait();
+    }
     int tab = 0;                       // 0 = Projects, 1 = New project
     char open_path[512] = "";
     char new_name[64] = "MyGame";
@@ -274,14 +284,16 @@ void draw_hub(Hub &h) {
     ImGui::PopFont();
     ImGui::PopStyleColor();
     ImGui::SetCursorPosX(24);
-    ImGui::TextDisabled("2D Game Engine  v%s", ZEPHYRA_VERSION_STRING);
+    ImGui::TextDisabled("Engine  v%s", ZEPHYRA_VERSION_STRING);
     ImGui::SetCursorPosY(110);
-    const char *tabs[] = {"Projects", "New Project"};
-    for (int i = 0; i < 2; i++) {
+    const char *tabs[] = {"Projects", "New Project", "Starter Assets"};
+    for (int i = 0; i < IM_ARRAYSIZE(tabs); i++) {
         ImGui::SetCursorPosX(12);
         ImGui::PushStyleColor(ImGuiCol_Button, h.tab == i ? ImVec4(0.17f, 0.30f, 0.52f, 1) : ImVec4(0, 0, 0, 0));
         ImGui::PushStyleVar(ImGuiStyleVar_ButtonTextAlign, ImVec2(0, 0.5f));
+        ImGui::BeginDisabled(h.install.valid() && i != 2);
         if (ImGui::Button(tabs[i], ImVec2(side_w - 24, 38))) { h.tab = i; h.error.clear(); }
+        ImGui::EndDisabled();
         ImGui::PopStyleVar();
         ImGui::PopStyleColor();
     }
@@ -293,7 +305,42 @@ void draw_hub(Hub &h) {
     ImGui::BeginGroup();
     float w = ImGui::GetContentRegionAvail().x - 30;
 
-    if (h.tab == 0) {
+    if (h.tab == 2) {
+        ImGui::TextUnformatted("Zephyra Starter 0.1.0");
+        ImGui::TextDisabled("26 assets  /  19,014 bytes  /  Apache 2.0");
+        ImGui::TextWrapped("Materials, shaders, grid textures, animated rigs and a warm LUT. Existing Starter folders are preserved.");
+        if (h.install.valid() && h.install.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+            h.error = h.install.get();
+            if (h.error.empty()) h.status = "Installed in Assets/Starter";
+        }
+        ImGui::Spacing();
+        ImGui::BeginDisabled(h.install.valid());
+        ImGui::SetNextItemWidth(w-120);
+        ImGui::InputTextWithHint("##project", "Existing project folder", h.open_path, sizeof h.open_path);
+        ImGui::SameLine();
+        if (ImGui::Button("Browse...")) {
+            h.browse_open = true;
+            h.browse_for_new = false;
+            h.browse_dir = home_dir();
+        }
+        ImGui::SetNextItemWidth(w);
+        ImGui::InputTextWithHint("##zip", "Optional offline starter-0.1.0.zip path", h.archive, sizeof h.archive);
+        if (ImGui::Button(*h.archive ? "Install offline" : "Download and install")) {
+            h.status.clear();
+            h.error.clear();
+            h.starter.received = 0;
+            h.starter.cancel = false;
+            h.install = std::async(std::launch::async, [&h, dir=fs::u8path(h.open_path), zip=fs::u8path(h.archive)] {
+                return h.starter.install(dir, zip);
+            });
+        }
+        ImGui::EndDisabled();
+        if (h.install.valid()) {
+            ImGui::ProgressBar(float(h.starter.received.load()) / StarterJob::size);
+            if (ImGui::Button("Cancel")) h.starter.cancel = true;
+        }
+        ImGui::TextUnformatted(h.status.c_str());
+    } else if (h.tab == 0) {
         ImGui::PushFont(nullptr, 1.3 * 15.0f);
         ImGui::TextUnformatted("Projects");
         ImGui::PopFont();

@@ -17,7 +17,7 @@ jobs:
       ASAN_OPTIONS: detect_leaks=0
     steps:
       - uses: actions/checkout@v4
-      - run: sudo apt-get update && sudo apt-get install -y libx11-dev libgl-dev libsdl2-dev libgl1-mesa-dri xvfb xauth ninja-build
+      - run: sudo apt-get update && sudo apt-get install -y libx11-dev libgl-dev libcurl4-openssl-dev libsdl2-dev libgl1-mesa-dri xvfb xauth ninja-build
       - name: Configure and build
         run: |
           if [[ '${{ matrix.mode }}' == asan-ubsan ]]; then

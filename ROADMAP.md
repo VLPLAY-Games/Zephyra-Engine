@@ -229,7 +229,9 @@ Built the ARM64 demo with libnx, EGL, audout, RomFS and NACP. The NRO layout and
 
 - [x] Portable host Release player for interpreted graphs and runtime-ready assets. Linux and Wine smoke checks cover loose files and packed builds. Advanced imports and AOT still require developer tools.
 - [x] Build steps, basic host checks and diagnostic report UI.
-- [ ] Cross SDK manifests, component integrity, full host preflight and plugin recovery.
+- [x] Embedded SHA-256 checks for the host player and native asset helper. Linux preflight rejected an altered player. Added negative CI cases for both components.
+- [x] Beta desktop player package generation and export selection. Verified Linux to Windows export by byte comparison. Windows editor cross-compiled locally.
+- [ ] Windows to Linux execution, authenticated cross SDK distribution, cross-AOT, Switch packaging in the editor, full preflight and plugin recovery.
 
 Versioned host/target/architecture/engine ABI/compiler/flags/dependency manifests; toolchain discovery; static runtime+headers+target libraries+compiler+packager bundles. Cover Windows→Linux/Switch and Linux→Windows/Switch, validating libc/sysroot/backend/compiler compatibility. A runtime archive alone is insufficient. Verify clean-host offline builds, package sizes and redistribution licenses; do not assume a portable Switch toolchain exists on every host.
 
@@ -245,6 +247,9 @@ Expose explicit build phases with a current step and failure location: for examp
 Create `VLPLAY-Games/zephyra-assets`: stable IDs/versions/engine-host-target requirements/sizes/SHA-256/dependencies/licenses/URLs. Releases hold archives; Pages hosts the index. Provide original/licensed textures up to 2048² and smaller variants, materials/shaders/meshes/rigs/2D–3D animations/LUTs. Validate provenance/import/platform profiles, starting with a small coherent set.
 
 ### 4.6. HTTPS downloader and installation management — M
+
+- [x] Starter 0.1.0 offline installation via Hub and CLI. Verified extracted contents and license, rejection of a modified archive and preservation of an existing destination.
+- [ ] Online validation of libcurl and WinHTTP download paths, general package support, updates and rollback.
 
 Use libcurl on Linux and WinHTTP on Windows behind one interface: progress/cancel/timeouts/retries/HTTP errors/TLS verification/checksums/trusted manifests. Temporary downloads, safe extraction/path checks, atomic install/rollback/version conflicts and a separate updater when replacing a running application. Test redirects and offline failures.
 

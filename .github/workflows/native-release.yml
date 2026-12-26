@@ -12,7 +12,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libx11-dev libgl-dev xvfb xauth
+        run: sudo apt-get update && sudo apt-get install -y libx11-dev libgl-dev libcurl4-openssl-dev xvfb xauth
       - if: runner.os == 'Windows'
         uses: msys2/setup-msys2@v2
         with:
@@ -28,3 +28,40 @@ jobs:
           name: native-${{ matrix.os }}-release
           path: build/release-ci/dist
           if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: player-${{ matrix.os }}-release
+          path: build/release-ci/package
+          if-no-files-found: error
+  cross-export:
+    needs: release
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - host: ubuntu-latest
+            target: windows-latest
+            platform: windows
+            binary: ZephyraDemo.exe
+          - host: windows-latest
+            target: ubuntu-latest
+            platform: linux
+            binary: ZephyraDemo
+    runs-on: ${{ matrix.host }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: native-${{ matrix.host }}-release
+          path: editor
+      - uses: actions/download-artifact@v4
+        with:
+          name: player-${{ matrix.target }}-release
+          path: editor
+      - name: Export using the opposite desktop runtime
+        shell: bash
+        run: |
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            chmod +x editor/zephyra_editor editor/zephyra_assets editor/sdk/windows/zephyra_player.exe
+          fi
+          ./editor/zephyra_editor --build editor/demo --release --target ${{ matrix.platform }}
+          cmp editor/demo/Build/${{ matrix.binary }} editor/sdk/${{ matrix.platform }}/zephyra_player*

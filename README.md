@@ -30,7 +30,7 @@ cmake --build build
 
 Projects live outside the engine folder (default `~/ZephyraProjects/<name>`), each with a `<name>.zproject` file and an `Assets/` folder.
 
-Linux needs X11 + OpenGL development headers. Windows uses Win32/WGL.
+Linux needs X11, libcurl and OpenGL development headers. Windows uses Win32/WGL.
 
 ## Layout
 

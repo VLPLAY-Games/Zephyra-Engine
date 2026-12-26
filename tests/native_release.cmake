@@ -37,6 +37,18 @@ foreach(notice recast/License.txt harfbuzz/COPYING sheenbidi/LICENSE unibreak/LI
 endforeach()
 file(COPY "${root}/third_party/nlohmann/COPYING" DESTINATION "${dist}/licenses/nlohmann")
 set(editor "${dist}/zephyra_editor${ext}")
+# Fail before launching any modified helper or copying a damaged runtime.
+foreach(component "${sdk}/zephyra_player${ext}" "${dist}/zephyra_assets${ext}")
+  file(RENAME "${component}" "${component}.original")
+  file(WRITE "${component}" "invalid SDK")
+  execute_process(COMMAND "${editor}" --build "${sample}" --release RESULT_VARIABLE status
+                  OUTPUT_VARIABLE diagnostic TIMEOUT 30)
+  file(REMOVE "${component}")
+  file(RENAME "${component}.original" "${component}")
+  if(NOT status STREQUAL "1" OR NOT diagnostic MATCHES "SHA-256 mismatch")
+    message(FATAL_ERROR "Invalid preflight result for ${component}: ${status} ${diagnostic}")
+  endif()
+endforeach()
 run("${editor}" --import-assets "${sample}")
 run("${editor}" --build "${sample}" --release)
 run("${editor}" --build "${sample}" --release)
@@ -55,3 +67,12 @@ foreach(notice harfbuzz/COPYING sheenbidi/LICENSE unibreak/LICENCE imgui/LICENSE
   file(COPY "${root}/third_party/${notice}" DESTINATION "${dist}/licenses/${component}")
 endforeach()
 file(COPY "${root}/third_party/stb" DESTINATION "${dist}/licenses")
+
+# Publish only the target runtime and notices, independently of the host editor.
+if(WIN32)
+  set(target_os windows)
+else()
+  set(target_os linux)
+endif()
+run("${CMAKE_COMMAND}" "-DTARGET_OS=${target_os}" "-DPLAYER=${build}/zephyra_player${ext}"
+    "-DDEST=${build}/package" -P "${root}/cmake/PlayerPackage.cmake")

@@ -76,3 +76,25 @@ add_custom_command(TARGET zephyra_editor POST_BUILD
     ${CMAKE_SOURCE_DIR}/tools/asset_pipeline/browser.py
     ${CMAKE_SOURCE_DIR}/tools/asset_pipeline/blender_adapter.py
     $<TARGET_FILE_DIR:zephyra_editor>/asset_pipeline)
+
+# Pin portable SDK components to the binaries built alongside this editor.
+set(native_hashes "${CMAKE_CURRENT_BINARY_DIR}/sdk/$<CONFIG>/native_hashes.h")
+add_custom_command(OUTPUT "${native_hashes}"
+  COMMAND ${CMAKE_COMMAND} "-DPLAYER=$<TARGET_FILE:zephyra_player>"
+    "-DASSETS=$<TARGET_FILE:zephyra_assets>" "-DOUTPUT=${native_hashes}"
+    -P "${CMAKE_SOURCE_DIR}/cmake/NativeHashes.cmake"
+  DEPENDS zephyra_player zephyra_assets "${CMAKE_SOURCE_DIR}/cmake/NativeHashes.cmake"
+  VERBATIM)
+target_sources(zephyra_editor PRIVATE "${native_hashes}")
+target_include_directories(zephyra_editor PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/sdk/$<CONFIG>")
+if(WIN32)
+  target_link_libraries(zephyra_editor PRIVATE bcrypt)
+endif()
+
+target_sources(zephyra_editor PRIVATE src/starter.cpp)
+if(WIN32)
+  target_link_libraries(zephyra_editor PRIVATE winhttp)
+else()
+  find_package(CURL REQUIRED)
+  target_link_libraries(zephyra_editor PRIVATE CURL::libcurl)
+endif()

@@ -15,6 +15,8 @@
 #define WIN32_LEAN_AND_MEAN
 #include "windows_args.h"
 #endif
+#include "native_hashes.h"
+#include "sdk_check.h"
 namespace fs = std::filesystem;
 namespace {
 std::atomic<bool> complete{false}, settings_ready{false};
@@ -49,7 +51,14 @@ bool asset_pipeline_command(const std::vector<std::string> &args, AssetImportLog
     fs::path codec = fs::path(ed.exe_dir) / "zephyra_asset_codec";
 #endif
     std::vector<std::string> command = {python, script.string(), "--project", fs::current_path().string()};
-    if (native) command = {tool.u8string()};
+    if (native) {
+        const auto issue = sdk_check(tool, ASSETS_SHA256);
+        if (!issue.empty()) {
+            log(issue.c_str(), user);
+            return false;
+        }
+        command = {tool.u8string()};
+    }
     for (const auto &arg : args)
         command.push_back(arg == ZEPHYRA_ASSET_CODEC && fs::exists(codec) ? codec.string() : arg);
 #ifdef _WIN32

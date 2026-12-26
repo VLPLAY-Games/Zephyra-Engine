@@ -23,6 +23,8 @@
 #include <sys/wait.h>
 #include <fcntl.h>
 #endif
+#include "native_hashes.h"
+#include "sdk_check.h"
 BuildOptions build_options;
 static std::atomic<bool> cancelled{false};
 static std::thread build_worker;
@@ -150,25 +152,51 @@ static void copy_output(const fs::path &source, const fs::path &target, std::err
 
 static fs::path native_sdk() { return fs::u8path(ed.exe_dir) / "sdk/native"; }
 #ifdef _WIN32
-static constexpr auto player_name = "zephyra_player.exe";
 static constexpr auto assets_name = "zephyra_assets.exe";
 static constexpr auto host = "Windows";
 #else
-static constexpr auto player_name = "zephyra_player";
 static constexpr auto assets_name = "zephyra_assets";
 static constexpr auto host = "Linux";
 #endif
 
+static bool windows_target(const BuildOptions &options) {
+    return options.target == "windows" || (options.target == "native" && std::string(host) == "Windows");
+}
+
+static fs::path sdk_for(const BuildOptions &options) {
+    return fs::u8path(ed.exe_dir) / "sdk" / options.target;
+}
+
+static fs::path runtime_for(const BuildOptions &options) {
+    return sdk_for(options) / (windows_target(options) ? "zephyra_player.exe" : "zephyra_player");
+}
+
+static std::string verify_player(const BuildOptions &options) {
+    if (options.target == "native") return sdk_check(runtime_for(options), PLAYER_SHA256);
+    std::ifstream manifest(sdk_for(options) / "player.manifest");
+    std::string magic, schema, engine, target, arch, profile, digest, extra;
+    if (!(manifest >> magic >> schema >> engine >> target >> arch >> profile >> digest) ||
+        magic != "ZPLAYER" || schema != "1" || engine != ZEPHYRA_VERSION_STRING ||
+        target != options.target || arch != "x64" || profile != "Release" ||
+        digest.size() != 64 || manifest >> extra)
+        return "Install the matching " + options.target + " x64 player package in sdk/" + options.target;
+    return sdk_check(runtime_for(options), digest.c_str());
+}
+
 static std::string verify_tools(const BuildOptions &options) {
-    if (options.target != "native") return "Cross-target SDK missing for " + options.target;
+    if (options.target != "native" && options.target != "windows" && options.target != "linux")
+        return "Unsupported player package: " + options.target;
     std::error_code ec;
     auto space = fs::space(".", ec);
     if (ec || space.available < 32ull*1024*1024) return "Free at least 32 MiB on the project drive.";
     std::vector<fs::path> tools;
-    if (fs::exists(native_sdk())) {
+    if (options.target != "native" || fs::exists(native_sdk())) {
         if (options.profile != "Release") return "This portable SDK only contains a Release player.";
         if (options.dependency_only) return "Portable export requires all assets. Disable dependency filtering.";
-        tools = {native_sdk()/player_name, fs::u8path(ed.exe_dir)/assets_name};
+        tools = {runtime_for(options), fs::u8path(ed.exe_dir)/assets_name};
+        auto issue = verify_player(options);
+        if (issue.empty()) issue = sdk_check(tools[1], ASSETS_SHA256);
+        if (!issue.empty()) return issue;
     } else {
         if (!fs::is_regular_file(fs::path(ZEPHYRA_SOURCE_DIR)/"engine/CMakeLists.txt"))
             return "Missing native SDK. Restore the sdk/native folder from the editor package.";
@@ -177,7 +205,7 @@ static std::string verify_tools(const BuildOptions &options) {
     for (auto &file : tools) {
         if (!fs::is_regular_file(file, ec)) return "Missing build component: " + file.u8string();
 #ifndef _WIN32
-        if (access(file.c_str(), X_OK)) return "Missing execute permission: " + file.string();
+        if ((options.target == "native" || file == tools.back()) && access(file.c_str(), X_OK)) return "Missing execute permission: " + file.string();
 #endif
     }
     return {};
@@ -186,7 +214,7 @@ static std::string verify_tools(const BuildOptions &options) {
 static std::string verification, report;
 bool build_project(const std::string &start_override, LogFn log, void *user) {
     const BuildOptions options = build_options;
-    const bool portable = fs::exists(native_sdk());
+    const bool portable = options.target != "native" || fs::exists(native_sdk());
     const auto error = verify_tools(options);
     if (!error.empty()) {
         log(error.c_str(), user);
@@ -342,7 +370,7 @@ bool build_project(const std::string &start_override, LogFn log, void *user) {
         }
     }
 
-    std::string src = portable ? native_sdk().generic_u8string() : ZEPHYRA_SOURCE_DIR;
+    std::string src = portable ? sdk_for(options).generic_u8string() : ZEPHYRA_SOURCE_DIR;
     // Include notices for dependencies linked into exported players.
     fs::create_directories(build / "licenses", ec);
     const std::pair<const char *, const char *> runtime_notices[] = {
@@ -360,7 +388,7 @@ bool build_project(const std::string &start_override, LogFn log, void *user) {
     }
 
     if (portable) {
-        log("[4/4] Installing native player (interpreted scripts)", user);
+        log("[4/4] Installing target player (interpreted scripts)", user);
         if (start_scene.size() >= sizeof st.start_scene) {
             log("Start scene path too long", user);
             return false;
@@ -371,10 +399,8 @@ bool build_project(const std::string &start_override, LogFn log, void *user) {
             return false;
         }
         fs::path output = build / exe;
-#ifdef _WIN32
-        output += ".exe";
-#endif
-        copy_output(native_sdk()/player_name, output, ec);
+        if (windows_target(options)) output += ".exe";
+        copy_output(runtime_for(options), output, ec);
         if (ec) {
             log(("Player installation failed: " + ec.message()).c_str(), user);
             return false;
@@ -438,9 +464,7 @@ bool build_project(const std::string &start_override, LogFn log, void *user) {
     }
     progress = 100;
     std::string binary = exe;
-#ifdef _WIN32
-    binary += ".exe";
-#endif
+    if (windows_target(options)) binary += ".exe";
     uintmax_t assets = 0, dependencies = 0;
     for (fs::recursive_directory_iterator it(build, ec), end; !ec && it != end; it.increment(ec)) {
         if (it->path().filename() == "generated" || it->path().filename() == "_cmake") {
@@ -466,7 +490,7 @@ bool build_project(const std::string &start_override, LogFn log, void *user) {
          std::to_string(dependencies) + " bytes")
             .c_str(),
         user);
-    log(("== Build succeeded: Build/" + exe + " (run it from inside the Build folder) ==").c_str(), user);
+    log(("== Build succeeded: Build/" + binary + " (run it from inside the Build folder) ==").c_str(), user);
     return true;
 }
 
@@ -504,9 +528,10 @@ void ed_start_build(bool run) {
     const auto profile = build_options.profile;
     cancelled = false;
     ed.build_running = true;
-    const bool launch = run;
+    const bool launch = run && build_options.target == "native";
+    const auto target = build_options.target;
     const std::string game_exe = ed_game_exe_name();
-    build_worker = std::thread([launch, game_exe, profile]() {
+    build_worker = std::thread([launch, game_exe, profile, target]() {
         std::vector<std::string> tail;
         auto capture = [](const char *line, void *data) {
             auto &lines = *static_cast<std::vector<std::string> *>(data);
@@ -524,7 +549,8 @@ void ed_start_build(bool run) {
         if (!ok) {
             std::string message = "Zephyra " ZEPHYRA_VERSION_STRING "\nHost: ";
             message += std::string(host) + (sizeof(void*) == 8 ? " 64-bit" : " 32-bit");
-            message += "\nTarget: native " + profile + "\nPlugin: none\nVerify Toolchain: " +
+            message += "\nTarget: " + target + " " + profile + "\nPlugin: " +
+                       (target == "native" ? "none" : "player " ZEPHYRA_VERSION_STRING) + "\nVerify Toolchain: " +
                        (verification.empty() ? "passed" : verification) + "\n";
             for (const auto &line : tail) message += line + "\n";
             std::lock_guard<std::mutex> lock(g_mutex);
@@ -575,7 +601,19 @@ void panel_build() {
     int profile = build_options.profile == "Debug";
     if (ImGui::Combo("Profile", &profile, "Release\0Debug\0"))
         build_options.profile = profile ? "Debug" : "Release";
-    ImGui::TextUnformatted(fs::exists(native_sdk()) ? "Native desktop / portable player" : "Native desktop / C11 AOT");
+    int cross = build_options.target != "native";
+#ifdef _WIN32
+    constexpr auto other = "linux";
+    constexpr auto choices = "Windows (native)\0Linux x64 (Beta)\0";
+#else
+    constexpr auto other = "windows";
+    constexpr auto choices = "Linux (native)\0Windows x64 (Beta)\0";
+#endif
+    if (ImGui::Combo("Target", &cross, choices)) {
+        build_options.target = cross ? other : "native";
+        verification.clear();
+    }
+    ImGui::TextUnformatted(cross || fs::exists(native_sdk()) ? "Release player / interpreted graphs" : "Native desktop / C11 AOT");
     if (ImGui::Button("Verify Toolchain")) {
         verification = verify_tools(build_options);
         if (verification.empty()) Z_INFO("Native build components found");
@@ -584,7 +622,7 @@ void panel_build() {
     if (!verification.empty()) ImGui::TextWrapped("%s", verification.c_str());
     if (!ed.build_running && !report.empty() && ImGui::Button("Copy Diagnostic Report"))
         ImGui::SetClipboardText(report.c_str());
-    ImGui::TextDisabled("Cross-Windows/Linux and Switch (Beta) SDKs are unavailable.");
+    ImGui::TextDisabled("Switch (Beta) requires the separate devkitPro build.");
     ImGui::Checkbox("Include start-scene dependencies only", &build_options.dependency_only);
     ImGui::SetItemTooltip(
         "Dynamic loads must be declared in .zimport dependencies_explicit; otherwise use all assets.");
@@ -595,8 +633,10 @@ void panel_build() {
     if (ImGui::Button("Build"))
         ed_start_build(false);
     ImGui::SameLine();
+    ImGui::BeginDisabled(cross);
     if (ImGui::Button("Build and Run"))
         ed_start_build(true);
+    ImGui::EndDisabled();
     ImGui::SameLine();
     if (ImGui::Button("Editor build/cache settings"))
         ed.show_editor_settings = true;

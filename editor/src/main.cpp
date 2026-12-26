@@ -1,5 +1,6 @@
 // Zephyra Editor entry point.
 #include "editor.h"
+#include "starter.h"
 #include "level_tools.h"
 #include "editor_history.h"
 #include "asset_import.h"
@@ -61,6 +62,12 @@ static void build_default_layout(ImGuiID dock) {
 int main(int argc, char **argv) {
     ed.exe_dir = executable_dir();
 
+    if (argc == 4 && !strcmp(argv[1], "--install-starter")) {
+        StarterJob job;
+        auto error = job.install(fs::u8path(argv[2]), fs::u8path(argv[3]));
+        if (!error.empty()) fprintf(stderr, "%s\n", error.c_str());
+        return error.empty() ? 0 : 1;
+    }
     if(argc>2 && !strcmp(argv[1],"--import-assets")) {
         std::error_code ec;fs::current_path(argv[2],ec);if(ec)return 1;
         std::vector<std::string> args={"import","--codec",ZEPHYRA_ASSET_CODEC};
