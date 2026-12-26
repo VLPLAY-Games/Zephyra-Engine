@@ -227,6 +227,10 @@ Built the ARM64 demo with libnx, EGL, audout, RomFS and NACP. The NRO layout and
 
 ### 4.4. Cross-build plugins — L
 
+- [x] Portable host Release player for interpreted graphs and runtime-ready assets. Linux and Wine smoke checks cover loose files and packed builds. Advanced imports and AOT still require developer tools.
+- [x] Build steps, basic host checks and diagnostic report UI.
+- [ ] Cross SDK manifests, component integrity, full host preflight and plugin recovery.
+
 Versioned host/target/architecture/engine ABI/compiler/flags/dependency manifests; toolchain discovery; static runtime+headers+target libraries+compiler+packager bundles. Cover Windows→Linux/Switch and Linux→Windows/Switch, validating libc/sysroot/backend/compiler compatibility. A runtime archive alone is insufficient. Verify clean-host offline builds, package sizes and redistribution licenses; do not assume a portable Switch toolchain exists on every host.
 
 Add a **Verify Toolchain** action in Build Game and run the same pre-flight automatically before starting every build. Verify the installed plugin against its published SHA-256 manifest using an established hash implementation; check all required compiler, linker and packager binaries (including `elf2nro`), executable permissions, system headers/libraries and available disk space for temporary and final outputs. Missing, corrupt or incompatible components must stop the build with a plain-language explanation naming the component and an action opening **Zephyra Hub → Plugins** to install/reinstall it, rather than raw compiler errors. Test missing files, corrupted packages, non-executable tools and insufficient space.
@@ -234,6 +238,9 @@ Add a **Verify Toolchain** action in Build Game and run the same pre-flight auto
 Expose explicit build phases with a current step and failure location: for example **[1/4] C11 AOT generation**, **[2/4] Compilation and linking**, **[3/4] data.zpak packaging**, **[4/4] .exe/.nro creation**. Adapt the sequence to the actual target and packaging mode; do not display steps that did not run. On failure, show **Copy Diagnostic Report** in Build Game. Copy the engine version, host OS/architecture, target platform, installed plugin version, Verify Toolchain result and last **40 lines** of the build log into a ready-to-paste GitHub Issues report. Verify clipboard behavior and reports for both pre-flight and later build failures.
 
 ### 4.5. Catalog repository and starter assets — S + M
+
+- [x] [Public catalog](https://github.com/VLPLAY-Games/zephyra-assets), [Pages index](https://vlplay-games.github.io/zephyra-assets/index.json) and [Starter 0.1.0](https://github.com/VLPLAY-Games/zephyra-assets/releases/tag/starter-0.1.0). Verified local import and portable export of 26 assets. Package size 19,014 bytes.
+- [ ] Verify Hub installation and the remaining target profiles.
 
 Create `VLPLAY-Games/zephyra-assets`: stable IDs/versions/engine-host-target requirements/sizes/SHA-256/dependencies/licenses/URLs. Releases hold archives; Pages hosts the index. Provide original/licensed textures up to 2048² and smaller variants, materials/shaders/meshes/rigs/2D–3D animations/LUTs. Validate provenance/import/platform profiles, starting with a small coherent set.
 
