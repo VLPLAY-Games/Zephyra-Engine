@@ -26,9 +26,10 @@ namespace fs = std::filesystem;
 
 static std::string executable_dir() {
 #ifdef _WIN32
-    wchar_t buf[MAX_PATH];
-    GetModuleFileNameW(nullptr, buf, MAX_PATH);
-    return fs::path(buf).parent_path().string();
+    wchar_t buf[32768];
+    DWORD length = GetModuleFileNameW(nullptr, buf, 32768);
+    if (!length || length >= 32768) return {};
+    return fs::path(buf).parent_path().u8string();
 #else
     std::error_code ec;
     fs::path p = fs::read_symlink("/proc/self/exe", ec);
@@ -332,7 +333,10 @@ int main(int argc, char **argv) {
                 ZEntity panel = ed_create_ui(Z_UI_PANEL);
                 auto *pd = z_entity_get(&ed.scene, panel);
                 pd->ui.anchor = Z_ANCHOR_TOP_LEFT; pd->ui.offset = {40, 40}; pd->ui.pivot = {0, 0}; pd->ui.size = {320, 300}; pd->ui.layout = Z_LAYOUT_VERTICAL;
-                ed_create_ui(Z_UI_SLIDER, panel); ed_create_ui(Z_UI_TOGGLE, panel); ed_create_ui(Z_UI_PROGRESS, panel);
+                for (int type = Z_UI_SLIDER; type <= Z_UI_INPUT; ++type) {
+                    auto *widget = z_entity_get(&ed.scene, ed_create_ui((ZUIType)type, panel));
+                    if (!widget || strcmp(widget->name, ui_names[type])) abort();
+                }
                 ZEntity tx = ed_create_ui(Z_UI_TEXT, panel);
                 auto *td = z_entity_get(&ed.scene, tx);
                 td->ui.wrap = true; td->ui.size.y = 90; td->ui.font_size = 18;

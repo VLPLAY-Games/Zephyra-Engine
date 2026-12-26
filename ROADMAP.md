@@ -1,12 +1,12 @@
-# Zephyra roadmap: stages 2–5 — releases 1.0.0 and 1.1.0
+# Zephyra roadmap: release 1.0.0
 
-Status: stages 2 and 3.1–3.8 are implemented within their documented limits. The 3.7–3.8 package also added an isolated Actor Editor and typed variables. The four pre-stage-4 fixes below are implemented and verified. **Stage 4 is underway. See 4.1–4.3 for engineering builds and outstanding platform checks.** Stage 4 ends with 1.0.0; stage 5 starts afterward and targets 1.1.0, including OpenXR and unfinished work.
+Status: stages 2 and 3.1–3.8 are implemented within their documented limits. The 3.7–3.8 package also added an isolated Actor Editor and typed variables. The four pre-stage-4 fixes below are implemented and verified. **Stage 4 is underway. See 4.1–4.3 for engineering builds and outstanding platform checks.** Release 1.0.0 follows stage 5, including OpenXR.
 
 This document distinguishes completed work from future requirements. S/M/L indicate relative complexity, not delivery dates. New stage 5 entries are plans, not implemented features.
 
 ## Execution rules
 
-- Follow stage 2 → stage 3 → pre-stage-4 fixes → stage 4 / 1.0.0 → stage 5 / 1.1.0. Verify each stage's exit criteria before moving on.
+- Follow stage 2 → stage 3 → pre-stage-4 fixes → stage 4 → stage 5 → 1.0.0. Verify each stage's exit criteria before moving on.
 - Within a stage, implement data/runtime foundations before tools and integration, in the numbered order below.
 - Extend existing systems while preserving old projects; avoid parallel incompatible implementations.
 - For each system: data format/ownership → implementation → scene/persistence integration → example → correctness/performance checks → documented limits.
@@ -14,8 +14,52 @@ This document distinguishes completed work from future requirements. S/M/L indic
 - Add relevant tests with features. Stage 4 CI consolidates automation; it does not defer correctness checks until release.
 - Keep the core C API isolated from C++ SDKs/tools. Heavy import SDKs and decoders must not automatically enter every game.
 - Before adopting a dependency, verify its API, platforms, license and size. Apache-2.0 does not replace dependency licenses/notices.
-- My default work package is the next two items in the current stage, unless I explicitly narrow or change it. After implementation and verification, commit and push under my configured identity, then report results. Complete the current stage before advancing.
-- The four Content Browser follow-up defects are fixed. Stop here until a new instruction; stage 4 and stage 5 remain unstarted.
+- Bring forward stage 5 dependencies when needed for distribution. Complete editor and runtime additions before OpenXR.
+
+## Delivery checklist
+
+- [x] Stage 1 foundations documented below
+- [x] 2.1. Unified input
+- [x] 2.2. 3D animation
+- [x] 2.3. AI and polygonal navigation
+- [x] 2.4. Audio
+- [x] 2.5. Runtime UI and localized text
+- [x] 3.1. Asset database, importers and Library
+- [x] 3.2. Content Browser
+- [x] 3.3. Scenes and shared editing history
+- [x] 3.4. Level tools
+- [x] 3.5. Animation tools
+- [x] 3.6. Actor classes, visual-script inheritance and runtime settings
+- [x] 3.7. Build window, Editor Settings and Project Settings
+- [x] 3.8. Debugging tools
+- [x] Required fixes before stage 4
+- [ ] 4.1. Candidate 1.0 contracts and distribution audit
+- [ ] 4.2. Windows and native Release builds
+- [ ] 4.3. Switch 1 through the open stack
+- [ ] 4.4. Cross-build plugins
+- [ ] 4.5. Catalog repository and starter assets
+- [ ] 4.6. HTTPS downloader and installation management
+- [ ] 4.7. Zephyra Hub
+- [ ] 4.8. Full CI/CD matrix
+- [ ] 4.9. Repository and distribution readiness
+- [ ] 5.1. Audit candidate systems and register unfinished work
+- [ ] 5.2. Format and migration requirements
+- [ ] 5.3. Complete unfinished stage 2–4 systems
+- [ ] 5.4. Modular static runtime libraries
+- [ ] 5.5. Warning-free engine builds
+- [ ] 5.6. Native auxiliary editor windows and tabbed documents
+- [ ] 5.7. Scene-owned scripts
+- [ ] 5.8. Asset property editors and discoverable Content Browser menus
+- [ ] 5.9. Console, logs and Scene diagnostic view modes
+- [ ] 5.10. In-editor visual-script compilation and selective Save All
+- [ ] 5.11. Object references, widgets and richer visual-script data
+- [ ] 5.12. Optional packaged-content protection
+- [ ] 5.13. Built-in Russian and Japanese localization
+- [ ] 5.14. OpenXR backend and VR lifecycle
+- [ ] 5.15. XR rig, actions and interaction
+- [ ] 5.16. Stereo render graph and VR quality
+- [ ] 5.17. XR editor, builds and examples
+- [ ] 5.18. Compatibility baseline, hardware validation and release 1.0.0
 
 ## Existing foundation
 
@@ -153,21 +197,23 @@ Implemented results:
 
 Verification: **59/59 CTest**, including **11 real OpenGL scenarios**; **47/47 CPU ASAN/UBSAN**. The `editor_runtime` test covers actual grid enumeration, nested/root/empty/missing folders, hidden metadata and symlink exclusion. The real-window `ZEPHYRA_AUTOTEST=contentfixes` scenario clicks empty-grid context, Add and Apply for all twelve shared creators, reopens the new Actor, preserves dirty scene/graph state, checks rendered windows during indexing/mutations, exercises scoped Recursive/search/type filters, rejects an invalid destination and cancels/refreshes indexing successfully. Local logs/screenshots: `build/content-fixes-*` (not source-controlled). [Workflow and reproduction](docs/CONTENT_BROWSER.md#content-browser-regression-checks).
 
-All four follow-up defects are closed. **Do not begin stage 4 without a new instruction.**
+All four follow-up defects are closed.
 
 ### Stage 3 exit criteria
 
-A new project completes import → search/move → scenes/prefabs/terrain → animation/graphs → standalone build → diagnostics in the editor. Verify cold/warm import, Undo/Redo, corrupt cache, cancellation, reopen and legacy projects. Formats/APIs are ready for platform stabilization. **The four follow-up defects above are closed; stage 4 still requires a new instruction.**
+A new project completes import → search/move → scenes/prefabs/terrain → animation/graphs → standalone build → diagnostics in the editor. Verify cold/warm import, Undo/Redo, corrupt cache, cancellation, reopen and legacy projects. Formats/APIs are ready for platform stabilization. **The four follow-up defects above are closed.**
 
-## Stage 4. Polish and release 1.0.0
+## Stage 4. Platform support and distribution
 
 ### 4.1. Candidate 1.0 contracts and distribution audit
 
-Inventory formats/dependencies/licenses/third-party data; establish candidate schemas, migrators and compatibility fixtures. Finalize in 4.9. Distinguish file/source-API compatibility from static-library ABI/toolchain compatibility rather than freezing every ABI byte.
+Inventory formats/dependencies/licenses/third-party data; establish candidate schemas, migrators and compatibility fixtures. Freeze formats at the end of stage 5. Distinguish file/source-API compatibility from static-library ABI/toolchain compatibility rather than freezing every ABI byte.
 
 Candidate inventory and migration samples are in [Release candidate](docs/RELEASE_CANDIDATE.md). The contracts test passed on Linux and under Wine. Complete coverage of legacy records and redistribution notices remains open.
 
 ### 4.2. Windows and native Release builds — M
+
+Ship a relocatable editor with separate fonts, codecs, native asset tools and host SDK. No user-installed Visual Studio or Python should be required. Keep cross-target components optional. Test Play latency, all nine Canvas widgets, native directory selection with fallback, GUI launch without a console and Unicode installation paths.
 
 Complete Windows platform/window/input/audio/filesystem/process/thread/export/editor integration, including Unicode paths, case sensitivity, DPI, clipboard and IME. Verify actual editor/player execution, not compilation alone. Provide Linux/Windows Release CI artifacts and smoke tests. Native builds become the reference for cross builds.
 
@@ -207,11 +253,11 @@ Mark cross-build plugins (**Cross-Windows/Linux** and **Switch 1 .nro**) with a 
 
 Run CPU, genuinely executed headless OpenGL 3.3, ASAN/UBSAN/available thread checks, Linux/Windows Release, Switch compilation, export/pack/unpack/migration smoke, plugin builds and index validation on each push where runners exist. Preserve artifacts/logs/notices/reproducible toolchain versions. Skipped GL tests do not count as coverage. Real Switch/GPU gates use explicit hardware runners; compilation does not replace them.
 
-### 4.9. 1.x.x compatibility and release — M
+### 4.9. Repository and distribution readiness — M
 
 Create an original engine icon: editable vector source, multiple PNG sizes and multi-size ICO; integrate editor/Hub windows, Windows executables and Linux desktop entries, checking small/taskbar rendering and source licensing. Engine and game icons are separate assets.
 
-Version project/scene/prefab/graph/asset formats and migrations; retain immutable 1.0.0 fixtures for later 1.x.x. Preserve unknown extensions where possible, reject unsupported major versions clearly and never overwrite originals after failed migration. Guarantee supported migration of 1.0.0 projects to newer 1.x.x; new features do not automatically run in old engines. Stage 5.2 adds explicit compatible-save/export of the common 1.0.0 subset, tested in the actual older engine. Document importer versions and Library rebuilds separately.
+Keep format candidates provisional until 5.18. Document importer versions and Library rebuilds separately.
 
 Prepare release-facing repository documentation and contribution templates:
 
@@ -220,57 +266,23 @@ Prepare release-facing repository documentation and contribution templates:
 - `.github/PULL_REQUEST_TEMPLATE.md`: change summary, linked issue and validation evidence.
 - Root `README.md`: C11 architecture and AOT visual graphs, a roughly **3 MB** minimal-game size claim tied to a reproducible measured configuration (separate game/runtime size from editor/SDK size), platform/support status for **Windows x64**, **Linux x64** and **Nintendo Switch 1 .nro homebrew**, quick start through Zephyra Hub, a link to the public template/demo and the **Apache 2.0** license. Publish actual links and verified support levels; do not present planned support or unmeasured sizes as established facts.
 
-Release candidate → end-to-end target projects → empty/loaded 2D–3D FPS/frame times, game/SDK sizes and peak RAM/VRAM → blocker fixes → docs/examples/licenses → tag 1.0.0 and publish packages.
+Release candidate → end-to-end target projects → empty/loaded 2D–3D FPS/frame times, game/SDK sizes and peak RAM/VRAM → blocker fixes → docs/examples/licenses → internal packages for stage 5.
 
 ### Stage 4 exit criteria
 
 Editor, Hub, exports and plugins install/run on declared host/target combinations. Full CI, explicit hardware validation, compatibility and known limits are documented. Toolchain pre-flight, actionable recovery, Beta labels, phased build diagnostics and clipboard reports are verified; repository templates, Hub quick start and the public demo link are ready. No release blockers remain; mock/compile-only results are never represented as hardware verification.
 
-## Stage 5. Version 1.1.0 — OpenXR, completion and editor expansion
+## Stage 5. Editor, runtime, OpenXR and release 1.0.0
 
-**Planning only; implementation has not started.** Entry requires a released and verified 1.0.0 after 4.9. Follow **5.1–5.18** in order. Engine version 1.1.0 does not automatically require major bumps to every asset format. Critical defects and broken 1.0.0 promises remain release blockers, not hidden postponements. All new editor/scripting/packaging work below preserves the project compatibility contract in 5.2.
-
-### 5.1. Audit 1.0.0 and register unfinished work — M
+### 5.1. Audit candidate systems and register unfinished work — M
 
 Compare every stage 2–4 requirement with implementation/docs/tests/hardware evidence. Record original item → current behavior → specific remainder → dependency → acceptance criterion → test/measurement → status. Include documented limits, unclaimed features and required hardware checks from 3.1–3.8 and 4.1–4.9. Keep historical limits until verified replacements exist. Capture the 1.0.0 baseline: fixtures/public APIs/sizes/CPU/GPU/memory/platforms/known issues. Check existing implementations before duplicating new requirements.
 
-### 5.2. Project compatibility: 1.0.0 ↔ 1.1.0 — L, mandatory gate
+### 5.2. Format and migration requirements — L
 
-1. Open/run 1.0.0 projects in 1.1.0 with stable IDs/references/scenes/prefabs/graphs/animation/settings/source assets retained. Migrate only when needed, with preview/backup/transactional writes/rollback on failure or cancellation. Rebuild Library independently.
-2. Preserve an explicit **1.0.0-compatible save/export mode** for projects using the common feature subset. Reopen/run those outputs with real 1.0.0 editor/player; select compatibility per project. Store optional additions through versioned capabilities/extensions/separate assets and preserve unknown fields where supported.
-3. Do not claim 1.1.0-only features work in 1.0.0. Report incompatible features precisely. Produce a separate downgraded copy only with explicitly selected fallback/bake; never silently strip unknown nodes/components/settings. Refuse lossless downgrade when impossible, retaining originals.
-4. Existing scenes stay desktop-first with XR off; updating must not change cameras/control/render behavior or require an installed XR runtime.
-5. CI covers immutable 1.0.0 fixtures through open/save/reopen/export/run in 1.1.0 and, for the common subset, reopen/run in 1.0.0. Include project/scenes/scene sets/prefab variants/materials/shaders/graphs/rigs/input/UI/fonts/localization/level assets/loose/zpak/source-Library rebuild. Test SDK ABI separately and provide C API adapters/deprecation where needed.
+Track stable IDs, references, unknown extensions and candidate schemas during development. Preview changes, back up sources and roll back failed migrations. Rebuild Library independently. Test SDK ABI separately. Freeze one compatibility baseline after all additions in 5.18.
 
-Done when upgrade is end-to-end lossless, compatible copies run in 1.0.0 and incompatible features produce actionable non-destructive diagnostics. Apply this gate to all subsequent stage 5 formats.
-
-### 5.3. OpenXR backend and VR lifecycle — L
-
-Use the [OpenXR standard](https://www.khronos.org/openxr/) and [loader contract](https://registry.khronos.org/OpenXR/specs/1.1/loader.html). Verify header/loader versions, licenses and actual OS/runtime/graphics bindings before implementation. Application support is not an XR-runtime implementation or conformance claim.
-
-Optional C-API module: runtime/extensions discovery → instance/system/graphics requirements → session/reference spaces (view/local/stage where available) → swapchains/state events. Implement wait/begin/end frame, predicted display time, located views/poses/tracking validity, focus/session loss/pause/resume/shutdown/restart. Check required GL version/binding explicitly: not every runtime accepts GL 3.3. Unsupported configurations need clear diagnostics/desktop fallback without forcing a new backend on ordinary games.
-
-Start with available Windows/Linux desktop VR hardware and publish the tested matrix. Android standalone XR, AR/passthrough, eye tracking and vendor extensions require separate capability-gated tasks. Do not declare Switch an XR target without a verified stack.
-
-### 5.4. XR rig, actions and interaction — L
-
-XR origin/head/hands, meters/coordinate conventions, recenter/reference-space changes, grip/aim/pose/buttons/axes/interaction profiles and released actions on focus/tracking loss. Integrate existing maps/remapping/haptics through an adapter without confusing tracked poses with Actor/physics/root motion.
-
-Provide navmesh teleport, comfort settings/snap/smooth turn, grab/interact, ray/controller UI selection and world-space UI. Drive the spatial-audio listener from the head once, avoiding double rotation/HRTF. Hand tracking/extra haptics require extensions and controller fallback. Verify hands/profile changes/hot-plug/seated/standing/tracking loss, retaining desktop controls in the same project.
-
-### 5.5. Stereo render graph and VR quality — L
-
-Per-eye views/projections/runtime swapchains; acquire/wait/render/release, composition layers and desktop mirror. Integrate HDR/depth/shadows/transparent/post passes, per-eye temporal history/previous poses/aspect/viewports/color space/near-far and stereo-aware culling. Share lighting/shadow preparation only where valid; never reuse a single desktop TAA history for stereo.
-
-Validate AA/SSR/AO/DoF/motion blur/fog/LUT under stereo/head movement. Set measured comfort/performance defaults with optional effects. Establish correct two-pass stereo before capability-gated multiview/instanced stereo/foveation. Runtime compositor owns reprojection/distortion. Measure CPU/GPU budgets/missed frames/latency against headset refresh; mirror FPS is not proof of 90/120 Hz VR.
-
-### 5.6. XR editor, builds and examples — M
-
-Project XR enable/capabilities/rig; XR Play mirror/safe Stop/input restore; pose/controller/session diagnostics and frame timing. Include optional XR dependencies only in XR builds; ordinary games/editor launch without XR runtime. Preflight missing runtimes/bindings where detectable.
-
-One project supports desktop/VR locomotion/interactions/hands/world-space localized UI/3D audio/persistent settings. Document tested headsets/runtimes/drivers/reproduction/install/build/fallback; do not redistribute closed vendor components without rights.
-
-### 5.7. Complete unfinished stage 2–4 systems — L
+### 5.3. Complete unfinished stage 2–4 systems — L
 
 Use the entire 5.1 registry. For each remainder: data/API → runtime → editor → export/migration → tests/profiling, with measurable acceptance rather than “optimize everything.”
 
@@ -284,36 +296,36 @@ Use the entire 5.1 registry. For each remainder: data/API → runtime → editor
 
 Each remainder needs implementation, documentation and reproducible evidence; unsupported features/hardware limits stay visible until resolved.
 
-### 5.8. Modular static runtime libraries — L
+### 5.4. Modular static runtime libraries — L
 
 Split shared core and independent `libzephyra_2d.a` / `libzephyra_3d.a` (corresponding Windows `.lib`). Analyze scenes/Actors/graphs/asset dependencies/declared dynamic loads and automatically link only required subsystems. Mixed projects link both. Undetectable dynamic requirements use explicit Auto / 2D / 3D / Mixed overrides and diagnostics, never silent omission. Share input/UI/audio/assets/scripts/serialization without duplication; generated-script registration must not pull everything through one symbol table. Coordinate OpenXR and cross-build plugins.
 
-Retain 1.0.0 project/scene/Actor/graph compatibility in 1.1.0: linking policy is a build choice, not incompatible content. Test 2D-only/3D-only/Mixed, runtime/dynamic loads, Linux/Windows/Switch, Debug/Release and loose/packed assets. Compare executable/archive sizes/startup/RAM to baseline; linker maps must prove unwanted subsystem exclusion. Compatible export follows 5.2.
+Retain 1.0.0 project/scene/Actor/graph compatibility across build profiles: linking policy is a build choice, not incompatible content. Test 2D-only/3D-only/Mixed, runtime/dynamic loads, Linux/Windows/Switch, Debug/Release and loose/packed assets. Compare executable/archive sizes/startup/RAM to baseline; linker maps must prove unwanted subsystem exclusion. Follow 5.2.
 
-### 5.9. Warning-free engine builds — M
+### 5.5. Warning-free engine builds — M
 
 Clean-build the engine/editor/tools/examples in supported compiler/platform/configuration combinations and inventory every warning by source and toolchain. Correct actual causes, including integration/local dependency patches where appropriate; do not hide issues with blanket suppression, disabled warnings or removed features. Document unavoidable toolchain-specific exceptions explicitly instead of calling such a build warning-free. Preserve upstream licenses and record dependency patches.
 
 Done when supported clean Debug/Release build logs contain **zero warnings** at the established warning level, relevant tests pass and CI prevents warning regressions. Clarify build coverage separately from unsupported toolchains. This is an engine-build quality requirement, not just a quieter runtime log.
 
-### 5.10. Native auxiliary editor windows and tabbed documents — L
+### 5.6. Native auxiliary editor windows and tabbed documents — L
 
 Project Settings, Editor Settings, Actor editing and comparable tools open in an additional native window associated with the main editor, supporting minimize/maximize/restore/resizing and normal OS focus/taskbar behavior. Reuse the auxiliary workspace when it is already open: add or activate tabs across its top instead of creating duplicate native windows/documents. Reopening a settings page focuses its existing tab; Actor documents occupy separate tabs in that workspace.
 
 Retain document state, Undo/Redo, preview render contexts, keyboard focus, dirty-close prompts and safe main-window shutdown. Persist placement/DPI/tab state where appropriate and verify multi-monitor Linux/Windows behavior, minimizing/restoring/maximizing and switching Play/Actor/settings contexts. Native child-window ownership/lifecycle must be explicit; in-editor docking alone does not satisfy this requirement.
 
-### 5.11. Scene-owned scripts — M
+### 5.7. Scene-owned scripts — M
 
 Give each scene a dedicated visual script analogous to a level Blueprint, accessible directly from scene tools. Define scene begin/update/end events, scene-object references and communication with Actors. Connect scene save/load, additive scene-instance ownership, streaming activation/unload, Play resets and generated builds to one execution model. Do not simulate scene ownership with an unexplained hidden Actor. Preserve scenes without scripts and specify reference lifetime across unload.
 
-### 5.12. Asset property editors and discoverable Content Browser menus — M
+### 5.8. Asset property editors and discoverable Content Browser menus — M
 
 1. **WAV/audio settings:** expose editable file/source path, default volume, looping and other supported playback/import settings, with preview, validation, persistence, Undo and correct runtime defaults/instance overrides. Path changes must update references through the asset workflow rather than leave stale data.
 2. **Other asset types:** audit registered extensions, including `.zinput`, and provide appropriate settings/properties editors for currently unsupported ones. Keep a capability table; display unsupported fields/types honestly rather than an empty panel.
 3. **Searchable context actions:** right-click a file or empty space to open a context menu with search at the top. Typing while it is open automatically focuses/updates search. Filter available actions/create types, preserve keyboard navigation and show an explicit empty result.
 4. **Categorized menus:** group creation/actions by meaningful categories instead of one flat list, respecting selection/type/folder context. Search spans categories; Add and right-click share the action registry where applicable. Keep empty-folder right-click and creation Apply regression tests from the pre-stage-4 fixes.
 
-### 5.13. Console, logs and Scene diagnostic view modes — M
+### 5.9. Console, logs and Scene diagnostic view modes — M
 
 1. Extend the shared editor/Debug command registry with `clear` and other useful documented commands, consistent help/arguments/history/context and error feedback.
 2. Add `stat` commands that enable live statistics **over the Scene preview**, analogous to UE viewport statistics, not only text printed once in Console. Define command aliases if retaining existing `stats`, toggles/reset and overlay lifetime; cover FPS/frame time/draw calls/triangles and available CPU/GPU/memory data without inventing unavailable measurements.
@@ -322,13 +334,13 @@ Give each scene a dedicated visual script analogous to a level Blueprint, access
 5. Expand structured engine logs with subsystem, severity and explicit engine/editor/game origin/context, lifecycle/asset/build/script failures and actionable details. Avoid per-frame spam; bound storage and preserve useful failure context across worker threads.
 6. Add Scene optimization/debug view modes, including **Unlit**, triangle counts/density and other supported geometry/render-cost views comparable in purpose to UE. Explain the metric/legend, preserve picking/gizmos and restore normal rendering without mutating saved materials or gameplay settings. Validate mode costs and compatibility with the render graph.
 
-### 5.14. In-editor visual-script compilation and selective Save All — M
+### 5.10. In-editor visual-script compilation and selective Save All — M
 
 Provide a visible Compile action/status in the visual-script/Actor/scene editors to validate and compile graphs directly, with node-linked errors/warnings and clear dirty/out-of-date/success indicators. Use the same resolver/type checking/code generation as exported games; preserve the last valid result on failure and do not require a full game export merely to check a graph. Define safe Play interaction and dependent-graph invalidation.
 
 Add **Save All** opening a review dialog listing every dirty scene/Actor/graph/asset/settings document, with per-file selection, select-all/none and save/cancel. Save only selected files, retain unselected dirty state, report failures accurately and respect dependencies/shared files without silently discarding edits. Integrate shortcuts, native tabs and close/build prompts. Test partial save/failure and reopen persisted results.
 
-### 5.15. Object references, widgets and richer visual-script data — L
+### 5.11. Object references, widgets and richer visual-script data — L
 
 Extend the current limited Actor tokens into explicit **Actor Class**, **Actor Reference** and **UI Widget Reference** types with compatible pins/pickers/defaults, null/type validation and clear runtime/persistent ownership. Add widget creation/spawn/attachment/removal and reference access analogous to Blueprint workflows. Validate object destruction, scene unload, class inheritance, garbage/lifetime behavior and generated/interpreted parity; never reuse stale references as different objects.
 
@@ -336,29 +348,49 @@ Implement user-defined **Functions and Pure Functions** with typed input/output 
 
 Add Content Browser **Struct** and **Enum** asset creation/editing. Support typed fields/defaults/member access and stable enum identities/values, with references/dependency tracking/rename/migration/validation. Integrate variables, arrays, function parameters and object/widget types without silently changing existing serialized values. Update documented current container/type limits only after implementation and tests. All new formats obey 5.2, with explicit diagnostics when 1.0.0-compatible export cannot represent them.
 
-### 5.16. Optional packaged-content protection — M
+### 5.12. Optional packaged-content protection — M
 
 Add optional encryption/obfuscation of `data.zpak` and packaged compiled `.zgraph`/text localization data, configured with a project-specific key in Project Settings. Define exactly which build outputs are covered: source graph assets, generated/intermediate/native outputs and runtime localization representations have different packaging paths. Clearly distinguish encryption from obfuscation and document client-distributed key limitations without claiming absolute extraction prevention.
 
 Use established cryptographic libraries and supported formats for encryption; define key input/storage, access controls, secret-free logs/version-control defaults, key rotation and clear missing/wrong-key errors. Keep the feature optional, default behavior compatible, and original source assets intact. Test functional round trips, corrupt/missing-key handling, loose/packed behavior, export reproducibility policy and platform interoperability. Do not invent cryptographic algorithms or weaken existing protection. Version package changes through 5.2 and report incompatibility explicitly for old readers rather than silently producing unusable 1.0.0 builds.
 
-### 5.17. Built-in Russian and Japanese localization — M
+### 5.13. Built-in Russian and Japanese localization — M
 
 Ship Russian and Japanese interface translations with the engine, alongside English, without requiring a separate language-pack download. Cover the editor, Zephyra Hub, settings, Actor/asset editors, menus, tooltips, dialogs, build/install progress and user-facing diagnostics. Provide a persistent language selector in Editor Settings and Hub, a defined English fallback for missing entries and stable translation keys independent of project asset names or serialized identifiers. Keep engine interface localization separate from each game's localization data and preserve the 5.2 project compatibility contract.
 
 Bundle appropriately licensed fonts with Cyrillic and Japanese glyph coverage; reuse the Unicode/shaping infrastructure from 2.5. Verify glyph rendering, text entry/IME, layout expansion and clipping in all supported interfaces, plus switching languages and restarting. Check translation completeness and placeholders automatically and review Russian/Japanese terminology and usability before release.
 
-### 5.18. Compatibility verification, hardware VR gate and 1.1.0 release — M
+### 5.14. OpenXR backend and VR lifecycle — L
 
-Extend stage 4 checks with XR on/off, missing runtime, session/focus/tracking errors, stereo images and resource lifetime. Mocks/validation test contracts but do not replace headsets. Add coverage for warning-free clean builds, native auxiliary tabs, scene scripts, all new asset editors/menu search, console overlays/logging/view modes, graph compilation/Save All, references/functions/structs/enums, package protection, modular linking and built-in English/Russian/Japanese interfaces.
+Use the [OpenXR standard](https://www.khronos.org/openxr/) and [loader contract](https://registry.khronos.org/OpenXR/specs/1.1/loader.html). Verify header/loader versions, licenses and actual OS/runtime/graphics bindings before implementation. Application support is not an XR-runtime implementation or conformance claim.
 
-Run 1.0.0 projects in 1.1.0 and compatible 1.1.0 saves in actual 1.0.0 on Windows/Linux/other promised flat targets. On declared VR devices, test the full example/controllers/haptics/UI/audio/long sessions/reconnection and performance budgets. Compare flat FPS/frame times/game/editor sizes/RAM/VRAM to 1.0.0 with XR disabled and no mandatory XR dependency or ordinary-project regressions.
+Optional C-API module: runtime/extensions discovery → instance/system/graphics requirements → session/reference spaces (view/local/stage where available) → swapchains/state events. Implement wait/begin/end frame, predicted display time, located views/poses/tracking validity, focus/session loss/pause/resume/shutdown/restart. Check required GL version/binding explicitly: not every runtime accepts GL 3.3. Unsupported configurations need clear diagnostics/desktop fallback without forcing a new backend on ordinary games.
 
-Close the 5.1 registry, migration/export defects and hardware gates → 1.1.0 release candidate → changelog/known limits/upgrade-and-backup-restore guide → tag/release. **Stage 5 is complete only when declared OpenXR configurations and new requirements are verified, unfinished work is resolved transparently, and 1.0.0/1.1.0 compatibility is demonstrated by tests and real builds.**
+Start with available Windows/Linux desktop VR hardware and publish the tested matrix. Android standalone XR, AR/passthrough, eye tracking and vendor extensions require separate capability-gated tasks. Do not declare Switch an XR target without a verified stack.
 
-## Resuming the plan
+### 5.15. XR rig, actions and interaction — L
 
-Start with the first unfinished item of the current stage. After each completed item, append status, evidence/examples, measurements and remaining limits. Stages 2.1–2.5 and 3.1–3.8 are complete within the documented bounds above; the four pre-stage-4 defects are now fixed and verified. **Resume at the outstanding 4.1–4.3 verification work before continuing to 4.4.** Stage 5 follows the released 1.0.0 and retains all earlier OpenXR/modular-runtime/compatibility commitments.
+XR origin/head/hands, meters/coordinate conventions, recenter/reference-space changes, grip/aim/pose/buttons/axes/interaction profiles and released actions on focus/tracking loss. Integrate existing maps/remapping/haptics through an adapter without confusing tracked poses with Actor/physics/root motion.
+
+Provide navmesh teleport, comfort settings/snap/smooth turn, grab/interact, ray/controller UI selection and world-space UI. Drive the spatial-audio listener from the head once, avoiding double rotation/HRTF. Hand tracking/extra haptics require extensions and controller fallback. Verify hands/profile changes/hot-plug/seated/standing/tracking loss, retaining desktop controls in the same project.
+
+### 5.16. Stereo render graph and VR quality — L
+
+Per-eye views/projections/runtime swapchains; acquire/wait/render/release, composition layers and desktop mirror. Integrate HDR/depth/shadows/transparent/post passes, per-eye temporal history/previous poses/aspect/viewports/color space/near-far and stereo-aware culling. Share lighting/shadow preparation only where valid; never reuse a single desktop TAA history for stereo.
+
+Validate AA/SSR/AO/DoF/motion blur/fog/LUT under stereo/head movement. Set measured comfort/performance defaults with optional effects. Establish correct two-pass stereo before capability-gated multiview/instanced stereo/foveation. Runtime compositor owns reprojection/distortion. Measure CPU/GPU budgets/missed frames/latency against headset refresh; mirror FPS is not proof of 90/120 Hz VR.
+
+### 5.17. XR editor, builds and examples — M
+
+Project XR enable/capabilities/rig; XR Play mirror/safe Stop/input restore; pose/controller/session diagnostics and frame timing. Include optional XR dependencies only in XR builds; ordinary games/editor launch without XR runtime. Preflight missing runtimes/bindings where detectable.
+
+One project supports desktop/VR locomotion/interactions/hands/world-space localized UI/3D audio/persistent settings. Document tested headsets/runtimes/drivers/reproduction/install/build/fallback; do not redistribute closed vendor components without rights.
+
+### 5.18. Compatibility baseline, hardware validation and release 1.0.0
+
+Freeze immutable fixtures for projects, scenes, prefabs, scripts, rigs, UI, localization, input, assets and packaging. Exercise open, save, reopen, export and run on supported targets. Reject unsupported major versions without modifying originals. Require future 1.x releases to migrate these projects losslessly. Test both loose and packed deployments.
+
+Validate headset interaction, haptics, long sessions and reconnects on declared devices. Measure flat and stereo performance, memory and sizes. Resolve blockers, publish known limits, upgrade instructions and licenses, then tag and distribute 1.0.0.
 
 ## Historical verification record
 

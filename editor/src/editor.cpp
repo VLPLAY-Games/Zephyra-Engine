@@ -656,8 +656,9 @@ ZEntity ed_create_camera(ZEntity parent) {
 }
 
 ZEntity ed_create_ui(ZUIType type, ZEntity parent) {
-    static const char *names[] = {"Panel", "Text", "Image", "Button", "Scroll View"};
-    ZEntity e = z_entity_create(&ed.scene, names[type], parent);
+    if ((unsigned)type >= IM_ARRAYSIZE(ui_names)) return Z_NULL_ENTITY;
+    ZEntity e = z_entity_create(&ed.scene, ui_names[type], parent);
+    if (!e) return Z_NULL_ENTITY;
     ZEntityData *d = z_entity_get(&ed.scene, e);
     z_entity_add_ui(d, type);
     if (type == Z_UI_IMAGE) snprintf(d->ui.image, sizeof d->ui.image, "Assets/Sprites/square.png");

@@ -721,9 +721,8 @@ void panel_inspector() {
         if (component_header("UI Element", &remove_ui, Icon::UIElement, Z_COMP_UI) && begin_props("##ui")) {
             ZUI &u = d->ui;
             begin_row("Type");
-            const char *types[] = {"Panel", "Text", "Image", "Button", "Scroll View", "Slider", "Toggle", "Progress Bar", "Text Input"};
             int t = (int)u.type;
-            if (ImGui::Combo("##uitype", &t, types, 9)) { u.type = (ZUIType)t; ed_mark_edited(); }
+            if (ImGui::Combo("##uitype", &t, ui_names, IM_ARRAYSIZE(ui_names))) { u.type = (ZUIType)t; ed_mark_edited(); }
             bool laid_out = false;
             for (ZEntity pe = d->parent; pe && !laid_out; pe = z_entity_get(&ed.scene, pe)->parent) {
                 const ZEntityData *pd = z_entity_get_const(&ed.scene, pe);

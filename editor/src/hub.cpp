@@ -1,4 +1,11 @@
 #include "project.h"
+#ifdef _WIN32
+#define NOMINMAX
+#include <shobjidl.h>
+#else
+#include <sys/wait.h>
+#include <unistd.h>
+#endif
 
 #include <algorithm>
 #include <chrono>
@@ -154,7 +161,64 @@ void open_project(Hub &h, const std::string &dir) {
     h.done = true;
 }
 
+// A cancelled native picker is a completed interaction, not a fallback request.
+static bool native_folder(std::string &path) {
+#ifdef _WIN32
+    HRESULT init = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    if (FAILED(init)) return false;
+    IFileOpenDialog *dialog = nullptr;
+    HRESULT hr = CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER,
+                                  IID_PPV_ARGS(&dialog));
+    if (SUCCEEDED(hr)) {
+        hr = dialog->SetOptions(FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM | FOS_PATHMUSTEXIST);
+        IShellItem *item = nullptr;
+        if (SUCCEEDED(SHCreateItemFromParsingName(fs::u8path(path).c_str(), nullptr, IID_PPV_ARGS(&item)))) {
+            dialog->SetFolder(item);
+            item->Release();
+        }
+        if (SUCCEEDED(hr)) hr = dialog->Show(GetActiveWindow());
+        if (SUCCEEDED(hr)) {
+            hr = dialog->GetResult(&item);
+            if (SUCCEEDED(hr)) {
+                PWSTR name = nullptr;
+                hr = item->GetDisplayName(SIGDN_FILESYSPATH, &name);
+                if (SUCCEEDED(hr)) path = fs::path(name).generic_u8string();
+                CoTaskMemFree(name);
+                item->Release();
+            }
+        }
+        dialog->Release();
+    }
+    CoUninitialize();
+    if (hr == HRESULT_FROM_WIN32(ERROR_CANCELLED)) path.clear();
+    return SUCCEEDED(hr) || hr == HRESULT_FROM_WIN32(ERROR_CANCELLED);
+#else
+    for (const char *cmd : {"zenity --file-selection --directory", "kdialog --getexistingdirectory"}) {
+        FILE *pipe = popen(cmd, "r");
+        if (!pipe) continue;
+        char buf[4096];
+        std::string selected;
+        while (fgets(buf, sizeof buf, pipe)) selected += buf;
+        int status = pclose(pipe);
+        if (status < 0 || !WIFEXITED(status)) continue;
+        if (WEXITSTATUS(status) == 1) { path.clear(); return true; }
+        if (WEXITSTATUS(status) || selected.empty()) continue;
+        if (selected.back() == '\n') selected.pop_back();
+        path = selected;
+        return true;
+    }
+    return false;
+#endif
+}
+
 void folder_browser(Hub &h) {
+    if (h.browse_open && native_folder(h.browse_dir)) {
+        h.browse_open = false;
+        if (!h.browse_dir.empty()) {
+            if (h.browse_dir.size() >= 512) Z_WARN("Selected folder path exceeds 511 bytes");
+            else snprintf(h.browse_for_new ? h.new_dir : h.open_path, 512, "%s", h.browse_dir.c_str());
+        }
+    }
     if (h.browse_open) { ImGui::OpenPopup("Select Folder"); h.browse_open = false; }
     ImGui::SetNextWindowSize(ImVec2(520, 400), ImGuiCond_Appearing);
     ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));

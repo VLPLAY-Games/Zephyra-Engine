@@ -176,6 +176,8 @@ void    panel_scene_view_3d();
 ZEntity ed_create_camera(ZEntity parent = Z_NULL_ENTITY);
 ZEntity ed_create_audio_source(ZEntity parent = Z_NULL_ENTITY);
 ZEntity ed_create_light(ZLightType type, ZEntity parent = Z_NULL_ENTITY);
+inline constexpr const char *ui_names[] = {"Panel", "Text", "Image", "Button", "Scroll View", "Slider", "Toggle", "Progress Bar", "Text Input"};
+static_assert(IM_ARRAYSIZE(ui_names) == Z_UI_INPUT + 1);
 ZEntity ed_create_ui(ZUIType type, ZEntity parent = Z_NULL_ENTITY);
 ZEntity ed_create_tilemap(ZEntity parent = Z_NULL_ENTITY);
 ZEntity ed_create_particles(ZParticlePreset preset, ZEntity parent = Z_NULL_ENTITY);
