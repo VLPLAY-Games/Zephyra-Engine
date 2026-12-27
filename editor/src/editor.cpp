@@ -1,3 +1,4 @@
+#include "starter.h"
 #include "save_review.h"
 // Editor document model: undo/redo, play mode, scene operations, menus, toolbar.
 #define STB_IMAGE_WRITE_IMPLEMENTATION
@@ -1683,6 +1684,7 @@ void ed_draw_menu_bar() {
             ImGui::MenuItem("Game", nullptr, &ed.show_game);
             ImGui::MenuItem("Content Browser", nullptr, &ed.show_content);
             ImGui::MenuItem("Asset Import", nullptr, &show_asset_import);
+            ImGui::MenuItem("Asset Store", nullptr, &show_store);
             ImGui::MenuItem("Console", nullptr, &ed.show_console);
             ImGui::MenuItem("Visual Script", nullptr, &ed.show_graph);
             ImGui::MenuItem("Material / Shader Graph", nullptr, &ed.show_material);

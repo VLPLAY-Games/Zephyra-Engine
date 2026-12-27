@@ -12,3 +12,4 @@ bool content_browser_editing_locked();
 // Explicit GUI regression mode; no effect during ordinary editor sessions.
 void content_browser_smoke_input();
 void content_browser_smoke_frame();
+void content_browser_reindex();

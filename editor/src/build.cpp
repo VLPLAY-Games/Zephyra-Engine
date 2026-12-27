@@ -152,6 +152,8 @@ static void copy_output(const fs::path &source, const fs::path &target, std::err
 #endif
 }
 
+#include "switch_export.h"
+
 static fs::path native_sdk() { return fs::u8path(ed.exe_dir) / "sdk/native"; }
 #ifdef _WIN32
 static constexpr auto assets_name = "zephyra_assets.exe";
@@ -170,16 +172,18 @@ static fs::path sdk_for(const BuildOptions &options) {
 }
 
 static fs::path runtime_for(const BuildOptions &options) {
+    if (options.target=="switch") return sdk_for(options)/"player.elf";
     return sdk_for(options) / (windows_target(options) ? "zephyra_player.exe" : "zephyra_player");
 }
 
 static std::string verify_player(const BuildOptions &options) {
     if (options.target == "native") return sdk_check(runtime_for(options), PLAYER_SHA256);
+    if(options.target=="switch") return switch_check(sdk_for(options));
     return verify_player_package(sdk_for(options), options.target);
 }
 
 static std::string verify_tools(const BuildOptions &options) {
-    if (options.target != "native" && options.target != "windows" && options.target != "linux")
+    if (options.target != "native" && options.target != "windows" && options.target != "linux" && options.target != "switch")
         return "Unsupported player package: " + options.target;
     std::error_code ec;
     auto space = fs::space(".", ec);
@@ -242,8 +246,10 @@ bool build_project(const std::string &start_override, LogFn log, void *user) {
     }
 
     fs::remove("Library/.cancel-import", ec);
-    log("[1/4] Importing desktop assets", user);
-    std::vector<std::string> import_args = {"--cancel-file", "Library/.cancel-import", "import", "--profile", "desktop"};
+    const bool nx=options.target=="switch";
+    const char *asset_profile=nx?"switch":"desktop";
+    log(nx?"[1/4] Importing Switch assets":"[1/4] Importing desktop assets", user);
+    std::vector<std::string> import_args = {"--cancel-file", "Library/.cancel-import", "import", "--profile", asset_profile};
     import_args.insert(import_args.end(),
                        {"--jobs", std::to_string(std::min(64, options.jobs > 0 ? options.jobs : editor_build_jobs()))});
     const char *assimp_tool = editor_preferences.assimp[0] ? editor_preferences.assimp : getenv("ZEPHYRA_ASSIMP");
@@ -257,7 +263,7 @@ bool build_project(const std::string &start_override, LogFn log, void *user) {
         return false;
     progress = 20;
     fs::path cooked = gen / "cooked";
-    std::vector<std::string> export_args = {"export", "--profile", "desktop", "--destination",
+    std::vector<std::string> export_args = {"export", "--profile", asset_profile, "--destination",
                                             fs::absolute(cooked).string()};
     if (options.dependency_only) {
         for (const char *root :
@@ -383,7 +389,7 @@ bool build_project(const std::string &start_override, LogFn log, void *user) {
     }
 
     if (portable) {
-        log("[4/4] Installing target player (interpreted scripts)", user);
+        log(nx?"[4/4] Creating Switch metadata and .nro":"[4/4] Installing target player (interpreted scripts)", user);
         if (start_scene.size() >= sizeof st.start_scene) {
             log("Start scene path too long", user);
             return false;
@@ -393,12 +399,16 @@ bool build_project(const std::string &start_override, LogFn log, void *user) {
             log("Cannot save game.zproject", user);
             return false;
         }
-        fs::path output = build / exe;
-        if (windows_target(options)) output += ".exe";
-        copy_output(runtime_for(options), output, ec);
-        if (ec) {
-            log(("Player installation failed: " + ec.message()).c_str(), user);
-            return false;
+        if(nx){
+            if(!switch_export(sdk_for(options),exe,st,log,user))return false;
+        }else{
+            fs::path output = build / exe;
+            if (windows_target(options)) output += ".exe";
+            copy_output(runtime_for(options), output, ec);
+            if (ec) {
+                log(("Player installation failed: " + ec.message()).c_str(), user);
+                return false;
+            }
         }
     } else {
         std::string cm = "cmake_minimum_required(VERSION 3.16)\nproject(Game C CXX)\nset(CMAKE_CXX_STANDARD "
@@ -463,6 +473,7 @@ bool build_project(const std::string &start_override, LogFn log, void *user) {
     progress = 100;
     std::string binary = exe;
     if (windows_target(options)) binary += ".exe";
+    if(nx) binary+=".nro";
     uintmax_t assets = 0, dependencies = 0;
     for (fs::recursive_directory_iterator it(build, ec), end; !ec && it != end; it.increment(ec)) {
         if (it->path().filename() == "generated" || it->path().filename() == "_cmake") {
@@ -599,7 +610,7 @@ void panel_build() {
     int profile = build_options.profile == "Debug";
     if (ImGui::Combo("Profile", &profile, "Release\0Debug\0"))
         build_options.profile = profile ? "Debug" : "Release";
-    int cross = build_options.target != "native";
+    int cross = build_options.target=="switch"?2:build_options.target != "native";
 #ifdef _WIN32
     constexpr auto other = "linux";
     constexpr auto native_label = "Windows (native)", cross_label = "Linux x64 (Beta)";
@@ -610,14 +621,18 @@ void panel_build() {
     BuildOptions other_options = build_options;
     other_options.target = other;
     std::error_code file_error;
-    bool missing = !fs::is_regular_file(runtime_for(other_options), file_error) ||
+    bool other_missing = !fs::is_regular_file(runtime_for(other_options), file_error) ||
                    !fs::is_regular_file(sdk_for(other_options) / "player.manifest", file_error);
-    std::string label = std::string(cross_label) + (missing ? " [Not Installed]" : "");
-    const char *choices[] = {native_label, label.c_str()};
-    if (ImGui::Combo("Target", &cross, choices, 2)) {
-        build_options.target = cross ? other : "native";
+    std::string label = std::string(cross_label) + (other_missing ? " [Not Installed]" : "");
+    other_options.target="switch";
+    bool nx_missing=!fs::is_regular_file(runtime_for(other_options),file_error)||
+                    !fs::is_regular_file(sdk_for(other_options)/"player.manifest",file_error);
+    const char *choices[] = {native_label, label.c_str(),nx_missing?"Switch 1 .nro (Beta) [Not Installed]":"Switch 1 .nro (Beta)"};
+    if (ImGui::Combo("Target", &cross, choices, 3)) {
+        build_options.target = cross==2?"switch":cross ? other : "native";
         verification.clear();
     }
+    const bool missing=cross==2?nx_missing:other_missing;
     ImGui::TextUnformatted(cross || fs::exists(native_sdk()) ? "Release player / interpreted graphs" : "Native desktop / C11 AOT");
     if (ImGui::Button("Verify Toolchain")) {
         verification = verify_tools(build_options);
@@ -638,7 +653,7 @@ void panel_build() {
         else {
 #ifdef _WIN32
             auto app = fs::u8path(path);
-            std::wstring command = L"\"" + app.wstring() + L"\" --plugins linux";
+            std::wstring command = L"\"" + app.wstring() + L"\" --plugins " + fs::u8path(build_options.target).wstring();
             STARTUPINFOW si{}; si.cb = sizeof(si);
             PROCESS_INFORMATION pi{};
             waiting = CreateProcessW(app.c_str(), command.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi);
@@ -646,7 +661,7 @@ void panel_build() {
 #else
             auto child = fork();
             if (child == 0) {
-                execl(path, path, "--plugins", other, (char *)nullptr);
+                execl(path, path, "--plugins", build_options.target.c_str(), (char *)nullptr);
                 _exit(127);
             }
             waiting = child > 0;

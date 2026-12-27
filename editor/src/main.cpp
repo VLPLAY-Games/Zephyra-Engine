@@ -445,6 +445,7 @@ int main(int argc, char **argv) {
             panel_content();
             content_preview_panel();
             panel_asset_import();
+            panel_store();
             panel_console();
             panel_graph();
             panel_material();
@@ -518,6 +519,7 @@ int main(int argc, char **argv) {
         z_window_swap(ed.window);
     }
 
+    store_shutdown();
     content_browser_shutdown();
     content_preview_shutdown();
     build_shutdown();

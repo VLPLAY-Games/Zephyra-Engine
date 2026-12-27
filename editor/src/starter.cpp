@@ -1,6 +1,8 @@
 #include "starter.h"
 #include <fstream>
 #include <random>
+#include <regex>
+#include <sstream>
 #include <stdexcept>
 #include <thread>
 #ifdef _WIN32
@@ -15,14 +17,16 @@
 extern "C" int stbi_zlib_decode_noheader_buffer(char *, int, const char *, int);
 namespace fs = std::filesystem;
 namespace {
-constexpr auto digest = "4788524decea5022ad469b64296338315a4da24a9ca236022ebc9bbd29b5cd6d";
-#define STARTER_URL "/VLPLAY-Games/zephyra-assets/releases/download/starter-0.1.0/starter-0.1.0.zip"
 struct Transfer {
     StarterJob &job;
-    std::ofstream output;
+    std::ostream &output;
+    unsigned limit;
+    std::string host, path;
     bool append(const char *bytes, size_t count) {
-        if (job.cancel || count > StarterJob::size - job.received.load()) return false;
-        if (!output.write(bytes, count)) return false;
+        if (job.cancel || count > limit - job.received.load())
+            return false;
+        if (!output.write(bytes, count))
+            return false;
         job.received += unsigned(count);
         return true;
     }
@@ -30,28 +34,41 @@ struct Transfer {
 #ifdef _WIN32
 struct InternetHandle {
     HINTERNET value;
-    ~InternetHandle() { if (value) WinHttpCloseHandle(value); }
+    ~InternetHandle() {
+        if (value)
+            WinHttpCloseHandle(value);
+    }
 };
 bool fetch(Transfer &transfer) {
-    InternetHandle session{WinHttpOpen(L"Zephyra Hub", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
-                                        nullptr, nullptr, 0)};
-    if (!session.value || !WinHttpSetTimeouts(session.value, 5000, 5000, 10000, 10000)) return false;
-    InternetHandle server{WinHttpConnect(session.value, L"github.com", INTERNET_DEFAULT_HTTPS_PORT, 0)};
-    if (!server.value) return false;
-    InternetHandle request{WinHttpOpenRequest(server.value, L"GET", L"" STARTER_URL, nullptr,
-                                              nullptr, nullptr, WINHTTP_FLAG_SECURE)};
+    InternetHandle session{WinHttpOpen(L"Zephyra Hub", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, nullptr, nullptr, 0)};
+    if (!session.value || !WinHttpSetTimeouts(session.value, 5000, 5000, 10000, 10000))
+        return false;
+    InternetHandle server{WinHttpConnect(session.value,
+                                         std::wstring(transfer.host.begin(), transfer.host.end()).c_str(),
+                                         INTERNET_DEFAULT_HTTPS_PORT, 0)};
+    if (!server.value)
+        return false;
+    InternetHandle request{WinHttpOpenRequest(server.value, L"GET",
+                                              std::wstring(transfer.path.begin(), transfer.path.end()).c_str(),
+                                              nullptr, nullptr, nullptr, WINHTTP_FLAG_SECURE)};
     DWORD policy = WINHTTP_OPTION_REDIRECT_POLICY_DISALLOW_HTTPS_TO_HTTP;
-    if (!request.value || !WinHttpSetOption(request.value, WINHTTP_OPTION_REDIRECT_POLICY, &policy, sizeof policy)
-        || !WinHttpSendRequest(request.value, nullptr, 0, nullptr, 0, 0, 0)
-        || !WinHttpReceiveResponse(request.value, nullptr)) return false;
+    if (!request.value ||
+        !WinHttpSetOption(request.value, WINHTTP_OPTION_REDIRECT_POLICY, &policy, sizeof policy) ||
+        !WinHttpSendRequest(request.value, nullptr, 0, nullptr, 0, 0, 0) ||
+        !WinHttpReceiveResponse(request.value, nullptr))
+        return false;
     DWORD status = 0, length = sizeof status;
-    if (!WinHttpQueryHeaders(request.value, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
-                             nullptr, &status, &length, nullptr) || status != 200) return false;
+    if (!WinHttpQueryHeaders(request.value, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, nullptr,
+                             &status, &length, nullptr) ||
+        status != 200)
+        return false;
     char buf[8192];
     DWORD count;
     while (WinHttpReadData(request.value, buf, sizeof buf, &count)) {
-        if (!count) return true;
-        if (!transfer.append(buf, count)) return false;
+        if (!count)
+            return true;
+        if (!transfer.append(buf, count))
+            return false;
     }
     return false;
 }
@@ -64,108 +81,169 @@ int progress(void *user, curl_off_t, curl_off_t, curl_off_t, curl_off_t) {
 }
 bool fetch(Transfer &transfer) {
     static const auto initialized = curl_global_init(CURL_GLOBAL_DEFAULT);
-    if (initialized != CURLE_OK) return false;
+    if (initialized != CURLE_OK)
+        return false;
     std::unique_ptr<CURL, decltype(&curl_easy_cleanup)> handle(curl_easy_init(), curl_easy_cleanup);
-    if (!handle) return false;
+    if (!handle)
+        return false;
     CURL *c = handle.get();
-    if (curl_easy_setopt(c, CURLOPT_URL, "https://github.com" STARTER_URL) ||
+    if (curl_easy_setopt(c, CURLOPT_URL, ("https://" + transfer.host + transfer.path).c_str()) ||
 #if LIBCURL_VERSION_NUM >= 0x075500
         curl_easy_setopt(c, CURLOPT_REDIR_PROTOCOLS_STR, "https") ||
 #else
         curl_easy_setopt(c, CURLOPT_REDIR_PROTOCOLS, long(CURLPROTO_HTTPS)) ||
 #endif
-        curl_easy_setopt(c, CURLOPT_FOLLOWLOCATION, 1L) ||
-        curl_easy_setopt(c, CURLOPT_MAXREDIRS, 4L) ||
-        curl_easy_setopt(c, CURLOPT_FAILONERROR, 1L) ||
-        curl_easy_setopt(c, CURLOPT_NOSIGNAL, 1L) ||
-        curl_easy_setopt(c, CURLOPT_CONNECTTIMEOUT, 5L) ||
-        curl_easy_setopt(c, CURLOPT_TIMEOUT, 30L) ||
-        curl_easy_setopt(c, CURLOPT_NOPROGRESS, 0L) ||
-        curl_easy_setopt(c, CURLOPT_XFERINFOFUNCTION, progress) ||
+        curl_easy_setopt(c, CURLOPT_FOLLOWLOCATION, 1L) || curl_easy_setopt(c, CURLOPT_MAXREDIRS, 4L) ||
+        curl_easy_setopt(c, CURLOPT_FAILONERROR, 1L) || curl_easy_setopt(c, CURLOPT_NOSIGNAL, 1L) ||
+        curl_easy_setopt(c, CURLOPT_CONNECTTIMEOUT, 5L) || curl_easy_setopt(c, CURLOPT_TIMEOUT, 30L) ||
+        curl_easy_setopt(c, CURLOPT_NOPROGRESS, 0L) || curl_easy_setopt(c, CURLOPT_XFERINFOFUNCTION, progress) ||
         curl_easy_setopt(c, CURLOPT_XFERINFODATA, &transfer.job) ||
         curl_easy_setopt(c, CURLOPT_WRITEFUNCTION, write_data) ||
-        curl_easy_setopt(c, CURLOPT_WRITEDATA, &transfer)) return false;
+        curl_easy_setopt(c, CURLOPT_WRITEDATA, &transfer))
+        return false;
     long status = 0;
-    return curl_easy_perform(c) == CURLE_OK && !curl_easy_getinfo(c, CURLINFO_RESPONSE_CODE, &status) && status == 200;
+    return curl_easy_perform(c) == CURLE_OK && !curl_easy_getinfo(c, CURLINFO_RESPONSE_CODE, &status) &&
+           status == 200;
 }
 #endif
 
-// Only the pinned Starter archive is supported. No links, data descriptors,
-// ZIP64, encrypted entries or paths outside Assets/Starter are extracted.
+// Data-only ZIP subset. Never materialize links or archive permissions.
+static bool validFolder(const std::string &name) {
+    return std::regex_match(name, std::regex("[A-Za-z0-9_-]{1,64}"));
+}
 void unpack(const std::string &data, const fs::path &stage, StarterJob &job) {
     auto get = [&](size_t offset, int n) {
         unsigned value = 0;
-        while (n) value = value * 256 + static_cast<unsigned char>(data.at(offset + --n));
+        while (n)
+            value = value * 256 + static_cast<unsigned char>(data.at(offset + --n));
         return value;
     };
+    const auto &pkg = job.package;
+    const std::string prefix = (pkg.kind == "plugin" ? "Plugins/" : "Assets/") + pkg.folder + "/";
     size_t pos = 0, total = 0;
     int files = 0;
     while (get(pos, 4) == 0x04034b50) {
-        if (job.cancel) throw std::runtime_error("Installation cancelled");
-        unsigned method = get(pos+8,2), packed = get(pos+18,4), size = get(pos+22,4);
-        unsigned length = get(pos+26,2), extra = get(pos+28,2);
-        if (get(pos+6,2) || size > 1024*1024 || (total += size) > 2*1024*1024)
-            throw std::runtime_error("Invalid starter archive");
-        auto name = data.substr(pos+30, length);
+        if (job.cancel)
+            throw std::runtime_error("Installation cancelled");
+        unsigned method = get(pos + 8, 2), packed = get(pos + 18, 4), size = get(pos + 22, 4);
+        unsigned length = get(pos + 26, 2), extra = get(pos + 28, 2);
+        if ((get(pos + 6, 2) & ~2048u) || size > 64 * 1024 * 1024 || (total += size) > 256 * 1024 * 1024 ||
+            files >= 16384)
+            throw std::runtime_error("Invalid package archive");
+        auto name = data.substr(pos + 30, length);
         pos += 30 + length + extra;
         if (pos + packed > data.size() || name.empty() || name.find("..") != std::string::npos ||
             name.find_first_of("\\:") != std::string::npos)
             throw std::runtime_error("Invalid archive path");
-        auto source = data.data()+pos;
+        auto source = data.data() + pos;
         pos += packed;
-        if (name.back() == '/') continue;
-        if (name == "LICENSE") name = "Assets/Starter/LICENSE.txt";
-        if (name.rfind("Assets/Starter/",0) || name.at(15) == '/')
-            throw std::runtime_error("Unexpected starter entry");
-        auto dest = stage / name.substr(15);
+        if (name.back() == '/')
+            continue;
+        if (name == "LICENSE")
+            name = prefix + "LICENSE.txt";
+        if (name.rfind(prefix, 0))
+            throw std::runtime_error("Unexpected package entry");
+        fs::path dest = stage;
+        for (auto &part : fs::u8path(name.substr(prefix.size()))) {
+            auto v = part.u8string();
+            if (v.empty() || v.front() == '.' || v.back() == ' ' || v.back() == '.' ||
+                v.find_first_of("<>:\"/\\|?*") != std::string::npos || v.find(char(0)) != std::string::npos ||
+                std::regex_match(v, std::regex("(con|prn|aux|nul|com[0-9]|lpt[0-9])([.].*)?", std::regex::icase)))
+                throw std::runtime_error("Unsafe archive entry");
+            dest /= part;
+        }
+        if (fs::exists(dest))
+            throw std::runtime_error("Duplicate package entry");
         fs::create_directories(dest.parent_path());
         std::string bytes(size, '\0');
-        if (!method && packed == size) bytes.assign(source, size);
+        if (!method && packed == size)
+            bytes.assign(source, size);
         else if (method != 8 || stbi_zlib_decode_noheader_buffer(bytes.data(), size, source, packed) != int(size))
-            throw std::runtime_error("Cannot unpack starter file");
+            throw std::runtime_error("Cannot unpack package file");
         std::ofstream out(dest, std::ios::binary);
         out.write(bytes.data(), bytes.size());
         out.close();
-        if (!out) throw std::runtime_error("Cannot write starter file");
+        if (!out)
+            throw std::runtime_error("Cannot write package file");
         ++files;
     }
-    if (files != 27) throw std::runtime_error("Incomplete starter pack");
+    if (!files || get(pos, 4) != 0x02014b50 || (pkg.digest == StorePackage{}.digest && files != 27))
+        throw std::runtime_error("Incomplete starter pack");
 }
-}
+} // namespace
 
 std::string StarterJob::install(const fs::path &project, const fs::path &offline) try {
-    auto assets = project / "Assets";
-    if (!fs::is_directory(project) || fs::is_symlink(assets)) return "Choose a project with a local Assets folder";
+    const std::string origin = "https://github.com";
+    if (!validFolder(package.folder) || (package.kind != "plugin" && package.kind != "assets") ||
+        !std::regex_match(package.digest, std::regex("[a-f0-9]{64}")) || !package.bytes ||
+        package.bytes > 128 * 1024 * 1024 ||
+        package.url.rfind(origin + "/VLPLAY-Games/zephyra-assets/releases/download/", 0))
+        return "Invalid catalog entry";
+    auto assets = project / (package.kind == "plugin" ? "Plugins" : "Assets");
+    if (!fs::is_directory(project) || fs::is_symlink(assets))
+        return "Choose a project with a local Assets folder";
     bool valid = false;
     for (const auto &item : fs::directory_iterator(project))
-        if (item.is_regular_file() && item.path().extension() == ".zproject") valid = true;
-    if (!valid) return "No .zproject in the selected folder";
-    if (fs::exists(assets/"Starter")) return "Assets/Starter already exists. Existing files were kept.";
+        if (item.is_regular_file() && item.path().extension() == ".zproject")
+            valid = true;
+    if (!valid)
+        return "No .zproject in the selected folder";
+    if (fs::exists(assets / package.folder))
+        return "Destination already exists. Existing files were kept.";
     fs::create_directories(assets);
-    auto temp = assets / (".starter-" + std::to_string(std::random_device{}()));
-    if (!fs::create_directory(temp)) return "Cannot create temporary directory";
+    auto temp = project / (".starter-" + std::to_string(std::random_device{}()));
+    if (!fs::create_directory(temp))
+        return "Cannot create temporary directory";
     struct Cleanup {
         fs::path path;
-        ~Cleanup() { std::error_code ec; fs::remove_all(path, ec); }
+        ~Cleanup() {
+            std::error_code ec;
+            fs::remove_all(path, ec);
+        }
     } cleanup{temp};
-    auto archive = temp/"starter.zip";
+    auto archive = temp / "starter.zip";
     if (offline.empty()) {
         for (int attempt = 0; attempt < 3 && !cancel; ++attempt) {
             received = 0;
-            Transfer transfer{*this, std::ofstream(archive, std::ios::binary)};
-            if (fetch(transfer) && received == size) break;
-            if (attempt == 2 && !cancel) return "HTTPS download failed. Check your connection or use the offline archive.";
+            std::ofstream out(archive, std::ios::binary);
+            Transfer transfer{*this, out, package.bytes, "github.com", package.url.substr(origin.size())};
+            if (fetch(transfer) && received == package.bytes)
+                break;
+            if (attempt == 2 && !cancel)
+                return "HTTPS download failed. Check your connection or use the offline archive.";
         }
     } else {
-        if (fs::file_size(offline) != size) return "Unexpected Starter archive size";
+        if (fs::file_size(offline) != package.bytes)
+            return "Unexpected package archive size";
         fs::copy_file(offline, archive);
     }
-    if (cancel) return "Installation cancelled";
+    if (cancel)
+        return "Installation cancelled";
     std::string bytes;
-    if (!sdk_check(archive, digest, &bytes).empty()) return "Cannot verify Starter 0.1.0 (SHA-256). Installation stopped.";
-    unpack(bytes, temp/"content", *this);
-    if (cancel) return "Installation cancelled";
-    if (fs::exists(assets/"Starter")) return "Starter folder already exists";
-    fs::rename(temp/"content", assets/"Starter");
+    if (!sdk_check(archive, package.digest.c_str(), &bytes).empty())
+        return "Cannot verify package (SHA-256). Installation stopped.";
+    unpack(bytes, temp / "content", *this);
+    if (cancel)
+        return "Installation cancelled";
+    if (fs::exists(assets / package.folder) || fs::is_symlink(assets))
+        return "Package folder changed";
+    fs::rename(temp / "content", assets / package.folder);
     return {};
-} catch (const std::exception &e) { return e.what(); }
+} catch (const std::exception &e) {
+    return e.what();
+}
+
+std::string StarterJob::catalog() {
+    for (auto host : {"vlplay-games.github.io", "raw.githubusercontent.com"}) {
+        std::ostringstream out;
+        received = 0;
+        Transfer transfer{*this, out, 2097152, host,
+                          host[0] == 'v' ? "/zephyra-assets/index.json"
+                                         : "/VLPLAY-Games/zephyra-assets/main/index.json"};
+        if (fetch(transfer))
+            return out.str();
+        if (cancel)
+            break;
+    }
+    return {};
+}

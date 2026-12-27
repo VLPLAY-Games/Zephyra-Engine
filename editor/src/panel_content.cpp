@@ -530,6 +530,7 @@ void apply_content_result(const std::vector<std::string> &args) {
     asset_import_request();
 }
 } // namespace
+void content_browser_reindex() { index_needed = true; }
 void content_browser_poll() {
     content_preview_poll();
     if (!sampling_path.empty()) {
