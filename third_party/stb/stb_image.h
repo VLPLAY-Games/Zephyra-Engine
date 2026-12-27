@@ -7218,8 +7218,10 @@ static float *stbi__hdr_load(stbi__context *s, int *x, int *y, int *comp, int re
       for (j=0; j < height; ++j) {
          for (i=0; i < width; ++i) {
             stbi_uc rgbe[4];
-           main_decode_loop:
-            stbi__getn(s, rgbe, 4);
+            if (!stbi__getn(s, rgbe, 4)) {
+               STBI_FREE(hdr_data);
+               return stbi__errpf("truncated HDR", "Corrupt HDR");
+            }
             stbi__hdr_convert(hdr_data + j * width * req_comp + i * req_comp, rgbe, req_comp);
          }
       }
@@ -7239,11 +7241,20 @@ static float *stbi__hdr_load(stbi__context *s, int *x, int *y, int *comp, int re
             rgbe[1] = (stbi_uc) c2;
             rgbe[2] = (stbi_uc) len;
             rgbe[3] = (stbi_uc) stbi__get8(s);
-            stbi__hdr_convert(hdr_data, rgbe, req_comp);
-            i = 1;
-            j = 0;
+            // Zephyra: decode the flat fallback linearly, without jumping into a nested loop.
             STBI_FREE(scanline);
-            goto main_decode_loop; // yes, this makes no sense
+            if (j != 0) {
+               STBI_FREE(hdr_data);
+               return stbi__errpf("mixed HDR encoding", "Corrupt HDR");
+            }
+            for (i = 0; i < width * height; ++i) {
+               if (i && !stbi__getn(s, rgbe, 4)) {
+                  STBI_FREE(hdr_data);
+                  return stbi__errpf("truncated HDR", "Corrupt HDR");
+               }
+               stbi__hdr_convert(hdr_data + i * req_comp, rgbe, req_comp);
+            }
+            return hdr_data;
          }
          len <<= 8;
          len |= stbi__get8(s);

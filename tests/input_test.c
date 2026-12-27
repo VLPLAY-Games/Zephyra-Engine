@@ -108,6 +108,9 @@ int main(void) {
         rt.actions = &n;
         in.key_down[Z_KEY_RIGHT] = true;
         z_input_map_update(&n);
+        fprintf(stderr,"input source %d key=%d left=%g right=%g type=%d status=%d suppress=%d count=%d\n",
+            n.input==&in, in.key_down[Z_KEY_RIGHT],z_input_value(&n,"Left"),z_input_value(&n,"Right"),
+            n.actions[2].type,n.rebind.status,n.rebind.suppress,n.count);
         CHECK(z_input_axis(&n, "Left", "Right") == 1, "loaded Right action, axis=%g", z_input_axis(&n, "Left", "Right"));
         for (int i = 0; i < 30; i++) z_runtime_update(&rt, 1.0f / 60.0f);
         pd = z_entity_get(&s, p);
