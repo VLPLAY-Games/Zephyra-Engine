@@ -64,6 +64,12 @@ int main(void) {
     ZInputAction *nj = z_input_action_find(&n, "Jump");
     CHECK(nj && nj->binding_count == 2 && nj->bindings[0].type == Z_BIND_KEY && nj->bindings[0].code == Z_KEY_SPACE &&
           nj->bindings[1].type == Z_BIND_PAD_BUTTON, "bindings round trip");
+    for (int i=0; i<n.count; ++i) {
+        ZInputAction *a=&n.actions[i];
+        fprintf(stderr, "Round trip %s: context=%d enabled=%d binds=%d first=%d/%d right=%d\n",
+                a->name,a->context,n.contexts[a->context].enabled,a->binding_count,
+                a->bindings[0].type,a->bindings[0].code,Z_KEY_RIGHT);
+    }
     remove("input_test.zinput");
 
     { /* graph: Action Axis drives velocity, Action Pressed gates an impulse, raycast sees the floor */
