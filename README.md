@@ -1,22 +1,30 @@
 # Zephyra Engine
 
-AI/navigation and audio runtime: [guide, runnable example and limits](examples/ai_audio/README.md).
-Polygon Recast/Detour navmeshes, behavior trees/sensors/crowd and scene AI Agents;
-command-queue audio mixer, streaming WAV/OGG, bus FX, analytical HRTF and audio events.
+Zephyra is a 2D and 3D engine with a C11 runtime, C++ middleware and a C++17 Dear ImGui editor. Visual scripts can run in the interpreter or compile ahead of time to C11. The project is in stage 4 of the [roadmap](ROADMAP.md). These are development builds.
 
-Zephyra is a 2D and 3D engine with a C11 runtime, C++ middleware and a C++17 Dear ImGui editor. Development builds can compile visual graphs ahead of time to C11. The portable Release SDK uses a prebuilt host player and interpreted graphs.
+[Zephyra Hub](https://github.com/VLPLAY-Games/zephyra-hub) · [Asset store](https://vlplay-games.github.io/zephyra-assets/) · [Demo project](tests/fixtures/v1) · [Build and hardware checks](docs/RELEASE_CANDIDATE.md) · [Apache 2.0](LICENSE)
 
 ## Quick start
 
-Extract the **entire** native artifact and launch `zephyra_editor` or `zephyra_editor.exe`. Keep `assets/fonts`, the native asset utility and `sdk/native` beside the executable. In Zephyra Hub, create a project or open a writable copy of the [demo project](tests/fixtures/v1). Choose Play to preview, then Build Game → Verify Toolchain → Build. Distribute the player together with its project settings, assets or archive and licenses.
+1. Build [Zephyra Hub](https://github.com/VLPLAY-Games/zephyra-hub) or use a local Hub package. In **Open local catalog**, select the trusted `index.json` beside the ZIP packages. Engine and Hub binaries are currently distributed locally. There is no public engine release feed yet.
+2. Select an engine and optional Beta build plugins. Review the download and disk sizes, then choose **Install / Update**. A patch such as 1.0.3 replaces 1.0.2 with one rollback copy. A new line such as 1.1.0 installs alongside 1.0.x. Keep projects outside the installation directory.
+3. Choose **Launch editor** to create a project or **Add project** to open a writable copy of the demo. For a standalone editor installation, extract the entire package and launch `zephyra_editor` or `zephyra_editor.exe`.
+4. In **Window → Asset Store**, select a compatible package and choose **Install into Project**. The editor includes a catalog snapshot and supports local ZIP installation. The Starter pack includes 26 files.
+5. Choose **Play** to preview. In **Build Game**, select a target and run **Verify Toolchain** before building. Desktop games need their project settings, assets or `data.zpak`, and license notices. Switch builds embed game data in RomFS.
 
-- Linux x64 is the reference desktop host. The Release demo executable measured 3,173,784 bytes (3.03 MiB) in a local Linux build of `zephyra_demo` using the [fixture](tests/fixtures/v1). This excludes data, editor, SDK and system libraries.
-- Windows x64 is under validation. Wine smoke tests cover selected paths. Native Windows validation is outstanding.
-- Nintendo Switch 1 homebrew has an experimental .nro build through devkitPro. See [build instructions and checks](docs/RELEASE_CANDIDATE.md) for emulator and hardware limits.
+## Platforms and export
 
-Portable Release export uses the native C++ asset coordinator and an interpreted player. AOT builds require development tools. FBX/USD conversion requires a compatible native Assimp CLI. See the [standalone Hub](https://github.com/VLPLAY-Games/zephyra-hub).
+| Target | Current coverage |
+| --- | --- |
+| Linux x64 | Native editor, Release player, CPU tests and OpenGL 3.3 validation |
+| Windows x64 | MinGW Release, native CI smoke tests and Wine export. Release games use the GUI subsystem. Manual DPI, IME and hardware checks remain open. |
+| Nintendo Switch 1 homebrew | Experimental libnx/EGL player and NRO packaging. See the [hardware checklist](docs/RELEASE_CANDIDATE.md#switch-1-hardware-checklist). |
 
-Zephyra is licensed under [Apache 2.0](LICENSE). Third-party components retain their own licenses.
+Portable Release export uses a prebuilt player with interpreted graphs by default. Optional Linux-host AOT kits compile generated C11 script code for Windows and Switch. See [local packages and compiler kits](docs/RELEASE_CANDIDATE.md#local-hub-catalog). Game size depends on target and linkage. The Linux-to-Windows AOT test with one graph produced a 3,817,984-byte executable before game data and notices.
+
+The [native asset coordinator](docs/ASSET_PIPELINE.md) handles import and export. FBX uses an optional Assimp CLI. A native reader handles a subset of ASCII USDA. See the [AI and audio example](examples/ai_audio/README.md) for navigation, behavior trees, mixer and streaming coverage.
+
+Zephyra is licensed under [Apache 2.0](LICENSE). Third-party components retain their individual licenses.
 
 ## Build
 
@@ -24,7 +32,7 @@ Zephyra is licensed under [Apache 2.0](LICENSE). Third-party components retain t
 pip install --user cmake ninja   # if cmake is missing
 cmake -S . -B build -G Ninja
 cmake --build build
-./build/editor/zephyra_editor            # opens the project hub (recent projects / new project)
+./build/editor/zephyra_editor            # opens the editor project browser (recent projects / new project)
 ./build/editor/zephyra_editor <project>  # open a project folder directly
 ```
 

@@ -1,6 +1,6 @@
 # Zephyra roadmap: release 1.0.0
 
-Status: stages 2 and 3.1–3.8 are implemented within their documented limits. The 3.7–3.8 package also added an isolated Actor Editor and typed variables. The four pre-stage-4 fixes below are implemented and verified. **Stage 4 is underway. See 4.1–4.3 for engineering builds and outstanding platform checks.** Release 1.0.0 follows stage 5, including OpenXR.
+Status: stages 2 and 3.1–3.8 are implemented within their documented limits. The 3.7–3.8 package also added an isolated Actor Editor and typed variables. The four pre-stage-4 fixes below are implemented and verified. **Stage 4 is underway. See the stage 4 checkpoint for tested builds and remaining gates.** Release 1.0.0 follows stage 5, including OpenXR.
 
 This document distinguishes completed work from future requirements. S/M/L indicate relative complexity, not delivery dates. New stage 5 entries are plans, not implemented features.
 
@@ -205,6 +205,17 @@ A new project completes import → search/move → scenes/prefabs/terrain → an
 
 ## Stage 4. Platform support and distribution
 
+### Stage 4 checkpoint — local packages
+
+The final local Linux run passed 61/61 tests and the Windows editor linked under MinGW. The complete CI, Linux validation, Native Release and Switch workflows passed on `f46edab`. Subsequent compiler kit and USDA changes require their own hosted run. The [Hub](https://github.com/VLPLAY-Games/zephyra-hub) and [storefront](https://github.com/VLPLAY-Games/zephyra-assets) have independent repositories. No new Hub or engine binaries were released publicly.
+
+- [x] **4.2** Native C++ asset coordinator and codecs, profile settings, cache checks, PNG backup, FLAC, Aseprite, mesh LODs, FBX via Assimp and a single-mesh USDA subset. The old importer is reference code under tests. Release Windows PE subsystem verified on a Unicode export path.
+- [x] **4.3–4.4** Linux-host Switch package, metadata, icon, loose and packed RomFS exports. Linux-host AOT linked a real graph for both Windows and Switch with an empty PATH. Interpreted cross-export passed in both desktop directions. Missing cross targets display installation status in Build Game.
+- [x] **4.5** Pages storefront with category, platform and type filters, search, package details, preview and direct download. Editor catalog snapshot, online refresh, project installation and offline Starter verification.
+- [x] **4.6–4.7** Standalone C++ Hub under Apache-2.0. Local catalog, engine and plugin selection, checksums, dependency checks, patch replacement, parallel minor lines, rollback, project launching and versioned Hub self-update. Tested local installation with engine, Windows and Switch components and exports from the installed Linux editor.
+- [x] **4.8** Hosted Switch compilation and NRO inspection, native Release and cross-export checks, Linux Debug and ASan/UBSan with headless GL. Fixed flat HDR decoding and isolated the keyboard round-trip test from physical gamepads.
+- [ ] **Remaining gates** Complete 4.1 schema and redistribution review. Check native Windows hardware and installed launchers, physical Switch behavior, Windows-host AOT and Switch kits, full USD variants, catalog networking and update recovery on both hosts. Validate project plugin installation with a real package, Hub self-update across two real builds and the remaining 4.8–4.9 release checks. Keep the binary catalogs local until publication is approved.
+
 ### 4.1. Candidate 1.0 contracts and distribution audit
 
 Inventory formats/dependencies/licenses/third-party data; establish candidate schemas, migrators and compatibility fixtures. Freeze formats at the end of stage 5. Distinguish file/source-API compatibility from static-library ABI/toolchain compatibility rather than freezing every ABI byte.
@@ -214,13 +225,13 @@ Candidate inventory and migration samples are in [Release candidate](docs/RELEAS
 ### 4.2. Windows and native Release builds — M
 
 - [ ] Audit Windows and Linux package assembly, including manual test archives that copied `asset_pipeline/*.py`. Trace every remaining Python dependency in import, conversion, AOT and export. Port required functionality to native tools and remove scripts, bytecode, caches, interpreter dependencies and Python references from the engine pipeline, shipped files and UI. Check archive contents and run end-to-end on clean hosts without Python. Separate repository-only tests from shipped tools.
-- [ ] Fix Windows Release game exports. Link every Release player and generated game with `/SUBSYSTEM:WINDOWS` or the equivalent MinGW flag. Check the PE subsystem for native and cross exports, launch from Explorer without a console flash and retain the console only in Debug.
+- [x] Fix Windows Release game exports. Link every Release player and generated game with `/SUBSYSTEM:WINDOWS` or the equivalent MinGW flag. Check the PE subsystem for native and cross exports, launch from Explorer without a console flash and retain the console only in Debug.
 
 Ship a relocatable editor with separate fonts, codecs, native asset tools and host SDK. No user-installed Visual Studio or Python should be required. Keep cross-target components optional. Test Play latency, all nine Canvas widgets, native directory selection with fallback, GUI launch without a console and Unicode installation paths.
 
 Complete Windows platform/window/input/audio/filesystem/process/thread/export/editor integration, including Unicode paths, case sensitivity, DPI, clipboard and IME. Verify actual editor/player execution, not compilation alone. Provide Linux/Windows Release CI artifacts and smoke tests. Native builds become the reference for cross builds.
 
-Linux Release and MinGW x64 editor/player builds launched with GL and audio on Linux and under Wine respectively. Unicode-path import passed with Windows Python. Added native Release CI. Native Windows execution, end-to-end Windows export and hosted CI results remain unverified.
+Linux Release and MinGW x64 editor/player builds launched with GL and audio on Linux and under Wine respectively. Unicode-path import passed with Windows Python. Added native Release CI. Native Windows CI now verifies the editor and repeated Release exports. Physical hardware checks remain open.
 
 ### 4.3. Switch 1 through the open stack — M, high platform risk
 
@@ -232,7 +243,7 @@ Built the ARM64 demo with libnx, EGL, audout, RomFS and NACP. The NRO layout and
 
 - [ ] In Build Game, mark missing target SDKs or plugins as **[Not Installed]** and disable Build for that target. **Install in Zephyra Hub** opens the matching plugin for download and installation. Refresh availability and rerun verification on return without losing build settings.
 
-- [x] Portable host Release player for interpreted graphs and runtime-ready assets. Linux and Wine smoke checks cover loose files and packed builds. Advanced imports and AOT still require developer tools.
+- [x] Portable host Release player for interpreted graphs and runtime-ready assets. Linux and Wine smoke checks cover loose files and packed builds. See the checkpoint for optional converters and compiler kits.
 - [x] Build steps, basic host checks and diagnostic report UI.
 - [x] Embedded SHA-256 checks for the host player and native asset helper. Linux preflight rejected an altered player. Added negative CI cases for both components.
 - [x] Beta desktop player package generation and export selection. Verified Linux to Windows export by byte comparison. Windows editor cross-compiled locally.
@@ -247,7 +258,7 @@ Expose explicit build phases with a current step and failure location: for examp
 
 ### 4.5. Catalog repository and starter assets — S + M
 
-- [ ] Build a full public asset and plugin storefront on GitHub Pages. Support browsing by category, search, filters, detail pages with previews, descriptions, licenses, versions and compatibility, and direct downloads from GitHub Releases.
+- [x] Build a full public asset and plugin storefront on GitHub Pages. Support browsing by category, search, filters, detail pages with previews, descriptions, licenses, versions and compatibility, and direct downloads from GitHub Releases.
 - [ ] Bring the same storefront into the editor using the shared catalog index. Offer the same browsing, search, filters and package details, plus **Install into Project** for assets and project plugins. Show the target project, check compatibility and package integrity, and register installed content without manual extraction. Keep engine-wide build plugins in Hub.
 
 - [x] [Public catalog](https://github.com/VLPLAY-Games/zephyra-assets), [Pages index](https://vlplay-games.github.io/zephyra-assets/index.json) and [Starter 0.1.0](https://github.com/VLPLAY-Games/zephyra-assets/releases/tag/starter-0.1.0). Verified local import and portable export of 26 assets. Package size 19,014 bytes.
@@ -263,6 +274,8 @@ Create `VLPLAY-Games/zephyra-assets`: stable IDs/versions/engine-host-target req
 Use libcurl on Linux and WinHTTP on Windows behind one interface: progress/cancel/timeouts/retries/HTTP errors/TLS verification/checksums/trusted manifests. Temporary downloads, safe extraction/path checks, atomic install/rollback/version conflicts and a separate updater when replacing a running application. Test redirects and offline failures.
 
 ### 4.7. Zephyra Hub — M
+
+Maintain [Zephyra Hub](https://github.com/VLPLAY-Games/zephyra-hub) as an independent C++ desktop application under Apache-2.0. Install Hub updates in versioned directories and activate after restart. Keep one engine slot per major.minor line. Replace patches within that line with rollback, while preserving other lines and project files.
 
 Build on catalog/download/install services: engine/project lists; install/update/remove engines; compatible build plugins; assets with preview/license; progress/cancel/errors/retry; project engine selection and rollback. Installation updates and project migrations remain separate; preview and back up migrations.
 
@@ -387,7 +400,7 @@ Give each scene a dedicated visual script analogous to a level Blueprint, access
 - [x] File → Save All (Ctrl+Alt+S) lists dirty scenes, graphs, Actors, materials, animation documents, timelines, project settings and input actions. Companion files are grouped. Build checks outstanding documents and save failures.
 - [ ] Finish scene-script integration, dependency invalidation on external edits and undo, close prompts, and targeted UI checks for failed writes, partial save and reopen.
 
-Checkpoint after 82b7660: Linux CPU and OpenGL tests passed 60/60, the Content Browser interaction test passed and the MinGW Windows editor linked. Native Windows confirmation remains open. Resume stage 4 with hosted CI failures in input_actions and lighting3d, Windows smoke validation, package download checks and full cross-toolchains. Stages 4 and 5 remain in progress.
+Checkpoint after 82b7660: Linux CPU and OpenGL tests passed 60/60, the Content Browser interaction test passed and the MinGW Windows editor linked. Native Windows confirmation remains open. The stage 4 checkpoint supersedes the earlier input, lighting and Windows CI failures. Stages 4 and 5 remain in progress.
 
 Provide a visible Compile action/status in the visual-script/Actor/scene editors to validate and compile graphs directly, with node-linked errors/warnings and clear dirty/out-of-date/success indicators. Use the same resolver/type checking/code generation as exported games; preserve the last valid result on failure and do not require a full game export merely to check a graph. Define safe Play interaction and dependent-graph invalidation.
 

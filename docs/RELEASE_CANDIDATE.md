@@ -21,13 +21,13 @@ Run the contracts CTest against [v1 samples](../tests/fixtures/v1). It writes ne
 ## Distribution inventory
 
 - Runtime uses Recast/Detour (zlib), stb and minimp3 (embedded notices), plus [HarfBuzz, SheenBidi and libunibreak](../third_party/README.unicode.md). Retain the individual notices alongside Zephyra's Apache 2.0 license.
-- Editor adds Dear ImGui (MIT), Roboto (bundled license) and [offline codec dependencies](../third_party/README.assets.md). Python and optional Blender are external tools. Review project fonts, imported content and generated example data individually.
+- Editor adds Dear ImGui (MIT), Roboto (bundled license) and [offline codec dependencies](../third_party/README.assets.md). Assimp is an optional external converter. Review project fonts, imported content and generated example data individually.
 - Linux uses X11, GL and dynamically loaded ALSA. Windows uses Win32, WGL, IME and waveOut. SDL2 controller support requires an available SDL2 runtime. Audit shipped compiler runtime DLLs and their notices before publication.
 - Switch uses devkitA64, libnx, Mesa EGL/glapi, Nouveau, the compiler runtime, nacptool and elf2nro. Record exact package versions and notices for statically linked libraries and replace or clear the default icon for redistribution. Local builds do not authorize distributing a toolchain.
 
 ## Desktop checks
 
-Run `cmake -P tests/native_release.cmake` with Ninja and a GL 3.3 display on Linux or UCRT64 MinGW on Windows. The workflow builds the editor, codec and demo, tests migration, imports a project under a Unicode path, runs the demo for 30 frames and captures the editor. CI artifacts are development builds that still depend on external authoring tools and a source checkout for game export. Verify on native Windows with physical input, DPI, IME, clipboard, audio and an exported game before declaring Windows support.
+Run `cmake -P tests/native_release.cmake` with Ninja and a GL 3.3 display on Linux or UCRT64 MinGW on Windows. The workflow builds the editor, codec and demo, tests migration, imports a project under a Unicode path, runs the demo for 30 frames and captures the editor. Portable player exports use the bundled native asset utility and SDK. Verify on native Windows with physical input, DPI, IME, clipboard, audio and an exported game before declaring Windows support.
 
 ## Switch 1 homebrew
 
@@ -76,3 +76,27 @@ Install an extracted desktop package via **Hub → Plugins** or **Build Game →
 Use `stat fps`, `stat render` and `stat memory` to toggle individual counters, `stat all` to enable them and `stat off` to hide them. These settings last for the session. `stats` prints a snapshot. `clear` removes output and keeps command history. In the editor, use arrows and Tab to select a suggestion, or click it and press Enter. In Debug games, close the console to see the overlay.
 
 Mesh submission counts include repeated depth and shadow passes. The Scene Triangles mode colors individual meshes by index count after visibility selection. Green means under 1,000 triangles, amber means 1,000–9,999 and red means at least 10,000. This view disables static batching to preserve object boundaries. Unlit and Normals are preview modes and leave project settings intact.
+
+## Local Hub catalog
+
+Use a fresh absolute output directory. The sibling Hub repository builds independently. The following example uses local Linux and MinGW build trees, a devkitPro installation and an installed Linux Hub folder.
+
+```sh
+cmake -DHOST_OS=linux -DDEVKITPRO="$DEVKITPRO" -DPLAYER="$PWD/build/nx/zephyra_nx.elf" \
+  -DDEST="$PWD/build/switch-local" -P cmake/SwitchPlayer.cmake
+cmake -DBUILD_linux="$PWD/build" -DBUILD_windows="$PWD/build/win4" \
+  -DSWITCH_linux="$PWD/build/switch-local/sdk/switch" -DHUB_linux="$PWD/build/hub-local" \
+  -DOUT="$PWD/build/local-catalog" -P cmake/LocalCatalog.cmake
+```
+
+Open the resulting index in Hub. Use trusted catalogs only. The local package test accepts the index as an argument, installs into a temporary directory, then exports the demo for each installed target. Keep the package ZIP files beside the index.
+
+For Linux-host AOT, run `cmake/AotKit.cmake` with absolute `SDK` (a fresh target package directory containing player.manifest), `BUILD` (matching target build) and `PREFIX` (toolchain root). The supported layouts are `TARGET_OS=windows` with Ubuntu MinGW GCC 13-posix under the extracted usr directory, and `TARGET_OS=switch` with devkitA64 GCC 15.2.0 under DEVKITPRO. Pass the resulting Windows package directory as `KIT_windows` or the Switch package directory as `SWITCH_linux` during local catalog assembly. The editor validates the installed compiler, linker, headers and libraries before `--build PROJECT --release --target windows --aot` or `--target switch --aot`. These kits are for local verification. Compiler and system library redistribution review is pending.
+
+## Switch 1 hardware checklist
+
+1. Use an existing homebrew-capable Switch 1 environment. Copy the test NRO into its own folder under `sdmc:/switch/` and retain the adjacent notices. Back up existing save files first.
+2. Launch in full application mode. For the compatibility demo, look for the blue marker and check for flicker, freezes and unexpected exits. Record the model, OS version, launch mode and package version.
+3. Test handheld and docked display, sleep and resume, then exit and relaunch. Record any black screen or hang and the last visible frame. With a tracing build, include `sdmc:/zephyra-startup.log`.
+4. Use a project with mapped actions, rumble events, audio and save/load for those checks. The marker fixture alone cannot verify them. Disconnect and reconnect Joy-Con and a Pro Controller during play. Record button, axis, vibration, sound and save persistence results separately.
+5. Measure frame time and memory on a representative level. Record session length, frame drops and any emulator-only differences.

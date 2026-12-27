@@ -153,6 +153,7 @@ static void copy_output(const fs::path &source, const fs::path &target, std::err
 }
 
 #include "switch_export.h"
+#include "aot_export.h"
 
 static fs::path native_sdk() { return fs::u8path(ed.exe_dir) / "sdk/native"; }
 #ifdef _WIN32
@@ -194,6 +195,7 @@ static std::string verify_tools(const BuildOptions &options) {
         if (options.dependency_only) return "Portable export requires all assets. Disable dependency filtering.";
         tools = {runtime_for(options), fs::u8path(ed.exe_dir)/assets_name};
         auto issue = verify_player(options);
+        if (issue.empty() && options.aot) issue = verify_aot(sdk_for(options)/"aot",options.target);
         if (issue.empty()) issue = sdk_check(tools[1], ASSETS_SHA256);
         if (!issue.empty()) return issue;
     } else {
@@ -279,7 +281,8 @@ bool build_project(const std::string &start_override, LogFn log, void *user) {
     if (cancelled)
         return false;
     progress = 35;
-    log(portable ? "[2/4] Validating interpreted graphs" : "[2/4] Generating C11 from visual scripts", user);
+    const bool interpreted = portable && !options.aot;
+    log(interpreted ? "[2/4] Validating interpreted graphs" : "[2/4] Generating C11 from visual scripts", user);
     std::vector<std::string> idents;
     for (fs::recursive_directory_iterator it("Assets", ec), end; !ec && it != end; it.increment(ec)) {
         if (!it->is_regular_file() || it->path().extension() != ".zgraph")
@@ -301,14 +304,15 @@ bool build_project(const std::string &start_override, LogFn log, void *user) {
             log((path + ": " + issue).c_str(), user);
             return false;
         }
-        if (portable) {
+        if (interpreted) {
             z_free(code);
             z_graph_free(&g);
             continue;
         }
-        z_write_file((gen / (id + ".c")).string().c_str(), code, strlen(code));
+        bool written=z_write_file((gen / (id + ".c")).string().c_str(), code, strlen(code));
         z_free(code);
         z_graph_free(&g);
+        if(!written){log("Cannot write generated script",user);return false;}
         idents.push_back(id);
         log(("  compiled " + path + " -> generated/" + id + ".c").c_str(), user);
     }
@@ -320,7 +324,14 @@ bool build_project(const std::string &start_override, LogFn log, void *user) {
     for (auto &id : idents)
         reg += "    z_script_register(&zg_" + id + "_vtable);\n";
     reg += "}\n";
-    if (!portable) z_write_file((gen / "registry.c").string().c_str(), reg.c_str(), reg.size());
+    if(ec){log("Failed to enumerate scripts",user);return false;}
+    if (!interpreted && !z_write_file((gen / "registry.c").string().c_str(), reg.c_str(), reg.size())) {
+        log("Cannot write script registry",user);return false;
+    }
+    if(portable && options.aot){
+        log("[2/4] Compiling C11 and linking the target runtime",user);
+        if(!compile_aot(sdk_for(options)/"aot",nx,idents,log,user))return false;
+    }
 
     if (cancelled)
         return false;
@@ -389,7 +400,7 @@ bool build_project(const std::string &start_override, LogFn log, void *user) {
     }
 
     if (portable) {
-        log(nx?"[4/4] Creating Switch metadata and .nro":"[4/4] Installing target player (interpreted scripts)", user);
+        log(nx?"[4/4] Creating Switch metadata and .nro":options.aot?"[4/4] Installing compiled player":"[4/4] Installing target player (interpreted scripts)", user);
         if (start_scene.size() >= sizeof st.start_scene) {
             log("Start scene path too long", user);
             return false;
@@ -400,11 +411,11 @@ bool build_project(const std::string &start_override, LogFn log, void *user) {
             return false;
         }
         if(nx){
-            if(!switch_export(sdk_for(options),exe,st,log,user))return false;
+            if(!switch_export(sdk_for(options),exe,st,options.aot,log,user))return false;
         }else{
             fs::path output = build / exe;
             if (windows_target(options)) output += ".exe";
-            copy_output(runtime_for(options), output, ec);
+            copy_output(options.aot ? gen/"game.exe" : runtime_for(options), output, ec);
             if (ec) {
                 log(("Player installation failed: " + ec.message()).c_str(), user);
                 return false;
@@ -499,7 +510,7 @@ bool build_project(const std::string &start_override, LogFn log, void *user) {
          std::to_string(dependencies) + " bytes")
             .c_str(),
         user);
-    log(("== Build succeeded: Build/" + binary + " (run it from inside the Build folder) ==").c_str(), user);
+    log(("== Build succeeded: Build/" + binary + (nx?" (Switch 1 homebrew) ==":" (run it from inside the Build folder) ==")).c_str(), user);
     return true;
 }
 
@@ -629,11 +640,13 @@ void panel_build() {
                     !fs::is_regular_file(sdk_for(other_options)/"player.manifest",file_error);
     const char *choices[] = {native_label, label.c_str(),nx_missing?"Switch 1 .nro (Beta) [Not Installed]":"Switch 1 .nro (Beta)"};
     if (ImGui::Combo("Target", &cross, choices, 3)) {
+        build_options.aot=false;
         build_options.target = cross==2?"switch":cross ? other : "native";
         verification.clear();
     }
     const bool missing=cross==2?nx_missing:other_missing;
-    ImGui::TextUnformatted(cross || fs::exists(native_sdk()) ? "Release player / interpreted graphs" : "Native desktop / C11 AOT");
+    if(cross && ImGui::Checkbox("Compile visual scripts to C11 (AOT kit)",&build_options.aot))verification.clear();
+    ImGui::TextUnformatted(build_options.aot?"C11 AOT / cross compiler":cross || fs::exists(native_sdk()) ? "Release player / interpreted graphs" : "Native desktop / C11 AOT");
     if (ImGui::Button("Verify Toolchain")) {
         verification = verify_tools(build_options);
         if (verification.empty()) Z_INFO("Native build components found");

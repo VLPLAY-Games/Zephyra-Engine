@@ -86,7 +86,7 @@ int main(int argc, char **argv) {
         fs::current_path(argv[2], bec);
         if (bec) { fprintf(stderr, "Cannot open project '%s'\n", argv[2]); return 1; }
         editor_preferences_load();std::string scene;
-        for(int i=3;i<argc;i++){std::string a=argv[i];if(a=="--dependencies")build_options.dependency_only=true;else if(a=="--debug")build_options.profile="Debug";else if(a=="--release")build_options.profile="Release";else if(a=="--jobs"&&i+1<argc){try{build_options.jobs=std::stoi(argv[++i]);}catch(...){return 2;}if(build_options.jobs<1||build_options.jobs>256)return 2;}else if(a=="--target"&&i+1<argc)build_options.target=argv[++i];else if(a.size()&&a[0]!='-')scene=a;else return 2;}
+        for(int i=3;i<argc;i++){std::string a=argv[i];if(a=="--aot")build_options.aot=true;else if(a=="--dependencies")build_options.dependency_only=true;else if(a=="--debug")build_options.profile="Debug";else if(a=="--release")build_options.profile="Release";else if(a=="--jobs"&&i+1<argc){try{build_options.jobs=std::stoi(argv[++i]);}catch(...){return 2;}if(build_options.jobs<1||build_options.jobs>256)return 2;}else if(a=="--target"&&i+1<argc)build_options.target=argv[++i];else if(a.size()&&a[0]!='-')scene=a;else return 2;}
         return build_project(scene, [](const char *line, void *) { printf("%s\n", line); fflush(stdout); }, nullptr) ? 0 : 1;
     }
 

@@ -123,9 +123,11 @@ static void reduceModel(J &doc, string &bin, string dir, J reduction, const J &s
                 {{"bufferView", index}, {"componentType", 5125}, {"type", "SCALAR"}, {"count", u32(out, 0)}});
         }
 }
+#include "usda.h"
 static void cookModel(string n, const J &o, string dir, J &record, string adapter) {
     auto source = n;
-    if (ext(n) != ".glb" && ext(n) != ".gltf") {
+    bool ascii = ext(n) == ".usda" || (ext(n) == ".usd" && readFile(n).rfind("#usda", 0) == 0);
+    if (!ascii && ext(n) != ".glb" && ext(n) != ".gltf") {
         require(!adapter.empty() && fs::is_regular_file(adapter),
                 "Select a native Assimp CLI with FBX/USD support in Editor Settings");
         source = dir + "converted.glb";
@@ -146,7 +148,7 @@ static void cookModel(string n, const J &o, string dir, J &record, string adapte
 #endif
     }
     string embedded, bin;
-    auto doc = modelDocument(readFile(source), embedded);
+    auto doc = ascii ? usdModel(readFile(source), embedded) : modelDocument(readFile(source), embedded);
     vector<size_t> offsets, sizes;
     for (auto &b : doc.at("buffers")) {
         auto data = b.contains("uri") ? modelBytes(n, b.at("uri")) : embedded;

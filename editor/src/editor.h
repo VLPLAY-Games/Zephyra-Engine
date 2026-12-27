@@ -229,7 +229,7 @@ bool ed_save_settings();
 std::string ed_game_exe_name();     // file name of the built game, from the product name
 void panel_settings();
 void ed_flush_build_logs();     // call from the UI thread
-struct BuildOptions {std::string profile="Release",target="native";int jobs=0;bool dependency_only=false;};
+struct BuildOptions {std::string profile="Release",target="native";int jobs=0;bool dependency_only=false,aot=false;};
 extern BuildOptions build_options;
 bool build_project(const std::string &start_scene_override, void (*log)(const char *line, void *user), void *user);
 void ed_generate_default_assets();

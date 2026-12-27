@@ -32,7 +32,7 @@ reduced as derived copies without changing the source format/file.
 
 Imports and exports share a project writer lock. A second writer reports an error
 and can be retried. The editor launches the native C++ coordinator with embedded codecs.
-For FBX/USD, configure an Assimp CLI build with support for the requested input
+For FBX or binary USD, configure an Assimp CLI build with support for the requested input
 format and GLB export in Editor Settings or via `ZEPHYRA_ASSIMP`. Verify rig and
 animation compatibility on representative projects before switching adapters.
 
@@ -145,7 +145,7 @@ format validation inside each runtime loader.
 | Aseprite | Up to 256 RGBA frames, flat visible normal-blend layers, raw/zlib/linked cels. Frames, durations, sheet and native `.zanim` are generated. Integer-duration GCD expands timing into at most 256 runtime frames. Groups, palettes, tilemaps, non-normal blends and cel z-order fail explicitly. Tags/slices are not mapped. |
 | OBJ/MTL | Convex polygon fan triangulation; positions, UVs and normals. Material groups and UV/hard-normal seams are kept in derivatives. The existing OBJ runtime still uses the component material; use glTF for runtime material slots. |
 | glTF 2.0 / GLB | Repacked GLB, preserving mesh attributes, node transforms, PBR materials, skins and animation data. Local/base64 resources are supported. Images are cooked, including embedded images; replaced original payloads are removed from BIN. Required extensions without an adapter are rejected (e.g. Draco/KTX). Runtime capabilities remain those of the native glTF loader, including its 64-joint skin limit. |
-| FBX / USD | Native Assimp CLI. Supported variants depend on the adapter build. Declare external resources explicitly. |
+| FBX / USD | FBX uses a native Assimp CLI. The native ASCII USDA reader supports one mesh, flat polygon attributes and sampled skeleton animation. Binary USD requires a compatible converter. Declare external resources explicitly. |
 | WAV | Validated PCM8/16 mono/stereo; bytes retained. |
 | OGG/MP3 | Existing runtime formats retained without an unnecessary lossy transcode. They use the existing runtime decoders/streaming support. |
 | FLAC | dr_flac decodes mono/stereo 8–192 kHz to PCM16 WAV in chunks, with a 512 MiB decoded-output budget; original stays unchanged. Higher source bit depth is quantized to PCM16. |

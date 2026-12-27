@@ -17,6 +17,8 @@ with TemporaryDirectory() as folder:
     def run(*args, ok=True):
         result = subprocess.run([tool, *args], cwd=root, env=dict(os.environ, PATH=''), capture_output=True)
         assert (result.returncode == 0) == ok, (args, result.stderr)
+    fixture = Path(__file__).resolve().parent / 'assets/import_scene/rig.usda'
+    (assets / 'rig.usda').write_bytes(fixture.read_bytes())
     static_gltf(assets / 'grid.gltf')
     grid(assets / 'grid.obj')
     ase_fixture(assets / 'test.aseprite')
@@ -25,6 +27,10 @@ with TemporaryDirectory() as folder:
     run('inspect','Assets/grid.obj')
     assert '65 10' in (root/'Library/import-inspect.txt').read_text()
     run('import')
+    report = next(path for path in (root / 'Library/artifacts').glob('*/model.json')
+                  if json.loads(path.read_text())['skins'] == 1)
+    info = json.loads(report.read_text())
+    assert info['joints']==2 and info['channels']==6 and info['triangles']==12, info
     manifest = (assets/'.zassets').read_bytes()
     run('import')
     assert (assets/'.zassets').read_bytes() == manifest

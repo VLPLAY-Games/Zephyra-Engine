@@ -28,7 +28,7 @@ static std::string switch_check(const fs::path &sdk) {
     return {};
 }
 
-static bool switch_export(const fs::path &sdk, const std::string &exe, const ZProjectSettings &st, LogFn log,
+static bool switch_export(const fs::path &sdk, const std::string &exe, const ZProjectSettings &st, bool aot, LogFn log,
                           void *user) {
     std::error_code ec;
     const fs::path gen = "Build/generated", romfs = gen / "romfs";
@@ -72,7 +72,7 @@ static bool switch_export(const fs::path &sdk, const std::string &exe, const ZPr
         log("nacptool failed to generate game metadata.", user);
         return false;
     }
-    if (!run_command({(sdk / nro_binary).u8string(), (sdk / "player.elf").u8string(), "Build/generated/game.nro",
+    if (!run_command({(sdk / nro_binary).u8string(), (aot ? gen/"game.elf" : sdk/"player.elf").u8string(), "Build/generated/game.nro",
                       "--icon=Build/generated/icon.jpg", "--nacp=Build/generated/game.nacp",
                       "--romfsdir=Build/generated/romfs"},
                      log, user)) {
