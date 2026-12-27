@@ -1,4 +1,4 @@
-# Stage 4.1–4.3 engineering builds
+# Stage 4 engineering builds
 
 These are candidate contracts. The 1.0.0 format freeze, platform certification and redistribution review remain open.
 
@@ -112,3 +112,23 @@ Pass `-DSWITCH_windows="$PWD/build/nx-win/sdk/switch"` and `-DHUB_windows="/abso
 3. Test handheld and docked display, sleep and resume, then exit and relaunch. Record any black screen or hang and the last visible frame. With a tracing build, include `sdmc:/zephyra-startup.log`.
 4. Use a project with mapped actions, rumble events, audio and save/load for those checks. The marker fixture alone cannot verify them. Disconnect and reconnect Joy-Con and a Pro Controller during play. Record button, axis, vibration, sound and save persistence results separately.
 5. Measure frame time and memory on a representative level. Record session length, frame drops and any emulator-only differences.
+
+## Linux frame measurements
+
+Run these commands from the repository root with an OpenGL display. The optional Linux target uses the standalone player entry point and the empty script registry. Only this test executable wraps the window swap to measure successive frame intervals. Each scene starts in a fresh process and uses 10 warm-up frames and 60 measured frames. VSync and the game frame cap are disabled.
+
+```sh
+cmake --build build --target frame_probe -j3
+LP_NUM_THREADS=2 MESA_GL_VERSION_OVERRIDE=3.3 MESA_GLSL_VERSION_OVERRIDE=330 nice -n 15 tests/frame_probe.sh
+```
+
+One local RelWithDebInfo run used the virtual SVGA3D LLVM renderer at 1280×720. RSS is the process high-water mark. This environment does not expose dedicated VRAM counters. These short measurements characterize this virtual machine only.
+
+| Scene | FPS | Mean frame, ms | p95, ms | Peak RSS, KiB |
+| --- | ---: | ---: | ---: | ---: |
+| 2D camera | 681.29 | 1.468 | 6.792 | 91,568 |
+| Sprite demo | 74.67 | 13.392 | 16.424 | 94,252 |
+| 3D camera | 111.20 | 8.993 | 17.703 | 104,988 |
+| Instanced forest | 27.06 | 36.961 | 45.549 | 158,732 |
+
+The empty cases retain their respective camera and render settings. The sprite and forest cases use the repository examples directly. For a physical GPU comparison, record the driver, resolution, frame cap, render settings and available memory counters alongside a longer trace.

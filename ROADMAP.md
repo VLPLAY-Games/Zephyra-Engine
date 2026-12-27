@@ -209,9 +209,9 @@ A new project completes import → search/move → scenes/prefabs/terrain → an
 
 - [x] **Hub 0.1.1** Library with engine and project tiles, recent project discovery, search and thumbnails. Hub manages engine installations, optional plugins and version-checked asset downloads. The editor project browser creates and opens projects. The in-editor Asset Store remains available for active projects.
 - [x] **Windows-host Switch packaging** Build native nacptool and elf2nro from the pinned open-source checkout. Verified loose and repeated packed exports through Wine, including the NRO metadata and staged RomFS contents. Fixed repeated license copies on Windows.
-- [x] **Local validation** Engine 61/61 plus the project plugin installation test and Hub 2/2 on Linux. Verified the Starter archive, incompatible version, corrupt package, cancellation and existing directory cases. Tested Linux Hub 0.1.0 forwarding to the activated 0.1.1 slot. Verified nine local ZIPs. Starter installed through libcurl and WinHTTP under Wine. Pages timed out locally. The fallback URL returned the same index as the snapshot.
+- [x] **Local validation** Engine 62/62 including project plugin installation and Hub 2/2 on Linux. Verified the Starter archive, incompatible version, corrupt package, cancellation and existing directory cases. Tested Linux Hub 0.1.0 forwarding to the activated 0.1.1 slot. Verified nine local ZIPs. Starter installed through libcurl and WinHTTP under Wine. Pages timed out locally. The fallback URL returned the same index as the snapshot. The Hub UI successfully downloaded Starter into a temporary project.
 
-The final local Linux run passed 61/61 tests and the Windows editor linked under MinGW. The complete CI, Linux validation, Native Release and Switch workflows passed on `f46edab`. All four workflows also passed on `3b74a36`. The [Hub](https://github.com/VLPLAY-Games/zephyra-hub) and [storefront](https://github.com/VLPLAY-Games/zephyra-assets) have independent repositories. No new Hub or engine binaries were released publicly.
+The final local Linux run passed 62/62 tests and the Windows editor linked under MinGW. The complete CI, Linux validation, Native Release and Switch workflows passed on `f46edab`. All four workflows also passed on `3b74a36`. The [Hub](https://github.com/VLPLAY-Games/zephyra-hub) and [storefront](https://github.com/VLPLAY-Games/zephyra-assets) have independent repositories. No new Hub or engine binaries were released publicly.
 
 - [x] **4.2** Native C++ asset coordinator and codecs, profile settings, cache checks, PNG backup, FLAC, Aseprite, mesh LODs, FBX via Assimp and a single-mesh USDA subset. The old importer is reference code under tests. Release Windows PE subsystem verified on a Unicode export path.
 - [x] **4.3–4.4** Linux-host Switch package, metadata, icon, loose and packed RomFS exports. Linux-host AOT linked a real graph for both Windows and Switch with an empty PATH. Interpreted cross-export passed in both desktop directions. Missing cross targets display installation status in Build Game.
@@ -294,6 +294,9 @@ Mark cross-build plugins (**Cross-Windows/Linux** and **Switch 1 .nro**) with a 
 Run CPU, genuinely executed headless OpenGL 3.3, ASAN/UBSAN/available thread checks, Linux/Windows Release, Switch compilation, export/pack/unpack/migration smoke, plugin builds and index validation on each push where runners exist. Preserve artifacts/logs/notices/reproducible toolchain versions. Skipped GL tests do not count as coverage. Real Switch/GPU gates use explicit hardware runners; compilation does not replace them.
 
 ### 4.9. Repository and distribution readiness — M
+
+- [x] [Linux player frame and RSS measurements](docs/RELEASE_CANDIDATE.md#linux-frame-measurements) for empty cameras, sprites and the instanced forest. The virtual GPU has no dedicated VRAM counter.
+- [x] Per-user Linux application menu entries for the unpacked editor and Hub. Both entries passed desktop-file-validate in an isolated installation.
 
 - [x] Original marshmallow icon, SVG, 16–256 px PNGs, multi-resolution ICO, Windows executable resource, Hub/editor window icons and Linux build-tree desktop entry.
 - [ ] Verify installed desktop launchers and native taskbar rendering.

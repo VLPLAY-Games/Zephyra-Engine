@@ -187,7 +187,7 @@ dispatch. `asset_import_gl` checks actual cooked normal-map mip pixels and autom
 static glTF LOD selection with explicit component overrides, in Library and a loose
 export. Existing GL/archive tests cover the underlying runtime/VFS paths.
 
-Optional real adapter regression:
+Optional reference importer regression for repository tests only. The shipped native importer is covered by `native_assets` with an empty PATH. The reference suite covers additional cases and does not establish native parity.
 
 ```sh
 cmake -S . -B build -DZEPHYRA_BLENDER=/path/to/blender-4.2/blender

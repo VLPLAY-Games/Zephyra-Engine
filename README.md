@@ -28,8 +28,9 @@ Zephyra is licensed under [Apache 2.0](LICENSE). Third-party components retain t
 
 ## Build
 
+Install CMake, Ninja and a C/C++ toolchain. For an extracted Linux package, run `./install-desktop.sh` beside the executable to add a per-user application menu entry. Rerun it after moving the folder.
+
 ```bash
-pip install --user cmake ninja   # if cmake is missing
 cmake -S . -B build -G Ninja
 cmake --build build
 ./build/editor/zephyra_editor            # opens the editor project browser (recent projects / new project)
