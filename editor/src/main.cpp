@@ -1,3 +1,4 @@
+#include "save_review.h"
 #include "player_plugins.h"
 // Zephyra Editor entry point.
 #include "editor.h"
@@ -187,7 +188,7 @@ int main(int argc, char **argv) {
                 c.transitions[0] = ZAnimTransition{0, 1, false, 0, 1, {{0, Z_COND_GREATER, 0.1f}}};
                 c.transitions[1] = ZAnimTransition{1, 0, false, 0, 1, {{0, Z_COND_LESS, 0.1f}}};
                 c.transitions[2] = ZAnimTransition{-1, 2, false, 0, 1, {{1, Z_COND_GREATER, 0.5f}}};
-                c.transitions[3] = ZAnimTransition{2, 0, true, 1.0f, 0, {{0}}};
+                c.transitions[3] = ZAnimTransition{2, 0, true, 1.0f, 0, {}};
                 c.transition_count = 4;
                 z_anim_ctrl_save(&c, "Assets/Animations/Hero.zctrl");
                 ed_rescan_assets(true);
@@ -464,7 +465,7 @@ int main(int argc, char **argv) {
 
             ed_draw_status_bar(status_h);
             ImGui::EndDisabled();
-            actor_editor_guard_quit();
+            draw_save_review();
             if (!content_locked) {
                 ed_commit_if_idle();
                 editor_scenes_sync();

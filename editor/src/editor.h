@@ -254,7 +254,6 @@ void actor_editor_panel();
 void actor_editor_shutdown();
 bool actor_editor_focused();
 bool actor_editor_documents_clean();
-void actor_editor_guard_quit();
 void panel_animation();
 void panel_controller();
 void panel_profiler();

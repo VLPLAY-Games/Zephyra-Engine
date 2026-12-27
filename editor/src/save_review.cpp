@@ -7,6 +7,7 @@
 
 namespace {
 bool requested;
+bool exiting, switching, confirm;
 std::vector<PendingSave> rows;
 std::string error;
 void collect() {
@@ -49,13 +50,32 @@ bool save_selected() {
 }
 void request_save_review() { requested = true; }
 void draw_save_review() {
+    if (ed.want_quit) {
+        if (ed.play != PlayState::Edit) ed_stop();
+        ed.want_quit = false;
+        switching = switching || ed.relaunch;
+        ed.relaunch = false;
+        exiting = requested = true;
+    }
     if (requested) {
         requested = false;
+        confirm = false;
         collect();
+        if (exiting && rows.empty()) { ed.want_quit = true; ed.relaunch = switching; return; }
         ImGui::OpenPopup("Save All");
     }
     ImGui::SetNextWindowSize(ImVec2(610,390), ImGuiCond_Appearing);
     if (!ImGui::BeginPopupModal("Save All", nullptr)) return;
+    if (confirm) {
+        ImGui::Text("Discard remaining changes to %d documents and leave?", (int)rows.size());
+        if (ImGui::Button("Discard and leave")) {
+            ed.want_quit = true; ed.relaunch = switching; ImGui::CloseCurrentPopup();
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Back") || ImGui::IsKeyPressed(ImGuiKey_Escape)) confirm = false;
+        ImGui::EndPopup();
+        return;
+    }
     if (rows.empty()) ImGui::TextDisabled("No unsaved documents.");
     else {
         if (ImGui::Button("Select all")) for (auto &row : rows) row.selected = true;
@@ -75,12 +95,34 @@ void draw_save_review() {
         selected += row.selected;
     }
     ImGui::EndChild();
-    ImGui::TextWrapped("%s", error.empty() ? "Unchecked documents stay open with unsaved changes." : error.c_str());
-    ImGui::BeginDisabled(!selected || ed.play != PlayState::Edit || ed.build_running ||
+    ImGui::TextWrapped("%s", error.empty() ? (exiting ? "Review changes before leaving." : "Unchecked documents stay open with unsaved changes.") : error.c_str());
+    ImGui::BeginDisabled(ed.play != PlayState::Edit || ed.build_running ||
                          asset_import_busy() || content_browser_working());
-    if (ImGui::Button("Save selected") && save_selected()) ImGui::CloseCurrentPopup();
+    ImGui::BeginDisabled(!selected);
+    bool save = ImGui::Button("Save Selected");
     ImGui::EndDisabled();
     ImGui::SameLine();
-    if (ImGui::Button("Cancel") || ImGui::IsKeyPressed(ImGuiKey_Escape)) ImGui::CloseCurrentPopup();
+    if (!rows.empty() && ImGui::Button("Save All")) {
+        for (auto &row : rows) row.selected = true;
+        save = true;
+    }
+    if (save && save_selected()) {
+        if (exiting && !rows.empty()) confirm = true;
+        else {
+            ed.want_quit = exiting;
+            ed.relaunch = switching;
+            ImGui::CloseCurrentPopup();
+        }
+    }
+    if (exiting) {
+        ImGui::SameLine();
+        if (ImGui::Button("Don't Save")) confirm = true;
+    }
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    if (ImGui::Button("Cancel") || ImGui::IsKeyPressed(ImGuiKey_Escape)) {
+        exiting = switching = false;
+        ImGui::CloseCurrentPopup();
+    }
     ImGui::EndPopup();
 }

@@ -492,11 +492,11 @@ void ed_init() {
             auto *fd = z_entity_get(&ed.scene, fl);
             snprintf(fd->name, 64, "Campfire Light");
             fd->transform.position = {4.0f, -2.3f};
-            fd->light = {Z_LIGHT_POINT, {1.0f, 0.62f, 0.28f, 1}, 1.4f, 7.0f, 1.3f, 0, 70, 12, true};
+            fd->light = {Z_LIGHT_POINT, {1.0f, 0.62f, 0.28f, 1}, 1.4f, 7.0f, 1.3f, 0, 70, 12, true, 0, false};
             ZEntity lantern = ed_create_light(Z_LIGHT_POINT, player);
             auto *ld2 = z_entity_get(&ed.scene, lantern);
             snprintf(ld2->name, 64, "Lantern");
-            ld2->light = {Z_LIGHT_POINT, {1.0f, 0.92f, 0.75f, 1}, 0.9f, 4.5f, 1.4f, 0, 70, 12, false};
+            ld2->light = {Z_LIGHT_POINT, {1.0f, 0.92f, 0.75f, 1}, 0.9f, 4.5f, 1.4f, 0, 70, 12, false, 0, false};
         }
         {   // atmosphere: campfire with smoke, drifting fireflies
             ZEntity fire = ed_create_particles(Z_PARTICLES_FIRE);
@@ -651,7 +651,10 @@ ZEntity ed_create_camera(ZEntity parent) {
     ZEntity e = z_entity_create(&ed.scene, "Camera", parent);
     auto *d = z_entity_get(&ed.scene, e);
     d->mask |= Z_COMP_CAMERA;
-    d->camera = {5.0f, {0.1f, 0.1f, 0.12f, 1}, first};
+    d->camera = {};
+    d->camera.ortho_size = 5.0f;
+    d->camera.clear_color = {0.1f, 0.1f, 0.12f, 1};
+    d->camera.primary = first;
     z_camera_defaults(&d->camera);
     if (d->camera.primary) snprintf(d->name, sizeof d->name, "Main Camera");
     return e;
@@ -1625,7 +1628,6 @@ void ed_draw_menu_bar() {
             }
             ImGui::Separator();
             if (ImGui::MenuItem("Switch Project...")) {
-                if (ed.dirty) ed_save_scene(ed.scene_path);
                 ed_stop();
                 ed.relaunch = true;
                 ed.want_quit = true;
@@ -1715,7 +1717,6 @@ void ed_draw_menu_bar() {
     }
 
     if (g_open_scene_popup) { ImGui::OpenPopup("Open Scene"); g_open_scene_popup = false; }
-    draw_save_review();
     if (g_save_as_popup) { ImGui::OpenPopup("Save Scene As"); g_save_as_popup = false; }
     if (g_about_popup) { ImGui::OpenPopup("About Zephyra"); g_about_popup = false; }
 

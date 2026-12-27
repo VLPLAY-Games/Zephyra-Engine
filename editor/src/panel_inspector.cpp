@@ -282,9 +282,11 @@ void panel_inspector() {
                         ImGui::PushID(i); bool enabled=(m.material_overrides&(1u<<i))!=0;
                         std::string label=source.names[i][0]?source.names[i]:"Parameter "+std::to_string(i);
                         if(ImGui::Checkbox(label.c_str(),&enabled)) { if(enabled) { m.material_overrides|=1u<<i; memcpy(m.material_parameters[i],(asset.parameter_overrides&(1u<<i))?asset.parameters[i]:source.defaults[i],sizeof m.material_parameters[i]); } else m.material_overrides&=~(1u<<i); ed_mark_edited(); }
-                        if(enabled&&ImGui::DragFloat4("##value",m.material_parameters[i],0.01f)) ed_mark_edited(); ImGui::PopID();
+                        if(enabled&&ImGui::DragFloat4("##value",m.material_parameters[i],0.01f)) ed_mark_edited();
+                        ImGui::PopID();
                     }
-                    if(diagnostic[0]) ImGui::TextWrapped("%s",diagnostic); z_material_source_free(&source); ImGui::TreePop();
+                    if(diagnostic[0]) ImGui::TextWrapped("%s",diagnostic);
+                    z_material_source_free(&source); ImGui::TreePop();
                 }
             }
             begin_row("Static Batching"); if(ImGui::Checkbox("##staticbatch",&m.static_batch)) ed_mark_edited();
@@ -1570,7 +1572,10 @@ void panel_inspector() {
         if (ImGui::MenuItem("Camera", nullptr, false, !(d->mask & Z_COMP_CAMERA))) {
             bool first = !z_scene_primary_camera(&ed.scene);
             d->mask |= Z_COMP_CAMERA;
-            d->camera = {5.0f, {0.1f, 0.1f, 0.12f, 1}, first};
+            d->camera = {};
+            d->camera.ortho_size = 5.0f;
+            d->camera.clear_color = {0.1f, 0.1f, 0.12f, 1};
+            d->camera.primary = first;
             z_camera_defaults(&d->camera);
             ed_mark_edited();
         }

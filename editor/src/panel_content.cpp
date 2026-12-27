@@ -1,3 +1,4 @@
+#include "save_review.h"
 // Content browser: folder tree + thumbnail grid for the project's Assets folder.
 #include "editor.h"
 #include "editor_history.h"
@@ -732,6 +733,8 @@ void panel_content() {
         index_needed = true;
     }
     ImGui::EndDisabled();
+    ImGui::SameLine();
+    if (content_button("Save All")) request_save_review();
     ImGui::SameLine();
     draw_breadcrumbs();
     ImGui::SameLine(ImGui::GetWindowWidth() - 330);

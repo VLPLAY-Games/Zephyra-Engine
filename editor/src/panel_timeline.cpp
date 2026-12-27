@@ -258,14 +258,18 @@ void panel_timeline() {
             ImGui::SetNextItemWidth(260);
             switch (tr.type) {
             case Z_TRACK_CAMERA:
-                if(ImGui::InputText("Source camera",k.text,sizeof k.text)|ImGui::DragFloat("Blend-in seconds",k.v,.01f,0,30))mark();break;
+                if(ImGui::InputText("Source camera",k.text,sizeof k.text)|ImGui::DragFloat("Blend-in seconds",k.v,.01f,0,30))mark();
+                break;
             case Z_TRACK_EVENT: case Z_TRACK_ANIM_PARAMETER:
                 if(ImGui::InputText("Event / parameter",k.text,sizeof k.text))mark();
-                if(ImGui::DragFloat("Value",k.v,.01f))mark();break;
+                if(ImGui::DragFloat("Value",k.v,.01f))mark();
+                break;
             case Z_TRACK_CAMERA_FOV: case Z_TRACK_LIGHT_INTENSITY:
-                if(ImGui::DragFloat("Value",k.v,.01f))mark();break;
+                if(ImGui::DragFloat("Value",k.v,.01f))mark();
+                break;
             case Z_TRACK_POSITION3: case Z_TRACK_ROTATION3: case Z_TRACK_SCALE3:
-                if (ImGui::DragFloat3("XYZ", k.v, 0.02f)) mark(); break;
+                if (ImGui::DragFloat3("XYZ", k.v, 0.02f)) mark();
+                break;
             case Z_TRACK_POSITION: case Z_TRACK_SCALE: if (ImGui::DragFloat2("Value", k.v, 0.02f)) mark(); break;
             case Z_TRACK_ROTATION: if (ImGui::DragFloat("Degrees", &k.v[0], 0.5f)) mark(); break;
             case Z_TRACK_COLOR: if (ImGui::ColorEdit4("Color", k.v, ImGuiColorEditFlags_AlphaBar)) mark(); break;

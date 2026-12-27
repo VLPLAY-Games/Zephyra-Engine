@@ -5,7 +5,7 @@
 struct PendingSave {
     std::string path;
     std::function<bool()> save;
-    std::string companion;
+    std::string companion{};
     bool selected = true;
 };
 void append_scene_saves(std::vector<PendingSave> &rows);

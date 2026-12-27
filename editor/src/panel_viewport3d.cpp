@@ -70,7 +70,6 @@ float dist_to_segment(ImVec2 p, ImVec2 a, ImVec2 b) {
 const ImU32 kRed = IM_COL32(235, 80, 80, 255), kGreen = IM_COL32(110, 215, 90, 255), kBlue = IM_COL32(80, 160, 255, 255), kYellow = IM_COL32(255, 220, 70, 255);
 ImU32 axis_color(int a) { return a == 0 ? kRed : a == 1 ? kGreen : kBlue; }
 ZVec3 axis_dir(int a) { return a == 0 ? z_v3(1, 0, 0) : a == 1 ? z_v3(0, 1, 0) : z_v3(0, 0, 1); }
-float comp(ZVec3 v, int a) { return (&v.x)[a]; }
 
 void draw_grid(ImDrawList *dl, const Cam &c) {
     float step = 1.0f, d = fabsf(c.eye.y) + 4.0f;

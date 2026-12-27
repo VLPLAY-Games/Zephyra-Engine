@@ -83,7 +83,6 @@ struct Document {
 std::vector<std::unique_ptr<Document>> docs;
 int active = 0;int select_document=-1;
 bool focused = false;
-bool quit_confirm = false;
 void tree(Document &d, ZEntity e) {
     auto *n = z_entity_get(&d.scene, e);
     if (!n)
@@ -500,33 +499,6 @@ void actor_editor_panel() {
 void actor_editor_shutdown() { docs.clear(); }
 
 bool actor_editor_focused() { return focused; }
-void actor_editor_guard_quit() {
-    bool dirty = false;
-    for (auto &d : docs)
-        dirty |= d->dirty;
-    if (ed.want_quit && dirty) {
-        ed.want_quit = false;
-        quit_confirm = true;
-    }
-    if (quit_confirm)
-        ImGui::OpenPopup("Unsaved Actor documents");
-    if (ImGui::BeginPopupModal("Unsaved Actor documents", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
-        ImGui::TextUnformatted("Actor documents have unsaved changes.");
-        if (ImGui::Button("Keep editing")) {
-            quit_confirm = false;
-            ImGui::CloseCurrentPopup();
-        }
-        ImGui::SameLine();
-        if (ImGui::Button("Discard and Exit")) {
-            quit_confirm = false;
-            for (auto &d : docs)
-                d->dirty = false;
-            ed.want_quit = true;
-            ImGui::CloseCurrentPopup();
-        }
-        ImGui::EndPopup();
-    }
-}
 
 extern void editor_preferences_smoke();
 extern void build_backend_smoke();
