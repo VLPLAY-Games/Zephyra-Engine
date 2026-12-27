@@ -207,14 +207,18 @@ A new project completes import → search/move → scenes/prefabs/terrain → an
 
 ### Stage 4 checkpoint — local packages
 
-The final local Linux run passed 61/61 tests and the Windows editor linked under MinGW. The complete CI, Linux validation, Native Release and Switch workflows passed on `f46edab`. Subsequent compiler kit and USDA changes require their own hosted run. The [Hub](https://github.com/VLPLAY-Games/zephyra-hub) and [storefront](https://github.com/VLPLAY-Games/zephyra-assets) have independent repositories. No new Hub or engine binaries were released publicly.
+- [x] **Hub 0.1.1** Library with engine and project tiles, recent project discovery, search and thumbnails. Hub manages engine installations, optional plugins and version-checked asset downloads. The editor project browser creates and opens projects. The in-editor Asset Store remains available for active projects.
+- [x] **Windows-host Switch packaging** Build native nacptool and elf2nro from the pinned open-source checkout. Verified loose and repeated packed exports through Wine, including the NRO metadata and staged RomFS contents. Fixed repeated license copies on Windows.
+- [x] **Local validation** Engine 61/61 plus the project plugin installation test and Hub 2/2 on Linux. Verified the Starter archive, incompatible version, corrupt package, cancellation and existing directory cases. Tested Linux Hub 0.1.0 forwarding to the activated 0.1.1 slot. Verified nine local ZIPs. Starter installed through libcurl and WinHTTP under Wine. Pages timed out locally. The fallback URL returned the same index as the snapshot.
+
+The final local Linux run passed 61/61 tests and the Windows editor linked under MinGW. The complete CI, Linux validation, Native Release and Switch workflows passed on `f46edab`. All four workflows also passed on `3b74a36`. The [Hub](https://github.com/VLPLAY-Games/zephyra-hub) and [storefront](https://github.com/VLPLAY-Games/zephyra-assets) have independent repositories. No new Hub or engine binaries were released publicly.
 
 - [x] **4.2** Native C++ asset coordinator and codecs, profile settings, cache checks, PNG backup, FLAC, Aseprite, mesh LODs, FBX via Assimp and a single-mesh USDA subset. The old importer is reference code under tests. Release Windows PE subsystem verified on a Unicode export path.
 - [x] **4.3–4.4** Linux-host Switch package, metadata, icon, loose and packed RomFS exports. Linux-host AOT linked a real graph for both Windows and Switch with an empty PATH. Interpreted cross-export passed in both desktop directions. Missing cross targets display installation status in Build Game.
 - [x] **4.5** Pages storefront with category, platform and type filters, search, package details, preview and direct download. Editor catalog snapshot, online refresh, project installation and offline Starter verification.
 - [x] **4.6–4.7** Standalone C++ Hub under Apache-2.0. Local catalog, engine and plugin selection, checksums, dependency checks, patch replacement, parallel minor lines, rollback, project launching and versioned Hub self-update. Tested local installation with engine, Windows and Switch components and exports from the installed Linux editor.
 - [x] **4.8** Hosted Switch compilation and NRO inspection, native Release and cross-export checks, Linux Debug and ASan/UBSan with headless GL. Fixed flat HDR decoding and isolated the keyboard round-trip test from physical gamepads.
-- [ ] **Remaining gates** Complete 4.1 schema and redistribution review. Check native Windows hardware and installed launchers, physical Switch behavior, Windows-host AOT and Switch kits, full USD variants, catalog networking and update recovery on both hosts. Validate project plugin installation with a real package, Hub self-update across two real builds and the remaining 4.8–4.9 release checks. Keep the binary catalogs local until publication is approved.
+- [ ] **Remaining gates** Complete 4.1 schema and redistribution review. Check native Windows hardware and installed launchers, physical Switch behavior, Windows-host AOT kits, full USD variants, catalog networking and update recovery on both hosts. Validate production plugin integration, full online Hub update recovery and the remaining 4.8–4.9 release checks. Keep the binary catalogs local until publication is approved.
 
 ### 4.1. Candidate 1.0 contracts and distribution audit
 
@@ -241,14 +245,14 @@ Built the ARM64 demo with libnx, EGL, audout, RomFS and NACP. The NRO layout and
 
 ### 4.4. Cross-build plugins — L
 
-- [ ] In Build Game, mark missing target SDKs or plugins as **[Not Installed]** and disable Build for that target. **Install in Zephyra Hub** opens the matching plugin for download and installation. Refresh availability and rerun verification on return without losing build settings.
+- [x] In Build Game, mark missing target SDKs or plugins as **[Not Installed]** and disable Build for that target. **Install in Zephyra Hub** opens the matching plugin for download and installation. Refresh availability and rerun verification on return without losing build settings.
 
 - [x] Portable host Release player for interpreted graphs and runtime-ready assets. Linux and Wine smoke checks cover loose files and packed builds. See the checkpoint for optional converters and compiler kits.
 - [x] Build steps, basic host checks and diagnostic report UI.
 - [x] Embedded SHA-256 checks for the host player and native asset helper. Linux preflight rejected an altered player. Added negative CI cases for both components.
 - [x] Beta desktop player package generation and export selection. Verified Linux to Windows export by byte comparison. Windows editor cross-compiled locally.
 - [x] Windows to Linux export under Wine, verified by binary comparison. Hub and Build Game share an offline plugin installer with SHA-256 checks, staging and retained backups. Tested reinstall and rejection of a corrupt upgrade on Linux.
-- [ ] Native Windows verification, authenticated cross SDK distribution, cross-AOT, Switch packaging in the editor and full preflight.
+- [ ] Native Windows hardware verification, authenticated cross SDK distribution, Windows-host cross-AOT and full preflight failure coverage.
 
 Versioned host/target/architecture/engine ABI/compiler/flags/dependency manifests; toolchain discovery; static runtime+headers+target libraries+compiler+packager bundles. Cover Windows→Linux/Switch and Linux→Windows/Switch, validating libc/sysroot/backend/compiler compatibility. A runtime archive alone is insufficient. Verify clean-host offline builds, package sizes and redistribution licenses; do not assume a portable Switch toolchain exists on every host.
 
@@ -262,14 +266,16 @@ Expose explicit build phases with a current step and failure location: for examp
 - [ ] Bring the same storefront into the editor using the shared catalog index. Offer the same browsing, search, filters and package details, plus **Install into Project** for assets and project plugins. Show the target project, check compatibility and package integrity, and register installed content without manual extraction. Keep engine-wide build plugins in Hub.
 
 - [x] [Public catalog](https://github.com/VLPLAY-Games/zephyra-assets), [Pages index](https://vlplay-games.github.io/zephyra-assets/index.json) and [Starter 0.1.0](https://github.com/VLPLAY-Games/zephyra-assets/releases/tag/starter-0.1.0). Verified local import and portable export of 26 assets. Package size 19,014 bytes.
-- [ ] Verify Hub installation and the remaining target profiles.
+- [x] Verify Starter installation in Hub on Linux and under Wine.
+- [ ] Verify remaining target profiles.
 
 Create `VLPLAY-Games/zephyra-assets`: stable IDs/versions/engine-host-target requirements/sizes/SHA-256/dependencies/licenses/URLs. Releases hold archives; Pages hosts the index. Provide original/licensed textures up to 2048² and smaller variants, materials/shaders/meshes/rigs/2D–3D animations/LUTs. Validate provenance/import/platform profiles, starting with a small coherent set.
 
 ### 4.6. HTTPS downloader and installation management — M
 
 - [x] Starter 0.1.0 offline installation via Hub and CLI. Verified extracted contents and license, rejection of a modified archive and preservation of an existing destination.
-- [ ] Online validation of libcurl and WinHTTP download paths, general package support, updates and rollback.
+- [x] Online Starter installation via libcurl and WinHTTP under Wine, including HTTPS redirects and archive verification.
+- [ ] General package updates, offline recovery and rollback across both hosts.
 
 Use libcurl on Linux and WinHTTP on Windows behind one interface: progress/cancel/timeouts/retries/HTTP errors/TLS verification/checksums/trusted manifests. Temporary downloads, safe extraction/path checks, atomic install/rollback/version conflicts and a separate updater when replacing a running application. Test redirects and offline failures.
 

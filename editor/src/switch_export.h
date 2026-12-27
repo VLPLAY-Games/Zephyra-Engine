@@ -39,8 +39,8 @@ static bool switch_export(const fs::path &sdk, const std::string &exe, const ZPr
     if (!ec)
         fs::copy(fs::path("Build") / data, romfs / data, fs::copy_options::recursive, ec);
     if (!ec)
-        fs::copy_file(sdk / "third_party/switch-tools/COPYING", "Build/licenses/switch-tools.txt",
-                      fs::copy_options::overwrite_existing, ec);
+        copy_output(sdk / "third_party/switch-tools/COPYING", "Build/licenses/switch-tools.txt",
+                    ec);
     if (ec) {
         log(("Cannot stage Switch RomFS: " + ec.message()).c_str(), user);
         return false;

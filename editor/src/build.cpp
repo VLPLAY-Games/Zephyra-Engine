@@ -213,6 +213,31 @@ static std::string verify_tools(const BuildOptions &options) {
 }
 
 static std::string verification, report;
+static std::string diagnostic(const BuildOptions &options, const std::string &issue,
+                              const std::vector<std::string> &lines) {
+    std::string message = "Zephyra " ZEPHYRA_VERSION_STRING "\nHost: ";
+#if defined(__aarch64__) || defined(_M_ARM64)
+    message += std::string(host) + " arm64";
+#elif defined(__x86_64__) || defined(_M_X64)
+    message += std::string(host) + " x64";
+#else
+    message += std::string(host) + (sizeof(void*) == 8 ? " 64-bit" : " 32-bit");
+#endif
+    message += "\nTarget: " + options.target + " " + options.profile + "\nPlugin: ";
+    if (options.target == "native") message += "none";
+    else {
+        std::string magic, version;
+        int schema = 0;
+        std::ifstream manifest(sdk_for(options) / "player.manifest");
+        if (manifest >> magic >> schema >> version && schema == 1 &&
+            (magic == "ZPLAYER" || magic == "ZSWITCH")) message += version;
+        else message += "missing or unreadable";
+        if (options.aot) message += " (AOT)";
+    }
+    message += "\nVerify Toolchain: " + (issue.empty() ? "passed" : issue) + "\n";
+    for (auto &line : lines) message += line + "\n";
+    return message;
+}
 bool build_project(const std::string &start_override, LogFn log, void *user) {
     const BuildOptions options = build_options;
     const bool portable = options.target != "native" || fs::exists(native_sdk());
@@ -545,13 +570,13 @@ void ed_start_build(bool run) {
     if (ed.graph_open && ed.graph_dirty && !ed_save_graph()) return;
     verification = verify_tools(build_options);
     report.clear();
-    const auto profile = build_options.profile;
+    const auto options = build_options;
     cancelled = false;
     ed.build_running = true;
     const bool launch = run && build_options.target == "native";
-    const auto target = build_options.target;
+
     const std::string game_exe = ed_game_exe_name();
-    build_worker = std::thread([launch, game_exe, profile, target]() {
+    build_worker = std::thread([launch, game_exe, options, issue = verification]() {
         std::vector<std::string> tail;
         auto capture = [](const char *line, void *data) {
             auto &lines = *static_cast<std::vector<std::string> *>(data);
@@ -567,12 +592,7 @@ void ed_start_build(bool run) {
             capture(e.what(), &tail);
         }
         if (!ok) {
-            std::string message = "Zephyra " ZEPHYRA_VERSION_STRING "\nHost: ";
-            message += std::string(host) + (sizeof(void*) == 8 ? " 64-bit" : " 32-bit");
-            message += "\nTarget: " + target + " " + profile + "\nPlugin: " +
-                       (target == "native" ? "none" : "player " ZEPHYRA_VERSION_STRING) + "\nVerify Toolchain: " +
-                       (verification.empty() ? "passed" : verification) + "\n";
-            for (const auto &line : tail) message += line + "\n";
+            auto message = diagnostic(options, issue, tail);
             std::lock_guard<std::mutex> lock(g_mutex);
             report = std::move(message);
         }
@@ -649,7 +669,8 @@ void panel_build() {
     ImGui::TextUnformatted(build_options.aot?"C11 AOT / cross compiler":cross || fs::exists(native_sdk()) ? "Release player / interpreted graphs" : "Native desktop / C11 AOT");
     if (ImGui::Button("Verify Toolchain")) {
         verification = verify_tools(build_options);
-        if (verification.empty()) Z_INFO("Native build components found");
+        report = verification.empty() ? "" : diagnostic(build_options, verification, {});
+        if (verification.empty()) Z_INFO("Build components verified");
         else Z_WARN("%s", verification.c_str());
     }
     if (!verification.empty()) ImGui::TextWrapped("%s", verification.c_str());

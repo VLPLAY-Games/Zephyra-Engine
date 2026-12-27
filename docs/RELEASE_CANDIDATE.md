@@ -65,11 +65,11 @@ The editor embeds SHA-256 digests of its own native player and asset utility. An
 
 ## Starter pack installation
 
-In Zephyra Hub, choose Starter Assets and select an existing project directory containing a .zproject. Click Download and install or supply the local [starter-0.1.0.zip](https://github.com/VLPLAY-Games/zephyra-assets/releases/download/starter-0.1.0/starter-0.1.0.zip) path. The offline CLI equivalent is `zephyra_editor --install-starter PROJECT ARCHIVE`. The editor verifies this specific archive against a pinned digest, stages files under Assets and renames the completed folder to Assets/Starter. Existing installations are preserved.
+In Zephyra Hub, select an existing project in **Library**, select the corresponding installed engine and open **Assets**. Choose **Install into project** or **Install local ZIP** with the [starter-0.1.0.zip](https://github.com/VLPLAY-Games/zephyra-assets/releases/download/starter-0.1.0/starter-0.1.0.zip) path. The offline CLI equivalent is `zephyra_editor --install-starter PROJECT ARCHIVE`. The editor verifies this specific archive against a pinned digest, stages files under Assets and renames the completed folder to Assets/Starter. Existing installations are preserved.
 
 Linux builds need libcurl development headers and a shared libcurl runtime. Verification uses libcrypto.so.3 on Linux and BCrypt on Windows. The Windows downloader uses WinHTTP.
 
-Install an extracted desktop package via **Hub → Plugins** or **Build Game → Zephyra Hub / Plugins**. Select the directory containing player.manifest. The headless equivalent is `zephyra_editor --install-player windows /path/to/sdk/windows` or the corresponding Linux target. Reinstallation preserves the previous folder under sdk, and the Plugins panel can restore a compatible backup.
+Choose **Engines & Plugins** in Hub, select the matching plugin and click **Install plugins for selected engine**. The headless equivalent is `zephyra_editor --install-player windows /path/to/sdk/windows` or the corresponding Linux target. Reinstallation preserves the previous folder under sdk for desktop players.
 
 ## Console and Scene inspection
 
@@ -92,6 +92,18 @@ cmake -DBUILD_linux="$PWD/build" -DBUILD_windows="$PWD/build/win4" \
 Open the resulting index in Hub. Use trusted catalogs only. The local package test accepts the index as an argument, installs into a temporary directory, then exports the demo for each installed target. Keep the package ZIP files beside the index.
 
 For Linux-host AOT, run `cmake/AotKit.cmake` with absolute `SDK` (a fresh target package directory containing player.manifest), `BUILD` (matching target build) and `PREFIX` (toolchain root). The supported layouts are `TARGET_OS=windows` with Ubuntu MinGW GCC 13-posix under the extracted usr directory, and `TARGET_OS=switch` with devkitA64 GCC 15.2.0 under DEVKITPRO. Pass the resulting Windows package directory as `KIT_windows` or the Switch package directory as `SWITCH_linux` during local catalog assembly. The editor validates the installed compiler, linker, headers and libraries before `--build PROJECT --release --target windows --aot` or `--target switch --aot`. These kits are for local verification. Compiler and system library redistribution review is pending.
+
+### Windows-host Switch packaging
+
+Use MinGW GCC and a local checkout of [switch-tools](https://github.com/switchbrew/switch-tools) at `22756068dd0ed6ff9734c59cb4f99ebd3f62555b`. The build uses the same ARM64 Release player as the Linux plugin. It builds native Windows tools for metadata and RomFS packaging.
+
+```sh
+cmake -DSOURCE="$PWD/build/nx-win-src" -DDEST="$PWD/build/nx-win" \
+  -DPLAYER="$PWD/build/nx/zephyra_nx.elf" -P cmake/WindowsSwitchKit.cmake
+```
+
+Pass `-DSWITCH_windows="$PWD/build/nx-win/sdk/switch"` and `-DHUB_windows="/absolute/path/to/installed/windows-hub"` to LocalCatalog. Build the demo with the Windows editor using `--build demo --release --target switch`. Repeat after changing the packing mode. On the host run `build/check_nro demo/Build/ZephyraDemo.nro demo/Build/generated/romfs` to compare embedded content against the exported settings and data. Omit the second argument only for the CMake fixture. The editor writes normalized project settings. Windows-host compilation of user graphs into the Switch player still needs a separate compiler kit.
+
 
 ## Switch 1 hardware checklist
 

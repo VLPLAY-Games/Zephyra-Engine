@@ -99,3 +99,12 @@ endif()
 # Refresh the staged window icon when only artwork changed.
 set_property(TARGET zephyra_editor APPEND PROPERTY LINK_DEPENDS
   "${CMAKE_CURRENT_SOURCE_DIR}/assets/icons/zephyra-128.png")
+
+add_executable(store_install_test ../tests/store_install.cpp src/starter.cpp)
+target_include_directories(store_install_test PRIVATE src)
+target_link_libraries(store_install_test PRIVATE zephyra)
+if(WIN32)
+  target_link_libraries(store_install_test PRIVATE bcrypt winhttp)
+else()
+  target_link_libraries(store_install_test PRIVATE CURL::libcurl)
+endif()
