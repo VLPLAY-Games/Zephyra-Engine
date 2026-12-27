@@ -332,12 +332,12 @@ void panel_graph(bool embedded) {
     if (ImGui::Button(ed_text("Compile"))) compile_preview(g);
     ImGui::EndDisabled();
     ImGui::SameLine();
-    if (ImGui::Button("View C Code")) {
+    if (ImGui::Button(ed_text("View C Code"))) {
         if (ed.play == PlayState::Edit) compile_preview(g);
         g_show_code = true;
     }
     ImGui::SameLine();
-    if (ImGui::Button("Add Node")) { g_ctx_canvas_pos = ImVec2(100 - g_pan.x, 100 - g_pan.y); g_open_ctx = true; g_pending.active = false; }
+    if (ImGui::Button(ed_text("Add Node"))) { g_ctx_canvas_pos = ImVec2(100 - g_pan.x, 100 - g_pan.y); g_open_ctx = true; g_pending.active = false; }
     ImGui::Separator();
 
     if (!ui->stale && z_time_now() >= ui->check_after) {
@@ -348,7 +348,7 @@ void panel_graph(bool embedded) {
             if (std::filesystem::last_write_time(dep.first, ec) != dep.second || ec) ui->stale = true;
         }
     }
-    if (ui->stale) ImGui::TextDisabled("Compile to validate current graph");
+    if (ui->stale) ImGui::TextDisabled("%s", ed_text("Compile to validate current graph"));
     else if (!ui->issue.empty()) {
         ImGui::TextColored(ImVec4(1,.4f,.4f,1), "%s", ui->issue.c_str());
         if (auto *n = z_graph_find_node(&g, ui->problem)) {

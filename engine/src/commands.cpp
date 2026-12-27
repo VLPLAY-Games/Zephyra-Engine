@@ -56,7 +56,12 @@ bool z_command_execute(ZCommandContext *c, const char *line, char *out, size_t c
             result << v.name << " : " << v.help << '\n';
     } else if (cmd == "stats") {
         auto m = z_memory_snapshot();
-        auto r = z_render3d_stats();
+
+#ifndef ZEPHYRA_NO_3D_RENDERER
+    auto r = z_render3d_stats();
+#else
+    ZRender3DStats r{};
+#endif
         result << "Entities " << (c->scene ? c->scene->count : 0) << "; mesh draws " << r.mesh_draw_calls
                << "; live CPU bytes " << m.live_bytes;
     } else if (cmd == "entities") {

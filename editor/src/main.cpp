@@ -101,8 +101,10 @@ int main(int argc, char **argv) {
     if (argc > 1 && argv[1][0] != '-') {
         fs::create_directories(argv[1], ec);
         project_read(argv[1], proj);
-    } else if (!run_hub(ed.exe_dir, proj)) {
-        return 0;   // launcher closed without choosing a project
+    } else {
+        editor_preferences_load();
+        if (!run_hub(ed.exe_dir, proj))
+            return 0;   // launcher closed without choosing a project
     }
     fs::current_path(proj.path, ec);
     if (ec) { fprintf(stderr, "Cannot open project '%s': %s\n", proj.path.c_str(), ec.message().c_str()); return 1; }

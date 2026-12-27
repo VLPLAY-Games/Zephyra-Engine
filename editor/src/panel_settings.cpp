@@ -48,63 +48,63 @@ void panel_settings() {
     if (ImGui::Button("Revert")) ed_load_settings();
     ImGui::Separator();
 
-    if(section("Render Pipeline (SRP)")&&begin_table("##renderpipeline")) {
+    if(section(ed_text("Render Pipeline (SRP)"))&&begin_table("##renderpipeline")) {
         static char path[256]="Assets/RenderPipeline.zpipeline";
         static std::string loaded_path; static ZRenderPipelineSettings asset_policy; static std::string result;
         if(loaded_path!=ed.scene.render_pipeline) { loaded_path=ed.scene.render_pipeline; asset_policy=ed.scene.render_settings; if(!loaded_path.empty()) { z_render_pipeline_load(&asset_policy,loaded_path.c_str()); snprintf(path,256,"%s",loaded_path.c_str()); } }
         ZRenderPipelineSettings &p=ed.scene.render_pipeline[0]?asset_policy:ed.scene.render_settings;
-        row("Pipeline Asset"); ImGui::InputText("##pipelinepath",path,256);
+        row(ed_text("Pipeline Asset")); ImGui::InputText("##pipelinepath",path,256);
         if(ImGui::Button("Use Asset")) { ZRenderPipelineSettings fresh; if(z_render_pipeline_load(&fresh,path)) { asset_policy=fresh; snprintf(ed.scene.render_pipeline,256,"%s",path); loaded_path=path; ed_mark_edited(); result.clear(); } else result="Cannot load pipeline asset."; }
         ImGui::SameLine(); if(ImGui::Button("Use Scene Policy")) { ed.scene.render_settings=p; ed.scene.render_pipeline[0]=0; loaded_path.clear(); ed_mark_edited(); }
         bool edited=false;
-        row("Shadows"); edited|=ImGui::Checkbox("##pipeshadows",&p.shadows);
-        row("Depth Prepass"); edited|=ImGui::Checkbox("##pipedepth",&p.depth_prepass);
+        row(ed_text("Shadows")); edited|=ImGui::Checkbox("##pipeshadows",&p.shadows);
+        row(ed_text("Depth Prepass")); edited|=ImGui::Checkbox("##pipedepth",&p.depth_prepass);
         row("SSAO"); edited|=ImGui::Checkbox("##pipeao",&p.ssao);
-        row("Sky"); edited|=ImGui::Checkbox("##pipesky",&p.sky);
-        row("Transparent / Particles"); edited|=ImGui::Checkbox("##pipetrans",&p.transparent);
-        row("Bloom"); edited|=ImGui::Checkbox("##pipebloom",&p.bloom);
-        row("GPU Instancing"); edited|=ImGui::Checkbox("##pipeinstances",&p.instancing);
-        row("Static Batching"); edited|=ImGui::Checkbox("##pipebatches",&p.static_batching);
-        row("Batch Limit"); edited|=ImGui::SliderInt("##pipelimit",&p.batch_limit,2,4096);
-        row("Tone Mapping"); const char *curves[]={"ACES","Reinhard","Linear"}; int tone=p.tone_mapping;
+        row(ed_text("Sky")); edited|=ImGui::Checkbox("##pipesky",&p.sky);
+        row(ed_text("Transparent / Particles")); edited|=ImGui::Checkbox("##pipetrans",&p.transparent);
+        row(ed_text("Bloom")); edited|=ImGui::Checkbox("##pipebloom",&p.bloom);
+        row(ed_text("GPU Instancing")); edited|=ImGui::Checkbox("##pipeinstances",&p.instancing);
+        row(ed_text("Static Batching")); edited|=ImGui::Checkbox("##pipebatches",&p.static_batching);
+        row(ed_text("Batch Limit")); edited|=ImGui::SliderInt("##pipelimit",&p.batch_limit,2,4096);
+        row(ed_text("Tone Mapping")); const char *curves[]={"ACES","Reinhard","Linear"}; int tone=p.tone_mapping;
         if(ImGui::Combo("##pipetone",&tone,curves,3)) { p.tone_mapping=(ZToneMapping)tone; edited=true; }
-        row("Exposure Multiplier"); edited|=ImGui::DragFloat("##pipeexposure",&p.exposure,0.02f,0.001f,1000);
+        row(ed_text("Exposure Multiplier")); edited|=ImGui::DragFloat("##pipeexposure",&p.exposure,0.02f,0.001f,1000);
         ZPost3D &fx=p.post;
-        row("Anti-aliasing"); const char *aa_names[]={"None","FXAA","TAA","MSAA"}; int aa=fx.aa;
+        row(ed_text("Anti-aliasing")); const char *aa_names[]={"None","FXAA","TAA","MSAA"}; int aa=fx.aa;
         if(ImGui::Combo("##postaa",&aa,aa_names,4)) {fx.aa=(ZAntiAliasing)aa;edited=true;}
-        if(fx.aa==Z_AA_MSAA) { row("MSAA Samples"); const char *names[]={"2x","4x","8x"}; int n=fx.msaa_samples==8?2:fx.msaa_samples==2?0:1; if(ImGui::Combo("##postsamples",&n,names,3)) {fx.msaa_samples=2<<n;edited=true;} }
-        if(fx.aa==Z_AA_TAA) {row("TAA History Weight");edited|=ImGui::SliderFloat("##posttaa",&fx.taa_weight,0,.98f);}
-        row("Motion Blur");edited|=ImGui::Checkbox("##postmotion",&fx.motion_blur);
+        if(fx.aa==Z_AA_MSAA) { row(ed_text("MSAA Samples")); const char *names[]={"2x","4x","8x"}; int n=fx.msaa_samples==8?2:fx.msaa_samples==2?0:1; if(ImGui::Combo("##postsamples",&n,names,3)) {fx.msaa_samples=2<<n;edited=true;} }
+        if(fx.aa==Z_AA_TAA) {row(ed_text("TAA History Weight"));edited|=ImGui::SliderFloat("##posttaa",&fx.taa_weight,0,.98f);}
+        row(ed_text("Motion Blur"));edited|=ImGui::Checkbox("##postmotion",&fx.motion_blur);
         if(fx.motion_blur) {
-            row("Shutter (frame fraction)");edited|=ImGui::SliderFloat("##postshutter",&fx.shutter,0,2);
-            row("Maximum Blur (px)");edited|=ImGui::SliderFloat("##postmaxblur",&fx.max_blur_pixels,0,128);
+            row(ed_text("Shutter (frame fraction)"));edited|=ImGui::SliderFloat("##postshutter",&fx.shutter,0,2);
+            row(ed_text("Maximum Blur (px)"));edited|=ImGui::SliderFloat("##postmaxblur",&fx.max_blur_pixels,0,128);
         }
-        row("Depth of Field");edited|=ImGui::Checkbox("##postdof",&fx.dof);
+        row(ed_text("Depth of Field"));edited|=ImGui::Checkbox("##postdof",&fx.dof);
         if(fx.dof) {
-            row("Focus Distance");edited|=ImGui::DragFloat("##postfocus",&fx.focus_distance,.1f,0,100000);
-            row("Focus Range");edited|=ImGui::DragFloat("##postrange",&fx.focus_range,.1f,0,100000);
-            row("Aperture Radius (px)");edited|=ImGui::SliderFloat("##postaperture",&fx.aperture,0,32);
+            row(ed_text("Focus Distance"));edited|=ImGui::DragFloat("##postfocus",&fx.focus_distance,.1f,0,100000);
+            row(ed_text("Focus Range"));edited|=ImGui::DragFloat("##postrange",&fx.focus_range,.1f,0,100000);
+            row(ed_text("Aperture Radius (px)"));edited|=ImGui::SliderFloat("##postaperture",&fx.aperture,0,32);
         }
-        row("Screen Space Reflections");edited|=ImGui::Checkbox("##postssr",&fx.ssr);
+        row(ed_text("Screen Space Reflections"));edited|=ImGui::Checkbox("##postssr",&fx.ssr);
         if(fx.ssr) {
-            row("SSR Strength");edited|=ImGui::SliderFloat("##postssrk",&fx.ssr_strength,0,1);
-            row("SSR Trace Distance");edited|=ImGui::DragFloat("##postssrd",&fx.ssr_distance,.1f,0,1000);
-            row("SSR Thickness");edited|=ImGui::DragFloat("##postssrt",&fx.ssr_thickness,.01f,0,10);
+            row(ed_text("SSR Strength"));edited|=ImGui::SliderFloat("##postssrk",&fx.ssr_strength,0,1);
+            row(ed_text("SSR Trace Distance"));edited|=ImGui::DragFloat("##postssrd",&fx.ssr_distance,.1f,0,1000);
+            row(ed_text("SSR Thickness"));edited|=ImGui::DragFloat("##postssrt",&fx.ssr_thickness,.01f,0,10);
         }
-        row("Volumetric Fog");edited|=ImGui::Checkbox("##postfog",&fx.fog);
+        row(ed_text("Volumetric Fog"));edited|=ImGui::Checkbox("##postfog",&fx.fog);
         if(fx.fog) {
-            row("Fog Color");edited|=ImGui::ColorEdit3("##postfogcolor",fx.fog_color,ImGuiColorEditFlags_Float|ImGuiColorEditFlags_HDR);
-            row("Fog Density");edited|=ImGui::DragFloat("##postdensity",&fx.fog_density,.001f,0,10,"%.4f");
-            row("Fog Base Height");edited|=ImGui::DragFloat("##postheight",&fx.fog_height,.1f,-100000,100000);
-            row("Fog Height Falloff");edited|=ImGui::DragFloat("##postfalloff",&fx.fog_falloff,.01f,0,10);
-            row("Fog Distance");edited|=ImGui::DragFloat("##postfogdist",&fx.fog_distance,1,0,100000);
-            row("Fog Anisotropy");edited|=ImGui::SliderFloat("##postphase",&fx.fog_anisotropy,-.9f,.9f);
+            row(ed_text("Fog Color"));edited|=ImGui::ColorEdit3("##postfogcolor",fx.fog_color,ImGuiColorEditFlags_Float|ImGuiColorEditFlags_HDR);
+            row(ed_text("Fog Density"));edited|=ImGui::DragFloat("##postdensity",&fx.fog_density,.001f,0,10,"%.4f");
+            row(ed_text("Fog Base Height"));edited|=ImGui::DragFloat("##postheight",&fx.fog_height,.1f,-100000,100000);
+            row(ed_text("Fog Height Falloff"));edited|=ImGui::DragFloat("##postfalloff",&fx.fog_falloff,.01f,0,10);
+            row(ed_text("Fog Distance"));edited|=ImGui::DragFloat("##postfogdist",&fx.fog_distance,1,0,100000);
+            row(ed_text("Fog Anisotropy"));edited|=ImGui::SliderFloat("##postphase",&fx.fog_anisotropy,-.9f,.9f);
         }
-        row("Color LUT (.cube)");edited|=ImGui::InputText("##postlut",fx.lut,sizeof fx.lut);
-        row("LUT Strength");edited|=ImGui::SliderFloat("##postlutstrength",&fx.lut_strength,0,1);
-        row("Postprocessing Cache");if(ImGui::Button("Reload LUT / Reset History")) z_render3d_reload_postfx();
+        row(ed_text("Color LUT (.cube)"));edited|=ImGui::InputText("##postlut",fx.lut,sizeof fx.lut);
+        row(ed_text("LUT Strength"));edited|=ImGui::SliderFloat("##postlutstrength",&fx.lut_strength,0,1);
+        row(ed_text("Postprocessing Cache"));if(ImGui::Button("Reload LUT / Reset History")) z_render3d_reload_postfx();
         if(edited&&!ed.scene.render_pipeline[0]) ed_mark_edited();
-        row("Save Pipeline");
+        row(ed_text("Save Pipeline"));
         if(ImGui::Button("Save Policy to Asset")) {
             std::error_code error; auto parent=std::filesystem::path(path).parent_path(); if(!parent.empty()) std::filesystem::create_directories(parent,error);
             if(!error&&z_render_pipeline_save(&p,path)) { snprintf(ed.scene.render_pipeline,256,"%s",path); asset_policy=p; loaded_path=path; ed_mark_edited(); result="Pipeline saved."; } else result="Cannot save pipeline.";
@@ -116,9 +116,9 @@ void panel_settings() {
         auto stats=z_render3d_stats(); ImGui::TextDisabled("Mesh draws %d; instanced draws %d (%d instances); static batches %d (%d meshes)",stats.mesh_draw_calls,stats.instance_draw_calls,stats.instances,stats.batch_draw_calls,stats.batched_meshes);
     }
 
-    if (section("Scene Lighting 3D") && begin_table("##lighting3d")) {
+    if (section(ed_text("Scene Lighting 3D")) && begin_table("##lighting3d")) {
         ZLighting3D &l = ed.scene.lighting3d;
-        row("HDR Environment");
+        row(ed_text("HDR Environment"));
         if (ImGui::InputText("##lenv", l.environment, sizeof l.environment)) ed_mark_edited();
         if (ImGui::BeginDragDropTarget()) {
             if (const ImGuiPayload *pl = ImGui::AcceptDragDropPayload("ASSET_PATH")) {
@@ -126,21 +126,21 @@ void panel_settings() {
             }
             ImGui::EndDragDropTarget();
         }
-        row("Environment Intensity"); if (ImGui::DragFloat("##leint", &l.environment_intensity, 0.02f, 0, 100)) ed_mark_edited();
-        row("Environment Rotation"); if (ImGui::DragFloat("##lerot", &l.environment_rotation, 0.5f, -360, 360)) ed_mark_edited();
-        row("Environment Sky"); if (ImGui::Checkbox("##lesky", &l.environment_sky)) ed_mark_edited();
-        row("Shadow Resolution");
+        row(ed_text("Environment Intensity")); if (ImGui::DragFloat("##leint", &l.environment_intensity, 0.02f, 0, 100)) ed_mark_edited();
+        row(ed_text("Environment Rotation")); if (ImGui::DragFloat("##lerot", &l.environment_rotation, 0.5f, -360, 360)) ed_mark_edited();
+        row(ed_text("Environment Sky")); if (ImGui::Checkbox("##lesky", &l.environment_sky)) ed_mark_edited();
+        row(ed_text("Shadow Resolution"));
         const char *sizes[] = {"256", "512", "1024", "2048"}; int resolution = l.shadow_resolution >= 2048 ? 3 : l.shadow_resolution >= 1024 ? 2 : l.shadow_resolution >= 512 ? 1 : 0;
         if (ImGui::Combo("##lsres", &resolution, sizes, 4)) { l.shadow_resolution = 256 << resolution; ed_mark_edited(); }
-        row("Shadow Distance"); if (ImGui::DragFloat("##lsdist", &l.shadow_distance, 0.5f, 1, 2000)) ed_mark_edited();
-        row("Cascade Split Lambda"); if (ImGui::SliderFloat("##lscsm", &l.cascade_lambda, 0, 1)) ed_mark_edited();
-        row("Shadow Bias"); if (ImGui::DragFloat("##lsbias", &l.shadow_bias, 0.00005f, 0, 0.02f, "%.5f")) ed_mark_edited();
-        row("Slope Bias"); if (ImGui::DragFloat("##lsnbias", &l.shadow_normal_bias, 0.0001f, 0, 0.05f, "%.5f")) ed_mark_edited();
+        row(ed_text("Shadow Distance")); if (ImGui::DragFloat("##lsdist", &l.shadow_distance, 0.5f, 1, 2000)) ed_mark_edited();
+        row(ed_text("Cascade Split Lambda")); if (ImGui::SliderFloat("##lscsm", &l.cascade_lambda, 0, 1)) ed_mark_edited();
+        row(ed_text("Shadow Bias")); if (ImGui::DragFloat("##lsbias", &l.shadow_bias, 0.00005f, 0, 0.02f, "%.5f")) ed_mark_edited();
+        row(ed_text("Slope Bias")); if (ImGui::DragFloat("##lsnbias", &l.shadow_normal_bias, 0.0001f, 0, 0.05f, "%.5f")) ed_mark_edited();
         row("SSAO"); if (ImGui::Checkbox("##lao", &l.ssao)) ed_mark_edited();
-        row("SSAO Radius"); if (ImGui::DragFloat("##laor", &l.ssao_radius, 0.02f, 0.01f, 10)) ed_mark_edited();
-        row("SSAO Bias"); if (ImGui::DragFloat("##laob", &l.ssao_bias, 0.001f, 0, 0.5f)) ed_mark_edited();
-        row("SSAO Strength"); if (ImGui::SliderFloat("##laos", &l.ssao_strength, 0, 3)) ed_mark_edited();
-        row("Light Probes");
+        row(ed_text("SSAO Radius")); if (ImGui::DragFloat("##laor", &l.ssao_radius, 0.02f, 0.01f, 10)) ed_mark_edited();
+        row(ed_text("SSAO Bias")); if (ImGui::DragFloat("##laob", &l.ssao_bias, 0.001f, 0, 0.5f)) ed_mark_edited();
+        row(ed_text("SSAO Strength")); if (ImGui::SliderFloat("##laos", &l.ssao_strength, 0, 3)) ed_mark_edited();
+        row(ed_text("Light Probes"));
         static int samples = 128; static std::string result;
         ImGui::InputInt("Bake Samples", &samples); samples = std::clamp(samples, 16, 4096);
         if (ImGui::Button("Bake All Probes")) {
@@ -148,7 +148,7 @@ void panel_settings() {
             if (z_lighting_bake_probes(&ed.scene, &options)) { result = "Probes baked. Save the scene to keep them."; ed_mark_edited(); z_render3d_invalidate_lighting(); }
             else result = "Bake failed. Check the environment path and engine log.";
         }
-        row("Asset Cache"); if (ImGui::Button("Reload Environment / Lightmaps")) z_render3d_invalidate_lighting();
+        row(ed_text("Asset Cache")); if (ImGui::Button("Reload Environment / Lightmaps")) z_render3d_invalidate_lighting();
         ImGui::EndTable();
         ImGui::TextDisabled("Lighting settings and probes are saved with the scene.");
         if (!result.empty()) ImGui::TextWrapped("%s", result.c_str());
@@ -158,14 +158,14 @@ void panel_settings() {
             ImGui::TextWrapped("Capacity exceeded: %d shadow lights, %d probes, %d lightmaps omitted.", stats.dropped_shadow_lights, stats.dropped_probes, stats.dropped_lightmaps);
     }
 
-    if (section("General") && begin_table("##general")) {
-        row("Product Name");
+    if (section(ed_text("General")) && begin_table("##general")) {
+        row(ed_text("Product Name"));
         if (ImGui::InputText("##prod", st.product, sizeof st.product)) changed();
-        row("Company");
+        row(ed_text("Company"));
         if (ImGui::InputText("##comp", st.company, sizeof st.company)) changed();
-        row("Version");
+        row(ed_text("Version"));
         if (ImGui::InputText("##ver", st.version, sizeof st.version)) changed();
-        row("Window Icon");
+        row(ed_text("Window Icon"));
         {
             ed_rescan_assets(false);
             const ZTexture *icon = z_texture_cache_get(st.icon);
@@ -185,7 +185,7 @@ void panel_settings() {
                 ImGui::EndPopup();
             }
         }
-        row("Start Scene");
+        row(ed_text("Start Scene"));
         if (ImGui::BeginCombo("##start", st.start_scene[0] ? st.start_scene : "(none)")) {
             for (auto &sc : ed.scene_assets) if (ImGui::Selectable(sc.c_str(), sc == st.start_scene)) { snprintf(st.start_scene, sizeof st.start_scene, "%s", sc.c_str()); changed(); }
             ImGui::EndCombo();
@@ -193,13 +193,13 @@ void panel_settings() {
         ImGui::EndTable();
     }
 
-    if (section("Display") && begin_table("##display")) {
-        row("Window Size");
+    if (section(ed_text("Display")) && begin_table("##display")) {
+        row(ed_text("Window Size"));
         {
             int wh[2] = {st.width, st.height};
             if (ImGui::DragInt2("##size", wh, 4, 160, 7680, "%d px")) { st.width = std::max(160, wh[0]); st.height = std::max(120, wh[1]); changed(); }
         }
-        row("Presets");
+        row(ed_text("Presets"));
         {
             static const struct { const char *label; int w, h; } presets[] = {{"720p", 1280, 720}, {"1080p", 1920, 1080}, {"4:3", 1024, 768}, {"Small", 800, 600}};
             for (auto &p : presets) {
@@ -208,23 +208,23 @@ void panel_settings() {
             }
             ImGui::NewLine();
         }
-        row("Fullscreen");
+        row(ed_text("Fullscreen"));
         if (ImGui::Checkbox("##fs", &st.fullscreen)) changed();
-        row("Resizable");
+        row(ed_text("Resizable"));
         if (ImGui::Checkbox("##rs", &st.resizable)) changed();
-        row("VSync");
+        row(ed_text("VSync"));
         if (ImGui::Checkbox("##vs", &st.vsync)) changed();
-        row("FPS Cap (0 = off)");
+        row(ed_text("FPS Cap (0 = off)"));
         if (ImGui::DragInt("##fps", &st.fps_cap, 1, 0, 1000)) { st.fps_cap = std::max(0, st.fps_cap); changed(); }
         ImGui::EndTable();
     }
 
-    if (section("Physics") && begin_table("##physics")) {
-        row("Gravity");
+    if (section(ed_text("Physics")) && begin_table("##physics")) {
+        row(ed_text("Gravity"));
         if (ImGui::DragFloat2("##grav", &st.gravity.x, 0.05f, -100, 100, "%.2f")) changed();
-        row("Solver Iterations");
+        row(ed_text("Solver Iterations"));
         if (ImGui::DragInt("##it", &st.physics_iterations, 0.2f, 1, 64)) changed();
-        row("Simulation Rate");
+        row(ed_text("Simulation Rate"));
         {
             float hz = 1.0f / std::max(0.001f, st.physics_step);
             if (ImGui::DragFloat("##hz", &hz, 1.0f, 10, 480, "%.0f Hz")) { st.physics_step = 1.0f / std::max(10.0f, hz); changed(); }
@@ -233,10 +233,10 @@ void panel_settings() {
         ImGui::TextDisabled("Applied in Play mode and in built games.");
     }
 
-    if (section("Saves") && begin_table("##saves")) {
-        row("Default Slot");
+    if (section(ed_text("Saves")) && begin_table("##saves")) {
+        row(ed_text("Default Slot"));
         if (ImGui::DragInt("##slot", &st.default_slot, 0.1f, 1, 99)) { st.default_slot = std::max(1, st.default_slot); changed(); }
-        row("Save On Quit");
+        row(ed_text("Save On Quit"));
         if (ImGui::Checkbox("##aq", &st.autosave_on_quit)) changed();
         ImGui::EndTable();
         char dir[512] = "";
@@ -285,14 +285,14 @@ void panel_settings() {
         ImGui::EndTable();
     }
     if (section(ed_text("Localization")) && begin_table("##loc")) {
-        row("String Table (.zloc)");
+        row(ed_text("String Table (.zloc)"));
         if (ImGui::InputText("##loc", st.localization, sizeof st.localization)) changed();
-        row("Start Language");
+        row(ed_text("Start Language"));
         if (ImGui::InputText("##lang", st.language, sizeof st.language)) changed();
         ImGui::EndTable();
         ImGui::TextDisabled("UI text starting with # is a key: #menu.start. Graphs switch language with Set Language.");
     }
-    if (section("Input Actions")) {
+    if (section(ed_text("Input Actions"))) {
         static int listen = -1;
         const ZInput *in = ed.window ? z_window_input(ed.window) : nullptr;
         ZInputMap &m = ed.actions;

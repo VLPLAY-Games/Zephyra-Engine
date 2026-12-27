@@ -132,14 +132,36 @@ static void set_linear(ZRenderTarget *rt) {
 
 static void fullscreen(void) { glBindVertexArray(P.vao); glDrawArrays(GL_TRIANGLES, 0, 3); }
 
+static void draw_camera_scene(const ZScene *s, const ZEntityData *cd, ZEntity cam, int w, int h) {
+#ifndef ZEPHYRA_NO_3D_RENDERER
+    if (cd && cd->camera.perspective) { z_scene_render_3d(s, cam, w, h); return; }
+#endif
+#ifndef ZEPHYRA_NO_2D_RENDERER
+    if (cd) z_renderer_clear(cd->camera.clear_color);
+    ZMat4 vp = z_camera_view_proj(s, cam, h > 0 ? (float)w / (float)h : 1.0f);
+    z_scene_render_lit(s, vp, w, h);
+#endif
+}
+
 void z_scene_render_final(const ZScene *s, ZEntity cam, int w, int h) {
     const ZEntityData *cd = z_entity_get_const(s, cam);
-    ZMat4 vp = z_camera_view_proj(s, cam, h > 0 ? (float)w / (float)h : 1.0f);
     bool three_d = cd && cd->camera.perspective;
+#if defined(ZEPHYRA_NO_3D_RENDERER) || defined(ZEPHYRA_NO_2D_RENDERER)
+#ifdef ZEPHYRA_NO_3D_RENDERER
+    bool unavailable = three_d;
+#else
+    bool unavailable = !three_d;
+#endif
+    if (unavailable) {
+        static bool reported;
+        if (!reported) Z_ERROR("Camera requires an excluded renderer. Rebuild with the Mixed profile.");
+        reported = true;
+        z_renderer_clear((ZColor){0,0,0,1});
+        return;
+    }
+#endif
     if (!cd || !cd->camera.fx.enabled || w < 2 || h < 2) {
-        if (three_d) { z_scene_render_3d(s, cam, w, h); return; }
-        if (cd) z_renderer_clear(cd->camera.clear_color);
-        z_scene_render_lit(s, vp, w, h);
+        draw_camera_scene(s, cd, cam, w, h);
         return;
     }
     const ZPostFX *fx = &cd->camera.fx;
@@ -151,11 +173,7 @@ void z_scene_render_final(const ZScene *s, ZEntity cam, int w, int h) {
     z_rt_set_depth(&P.scene, three_d);
     z_rt_resize(&P.scene, w, h);                 /* 1. the scene, lit, into our own target */
     z_rt_bind(&P.scene, w, h);
-    if (three_d) z_scene_render_3d(s, cam, w, h);
-    else {
-        z_renderer_clear(cd->camera.clear_color);
-        z_scene_render_lit(s, vp, w, h);
-    }
+    draw_camera_scene(s, cd, cam, w, h);
 
     bool bloom = !three_d && fx->bloom && fx->bloom_intensity > 0; /* 3D bloom runs in linear HDR before tone mapping. */
     glDisable(GL_BLEND);

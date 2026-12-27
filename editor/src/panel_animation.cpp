@@ -60,7 +60,7 @@ void panel_animation() {
     ImGui::TextDisabled("PLAYBACK");
     ImGui::SetNextItemWidth(-FLT_MIN);
     if (ImGui::DragFloat("##fps", &c.fps, 0.1f, 0.1f, 120, "%.1f frames/sec")) dirty();
-    if (ImGui::Checkbox("Loop", &c.loop)) dirty();
+    if (ImGui::Checkbox(ed_text("Loop"), &c.loop)) dirty();
     ImGui::Spacing();
     ImGui::TextDisabled("SEQUENCE (%d frames)", z_anim_clip_length(&c));
     if (c.frame_count == 0) ImGui::TextWrapped("All cells, left to right. Click cells in the sheet to build a custom order.");

@@ -246,7 +246,7 @@ void folder_browser(Hub &h) {
         ImGui::PopID();
     }
     ImGui::EndChild();
-    if (ImGui::Button("Select this folder")) {
+    if (ImGui::Button(ed_text("Select this folder"))) {
         char *dst = h.browse_for_new ? h.new_dir : h.open_path;
         snprintf(dst, 512, "%s", h.browse_dir.c_str());
         ImGui::CloseCurrentPopup();
@@ -278,7 +278,7 @@ void draw_hub(Hub &h) {
     ImGui::SetCursorPosX(24);
     ImGui::TextDisabled("Engine  v%s", ZEPHYRA_VERSION_STRING);
     ImGui::SetCursorPosY(110);
-    const char *tabs[] = {"Projects", "New Project"};
+    const char *tabs[] = {ed_text("Projects"), ed_text("New Project")};
     for (int i = 0; i < IM_ARRAYSIZE(tabs); i++) {
         ImGui::SetCursorPosX(12);
         ImGui::PushStyleColor(ImGuiCol_Button, h.tab == i ? ImVec4(0.17f, 0.30f, 0.52f, 1) : ImVec4(0, 0, 0, 0));
@@ -301,13 +301,13 @@ void draw_hub(Hub &h) {
         ImGui::PopFont();
         ImGui::Spacing();
         ImGui::SetNextItemWidth(w - 190);
-        ImGui::InputTextWithHint("##open", "Path to an existing project folder...", h.open_path, sizeof h.open_path);
+        ImGui::InputTextWithHint("##open", ed_text("Path to an existing project folder..."), h.open_path, sizeof h.open_path);
         ImGui::SameLine();
-        if (ImGui::Button("Browse...")) { h.browse_open = true; h.browse_for_new = false; h.browse_dir = h.open_path[0] && fs::exists(h.open_path) ? h.open_path : default_projects_dir(); if (!fs::exists(h.browse_dir)) h.browse_dir = fs::path(h.browse_dir).parent_path().generic_string(); }
+        if (ImGui::Button(ed_text("Browse..."))) { h.browse_open = true; h.browse_for_new = false; h.browse_dir = h.open_path[0] && fs::exists(h.open_path) ? h.open_path : default_projects_dir(); if (!fs::exists(h.browse_dir)) h.browse_dir = fs::path(h.browse_dir).parent_path().generic_string(); }
         ImGui::SameLine();
         if (ImGui::Button(ed_text("Open"), ImVec2(70, 0)) && h.open_path[0]) open_project(h, h.open_path);
         ImGui::Spacing();
-        ImGui::TextDisabled("RECENT");
+        ImGui::TextDisabled("%s", ed_text("RECENT"));
         ImGui::BeginChild("##recent", ImVec2(w, ImGui::GetContentRegionAvail().y - 40), ImGuiChildFlags_Borders);
         if (h.recent.empty()) {
             ImGui::Spacing();
@@ -321,7 +321,7 @@ void draw_hub(Hub &h) {
             if (hit && ImGui::IsMouseDoubleClicked(0)) open_project(h, r.path);
             if (ImGui::BeginPopupContextItem("##ctx")) {
                 if (ImGui::MenuItem(ed_text("Open"))) open_project(h, r.path);
-                if (ImGui::MenuItem("Remove from list")) remove = r.path;
+                if (ImGui::MenuItem(ed_text("Remove from list"))) remove = r.path;
                 ImGui::EndPopup();
             }
             ImDrawList *dl = ImGui::GetWindowDrawList();
@@ -337,10 +337,10 @@ void draw_hub(Hub &h) {
         ImGui::EndChild();
     } else {
         ImGui::PushFont(nullptr, 1.3 * 15.0f);
-        ImGui::TextUnformatted("New Project");
+        ImGui::TextUnformatted(ed_text("New Project"));
         ImGui::PopFont();
         ImGui::Spacing();
-        ImGui::TextDisabled("TEMPLATE");
+        ImGui::TextDisabled("%s", ed_text("TEMPLATE"));
         struct T { const char *id, *title, *desc; } tmpls[] = {{"empty", "2D Empty", "A scene with just a camera."},
                                                                 {"sandbox", "2D Physics Sandbox", "Player, crates, ground, walls and a\nvisual script - ready to press Play."},
                                                                 {"3d", "3D Scene", "Ground, PBR objects, sun with shadows,\na spot light and a perspective camera."},
@@ -351,24 +351,24 @@ void draw_hub(Hub &h) {
             if (ImGui::Selectable("##t", h.tmpl == i, 0, sz)) h.tmpl = i;
             ImDrawList *dl = ImGui::GetWindowDrawList();
             dl->AddRect(p, ImVec2(p.x + sz.x, p.y + sz.y), h.tmpl == i ? IM_COL32(61, 139, 255, 255) : IM_COL32(60, 62, 68, 255), 6.0f, 2.0f);
-            dl->AddText(ImVec2(p.x + 14, p.y + 12), IM_COL32(235, 236, 240, 255), tmpls[i].title);
-            dl->AddText(ImVec2(p.x + 14, p.y + 36), IM_COL32(130, 134, 142, 255), tmpls[i].desc);
+            dl->AddText(ImVec2(p.x + 14, p.y + 12), IM_COL32(235, 236, 240, 255), ed_text(tmpls[i].title));
+            dl->AddText(ImVec2(p.x + 14, p.y + 36), IM_COL32(130, 134, 142, 255), ed_text(tmpls[i].desc));
             ImGui::PopID();
             if (i % 2 == 0) ImGui::SameLine(0, 12);
         }
         ImGui::Spacing();
-        ImGui::TextDisabled("PROJECT NAME");
+        ImGui::TextDisabled("%s", ed_text("PROJECT NAME"));
         ImGui::SetNextItemWidth(w);
         ImGui::InputText("##name", h.new_name, sizeof h.new_name);
         ImGui::Spacing();
-        ImGui::TextDisabled("LOCATION");
+        ImGui::TextDisabled("%s", ed_text("LOCATION"));
         ImGui::SetNextItemWidth(w - 100);
         ImGui::InputText("##dir", h.new_dir, sizeof h.new_dir);
         ImGui::SameLine();
-        if (ImGui::Button("Browse...##n")) { h.browse_open = true; h.browse_for_new = true; h.browse_dir = fs::exists(h.new_dir) ? h.new_dir : home_dir(); }
+        if (ImGui::Button(ed_text("Browse...##n"))) { h.browse_open = true; h.browse_for_new = true; h.browse_dir = fs::exists(h.new_dir) ? h.new_dir : home_dir(); }
         ImGui::TextDisabled("Project folder: %s/%s", h.new_dir, h.new_name);
         ImGui::Spacing();
-        if (ImGui::Button("Create Project", ImVec2(160, 36))) {
+        if (ImGui::Button(ed_text("Create Project"), ImVec2(160, 36))) {
             std::string err, path;
             std::error_code ec;
             fs::create_directories(h.new_dir, ec);

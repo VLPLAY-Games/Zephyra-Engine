@@ -1,3 +1,4 @@
+#include "renderer_profile.h"
 #include "save_review.h"
 #include "player_plugins.h"
 // "Build Game": compiles every visual script to C, generates a CMake project
@@ -306,6 +307,8 @@ bool build_project(const std::string &start_override, LogFn log, void *user) {
     if (cancelled)
         return false;
     progress = 35;
+    RendererNeeds needs;
+    if (!portable) needs.scan(cooked / "Assets");
     const bool interpreted = portable && !options.aot;
     log(interpreted ? "[2/4] Validating interpreted graphs" : "[2/4] Generating C11 from visual scripts", user);
     std::vector<std::string> idents;
@@ -321,6 +324,10 @@ bool build_project(const std::string &start_override, LogFn log, void *user) {
             return false;
         }
         snprintf(g.path, sizeof g.path, "%s", path.c_str());
+        for (int i = 0; i < g.node_count; ++i) {
+            auto type = g.nodes[i].type;
+            if (type == ZN_LOAD_SCENE || type == ZN_SPAWN_PREFAB) needs.dynamic = true;
+        }
         std::string id = identifier_for(path);
         char issue[512];
         char *code = z_graph_compile(&g, id.c_str(), nullptr, issue, sizeof issue);
@@ -453,6 +460,13 @@ bool build_project(const std::string &start_override, LogFn log, void *user) {
     } else {
         std::string cm = "cmake_minimum_required(VERSION 3.16)\nproject(Game C CXX)\nset(CMAKE_CXX_STANDARD "
                          "17)\nset(CMAKE_C_STANDARD 11)\n";
+        auto profile = needs.profile(options.renderer_mode);
+        if (profile.empty()) {
+            log("Renderer override conflicts with packaged assets. Select Auto or Mixed.", user);
+            return false;
+        }
+        log(("Static renderer profile: " + profile + (needs.dynamic ? " (dynamic load detected)" : "")).c_str(), user);
+        cm += "set(ZEPHYRA_GAME_RENDERERS " + profile + ")\n";
         cm += "add_subdirectory(\"" + src + "/engine\" zephyra_engine)\n";
         cm += "file(GLOB GENERATED generated/*.c)\n";
         cm += "add_executable(game \"" + src + "/runtime/player_main.c\" ${GENERATED})\n";
@@ -463,6 +477,7 @@ bool build_project(const std::string &start_override, LogFn log, void *user) {
         cm += "  target_include_directories(game PRIVATE \"" + src + "/runtime\")\n  target_link_options(game PRIVATE -static)\nendif()\n";
         cm += "set_target_properties(game PROPERTIES OUTPUT_NAME \"" + exe + "\")\n";
         cm += "target_link_libraries(game PRIVATE zephyra)\n";
+        cm += "if(NOT MSVC AND NOT APPLE)\n  target_link_options(game PRIVATE -Wl,-Map=renderer.map)\nendif()\n";
         cm += "target_compile_definitions(game PRIVATE ZG_START_SCENE=\"" + start_scene + "\")\n";
         cm += "set_target_properties(game PROPERTIES RUNTIME_OUTPUT_DIRECTORY \"${CMAKE_CURRENT_SOURCE_DIR}\"\n";
         cm += "  RUNTIME_OUTPUT_DIRECTORY_RELEASE \"${CMAKE_CURRENT_SOURCE_DIR}\" RUNTIME_OUTPUT_DIRECTORY_DEBUG "
@@ -643,7 +658,7 @@ void panel_build() {
     }
     ImGui::BeginDisabled(ed.build_running || asset_import_busy() || content_browser_working());
     int profile = build_options.profile == "Debug";
-    if (ImGui::Combo("Profile", &profile, "Release\0Debug\0"))
+    if (ImGui::Combo(ed_text("Profile"), &profile, "Release\0Debug\0"))
         build_options.profile = profile ? "Debug" : "Release";
     int cross = build_options.target=="switch"?2:build_options.target != "native";
 #ifdef _WIN32
@@ -663,29 +678,33 @@ void panel_build() {
     bool nx_missing=!fs::is_regular_file(runtime_for(other_options),file_error)||
                     !fs::is_regular_file(sdk_for(other_options)/"player.manifest",file_error);
     const char *choices[] = {native_label, label.c_str(),nx_missing?"Switch 1 .nro (Beta) [Not Installed]":"Switch 1 .nro (Beta)"};
-    if (ImGui::Combo("Target", &cross, choices, 3)) {
+    if (ImGui::Combo(ed_text("Target"), &cross, choices, 3)) {
         build_options.aot=false;
         build_options.target = cross==2?"switch":cross ? other : "native";
         verification.clear();
     }
     const bool missing=cross==2?nx_missing:other_missing;
-    if(cross && ImGui::Checkbox("Compile visual scripts to C11 (AOT kit)",&build_options.aot))verification.clear();
+    if(cross && ImGui::Checkbox(ed_text("Compile visual scripts to C11 (AOT kit)"),&build_options.aot))verification.clear();
     ImGui::TextUnformatted(build_options.aot?"C11 AOT / cross compiler":cross || fs::exists(native_sdk()) ? "Release player / interpreted graphs" : "Native desktop / C11 AOT");
-    if (ImGui::Button("Verify Toolchain")) {
+    if (!cross && !fs::exists(native_sdk())) {
+        ImGui::Combo(ed_text("Renderer"), &build_options.renderer_mode, "Auto\0" "2D\0" "3D\0Mixed\0");
+        ImGui::SetItemTooltip("Auto scans cooked scenes and Actors. Dynamic scene loads keep both renderers.");
+    } else ImGui::TextDisabled("Prebuilt SDK renderer profile: Mixed");
+    if (ImGui::Button(ed_text("Verify Toolchain"))) {
         verification = verify_tools(build_options);
         report = verification.empty() ? "" : diagnostic(build_options, verification, {});
         if (verification.empty()) Z_INFO("Build components verified");
         else Z_WARN("%s", verification.c_str());
     }
     if (!verification.empty()) ImGui::TextWrapped("%s", verification.c_str());
-    if (!ed.build_running && !report.empty() && ImGui::Button("Copy Diagnostic Report"))
+    if (!ed.build_running && !report.empty() && ImGui::Button(ed_text("Copy Diagnostic Report")))
         ImGui::SetClipboardText(report.c_str());
     static bool waiting = false;
     if (waiting && !missing && cross) {
         waiting = false;
         verification = verify_tools(build_options);
     }
-    if (cross && (missing || !verification.empty()) && ImGui::Button("Install in Zephyra Hub")) {
+    if (cross && (missing || !verification.empty()) && ImGui::Button(ed_text("Install in Zephyra Hub"))) {
         const char *path = getenv("ZEPHYRA_HUB");
         if (!path || !*path) verification = "Launch this editor from Zephyra Hub or use an offline package.";
         else {
@@ -708,19 +727,19 @@ void panel_build() {
             if (!waiting) verification = "Could not launch Zephyra Hub.";
         }
     }
-    if (ImGui::Button("Offline plugins")) ImGui::OpenPopup("Build plugins");
+    if (ImGui::Button(ed_text("Offline plugins"))) ImGui::OpenPopup("Build plugins");
     ImGui::SetNextWindowSize(ImVec2(530, 390), ImGuiCond_Appearing);
     if (ImGui::BeginPopupModal("Build plugins")) {
         player_plugins_panel();
         if (ImGui::Button(ed_text("Close"))) ImGui::CloseCurrentPopup();
         ImGui::EndPopup();
     }
-    ImGui::Checkbox("Include start-scene dependencies only", &build_options.dependency_only);
+    ImGui::Checkbox(ed_text("Include start-scene dependencies only"), &build_options.dependency_only);
     ImGui::SetItemTooltip(
         "Dynamic loads must be declared in .zimport dependencies_explicit; otherwise use all assets.");
-    ImGui::Checkbox("Single data.zpak", &ed.settings.pack_assets);
+    ImGui::Checkbox(ed_text("Single data.zpak"), &ed.settings.pack_assets);
     ImGui::Text("Product: %s | %s | %s", ed.settings.product, ed.settings.version, ed.settings.company);
-    if (ImGui::Button("Project metadata..."))
+    if (ImGui::Button(ed_text("Project metadata...")))
         ed.show_settings = true;
     ImGui::BeginDisabled(cross && missing);
     if (ImGui::Button(ed_text("Build")))
@@ -732,12 +751,12 @@ void panel_build() {
     ImGui::EndDisabled();
     ImGui::EndDisabled();
     ImGui::SameLine();
-    if (ImGui::Button("Editor build/cache settings"))
+    if (ImGui::Button(ed_text("Editor build/cache settings")))
         ed.show_editor_settings = true;
     ImGui::EndDisabled();
     if (ed.build_running) {
         ImGui::ProgressBar(progress / 100.0f);
-        if (ImGui::Button("Cancel build"))
+        if (ImGui::Button(ed_text("Cancel build")))
             build_cancel();
     }
     ImGui::Separator();

@@ -93,7 +93,12 @@ static void debug_console_draw(int w, int h, float dt) {
         debug_console.font = z_font_get("DebugConsole.ttf", 16);
     ZFont *f = debug_console.font;
     char line[1024];
+
+#ifndef ZEPHYRA_NO_3D_RENDERER
     ZRender3DStats r = z_render3d_stats();
+#else
+    ZRender3DStats r = {0};
+#endif
     if (!debug_console.open) {
         ZColor color = {.55f, 1, .8f, 1};
         int y = 10;

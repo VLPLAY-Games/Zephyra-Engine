@@ -13,3 +13,4 @@ void append_actor_saves(std::vector<PendingSave> &rows);
 void append_material_save(std::vector<PendingSave> &rows);
 void request_save_review();
 void draw_save_review();
+bool save_selected(std::vector<PendingSave> &rows, std::string &error);

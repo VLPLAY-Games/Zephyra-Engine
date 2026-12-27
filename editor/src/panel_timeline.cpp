@@ -86,7 +86,7 @@ void panel_timeline() {
     ImGui::SetNextItemWidth(100);
     if (ImGui::DragFloat("##dur", &tl.duration, 0.05f, 0.1f, 600, "length %.1f s")) mark();
     ImGui::SameLine();
-    if (ImGui::Checkbox("Loop", &tl.loop)) mark();
+    if (ImGui::Checkbox(ed_text("Loop"), &tl.loop)) mark();
     ImGui::SameLine();
     if (ImGui::Button("+ Track")) ImGui::OpenPopup("##addtrack");
     if (ed.timeline_preview) {

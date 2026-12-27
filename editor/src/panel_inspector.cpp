@@ -289,7 +289,7 @@ void panel_inspector() {
                     z_material_source_free(&source); ImGui::TreePop();
                 }
             }
-            begin_row("Static Batching"); if(ImGui::Checkbox("##staticbatch",&m.static_batch)) ed_mark_edited();
+            begin_row(ed_text("Static Batching")); if(ImGui::Checkbox("##staticbatch",&m.static_batch)) ed_mark_edited();
             begin_row("Scene Optimization");
             if(ImGui::TreeNode("Culling / LOD / Vegetation")) {
                 ZSceneOptimization &o=m.optimization;
@@ -1011,7 +1011,7 @@ void panel_inspector() {
             ImGui::TextDisabled("%d alive", z_particles_count(ed.selected));
             begin_row("Playing");
             if (ImGui::Checkbox("##pl", &ps.playing)) ed_mark_edited();
-            begin_row("Loop");
+            begin_row(ed_text("Loop"));
             if (ImGui::Checkbox("##lp", &ps.loop)) ed_mark_edited();
             begin_row("Duration");
             if (ImGui::DragFloat("##du", &ps.duration, 0.05f, 0.05f, 600, "%.2f s")) ed_mark_edited();
@@ -1065,7 +1065,7 @@ void panel_inspector() {
             if (ImGui::DragFloat("##spr", &ps.spread, 0.5f, 0, 360, "%.0f deg")) ed_mark_edited();
             begin_row("Spawn Radius");
             if (ImGui::DragFloat("##rad", &ps.radius, 0.01f, 0, 100, "%.2f")) ed_mark_edited();
-            if (vec2_row("Gravity", &ps.gravity.x, 0.05f, 0)) ed_mark_edited();
+            if (vec2_row(ed_text("Gravity"), &ps.gravity.x, 0.05f, 0)) ed_mark_edited();
             begin_row("Size Start / End");
             {
                 float sz[2] = {ps.size_start, ps.size_end};
@@ -1493,7 +1493,7 @@ void panel_inspector() {
                 float md[2] = {au.min_dist, au.max_dist};
                 if (ImGui::DragFloat2("##md", md, 0.1f, 0, 500)) { au.min_dist = md[0]; au.max_dist = md[1]; ed_mark_edited(); }
             }
-            begin_row("Loop");
+            begin_row(ed_text("Loop"));
             if (ImGui::Checkbox("##loop", &au.loop)) ed_mark_edited();
             begin_row("Play On Start");
             if (ImGui::Checkbox("##pos", &au.play_on_start)) ed_mark_edited();
@@ -1558,7 +1558,7 @@ void panel_inspector() {
     ImGui::Separator();
     ImGui::Spacing();
     float bw = ImGui::GetContentRegionAvail().x;
-    if (ImGui::Button("Add Component", ImVec2(bw, 28))) ImGui::OpenPopup("##addcomp");
+    if (ImGui::Button(ed_text("Add Component"), ImVec2(bw, 28))) ImGui::OpenPopup("##addcomp");
     ImGui::SetNextWindowSizeConstraints(ImVec2(bw, 0), ImVec2(bw, 400));
     if (ImGui::BeginPopup("##addcomp")) {
         if (ImGui::MenuItem("Light Probe (3D)", nullptr, false, !(d->mask & Z_COMP_LIGHT_PROBE))) { z_entity_add_light_probe(d); ed_mark_edited(); }

@@ -163,7 +163,7 @@ void properties() {
     changed|=ImGui::DragFloat("Emission Strength",&material.emission.a,0.02f,0,100);
     changed|=ImGui::SliderFloat("Metallic",&material.metallic,0,1); changed|=ImGui::SliderFloat("Roughness",&material.roughness,0,1);
     if(material.mode==Z_MATERIAL_MASKED) changed|=ImGui::SliderFloat("Alpha Cutoff",&material.alpha_cutoff,0,1);
-    changed|=ImGui::Checkbox("Double Sided",&material.double_sided); changed|=ImGui::Checkbox("Unlit",&material.unlit); changed|=ImGui::Checkbox("GPU Instancing",&material.instancing);
+    changed|=ImGui::Checkbox("Double Sided",&material.double_sided); changed|=ImGui::Checkbox("Unlit",&material.unlit); changed|=ImGui::Checkbox(ed_text("GPU Instancing"),&material.instancing);
     changed|=ImGui::DragFloat("Bounds Padding",&material.bounds_padding,0.05f,0,10000);
     changed|=ImGui::InputText("Albedo",material.albedo,256); changed|=ImGui::InputText("Normal Map",material.normal_map,256);
     if(ImGui::CollapsingHeader("Textures")) for(int i=0;i<4;i++) {

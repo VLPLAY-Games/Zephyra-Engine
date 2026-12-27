@@ -77,6 +77,7 @@ void z_sapi_nav_move3(ZGraphCtx *c, float tx, float ty, float tz, float speed) {
 void z_sapi_play_model_anim(ZGraphCtx *c, const char *name, float speed) {
     ZEntityData *d = self_data(c);
     if (!d || !(d->mask & Z_COMP_MESH)) return;
+    if (!name || strlen(name) >= sizeof d->mesh.anim) { Z_WARN("Invalid model animation name"); return; }
     if (strcmp(d->mesh.anim, name) != 0) { snprintf(d->mesh.anim, sizeof d->mesh.anim, "%s", name); d->mesh.anim_time = 0; }
     d->mesh.anim_speed = speed; d->mesh.anim_playing = true; d->mesh.anim_loop = true;
 }
@@ -293,6 +294,7 @@ void z_sapi_set_camera_zoom(ZGraphCtx *c, float size) {
 }
 void z_sapi_set_camera_target(ZGraphCtx *c, const char *name) {
     ZEntityData *d = z_entity_get(c->scene, z_scene_primary_camera(c->scene));
+    if (!name || strlen(name) >= sizeof d->camera.follow) { Z_WARN("Invalid camera target name"); return; }
     if (d) snprintf(d->camera.follow, sizeof d->camera.follow, "%s", name);
 }
 void z_sapi_set_light_intensity(ZGraphCtx *c, const char *target, float v) {

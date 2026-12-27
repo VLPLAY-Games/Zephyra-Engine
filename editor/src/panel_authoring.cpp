@@ -112,7 +112,7 @@ void animator() {
                 ImGui::DragFloat("Default", &controller.defaults[i], .01f))
                 changed();
             bool trigger = (controller.triggers & (1u << i)) != 0;
-            if (ImGui::Checkbox("Trigger", &trigger)) {
+            if (ImGui::Checkbox(ed_text("Trigger"), &trigger)) {
                 controller.triggers ^= 1u << i;
                 changed();
             }
@@ -136,7 +136,7 @@ void animator() {
                     ImGui::InputText("Clip", n.clip, sizeof n.clip) |
                     ImGui::InputText("Source model", n.source, sizeof n.source) |
                     ImGui::InputText("Retarget map", n.retarget, sizeof n.retarget) |
-                    ImGui::DragFloat("Speed", &n.speed, .01f) | ImGui::Checkbox("Loop", &n.loop) |
+                    ImGui::DragFloat("Speed", &n.speed, .01f) | ImGui::Checkbox(ed_text("Loop"), &n.loop) |
                     ImGui::InputInt("Parameter X", &n.param_x) | ImGui::InputInt("Parameter Y", &n.param_y))
                     changed();
                 if (n.type) {

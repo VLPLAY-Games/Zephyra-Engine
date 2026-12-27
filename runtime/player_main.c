@@ -185,9 +185,15 @@ int main(void) {
     z_input_map_free(&actions);
     z_input_system_free(&input_system);
     z_scene_free(&scene);
+
+#ifndef ZEPHYRA_NO_2D_RENDERER
     z_lighting_shutdown();
+#endif
     z_postfx_shutdown();
+
+#ifndef ZEPHYRA_NO_3D_RENDERER
     z_render3d_shutdown();
+#endif
     z_font_cache_clear();
     z_audio_shutdown();
     z_renderer_shutdown();

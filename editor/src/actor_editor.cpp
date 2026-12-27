@@ -141,14 +141,14 @@ void graph(Document &d) {
             return;
         d.graph_open = true;
     }
-    if (ImGui::Button("Undo Graph") && !d.graph_undo.empty()) {
+    if (ImGui::Button(ed_text("Undo Graph")) && !d.graph_undo.empty()) {
         d.graph_redo.emplace_back(d.graph);
         d.graph_undo.back().restore(d.graph);
         d.graph_undo.pop_back();
         d.dirty = true;
     }
     ImGui::SameLine();
-    if (ImGui::Button("Redo Graph") && !d.graph_redo.empty()) {
+    if (ImGui::Button(ed_text("Redo Graph")) && !d.graph_redo.empty()) {
         d.graph_undo.emplace_back(d.graph);
         d.graph_redo.back().restore(d.graph);
         d.graph_redo.pop_back();
@@ -259,7 +259,7 @@ void actor_editor_panel() {
     if (ImGui::IsMouseClicked(0) || ImGui::IsKeyPressed(ImGuiKey_Tab))
         z_scene_copy(&d.before, &d.scene);
     ImGui::BeginDisabled(ed.play != PlayState::Edit);
-    if (ImGui::Button("Save Class + Graph") ||
+    if (ImGui::Button(ed_text("Save Class + Graph")) ||
         (focused && ImGui::GetIO().KeyCtrl && !ImGui::GetIO().KeyAlt && !ImGui::GetIO().WantTextInput &&
          ImGui::IsKeyPressed((ImGuiKey)(ImGuiKey_A + editor_preferences.shortcuts[0]), false))) {
         save_actor(d);
@@ -301,10 +301,10 @@ void actor_editor_panel() {
     bool discard = false;
     if (ImGui::BeginPopupModal("Unsaved Actor", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
         ImGui::TextUnformatted("Save before closing, or discard this document?");
-        if (ImGui::Button("Keep editing"))
+        if (ImGui::Button(ed_text("Keep editing")))
             ImGui::CloseCurrentPopup();
         ImGui::SameLine();
-        if (ImGui::Button("Discard")) {
+        if (ImGui::Button(ed_text("Discard"))) {
             discard = true;
             ImGui::CloseCurrentPopup();
         }
@@ -320,7 +320,7 @@ void actor_editor_panel() {
     static char child_path[256] = "Assets/Actors/Child.zactor";
     ImGui::InputText("Child class path", child_path, sizeof child_path);
     ImGui::SameLine();
-    if (ImGui::Button("Create Child Class")) {
+    if (ImGui::Button(ed_text("Create Child Class"))) {
         std::error_code ec;
         std::filesystem::create_directories(std::filesystem::path(child_path).parent_path(), ec);
         if (!d.dirty && !std::filesystem::exists(child_path) &&
@@ -331,12 +331,12 @@ void actor_editor_panel() {
     }
     ImGui::TextDisabled("Class document. Level is unchanged. Parent: %s", d.parent.empty() ? "none" : d.parent.c_str());
     if (ImGui::BeginTabBar("Workspace")) {
-        if (ImGui::BeginTabItem("Components / Preview")) {
+        if (ImGui::BeginTabItem(ed_text("Components / Preview"))) {
             ImGui::BeginChild("Components", ImVec2(290, 0), ImGuiChildFlags_Borders);
             tree(d, d.root);
             static int kind = 0;
             ImGui::Combo("Add", &kind, "Transform\0Static Mesh\0Skeletal Mesh\0Box Collider\0Audio\0Light\0Camera\0");
-            if (ImGui::Button("Add Component")) {
+            if (ImGui::Button(ed_text("Add Component"))) {
                 d.checkpoint();
                 auto e = z_entity_create(&d.scene, "Component", d.selected);
                 auto *c = z_entity_get(&d.scene, e);
@@ -406,13 +406,13 @@ void actor_editor_panel() {
                     before();
                     ImGui::SliderFloat("Volume", &c->audio.volume, 0, 1);
                     before();
-                    ImGui::Checkbox("Loop", &c->audio.loop);
+                    ImGui::Checkbox(ed_text("Loop"), &c->audio.loop);
                     before();
                 }
                 if (c->mask & Z_COMP_COLLIDER3D) {
                     ImGui::DragFloat3("Collider size", &c->collider3d.size.x, .05f, .01f, 1000);
                     before();
-                    ImGui::Checkbox("Trigger", &c->collider3d.is_trigger);
+                    ImGui::Checkbox(ed_text("Trigger"), &c->collider3d.is_trigger);
                     before();
                 }
                 if (c->mask & Z_COMP_CAMERA) {
@@ -423,7 +423,7 @@ void actor_editor_panel() {
                     ImGui::ColorEdit4("Tint", &c->mesh.color.r);
                     before();
                 }
-                if (d.selected != d.root && ImGui::Button("Remove component")) {
+                if (d.selected != d.root && ImGui::Button(ed_text("Remove component"))) {
                     if (z_actor_inherited(&d.scene, d.selected, 0))
                         Z_WARN("Remove inherited component in parent class");
                     else {
@@ -487,7 +487,7 @@ void actor_editor_panel() {
             ImGui::EndChild();
             ImGui::EndTabItem();
         }
-        if (ImGui::BeginTabItem("Visual Script / Variables")) {
+        if (ImGui::BeginTabItem(ed_text("Visual Script / Variables"))) {
             graph(d);
             ImGui::EndTabItem();
         }

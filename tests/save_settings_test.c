@@ -91,9 +91,11 @@ int main(void) {
     snprintf(st.icon, 256, "Assets/Sprites/icon.png"); snprintf(st.start_scene, 256, "Assets/Scenes/Level1.zscene");
     st.width = 1920; st.height = 1080; st.fullscreen = true; st.resizable = false; st.vsync = false; st.fps_cap = 144;
     st.gravity = (ZVec2){1.5f, -20}; st.physics_iterations = 20; st.physics_step = 1.0f / 120.0f; st.default_slot = 3; st.autosave_on_quit = false;
+    st.package_seed = 4294967295u;
     CHECK(z_project_settings_save(&st, "t.zproject"), "save settings");
     ZProjectSettings ld;
     CHECK(z_project_settings_load(&ld, "t.zproject"), "load settings");
+    CHECK(ld.package_seed == st.package_seed, "obfuscation seed persisted");
     CHECK(!strcmp(ld.name, "MyGame") && !strcmp(ld.product, "My Great Game") && !strcmp(ld.company, "Acme") && !strcmp(ld.icon, "Assets/Sprites/icon.png")
           && !strcmp(ld.start_scene, "Assets/Scenes/Level1.zscene"), "text settings round trip");
     CHECK(ld.width == 1920 && ld.height == 1080 && ld.fullscreen && !ld.resizable && !ld.vsync && ld.fps_cap == 144, "display settings round trip");
@@ -101,6 +103,7 @@ int main(void) {
     /* a project file written by the hub (identity only) loads with defaults for everything else */
     z_write_file("t_old.zproject", "ZPROJECT 1\nname \"Old\"\ntemplate \"empty\"\nengine \"0.1.0\"\n", sizeof("ZPROJECT 1\nname \"Old\"\ntemplate \"empty\"\nengine \"0.1.0\"\n") - 1);
     CHECK(z_project_settings_load(&ld, "t_old.zproject") && !strcmp(ld.product, "Old") && ld.width == 1280 && ld.vsync && ld.autosave_on_quit && !strcmp(ld.template_id, "empty"), "old project files get defaults, product falls back to the name");
+    CHECK(ld.package_seed == 0, "legacy projects retain unmasked output");
     CHECK(!z_project_settings_load(&ld, "does-not-exist.zproject"), "missing file");
 
     /* settings reach the physics world */

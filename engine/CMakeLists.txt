@@ -5,6 +5,15 @@ file(GLOB RECAST_SOURCES CONFIGURE_DEPENDS
   ../third_party/recast/Recast/Source/*.cpp
   ../third_party/recast/Detour/Source/*.cpp
   ../third_party/recast/DetourCrowd/Source/*.cpp)
+set(render_2d src/lighting.c src/render2d.c)
+set(render_3d src/render3d.c)
+set(render_sources ${render_2d} ${render_3d})
+if(DEFINED ZEPHYRA_GAME_RENDERERS)
+  if(NOT ZEPHYRA_GAME_RENDERERS MATCHES "^(2D|3D|Mixed)$")
+    message(FATAL_ERROR "Expected 2D, 3D or Mixed for ZEPHYRA_GAME_RENDERERS")
+  endif()
+  set(render_sources "")
+endif()
 add_library(zephyra STATIC
   src/core.c
   src/value.c
@@ -36,7 +45,7 @@ add_library(zephyra STATIC
   src/tilemap.c
   src/particles.c
   src/timeline.c
-  src/lighting.c
+  ${render_sources}
   src/mesh.c
   src/nav_poly.cpp
   src/ai_runtime.c
@@ -56,7 +65,6 @@ add_library(zephyra STATIC
   src/scene_opt.c
   src/texture_stream.c
   src/post3d.c
-  src/render3d.c
   src/profiler.cpp
   src/pathfinding.c
   src/localization.c
@@ -122,4 +130,21 @@ set_source_files_properties(../third_party/sheenbidi/Source/SheenBidi.c PROPERTI
 
 if(ZEPHYRA_DESKTOP_MODULES AND NOT NINTENDO_SWITCH)
   include("${CMAKE_CURRENT_SOURCE_DIR}/../cmake/RuntimeModules.cmake")
+endif()
+
+# Generated games use separate static renderer archives. The SDK and editor
+# keep their single archive for toolchain and legacy packaging compatibility.
+if(DEFINED ZEPHYRA_GAME_RENDERERS)
+  foreach(dimension 2d 3d)
+    string(TOUPPER "${dimension}" profile)
+    if(ZEPHYRA_GAME_RENDERERS STREQUAL "Mixed" OR ZEPHYRA_GAME_RENDERERS STREQUAL profile)
+      add_library(zephyra_${dimension} STATIC ${render_${dimension}})
+      target_link_libraries(zephyra_${dimension} PRIVATE zephyra)
+      target_include_directories(zephyra_${dimension} PRIVATE ../third_party/stb)
+      target_link_libraries(zephyra PUBLIC zephyra_${dimension})
+    else()
+      target_compile_definitions(zephyra INTERFACE ZEPHYRA_NO_${profile}_RENDERER)
+      set_property(SOURCE src/commands.cpp src/postfx.c APPEND PROPERTY COMPILE_DEFINITIONS ZEPHYRA_NO_${profile}_RENDERER)
+    endif()
+  endforeach()
 endif()

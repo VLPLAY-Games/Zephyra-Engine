@@ -281,7 +281,7 @@ Use libcurl on Linux and WinHTTP on Windows behind one interface: progress/cance
 
 ### 4.7. Zephyra Hub — M
 
-Native Hub 0.2 preview uses C++17 and Dear ImGui. Local Linux and MinGW builds include version slots, projects, asset installation, optional toolchains, modular updates and rollback. Qt remains available for regression comparison. Verify live update recovery, all interaction paths and physical Windows before closing this gate.
+Native Hub 0.2 preview uses C++17 and Dear ImGui. Local Linux and MinGW builds include version slots, projects, asset installation, optional toolchains, modular updates and rollback. Hub reviews dependencies and disk requirements before installation and retries remaining packages. Qt remains available for regression comparison. Verify live update recovery, all interaction paths and physical Windows before closing this gate.
 
 Maintain [Zephyra Hub](https://github.com/VLPLAY-Games/zephyra-hub) as an independent C++ desktop application under Apache-2.0. Install Hub updates in versioned directories and activate after restart. Keep one engine slot per major.minor line. Replace patches within that line with rollback, while preserving other lines and project files.
 
@@ -346,7 +346,7 @@ Each remainder needs implementation, documentation and reproducible evidence; un
 
 ### 5.4. Shared desktop modules and selective 2D/3D linking — L
 
-The [experimental module build](docs/DESKTOP_MODULES.md) produces both launchers, five runtime libraries and editor/player modules on Linux and MinGW. LocalCatalog can package individual updates. Selective linking and broader ABI and recovery checks remain open.
+The [experimental module build](docs/DESKTOP_MODULES.md) produces both launchers, five runtime libraries and editor/player modules on Linux and MinGW. LocalCatalog can package individual updates. Native source builds now select 2D, 3D or Mixed renderer archives. Linux link maps confirm renderer exclusion. Portable SDK profiles, broader ABI and recovery checks remain open.
 
 - [ ] Turn the desktop editor and player into thin launchers (`ZephyraEditor.exe` and `ZephyraPlayer.exe` on Windows). Ship `zephyra_core`, `zephyra_render`, `zephyra_physics`, `zephyra_audio`, `zephyra_ui` and editor-only `zephyra_editor` as Windows DLLs and Linux shared objects. Publish versioned C interfaces in `include/zephyra/*.h`.
 - [ ] Package runtime dependencies separately from editor modules. Verify an ABI-compatible module update through Hub without rebuilding or redistributing the launcher or unaffected modules. Check version mismatches, missing modules and rollback. Apply selective static linking below inside renderer builds and on static targets.
@@ -409,7 +409,7 @@ Give each scene a dedicated visual script analogous to a level Blueprint, access
 
 ### 5.10. In-editor visual-script compilation and selective Save All — M
 
-The editor now routes exit, project switching and window close through Save All. Content Browser has a Save All button. Compile previews track document revisions and external source timestamps. Continue testing failed writes, undo and scene integration.
+The editor now routes exit, project switching and window close through Save All. Content Browser has a Save All button. Compile previews track document revisions and external source timestamps. Tests cover partial writes, retry and companion path conflicts. Full UI undo and scene integration remain open.
 
 - [ ] Route both the window close button and **File → Exit** through one dirty-document dialog listing every modified scene, Actor and other asset, including inactive tabs. Offer **Save Selected**, **Save All**, **Don't Save** and **Cancel**. Confirm before discarding unchecked changes. Cancel or failed writes must keep the editor open with unsaved work intact.
 
@@ -441,7 +441,7 @@ Use established cryptographic libraries and supported formats for encryption; de
 
 ### 5.13. Built-in Russian and Japanese localization — M
 
-The editor and native Hub include persistent language selectors, initial English, Russian and Japanese labels and a compact Japanese font subset. Remaining panels, messages and accessibility checks are open.
+The editor and native Hub include persistent language selectors, initial English, Russian and Japanese labels and a compact Japanese font subset. Project settings, Actor controls, build controls and project browsing now have additional translations. Remaining panels, messages and accessibility checks are open.
 
 Ship Russian and Japanese interface translations with the engine, alongside English, without requiring a separate language-pack download. Cover the editor, Zephyra Hub, settings, Actor/asset editors, menus, tooltips, dialogs, build/install progress and user-facing diagnostics. Provide a persistent language selector in Editor Settings and Hub, a defined English fallback for missing entries and stable translation keys independent of project asset names or serialized identifiers. Keep engine interface localization separate from each game's localization data and preserve the 5.2 project compatibility contract.
 
