@@ -265,7 +265,7 @@ void actor_editor_panel() {
         save_actor(d);
     }
     ImGui::SameLine();
-    if (ImGui::Button("Undo") && !d.undo.empty()) {
+    if (ImGui::Button(ed_text("Undo")) && !d.undo.empty()) {
         ZScene s{};
         z_scene_copy(&s, &d.scene);
         d.redo.push_back(s);
@@ -276,7 +276,7 @@ void actor_editor_panel() {
         d.dirty = true;
     }
     ImGui::SameLine();
-    if (ImGui::Button("Redo") && !d.redo.empty()) {
+    if (ImGui::Button(ed_text("Redo")) && !d.redo.empty()) {
         ZScene s{};
         z_scene_copy(&s, &d.scene);
         d.undo.push_back(s);
@@ -287,7 +287,7 @@ void actor_editor_panel() {
         d.dirty = true;
     }
     ImGui::SameLine();
-    if (ImGui::Button("Close")) {
+    if (ImGui::Button(ed_text("Close"))) {
         if (d.dirty)
             ImGui::OpenPopup("Unsaved Actor");
         else {

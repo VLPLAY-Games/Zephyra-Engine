@@ -41,6 +41,31 @@ int main(void) {
     FILE *f = fopen("bad.zpak", "wb"); fputs("not a pak at all, definitely", f); fclose(f);
     CHECK(!z_pak_mount("bad.zpak"), "garbage refused");
     remove("bad.zpak"); remove("test.zpak"); remove("on_disk.txt");
+    w = z_pak_begin_masked("masked.zpak", 73);
+    CHECK(w && z_pak_add(w, "Assets/dialog.zloc", "hello world", 11), "masked localization");
+    CHECK(z_pak_add(w, "Assets/code.zgraph", blob, sizeof blob), "masked graph");
+    CHECK(z_pak_add(w, "Assets/test.WAV", "RIFF", 4), "stream");
+    CHECK(z_pak_end(w), "masked end");
+    t = z_read_file("masked.zpak", &n);
+    CHECK(t && n > 24 + sizeof blob && t[4] == 2 && memcmp(t + 24, "hello world", 11), "masked v2 payload");
+    if (t) {
+        z_write_file("truncated.zpak", t, n - 1);
+        z_free(t);
+        CHECK(!z_pak_mount("truncated.zpak"), "truncated index rejected");
+    }
+    CHECK(z_pak_mount("masked.zpak"), "masked mount");
+    t = z_read_file("Assets/dialog.zloc", &n);
+    CHECK(t && n == 11 && !strcmp(t, "hello world"), "localization roundtrip");
+    z_free(t);
+    b = (unsigned char *)z_read_file("Assets/code.zgraph", &n);
+    CHECK(b && n == sizeof blob && !memcmp(b, blob, n), "multi-block graph roundtrip");
+    z_free(b);
+    t = z_read_file("Assets/test.WAV", &n);
+    CHECK(t && n == 4 && !strcmp(t, "RIFF"), "audio roundtrip");
+    z_free(t);
+    z_pak_unmount_all();
+    remove("masked.zpak");
+    remove("truncated.zpak");
     if (failures) { printf("%d failure(s)\n", failures); return 1; }
     printf("pak tests passed\n");
     return 0;

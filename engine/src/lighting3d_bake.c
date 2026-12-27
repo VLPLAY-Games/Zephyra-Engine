@@ -165,7 +165,7 @@ static ZVec3 hemisphere(ZVec3 n,int index,int samples) {
     return z_v3_add(z_v3_add(z_v3_mul(t,r*cosf(phi)),z_v3_mul(bit,r*sinf(phi))),z_v3_mul(n,z));
 }
 static ZVec3 incoming(const BakeScene *b,ZVec3 origin,ZVec3 dir) {
-    float distance=b->options.max_distance; ZVec3 n; int hit=trace(b,origin,dir,&distance,&n,false);
+    float distance=b->options.max_distance; ZVec3 n={0}; int hit=trace(b,origin,dir,&distance,&n,false);
     if(hit<0) return environment(b,dir);
     const BakeTriangle *tri=&b->tri[hit]; ZVec3 c=tri->emission;
     if(b->options.bounce) {

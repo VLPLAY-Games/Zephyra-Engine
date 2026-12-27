@@ -317,7 +317,7 @@ void operation_dialog() {
     }
     ImGui::EndDisabled();
     ImGui::SameLine();
-    if (content_button("Cancel"))
+    if (content_button(ed_text("Cancel")))
         ImGui::CloseCurrentPopup();
     ImGui::EndPopup();
 }
@@ -719,7 +719,7 @@ void panel_content() {
     ed_rescan_assets(false);
 
     // Top bar.
-    if (content_button("+ Add"))
+    if (content_button(ed_text("+ Add")))
         ImGui::OpenPopup("##add");
     if (ImGui::BeginPopup("##add")) {
         { ActionFilter filter; create_menu(filter); }
@@ -727,14 +727,14 @@ void panel_content() {
     }
     ImGui::SameLine();
     ImGui::BeginDisabled(content_browser_working() || asset_import_busy() || ed.build_running);
-    if (content_button("Refresh")) {
+    if (content_button(ed_text("Refresh"))) {
         ed_rescan_assets(true);
         asset_import_request();
         index_needed = true;
     }
     ImGui::EndDisabled();
     ImGui::SameLine();
-    if (content_button("Save All")) request_save_review();
+    if (content_button(ed_text("Save All"))) request_save_review();
     ImGui::SameLine();
     draw_breadcrumbs();
     ImGui::SameLine(ImGui::GetWindowWidth() - 330);

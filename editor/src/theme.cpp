@@ -98,6 +98,12 @@ void load_fonts(const std::string &exe_dir) {
     for (auto &p : candidates) {
         if (fs::exists(p)) {
             io.Fonts->AddFontFromFileTTF(p.string().c_str(), 15.0f);
+            auto subset = p.parent_path() / "InterfaceJP.otf";
+            if (fs::exists(subset)) {
+                ImFontConfig config;
+                config.MergeMode = true;
+                io.Fonts->AddFontFromFileTTF(subset.string().c_str(), 15.0f, &config);
+            }
             return;
         }
     }

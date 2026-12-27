@@ -617,7 +617,7 @@ static const ZGraph *find_graph(const char *path) {
 static void dispatch(ZRuntime *rt, ZEntity e, Event ev, ZEntity other, int key) {
     ZEntityData *d = z_entity_get(rt->scene, e);
     if (!d || !(d->mask & Z_COMP_SCRIPT) || !d->script.graph[0]) return;
-    ZGraphCtx c = {rt, rt->scene, e, other, &d->script, rt->dt, rt->time};
+    ZGraphCtx c = {rt, rt->scene, e, other, &d->script, rt->dt, rt->time, 0};
     const ZScriptVTable *vt = find_compiled(d->script.graph);
     if (vt) {
         switch (ev) {

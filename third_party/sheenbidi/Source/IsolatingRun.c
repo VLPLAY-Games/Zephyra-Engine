@@ -268,6 +268,7 @@ static SBBoolean ResolveBrackets(IsolatingRunRef isolatingRun)
         case SBBidiTypeEN:
         case SBBidiTypeAN:
             type = SBBidiTypeR;
+            /* fall through */
 
         case SBBidiTypeR:
         case SBBidiTypeL:

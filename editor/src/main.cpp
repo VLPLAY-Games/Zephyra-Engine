@@ -61,7 +61,11 @@ static void build_default_layout(ImGuiID dock) {
     ImGui::DockBuilderFinish(dock);
 }
 
+#ifdef Z_MODULE_VERSION_FN
+extern "C" int zephyra_editor_run(int argc, char **argv) {
+#else
 int main(int argc, char **argv) {
+#endif
     ed.exe_dir = executable_dir();
 
     if (argc == 4 && !strcmp(argv[1], "--install-player")) {

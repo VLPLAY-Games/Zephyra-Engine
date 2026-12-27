@@ -240,8 +240,8 @@ void panel_material() {
     if(!ImGui::Begin("Material / Shader Graph",&ed.show_material,ImGuiWindowFlags_NoScrollbar)) { ImGui::End(); return; }
     if(ImGui::Button("New")&&(!dirty||save_all())) { z_material_defaults(&material); material.shader_kind=Z_MATERIAL_GRAPH; z_material_graph_init(&graph,"Shader");  selected=-1; dirty=true; message.clear(); fit_graph=true;
         unique_paths(); }
-    ImGui::SameLine(); if(ImGui::Button("Save All")) save_all(); ImGui::SameLine(); if(ImGui::Button("Open Material")) ed_open_material(asset_path);
-    ImGui::SameLine(); if(ImGui::Button("Open Graph")) ed_open_material(graph_path); ImGui::SameLine(); if(ImGui::Button("Undo")) undo(); ImGui::SameLine(); if(ImGui::Button("Redo")) redo(); ImGui::SameLine(); if(ImGui::Button("Frame All")) fit_graph=true;
+    ImGui::SameLine(); if(ImGui::Button(ed_text("Save All"))) save_all(); ImGui::SameLine(); if(ImGui::Button("Open Material")) ed_open_material(asset_path);
+    ImGui::SameLine(); if(ImGui::Button("Open Graph")) ed_open_material(graph_path); ImGui::SameLine(); if(ImGui::Button(ed_text("Undo"))) undo(); ImGui::SameLine(); if(ImGui::Button(ed_text("Redo"))) redo(); ImGui::SameLine(); if(ImGui::Button("Frame All")) fit_graph=true;
     if(ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows)&&ImGui::GetIO().KeyCtrl&&!ImGui::GetIO().WantTextInput) { if(ImGui::IsKeyPressed(ImGuiKey_S)) save_all(); }
     if(dirty) { ImGui::SameLine(); ImGui::TextColored(ImVec4(1,0.8f,0.25f,1),"Unsaved"); }
     ImGui::InputText("Material Asset",asset_path,sizeof asset_path);

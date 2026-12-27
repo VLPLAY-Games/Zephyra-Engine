@@ -193,7 +193,8 @@ ZWindow *z_window_create(const char *title, int width, int height) {
     SetProcessDPIAware();
     ZWindow *w = z_alloc(sizeof *w);
     HINSTANCE inst = GetModuleHandleW(NULL);
-    WNDCLASSEXW wc = {sizeof wc};
+    WNDCLASSEXW wc = {0};
+    wc.cbSize = sizeof wc;
     wc.style = CS_OWNDC | CS_HREDRAW | CS_VREDRAW;
     wc.lpfnWndProc = wnd_proc;
     wc.hInstance = inst;
@@ -213,12 +214,17 @@ ZWindow *z_window_create(const char *title, int width, int height) {
     g_gl_module = LoadLibraryW(L"opengl32.dll");
 
     /* A legacy context is needed first to fetch the ARB entry points. */
-    PIXELFORMATDESCRIPTOR pfd = {sizeof pfd, 1, PFD_DRAW_TO_WINDOW | PFD_SUPPORT_OPENGL | PFD_DOUBLEBUFFER,
-                                 PFD_TYPE_RGBA, 32, 0, 0, 0, 0, 0, 0, 8};
+    PIXELFORMATDESCRIPTOR pfd = {0};
+    pfd.nSize = sizeof pfd;
+    pfd.nVersion = 1;
+    pfd.dwFlags = PFD_DRAW_TO_WINDOW | PFD_SUPPORT_OPENGL | PFD_DOUBLEBUFFER;
+    pfd.iPixelType = PFD_TYPE_RGBA;
+    pfd.cColorBits = 32;
+    pfd.cAlphaBits = 8;
     SetPixelFormat(w->dc, ChoosePixelFormat(w->dc, &pfd), &pfd);
     HGLRC tmp = wglCreateContext(w->dc);
     wglMakeCurrent(w->dc, tmp);
-    PFNWGLCREATECONTEXTATTRIBSARB create = (PFNWGLCREATECONTEXTATTRIBSARB)wglGetProcAddress("wglCreateContextAttribsARB");
+    PFNWGLCREATECONTEXTATTRIBSARB create = (PFNWGLCREATECONTEXTATTRIBSARB)gl_loader("wglCreateContextAttribsARB");
     static const int attribs[] = {WGL_CONTEXT_MAJOR_VERSION_ARB, 3, WGL_CONTEXT_MINOR_VERSION_ARB, 3,
                                   WGL_CONTEXT_PROFILE_MASK_ARB, WGL_CONTEXT_CORE_PROFILE_BIT_ARB, 0};
     w->rc = create ? create(w->dc, NULL, attribs) : NULL;
@@ -265,7 +271,7 @@ void z_window_swap(ZWindow *w) { SwapBuffers(w->dc); }
 
 void z_window_set_vsync(ZWindow *w, bool on) {
     (void)w;
-    PFNWGLSWAPINTERVALEXT f = (PFNWGLSWAPINTERVALEXT)wglGetProcAddress("wglSwapIntervalEXT");
+    PFNWGLSWAPINTERVALEXT f = (PFNWGLSWAPINTERVALEXT)gl_loader("wglSwapIntervalEXT");
     if (f) f(on ? 1 : 0);
 }
 
@@ -275,7 +281,8 @@ void z_window_set_fullscreen(ZWindow *w, bool on) {
     if (on) {
         w->saved_style = GetWindowLong(w->hwnd, GWL_STYLE);
         GetWindowRect(w->hwnd, &w->saved_rect);
-        MONITORINFO mi = {sizeof mi};
+        MONITORINFO mi = {0};
+        mi.cbSize = sizeof mi;
         GetMonitorInfo(MonitorFromWindow(w->hwnd, MONITOR_DEFAULTTONEAREST), &mi);
         SetWindowLong(w->hwnd, GWL_STYLE, (w->saved_style & ~WS_OVERLAPPEDWINDOW) | WS_POPUP);
         SetWindowPos(w->hwnd, HWND_TOP, mi.rcMonitor.left, mi.rcMonitor.top, mi.rcMonitor.right - mi.rcMonitor.left,

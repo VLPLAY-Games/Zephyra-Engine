@@ -105,6 +105,8 @@ target_include_directories(zephyra PRIVATE ../third_party/recast/Recast/Include 
 # Pinned Unicode implementations, built into libzephyra for exported games.
 file(GLOB UNIBREAK_SOURCES ../third_party/unibreak/*.c)
 list(FILTER UNIBREAK_SOURCES EXCLUDE REGEX "/tests.c$")
+# These generated tables are included directly by their consumers.
+list(FILTER UNIBREAK_SOURCES EXCLUDE REGEX "/(eastasianwidth|emoji|graphemebreak|indicconjunctbreak|wordbreak)data[.]c$")
 target_sources(zephyra PRIVATE src/ui_runtime.c src/text.c ../third_party/harfbuzz/src/harfbuzz.cc
   ../third_party/sheenbidi/Source/SheenBidi.c ${UNIBREAK_SOURCES})
 target_include_directories(zephyra PRIVATE ../third_party/harfbuzz/src
@@ -117,3 +119,7 @@ if(NOT MSVC AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
   set_property(SOURCE ../third_party/harfbuzz/src/harfbuzz.cc APPEND PROPERTY COMPILE_OPTIONS "$<$<CONFIG:Debug>:-g>" "$<$<NOT:$<CONFIG:Debug>>:-g0>")
 endif()
 set_source_files_properties(../third_party/sheenbidi/Source/SheenBidi.c PROPERTIES COMPILE_DEFINITIONS SB_CONFIG_UNITY)
+
+if(ZEPHYRA_DESKTOP_MODULES AND NOT NINTENDO_SWITCH)
+  include("${CMAKE_CURRENT_SOURCE_DIR}/../cmake/RuntimeModules.cmake")
+endif()

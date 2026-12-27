@@ -20,7 +20,7 @@ void panel_animation() {
     ImGui::Text("%s", c.path);
     if (ed.clip_dirty) { ImGui::SameLine(); ImGui::TextColored(ImVec4(1, 0.8f, 0.3f, 1), "*"); }
     ImGui::SameLine(ImGui::GetWindowWidth() - 80);
-    if (ImGui::Button("Save")) ed_save_clip();
+    if (ImGui::Button(ed_text("Save"))) ed_save_clip();
     ImGui::Separator();
 
     // ---- properties

@@ -269,7 +269,11 @@ extern "C" void  hb_free_impl(void *ptr);
 #endif
 
 #if defined(__GNUC__) && (__GNUC__ >= 3)
+#if defined(__MINGW32__) && defined(__USE_MINGW_ANSI_STDIO) && __USE_MINGW_ANSI_STDIO
+#define HB_PRINTF_FUNC(format_idx, arg_idx) __attribute__((__format__ (__gnu_printf__, format_idx, arg_idx)))
+#else
 #define HB_PRINTF_FUNC(format_idx, arg_idx) __attribute__((__format__ (__printf__, format_idx, arg_idx)))
+#endif
 #else
 #define HB_PRINTF_FUNC(format_idx, arg_idx)
 #endif

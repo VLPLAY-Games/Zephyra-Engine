@@ -68,19 +68,19 @@ void draw_save_review() {
     if (!ImGui::BeginPopupModal("Save All", nullptr)) return;
     if (confirm) {
         ImGui::Text("Discard remaining changes to %d documents and leave?", (int)rows.size());
-        if (ImGui::Button("Discard and leave")) {
+        if (ImGui::Button(ed_text("Discard and leave"))) {
             ed.want_quit = true; ed.relaunch = switching; ImGui::CloseCurrentPopup();
         }
         ImGui::SameLine();
-        if (ImGui::Button("Back") || ImGui::IsKeyPressed(ImGuiKey_Escape)) confirm = false;
+        if (ImGui::Button(ed_text("Back")) || ImGui::IsKeyPressed(ImGuiKey_Escape)) confirm = false;
         ImGui::EndPopup();
         return;
     }
     if (rows.empty()) ImGui::TextDisabled("No unsaved documents.");
     else {
-        if (ImGui::Button("Select all")) for (auto &row : rows) row.selected = true;
+        if (ImGui::Button(ed_text("Select all"))) for (auto &row : rows) row.selected = true;
         ImGui::SameLine();
-        if (ImGui::Button("Select none")) for (auto &row : rows) row.selected = false;
+        if (ImGui::Button(ed_text("Select none"))) for (auto &row : rows) row.selected = false;
     }
     int selected = 0;
     ImGui::BeginChild("##save-files", ImVec2(0,-88), ImGuiChildFlags_Borders);
@@ -99,10 +99,10 @@ void draw_save_review() {
     ImGui::BeginDisabled(ed.play != PlayState::Edit || ed.build_running ||
                          asset_import_busy() || content_browser_working());
     ImGui::BeginDisabled(!selected);
-    bool save = ImGui::Button("Save Selected");
+    bool save = ImGui::Button(ed_text("Save Selected"));
     ImGui::EndDisabled();
     ImGui::SameLine();
-    if (!rows.empty() && ImGui::Button("Save All")) {
+    if (!rows.empty() && ImGui::Button(ed_text("Save All"))) {
         for (auto &row : rows) row.selected = true;
         save = true;
     }
@@ -116,11 +116,11 @@ void draw_save_review() {
     }
     if (exiting) {
         ImGui::SameLine();
-        if (ImGui::Button("Don't Save")) confirm = true;
+        if (ImGui::Button(ed_text("Don't Save"))) confirm = true;
     }
     ImGui::EndDisabled();
     ImGui::SameLine();
-    if (ImGui::Button("Cancel") || ImGui::IsKeyPressed(ImGuiKey_Escape)) {
+    if (ImGui::Button(ed_text("Cancel")) || ImGui::IsKeyPressed(ImGuiKey_Escape)) {
         exiting = switching = false;
         ImGui::CloseCurrentPopup();
     }

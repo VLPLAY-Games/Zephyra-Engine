@@ -127,7 +127,8 @@ static void preedit_emit(ZWindow *w,int caret,bool active){
 static int preedit_start(XIC ic,XPointer client,XPointer data){(void)ic;(void)data;ZWindow *w=(ZWindow*)client;w->preedit_length=0;preedit_emit(w,0,true);return 255;}
 static void preedit_done(XIC ic,XPointer client,XPointer data){(void)ic;(void)data;ZWindow *w=(ZWindow*)client;w->preedit_length=0;preedit_emit(w,0,false);}
 static void preedit_draw(XIC ic,XPointer client,XPointer call){(void)ic;ZWindow *w=(ZWindow*)client;XIMPreeditDrawCallbackStruct *d=(XIMPreeditDrawCallbackStruct*)call;
-    if(!d)return;int first=d->chg_first,removed=d->chg_length;if(first<0||first>w->preedit_length||removed<0)return;
+    if(!d)return;
+    int first=d->chg_first,removed=d->chg_length;if(first<0||first>w->preedit_length||removed<0)return;
     if(removed>w->preedit_length-first)removed=w->preedit_length-first;
     wchar_t inserted[256];int n=0;if(d->text){if(d->text->encoding_is_wchar){n=d->text->length;if(n>255)n=255;memcpy(inserted,d->text->string.wide_char,(size_t)n*sizeof(wchar_t));}
         else if(d->text->string.multi_byte){mbstate_t state={0};const char *p=d->text->string.multi_byte;size_t left=(size_t)d->text->length*MB_CUR_MAX;
@@ -202,10 +203,14 @@ ZWindow *z_window_create(const char *title, int width, int height) {
     w->im = XOpenIM(w->dpy, NULL, NULL, NULL);
     if(w->im){
         XIMStyles *styles=NULL;bool callbacks=false;
-        if(!XGetIMValues(w->im,XNQueryInputStyle,&styles,NULL)&&styles){for(unsigned i=0;i<styles->count_styles;i++)
-            if(styles->supported_styles[i]==(XIMPreeditCallbacks|XIMStatusNothing))callbacks=true;XFree(styles);}
+        if(!XGetIMValues(w->im,XNQueryInputStyle,&styles,NULL)&&styles){
+            for(unsigned i=0;i<styles->count_styles;i++)
+                if(styles->supported_styles[i]==(XIMPreeditCallbacks|XIMStatusNothing))callbacks=true;
+            XFree(styles);
+        }
         if(callbacks){
-            XIMCallback start={(XPointer)w,(XIMProc)preedit_start},done={(XPointer)w,(XIMProc)preedit_done},draw={(XPointer)w,(XIMProc)preedit_draw},caret={(XPointer)w,(XIMProc)preedit_caret};
+            XICCallback start={(XPointer)w,preedit_start};
+            XIMCallback done={(XPointer)w,(XIMProc)preedit_done},draw={(XPointer)w,(XIMProc)preedit_draw},caret={(XPointer)w,(XIMProc)preedit_caret};
             XVaNestedList attrs=XVaCreateNestedList(0,XNPreeditStartCallback,&start,XNPreeditDoneCallback,&done,XNPreeditDrawCallback,&draw,XNPreeditCaretCallback,&caret,NULL);
             w->ic=XCreateIC(w->im,XNInputStyle,XIMPreeditCallbacks|XIMStatusNothing,XNClientWindow,w->win,XNFocusWindow,w->win,XNPreeditAttributes,attrs,NULL);XFree(attrs);
         }
@@ -400,7 +405,8 @@ static void process_event(ZWindow *w, XEvent *ev) {
             char buf[64]; Status st;
             int n = Xutf8LookupString(w->ic, &ev->xkey, buf, sizeof buf, NULL, &st);
             if(st==XBufferOverflow && n>0 && n<=4096){char *large=z_alloc((size_t)n+1);int actual=Xutf8LookupString(w->ic,&ev->xkey,large,n+1,NULL,&st);
-                if(actual>0&&(st==XLookupChars||st==XLookupBoth))push_utf8(w,large,actual);z_free(large);
+                if(actual>0&&(st==XLookupChars||st==XLookupBoth))push_utf8(w,large,actual);
+                z_free(large);
             }else if (n > 0 && (st == XLookupChars || st == XLookupBoth)) push_utf8(w, buf, n);
         } else if (down) {
             char buf[16];

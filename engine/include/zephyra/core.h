@@ -55,6 +55,8 @@ void z_pak_unmount_all(void);
 int  z_pak_mounted_count(void);
 
 typedef struct ZPakWriter ZPakWriter;
+/* Reversible packaging obfuscation only. Zero selects the original v1 format. */
+ZPakWriter *z_pak_begin_masked(const char *path, uint32_t seed);
 ZPakWriter *z_pak_begin(const char *out_path);                                   /* NULL if the file cannot be created */
 bool z_pak_add(ZPakWriter *w, const char *name, const void *data, size_t size);
 bool z_pak_end(ZPakWriter *w);                                                   /* writes the index and closes */

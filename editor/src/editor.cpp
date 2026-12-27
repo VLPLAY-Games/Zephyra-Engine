@@ -1616,39 +1616,39 @@ void ed_draw_create_menu(ZEntity parent) { create_menu_items(parent); }
 
 void ed_draw_menu_bar() {
     if (ImGui::BeginMainMenuBar()) {
-        if (ImGui::BeginMenu("File")) {
-            if (ImGui::MenuItem("New Scene", "Ctrl+N")) { ed_stop(); ed_new_scene(); }
-            if (ImGui::MenuItem("Open Scene...", "Ctrl+O")) g_open_scene_popup = true;
+        if (ImGui::BeginMenu(ed_text("File"))) {
+            if (ImGui::MenuItem(ed_text("New Scene"), "Ctrl+N")) { ed_stop(); ed_new_scene(); }
+            if (ImGui::MenuItem(ed_text("Open Scene..."), "Ctrl+O")) g_open_scene_popup = true;
             ImGui::Separator();
-            if (ImGui::MenuItem("Save", "Ctrl+S")) ed_save_scene(ed.scene_path);
-            if (ImGui::MenuItem("Save All...", "Ctrl+Alt+S", false, ed.play == PlayState::Edit)) request_save_review();
-            if (ImGui::MenuItem("Save As...", "Ctrl+Shift+S")) {
+            if (ImGui::MenuItem(ed_text("Save"), "Ctrl+S")) ed_save_scene(ed.scene_path);
+            if (ImGui::MenuItem(ed_text("Save All..."), "Ctrl+Alt+S", false, ed.play == PlayState::Edit)) request_save_review();
+            if (ImGui::MenuItem(ed_text("Save As..."), "Ctrl+Shift+S")) {
                 snprintf(g_save_as_buf, sizeof g_save_as_buf, "%s", ed.scene_path.c_str());
                 g_save_as_popup = true;
             }
             ImGui::Separator();
-            if (ImGui::MenuItem("Switch Project...")) {
+            if (ImGui::MenuItem(ed_text("Switch Project..."))) {
                 ed_stop();
                 ed.relaunch = true;
                 ed.want_quit = true;
             }
-            if (ImGui::MenuItem("Exit", "Alt+F4")) ed.want_quit = true;
+            if (ImGui::MenuItem(ed_text("Exit"), "Alt+F4")) ed.want_quit = true;
             ImGui::EndMenu();
         }
-        if (ImGui::BeginMenu("Edit")) {
-            if (ImGui::MenuItem("Undo", "Ctrl+Z", false, ed_history_can_undo())) ed_undo();
-            if (ImGui::MenuItem("Redo", "Ctrl+Y", false, ed_history_can_redo())) ed_redo();
+        if (ImGui::BeginMenu(ed_text("Edit"))) {
+            if (ImGui::MenuItem(ed_text("Undo"), "Ctrl+Z", false, ed_history_can_undo())) ed_undo();
+            if (ImGui::MenuItem(ed_text("Redo"), "Ctrl+Y", false, ed_history_can_redo())) ed_redo();
             ImGui::Separator();
             bool has = z_entity_valid(&ed.scene, ed.selected);
-            if (ImGui::MenuItem("Cut", "Ctrl+X", false, has)) ed_cut_selected();
-            if (ImGui::MenuItem("Copy", "Ctrl+C", false, has)) ed_copy_selected();
-            if (ImGui::MenuItem("Paste", "Ctrl+V", false, ed.clipboard.root_first != Z_NULL_ENTITY)) ed_paste();
-            if (ImGui::MenuItem("Select All", "Ctrl+A")) ed_select_all();
-            if (ImGui::MenuItem("Duplicate", "Ctrl+D", false, has)) ed_duplicate_selected();
-            if (ImGui::MenuItem("Delete", "Del", false, has)) ed_delete_selected();
-            if (ImGui::MenuItem("Rename", "F2", false, has)) ed_begin_rename(ed.selected);
-            if (ImGui::MenuItem("Create Prefab from Selection", nullptr, false, has)) ed_create_prefab(ed.selected);
-            if (ImGui::MenuItem("Refresh All Prefab Instances")) {
+            if (ImGui::MenuItem(ed_text("Cut"), "Ctrl+X", false, has)) ed_cut_selected();
+            if (ImGui::MenuItem(ed_text("Copy"), "Ctrl+C", false, has)) ed_copy_selected();
+            if (ImGui::MenuItem(ed_text("Paste"), "Ctrl+V", false, ed.clipboard.root_first != Z_NULL_ENTITY)) ed_paste();
+            if (ImGui::MenuItem(ed_text("Select All"), "Ctrl+A")) ed_select_all();
+            if (ImGui::MenuItem(ed_text("Duplicate"), "Ctrl+D", false, has)) ed_duplicate_selected();
+            if (ImGui::MenuItem(ed_text("Delete"), "Del", false, has)) ed_delete_selected();
+            if (ImGui::MenuItem(ed_text("Rename"), "F2", false, has)) ed_begin_rename(ed.selected);
+            if (ImGui::MenuItem(ed_text("Create Prefab from Selection"), nullptr, false, has)) ed_create_prefab(ed.selected);
+            if (ImGui::MenuItem(ed_text("Refresh All Prefab Instances"))) {
                 z_prefab_cache_clear();
                 int n = z_scene_refresh_prefabs(&ed.scene);
                 Z_INFO("Refreshed %d prefab instance%s", n, n == 1 ? "" : "s");
@@ -1656,54 +1656,54 @@ void ed_draw_menu_bar() {
                 ed_mark_edited();
             }
             ImGui::Separator();
-            if (ImGui::MenuItem("Deselect All")) { ed.selected = Z_NULL_ENTITY; ed.multi.clear(); }
+            if (ImGui::MenuItem(ed_text("Deselect All"))) { ed.selected = Z_NULL_ENTITY; ed.multi.clear(); }
             ImGui::EndMenu();
         }
-        if (ImGui::BeginMenu("Entity")) {
+        if (ImGui::BeginMenu(ed_text("Entity"))) {
             create_menu_items(Z_NULL_ENTITY);
             ImGui::Separator();
             bool has = z_entity_valid(&ed.scene, ed.selected);
-            if (ImGui::BeginMenu("Create Child", has)) { create_menu_items(ed.selected); ImGui::EndMenu(); }
+            if (ImGui::BeginMenu(ed_text("Create Child"), has)) { create_menu_items(ed.selected); ImGui::EndMenu(); }
             ImGui::EndMenu();
         }
-        if (ImGui::BeginMenu("Build")) {
-            if(ImGui::MenuItem("Build Window..."))ed.show_build=true;
-            if(ImGui::MenuItem("Editor Settings..."))ed.show_editor_settings=true;
-            if (ImGui::MenuItem("Build Game (generate C + compile)", nullptr, false, !ed.build_running)) ed_start_build(false);
-            if (ImGui::MenuItem("Build and Run", nullptr, false, !ed.build_running)) ed_start_build(true);
+        if (ImGui::BeginMenu(ed_text("Build"))) {
+            if(ImGui::MenuItem(ed_text("Build Window...")))ed.show_build=true;
+            if(ImGui::MenuItem(ed_text("Editor Settings...")))ed.show_editor_settings=true;
+            if (ImGui::MenuItem(ed_text("Build Game (generate C + compile)"), nullptr, false, !ed.build_running)) ed_start_build(false);
+            if (ImGui::MenuItem(ed_text("Build and Run"), nullptr, false, !ed.build_running)) ed_start_build(true);
             ImGui::Separator();
-            if (ImGui::MenuItem("Project Settings...")) { ed.show_settings = true; ed.focus_settings = true; }
+            if (ImGui::MenuItem(ed_text("Project Settings..."))) { ed.show_settings = true; ed.focus_settings = true; }
             ImGui::TextDisabled("Output: Build/%s", ed_game_exe_name().c_str());
             ImGui::EndMenu();
         }
-        if (ImGui::BeginMenu("Window")) {
-            ImGui::MenuItem("Hierarchy", nullptr, &ed.show_hierarchy);
-            ImGui::MenuItem("Scenes", nullptr, &ed.show_scenes);
-            ImGui::MenuItem("Level Tools", nullptr, &show_level_tools);
-            if(ImGui::MenuItem("Animation Tools / Actor Classes"))panel_authoring_show();
-            ImGui::MenuItem("Inspector", nullptr, &ed.show_inspector);
-            ImGui::MenuItem("Scene", nullptr, &ed.show_scene);
-            ImGui::MenuItem("Game", nullptr, &ed.show_game);
-            ImGui::MenuItem("Content Browser", nullptr, &ed.show_content);
-            ImGui::MenuItem("Asset Import", nullptr, &show_asset_import);
-            ImGui::MenuItem("Asset Store", nullptr, &show_store);
-            ImGui::MenuItem("Console", nullptr, &ed.show_console);
-            ImGui::MenuItem("Visual Script", nullptr, &ed.show_graph);
-            ImGui::MenuItem("Material / Shader Graph", nullptr, &ed.show_material);
-            ImGui::MenuItem("Animation Clip", nullptr, &ed.show_anim);
-            if (ImGui::MenuItem("Animator Controller", nullptr, &ed.show_ctrl)) ed.focus_ctrl = ed.show_ctrl;
-            ImGui::MenuItem("Timeline", nullptr, &ed.show_timeline);
-            ImGui::MenuItem("Profiler", nullptr, &ed.show_profiler);
-            ImGui::MenuItem("Editor Settings",nullptr,&ed.show_editor_settings);
-            ImGui::MenuItem("Build Window",nullptr,&ed.show_build);
-            if (ImGui::MenuItem("Project Settings", nullptr, &ed.show_settings)) ed.focus_settings = ed.show_settings;
-            ImGui::MenuItem("Statistics", nullptr, &ed.show_stats);
+        if (ImGui::BeginMenu(ed_text("Window"))) {
+            ImGui::MenuItem(ed_text("Hierarchy"), nullptr, &ed.show_hierarchy);
+            ImGui::MenuItem(ed_text("Scenes"), nullptr, &ed.show_scenes);
+            ImGui::MenuItem(ed_text("Level Tools"), nullptr, &show_level_tools);
+            if(ImGui::MenuItem(ed_text("Animation Tools / Actor Classes")))panel_authoring_show();
+            ImGui::MenuItem(ed_text("Inspector"), nullptr, &ed.show_inspector);
+            ImGui::MenuItem(ed_text("Scene"), nullptr, &ed.show_scene);
+            ImGui::MenuItem(ed_text("Game"), nullptr, &ed.show_game);
+            ImGui::MenuItem(ed_text("Content Browser"), nullptr, &ed.show_content);
+            ImGui::MenuItem(ed_text("Asset Import"), nullptr, &show_asset_import);
+            ImGui::MenuItem(ed_text("Asset Store"), nullptr, &show_store);
+            ImGui::MenuItem(ed_text("Console"), nullptr, &ed.show_console);
+            ImGui::MenuItem(ed_text("Visual Script"), nullptr, &ed.show_graph);
+            ImGui::MenuItem(ed_text("Material / Shader Graph"), nullptr, &ed.show_material);
+            ImGui::MenuItem(ed_text("Animation Clip"), nullptr, &ed.show_anim);
+            if (ImGui::MenuItem(ed_text("Animator Controller"), nullptr, &ed.show_ctrl)) ed.focus_ctrl = ed.show_ctrl;
+            ImGui::MenuItem(ed_text("Timeline"), nullptr, &ed.show_timeline);
+            ImGui::MenuItem(ed_text("Profiler"), nullptr, &ed.show_profiler);
+            ImGui::MenuItem(ed_text("Editor Settings"),nullptr,&ed.show_editor_settings);
+            ImGui::MenuItem(ed_text("Build Window"),nullptr,&ed.show_build);
+            if (ImGui::MenuItem(ed_text("Project Settings"), nullptr, &ed.show_settings)) ed.focus_settings = ed.show_settings;
+            ImGui::MenuItem(ed_text("Statistics"), nullptr, &ed.show_stats);
             ImGui::Separator();
-            if (ImGui::MenuItem("Reset Layout")) ed.reset_layout = true;
+            if (ImGui::MenuItem(ed_text("Reset Layout"))) ed.reset_layout = true;
             ImGui::MenuItem("ImGui Demo", nullptr, &ed.show_demo);
             ImGui::EndMenu();
         }
-        if (ImGui::BeginMenu("Help")) {
+        if (ImGui::BeginMenu(ed_text("Help"))) {
             if (ImGui::MenuItem("About Zephyra")) g_about_popup = true;
             ImGui::EndMenu();
         }
@@ -1739,7 +1739,7 @@ void ed_draw_menu_bar() {
         }
         if (!any) ImGui::TextDisabled("No scenes found in Assets/");
         ImGui::EndChild();
-        if (ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
+        if (ImGui::Button(ed_text("Cancel"))) ImGui::CloseCurrentPopup();
         ImGui::EndPopup();
     }
     ImGui::SetNextWindowPos(center, ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
@@ -1747,14 +1747,14 @@ void ed_draw_menu_bar() {
         ImGui::SetNextItemWidth(360);
         if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
         bool enter = ImGui::InputText("##path", g_save_as_buf, sizeof g_save_as_buf, ImGuiInputTextFlags_EnterReturnsTrue);
-        if ((ImGui::Button("Save") || enter) && g_save_as_buf[0]) {
+        if ((ImGui::Button(ed_text("Save")) || enter) && g_save_as_buf[0]) {
             std::string p = g_save_as_buf;
             if (fs::path(p).extension() != ".zscene") p += ".zscene";
             ed_save_scene(p);
             ImGui::CloseCurrentPopup();
         }
         ImGui::SameLine();
-        if (ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
+        if (ImGui::Button(ed_text("Cancel"))) ImGui::CloseCurrentPopup();
         ImGui::EndPopup();
     }
     ImGui::SetNextWindowPos(center, ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
@@ -1762,7 +1762,7 @@ void ed_draw_menu_bar() {
         ImGui::Text("Zephyra Engine %s", ZEPHYRA_VERSION_STRING);
         ImGui::TextDisabled("2D game engine - C11 core, OpenGL 3.3, ImGui editor");
         ImGui::Spacing();
-        if (ImGui::Button("Close", ImVec2(120, 0))) ImGui::CloseCurrentPopup();
+        if (ImGui::Button(ed_text("Close"), ImVec2(120, 0))) ImGui::CloseCurrentPopup();
         ImGui::EndPopup();
     }
 }

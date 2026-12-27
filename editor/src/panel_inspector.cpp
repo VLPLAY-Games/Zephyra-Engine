@@ -224,7 +224,7 @@ void panel_inspector() {
         ImGui::Text("%s: %s", inst_root == ed.selected ? "Prefab" : "Part of prefab", std::filesystem::path(rd->prefab).filename().string().c_str());
         ImGui::PopStyleColor();
         if (d->override_mask & ~(uint32_t)Z_OVR_TRANSFORM) { ImGui::SameLine(); ImGui::TextColored(ImVec4(1, 0.67f, 0.24f, 1), "(overridden)"); }
-        if (ImGui::SmallButton("Apply")) ed_apply_prefab(ed.selected);
+        if (ImGui::SmallButton(ed_text("Apply"))) ed_apply_prefab(ed.selected);
         ImGui::SameLine();
         if (ImGui::SmallButton("Revert")) { ed_revert_prefab(ed.selected); ImGui::End(); return; }
         ImGui::SameLine();
@@ -518,7 +518,7 @@ void panel_inspector() {
             if(sprite_asset_row("Skeleton (.zskel2d)",a.skeleton,sizeof a.skeleton))ed_mark_edited();
             if(a.skeleton[0]) {
                 const ZSkeleton2D *rig=z_skeleton2d_get(a.skeleton);
-                begin_row("Animation Clip");
+                begin_row(ed_text("Animation Clip"));
                 if(rig&&ImGui::BeginCombo("##rigclip",a.clip[0]?a.clip:"Bind pose")) {
                     if(ImGui::Selectable("Bind pose",!a.clip[0])){z_sprite2d_play(&a,"",.2f);ed_mark_edited();}
                     for(int i=0;i<rig->clip_count;i++)if(ImGui::Selectable(rig->clips[i].name,!strcmp(a.clip,rig->clips[i].name))){z_sprite2d_play(&a,rig->clips[i].name,.2f);ed_mark_edited();}
@@ -1375,7 +1375,7 @@ void panel_inspector() {
     if (d->mask & Z_COMP_TIMELINE) {
         if (component_header("Timeline Player", &remove_timeline, Icon::Timeline, Z_COMP_TIMELINE) && begin_props("##timeline")) {
             ZTimelinePlayer &tp = d->timeline;
-            begin_row("Timeline");
+            begin_row(ed_text("Timeline"));
             std::string nm = tp.asset[0] ? std::filesystem::path(tp.asset).filename().string() : "None";
             if (ImGui::Button(nm.c_str(), ImVec2(ImGui::GetContentRegionAvail().x - 52, 0))) ImGui::OpenPopup("##pickTl");
             if (ImGui::BeginDragDropTarget()) {
@@ -1386,7 +1386,7 @@ void panel_inspector() {
                 ImGui::EndDragDropTarget();
             }
             ImGui::SameLine();
-            if (ImGui::Button("Edit") && tp.asset[0]) ed_open_timeline(tp.asset);
+            if (ImGui::Button(ed_text("Edit")) && tp.asset[0]) ed_open_timeline(tp.asset);
             ed_rescan_assets(false);
             if (ImGui::BeginPopup("##pickTl")) {
                 if (ImGui::Selectable("None")) { tp.asset[0] = 0; ed_mark_edited(); }
@@ -1416,7 +1416,7 @@ void panel_inspector() {
                 ImGui::EndDragDropTarget();
             }
             ImGui::SameLine();
-            if (ImGui::Button("Edit") && an.clip[0]) ed_open_clip(an.clip);
+            if (ImGui::Button(ed_text("Edit")) && an.clip[0]) ed_open_clip(an.clip);
             ed_rescan_assets(false);
             if (ImGui::BeginPopup("##pickclip")) {
                 if (ImGui::Selectable("None")) { an.clip[0] = 0; ed_mark_edited(); }
@@ -1469,7 +1469,7 @@ void panel_inspector() {
                 ImGui::EndDragDropTarget();
             }
             ImGui::SameLine();
-            if (ImGui::Button("Play") && au.clip[0]) z_audio_play(z_audio_clip_get(au.clip), au.volume, 1.0f, false);
+            if (ImGui::Button(ed_text("Play")) && au.clip[0]) z_audio_play(z_audio_clip_get(au.clip), au.volume, 1.0f, false);
             ed_rescan_assets(false);
             if (ImGui::BeginPopup("##pickaudio")) {
                 if (ImGui::Selectable("None")) { au.clip[0] = 0; ed_mark_edited(); }
@@ -1514,7 +1514,7 @@ void panel_inspector() {
                 ImGui::EndDragDropTarget();
             }
             ImGui::SameLine();
-            if (ImGui::Button("Edit") && sc.graph[0]) ed_open_graph(sc.graph);
+            if (ImGui::Button(ed_text("Edit")) && sc.graph[0]) ed_open_graph(sc.graph);
             ed_rescan_assets(false);
             if (ImGui::BeginPopup("##pickgraph")) {
                 if (ImGui::Selectable("None")) { sc.graph[0] = 0; ed_mark_edited(); }

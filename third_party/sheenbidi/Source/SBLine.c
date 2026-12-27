@@ -263,7 +263,7 @@ SB_INTERNAL SBLineRef SBLineCreate(SBParagraphRef paragraph,
     if (context) {
         ResetLevels(context, paragraph->baseLevel, lineLength);
 
-        line = AllocateLine(context->runCount);
+        line = context->runCount ? AllocateLine(context->runCount) : NULL;
 
         if (line) {
             line->runCount = InitializeRuns(line->fixedRuns, context->fixedLevels, lineLength, lineOffset);

@@ -280,6 +280,7 @@ struct dtMeshHeader
 /// @ingroup detour
 struct dtMeshTile
 {
+	dtMeshTile() = default; // Zephyra: value-initialize tiles in allocator storage.
 	unsigned int salt;					///< Counter describing modifications to the tile.
 
 	unsigned int linksFreeList;			///< Index to the next free link.

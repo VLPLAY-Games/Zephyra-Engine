@@ -364,9 +364,13 @@ bool build_project(const std::string &start_override, LogFn log, void *user) {
     fs::path assets_out = build / "Assets";
     fs::remove_all(assets_out, ec);
     fs::remove(build / "data.zpak", ec);
+    if (st.package_seed && !st.pack_assets) {
+        log("Enable Pack Assets or reset the obfuscation key to zero.", user);
+        return false;
+    }
     if (st.pack_assets) {
         log("[3/4] Packing data.zpak", user);
-        ZPakWriter *pw = z_pak_begin((build / "data.zpak").string().c_str());
+        ZPakWriter *pw = z_pak_begin_masked((build / "data.zpak").string().c_str(), st.package_seed);
         if (!pw) {
             log("Cannot create data.zpak", user);
             return false;
@@ -708,7 +712,7 @@ void panel_build() {
     ImGui::SetNextWindowSize(ImVec2(530, 390), ImGuiCond_Appearing);
     if (ImGui::BeginPopupModal("Build plugins")) {
         player_plugins_panel();
-        if (ImGui::Button("Close")) ImGui::CloseCurrentPopup();
+        if (ImGui::Button(ed_text("Close"))) ImGui::CloseCurrentPopup();
         ImGui::EndPopup();
     }
     ImGui::Checkbox("Include start-scene dependencies only", &build_options.dependency_only);
@@ -719,11 +723,11 @@ void panel_build() {
     if (ImGui::Button("Project metadata..."))
         ed.show_settings = true;
     ImGui::BeginDisabled(cross && missing);
-    if (ImGui::Button("Build"))
+    if (ImGui::Button(ed_text("Build")))
         ed_start_build(false);
     ImGui::SameLine();
     ImGui::BeginDisabled(cross);
-    if (ImGui::Button("Build and Run"))
+    if (ImGui::Button(ed_text("Build and Run")))
         ed_start_build(true);
     ImGui::EndDisabled();
     ImGui::EndDisabled();

@@ -11,6 +11,10 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
 endif()
 
 option(ZEPHYRA_BUILD_EDITOR "Build the Zephyra Editor" ON)
+option(ZEPHYRA_DESKTOP_MODULES "Build experimental modular desktop binaries" OFF)
+if(ZEPHYRA_DESKTOP_MODULES AND ((NOT CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT MINGW) OR NOT ZEPHYRA_BUILD_EDITOR))
+  message(FATAL_ERROR "Desktop modules currently require a Linux or MinGW editor build")
+endif()
 
 if(NINTENDO_SWITCH)
   set(ZEPHYRA_BUILD_EDITOR OFF)
@@ -380,4 +384,8 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND CMAKE_C_COMPILER_ID MATCHES "GNU|Clang
   add_executable(frame_probe EXCLUDE_FROM_ALL tests/frame_probe.c runtime/player_main.c examples/empty_registry.c)
   target_link_libraries(frame_probe PRIVATE zephyra)
   target_link_options(frame_probe PRIVATE -Wl,--wrap=z_window_swap)
+endif()
+
+if(ZEPHYRA_DESKTOP_MODULES)
+  include(cmake/DesktopLaunchers.cmake)
 endif()

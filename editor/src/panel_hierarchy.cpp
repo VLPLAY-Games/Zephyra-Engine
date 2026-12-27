@@ -25,7 +25,7 @@ static void accept_entity_drop(ZEntity parent, ZEntity before) {
 }
 
 static void context_menu(ZEntity e) {
-    if (ImGui::BeginMenu("Create Child")) { ed_draw_create_menu(e); ImGui::EndMenu(); }
+    if (ImGui::BeginMenu(ed_text("Create Child"))) { ed_draw_create_menu(e); ImGui::EndMenu(); }
     ImGui::Separator();
     if (z_prefab_root_of(&ed.scene, e)) {
         if (ImGui::MenuItem("Prefab: Apply to Prefab")) ed_apply_prefab(e);
@@ -41,9 +41,9 @@ static void context_menu(ZEntity e) {
     }
     if (ImGui::MenuItem("Create Prefab")) ed_create_prefab(e);
     ImGui::Separator();
-    if (ImGui::MenuItem("Rename", "F2")) ed_begin_rename(e);
-    if (ImGui::MenuItem("Duplicate", "Ctrl+D")) { ed_select(e); ed_duplicate_selected(); }
-    if (ImGui::MenuItem("Delete", "Del")) { ed_select(e); ed_delete_selected(); }
+    if (ImGui::MenuItem(ed_text("Rename"), "F2")) ed_begin_rename(e);
+    if (ImGui::MenuItem(ed_text("Duplicate"), "Ctrl+D")) { ed_select(e); ed_duplicate_selected(); }
+    if (ImGui::MenuItem(ed_text("Delete"), "Del")) { ed_select(e); ed_delete_selected(); }
 }
 
 static bool matches_filter(const ZEntityData *d) {

@@ -129,7 +129,12 @@ bool resolve(const ZGraph *l, ZGraph *out, std::vector<std::string> &stack) {
         }
         if (n.type == ZN_CALL_PARENT) {
             d->type = ZN_CALL_FUNCTION;
-            snprintf(d->text, sizeof d->text, "@parent/%s", n.text);
+            if (strlen(n.text) + sizeof "@parent/" > sizeof d->text) {
+                z_graph_free(&r);
+                return false;
+            }
+            memcpy(d->text, "@parent/", 8);
+            memcpy(d->text + 8, n.text, strlen(n.text) + 1);
             bool found = false;
             for (int k = 0; k < base_count; k++)
                 if (r.nodes[k].type == ZN_FUNCTION && !strcmp(r.nodes[k].text, d->text))

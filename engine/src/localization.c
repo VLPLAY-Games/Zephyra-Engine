@@ -164,7 +164,7 @@ const char *z_loc_language(void) { return L.lang_count ? L.langs[L.current] : ""
 int z_loc_language_count(void) { return L.lang_count; }
 const char *z_loc_language_at(int i) { return i >= 0 && i < L.lang_count ? L.langs[i] : ""; }
 
-const char *z_loc_get(const char *key) {
+static const char *lookup_translation(const char *key) {
     if (!key)
         return "";
     for (int i = 0; i < L.count; i++) {
@@ -176,7 +176,12 @@ const char *z_loc_get(const char *key) {
             return L.entries[i].text[0];
         break;
     }
-    return key;
+    return NULL;
+}
+
+const char *z_loc_get(const char *key) {
+    const char *translation = lookup_translation(key);
+    return translation ? translation : key;
 }
 
 const char *z_loc_text(const char *t) { return t && t[0] == '#' ? z_loc_get(t + 1) : t ? t : ""; }
@@ -216,13 +221,13 @@ const char *z_loc_plural(const char *key, int64_t number) {
     if (strlen(key) > 480)
         return z_loc_get(key);
     snprintf(path, sizeof path, "%s.%s", key, category);
-    const char *result = z_loc_get(path);
-    if (strcmp(result, path)) { /* Return table storage, never the temporary key. */
+    const char *result = lookup_translation(path);
+    if (result) { /* Return table storage, never the temporary key. */
         return result;
     }
     snprintf(path, sizeof path, "%s.other", key);
-    result = z_loc_get(path);
-    return strcmp(result, path) ? result : z_loc_get(key);
+    result = lookup_translation(path);
+    return result ? result : z_loc_get(key);
 }
 bool z_loc_format(char *out, size_t cap, const char *key, int64_t n, const ZLocArg *args, int count) {
     if (!out || !cap || count < 0 || (count && !args))

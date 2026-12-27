@@ -252,7 +252,7 @@ void folder_browser(Hub &h) {
         ImGui::CloseCurrentPopup();
     }
     ImGui::SameLine();
-    if (ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
+    if (ImGui::Button(ed_text("Cancel"))) ImGui::CloseCurrentPopup();
     ImGui::EndPopup();
 }
 
@@ -297,7 +297,7 @@ void draw_hub(Hub &h) {
 
     if (h.tab == 0) {
         ImGui::PushFont(nullptr, 1.3 * 15.0f);
-        ImGui::TextUnformatted("Projects");
+        ImGui::TextUnformatted(ed_text("Projects"));
         ImGui::PopFont();
         ImGui::Spacing();
         ImGui::SetNextItemWidth(w - 190);
@@ -305,7 +305,7 @@ void draw_hub(Hub &h) {
         ImGui::SameLine();
         if (ImGui::Button("Browse...")) { h.browse_open = true; h.browse_for_new = false; h.browse_dir = h.open_path[0] && fs::exists(h.open_path) ? h.open_path : default_projects_dir(); if (!fs::exists(h.browse_dir)) h.browse_dir = fs::path(h.browse_dir).parent_path().generic_string(); }
         ImGui::SameLine();
-        if (ImGui::Button("Open", ImVec2(70, 0)) && h.open_path[0]) open_project(h, h.open_path);
+        if (ImGui::Button(ed_text("Open"), ImVec2(70, 0)) && h.open_path[0]) open_project(h, h.open_path);
         ImGui::Spacing();
         ImGui::TextDisabled("RECENT");
         ImGui::BeginChild("##recent", ImVec2(w, ImGui::GetContentRegionAvail().y - 40), ImGuiChildFlags_Borders);
@@ -320,7 +320,7 @@ void draw_hub(Hub &h) {
             bool hit = ImGui::Selectable("##row", false, ImGuiSelectableFlags_AllowDoubleClick, ImVec2(0, 52));
             if (hit && ImGui::IsMouseDoubleClicked(0)) open_project(h, r.path);
             if (ImGui::BeginPopupContextItem("##ctx")) {
-                if (ImGui::MenuItem("Open")) open_project(h, r.path);
+                if (ImGui::MenuItem(ed_text("Open"))) open_project(h, r.path);
                 if (ImGui::MenuItem("Remove from list")) remove = r.path;
                 ImGui::EndPopup();
             }

@@ -16,6 +16,7 @@ struct GraphUI {
     std::string generated, issue;
     int problem = -1;
     bool stale = true;
+    uint64_t compiled_revision = 0;
     std::vector<std::pair<std::string, std::filesystem::file_time_type>> dependencies;
     double check_after = 0;
     LinkDrag link,pending;ImVec2 pan{40,40},context{};int drag=-1;bool pan_moved=false,open_context=false,show_code=false;char search[48]{};};
@@ -243,18 +244,40 @@ void draw_node_widgets(ZGraph &g, ZGraphNode &n, const NodeBox &b, const ZNodeDe
 
 }  // namespace
 
+// Undo, tab replacement and external reloads can bypass the panel's mark().
+// Ignore allocator addresses and capacity when comparing the live document.
+static uint64_t graph_revision(const ZGraph &g) {
+    uint64_t hash = 14695981039346656037ULL;
+    auto append = [&](const void *data, size_t bytes) {
+        auto p = static_cast<const unsigned char *>(data);
+        for (size_t i = 0; i < bytes; ++i) hash = (hash ^ p[i]) * 1099511628211ULL;
+    };
+    append(g.name, strlen(g.name) + 1);
+    append(g.parent, strlen(g.parent) + 1);
+    append(g.nodes, sizeof *g.nodes * g.node_count);
+    append(g.links, sizeof *g.links * g.link_count);
+    append(g.vars, sizeof *g.vars * g.var_count);
+    return hash;
+}
+
 static void compile_preview(ZGraph &graph) {
     char issue[512]{};
     char *text = z_graph_compile(&graph, "preview", &ui->problem, issue, sizeof issue);
     ui->issue = issue;
     ui->stale = false;
+    ui->compiled_revision = graph_revision(graph);
+    ui->dependencies.clear();
+    if (*graph.path) {
+        std::error_code ec;
+        auto time = std::filesystem::last_write_time(graph.path, ec);
+        if (!ec) ui->dependencies.emplace_back(graph.path, time);
+    }
     if (!text) {
         Z_ERROR("[Graph] %s: %s", graph.path, issue);
         return;
     }
     ui->generated = text;
     z_free(text);
-    ui->dependencies.clear();
     std::string path = graph.parent;
     for (int depth = 0; !path.empty() && depth < 16; ++depth) {
         std::error_code ec;
@@ -302,11 +325,11 @@ void panel_graph(bool embedded) {
     if (ed.graph_dirty) { ImGui::SameLine(); ImGui::TextColored(ImVec4(1, 0.8f, 0.3f, 1), "*"); }
     if (!embedded) {
         ImGui::SameLine();
-        if (ImGui::Button("Save")) ed_save_graph();
+        if (ImGui::Button(ed_text("Save"))) ed_save_graph();
     }
     ImGui::SameLine();
     ImGui::BeginDisabled(ed.play != PlayState::Edit);
-    if (ImGui::Button("Compile")) compile_preview(g);
+    if (ImGui::Button(ed_text("Compile"))) compile_preview(g);
     ImGui::EndDisabled();
     ImGui::SameLine();
     if (ImGui::Button("View C Code")) {
@@ -319,6 +342,7 @@ void panel_graph(bool embedded) {
 
     if (!ui->stale && z_time_now() >= ui->check_after) {
         ui->check_after = z_time_now() + 0.5;
+        if (ui->compiled_revision != graph_revision(g)) ui->stale = true;
         for (auto &dep : ui->dependencies) {
             std::error_code ec;
             if (std::filesystem::last_write_time(dep.first, ec) != dep.second || ec) ui->stale = true;
@@ -551,7 +575,7 @@ void panel_graph(bool embedded) {
         if (ImGui::Begin("Generated C", &g_show_code)) {
             if (ui->generated.empty()) ImGui::TextWrapped("No successful compilation yet.");
             else {
-                if (ImGui::Button("Copy")) ImGui::SetClipboardText(ui->generated.c_str());
+                if (ImGui::Button(ed_text("Copy"))) ImGui::SetClipboardText(ui->generated.c_str());
                 ImGui::SameLine();
                 ImGui::TextDisabled(ui->stale || !ui->issue.empty() ? "Last successful output (out of date)" : "Generated C11");
                 ImGui::InputTextMultiline("##code", ui->generated.data(), ui->generated.size()+1,

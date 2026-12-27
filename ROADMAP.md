@@ -281,6 +281,8 @@ Use libcurl on Linux and WinHTTP on Windows behind one interface: progress/cance
 
 ### 4.7. Zephyra Hub — M
 
+Native Hub 0.2 preview uses C++17 and Dear ImGui. Local Linux and MinGW builds include version slots, projects, asset installation, optional toolchains, modular updates and rollback. Qt remains available for regression comparison. Verify live update recovery, all interaction paths and physical Windows before closing this gate.
+
 Maintain [Zephyra Hub](https://github.com/VLPLAY-Games/zephyra-hub) as an independent C++ desktop application under Apache-2.0. Install Hub updates in versioned directories and activate after restart. Keep one engine slot per major.minor line. Replace patches within that line with rollback, while preserving other lines and project files.
 
 Build on catalog/download/install services: engine/project lists; install/update/remove engines; compatible build plugins; assets with preview/license; progress/cancel/errors/retry; project engine selection and rollback. Installation updates and project migrations remain separate; preview and back up migrations.
@@ -344,6 +346,8 @@ Each remainder needs implementation, documentation and reproducible evidence; un
 
 ### 5.4. Shared desktop modules and selective 2D/3D linking — L
 
+The [experimental module build](docs/DESKTOP_MODULES.md) produces both launchers, five runtime libraries and editor/player modules on Linux and MinGW. LocalCatalog can package individual updates. Selective linking and broader ABI and recovery checks remain open.
+
 - [ ] Turn the desktop editor and player into thin launchers (`ZephyraEditor.exe` and `ZephyraPlayer.exe` on Windows). Ship `zephyra_core`, `zephyra_render`, `zephyra_physics`, `zephyra_audio`, `zephyra_ui` and editor-only `zephyra_editor` as Windows DLLs and Linux shared objects. Publish versioned C interfaces in `include/zephyra/*.h`.
 - [ ] Package runtime dependencies separately from editor modules. Verify an ABI-compatible module update through Hub without rebuilding or redistributing the launcher or unaffected modules. Check version mismatches, missing modules and rollback. Apply selective static linking below inside renderer builds and on static targets.
 
@@ -352,6 +356,8 @@ Split shared core and independent `libzephyra_2d.a` / `libzephyra_3d.a` (corresp
 Retain 1.0.0 project/scene/Actor/graph compatibility across build profiles: linking policy is a build choice, not incompatible content. Test 2D-only/3D-only/Mixed, runtime/dynamic loads, Linux/Windows/Switch, Debug/Release and loose/packed assets. Compare executable/archive sizes/startup/RAM to baseline; linker maps must prove unwanted subsystem exclusion. Follow 5.2.
 
 ### 5.5. Warning-free engine builds — M
+
+Corrected initialization, lifetime, X11 callback, MinGW and dependency diagnostics. See [dependency changes](docs/DESKTOP_MODULES.md). Full clean build coverage across configurations remains open.
 
 Clean-build the engine/editor/tools/examples in supported compiler/platform/configuration combinations and inventory every warning by source and toolchain. Correct actual causes, including integration/local dependency patches where appropriate; do not hide issues with blanket suppression, disabled warnings or removed features. Document unavoidable toolchain-specific exceptions explicitly instead of calling such a build warning-free. Preserve upstream licenses and record dependency patches.
 
@@ -403,6 +409,8 @@ Give each scene a dedicated visual script analogous to a level Blueprint, access
 
 ### 5.10. In-editor visual-script compilation and selective Save All — M
 
+The editor now routes exit, project switching and window close through Save All. Content Browser has a Save All button. Compile previews track document revisions and external source timestamps. Continue testing failed writes, undo and scene integration.
+
 - [ ] Route both the window close button and **File → Exit** through one dirty-document dialog listing every modified scene, Actor and other asset, including inactive tabs. Offer **Save Selected**, **Save All**, **Don't Save** and **Cancel**. Confirm before discarding unchecked changes. Cancel or failed writes must keep the editor open with unsaved work intact.
 
 - [x] Visual Script and Actor graph Compile action with shared export validation, C11 generation, diagnostics and last successful preview. Compile does not invoke the native compiler.
@@ -425,11 +433,15 @@ Add Content Browser **Struct** and **Enum** asset creation/editing. Support type
 
 ### 5.12. Optional packaged-content protection — M
 
+Implemented [ZPAK v2 obfuscation](docs/PACKAGE_OBFUSCATION.md) for archive names and regular payloads. The v1 reader remains available. Direct stream payloads and native outputs have explicit exclusions.
+
 Add optional encryption/obfuscation of `data.zpak` and packaged compiled `.zgraph`/text localization data, configured with a project-specific key in Project Settings. Define exactly which build outputs are covered: source graph assets, generated/intermediate/native outputs and runtime localization representations have different packaging paths. Clearly distinguish encryption from obfuscation and document client-distributed key limitations without claiming absolute extraction prevention.
 
 Use established cryptographic libraries and supported formats for encryption; define key input/storage, access controls, secret-free logs/version-control defaults, key rotation and clear missing/wrong-key errors. Keep the feature optional, default behavior compatible, and original source assets intact. Test functional round trips, corrupt/missing-key handling, loose/packed behavior, export reproducibility policy and platform interoperability. Do not invent cryptographic algorithms or weaken existing protection. Version package changes through 5.2 and report incompatibility explicitly for old readers rather than silently producing unusable 1.0.0 builds.
 
 ### 5.13. Built-in Russian and Japanese localization — M
+
+The editor and native Hub include persistent language selectors, initial English, Russian and Japanese labels and a compact Japanese font subset. Remaining panels, messages and accessibility checks are open.
 
 Ship Russian and Japanese interface translations with the engine, alongside English, without requiring a separate language-pack download. Cover the editor, Zephyra Hub, settings, Actor/asset editors, menus, tooltips, dialogs, build/install progress and user-facing diagnostics. Provide a persistent language selector in Editor Settings and Hub, a defined English fallback for missing entries and stable translation keys independent of project asset names or serialized identifiers. Keep engine interface localization separate from each game's localization data and preserve the 5.2 project compatibility contract.
 

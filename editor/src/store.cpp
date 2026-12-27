@@ -125,7 +125,7 @@ void panel_store() {
     }
     ImGui::SameLine();
     ImGui::BeginDisabled(result.valid());
-    if (ImGui::Button("Refresh online")) {
+    if (ImGui::Button(ed_text("Refresh online"))) {
         loading = true;
         job.cancel = false;
         job.received = 0;
@@ -139,7 +139,7 @@ void panel_store() {
             ImGui::ProgressBar(float(job.received) / job.package.bytes);
         ImGui::TextUnformatted(loading ? "Loading catalog..." : "Installing...");
         ImGui::SameLine();
-        if (ImGui::Button("Cancel"))
+        if (ImGui::Button(ed_text("Cancel")))
             job.cancel = true;
     }
     ImGui::TextWrapped("%s", message.c_str());

@@ -171,7 +171,7 @@ void panel_scenes() {
             }
             ImGui::EndDisabled();
         } else if (state == Z_SCENE_QUEUED || state == Z_SCENE_PREPARING || state == Z_SCENE_READY) {
-            if (ImGui::SmallButton("Cancel"))
+            if (ImGui::SmallButton(ed_text("Cancel")))
                 z_scene_set_cancel(scenes, id);
         }
         ImGui::PopID();

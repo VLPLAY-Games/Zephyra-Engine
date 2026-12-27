@@ -7,7 +7,9 @@
 #include <thread>
 #include <algorithm>
 #ifdef _WIN32
+#ifndef NOMINMAX
 #define NOMINMAX
+#endif
 #include <windows.h>
 #else
 #include <sys/file.h>
@@ -153,7 +155,10 @@ void editor_preferences_load() {
     std::ifstream f(config());
     std::string k;
     while (f >> k) {
-        if (k == "shortcuts") {
+        if (k == "language") {
+            f >> editor_preferences.language;
+            if (editor_preferences.language < 0 || editor_preferences.language > 2) editor_preferences.language = 0;
+        } else if (k == "shortcuts") {
             for (int &i : editor_preferences.shortcuts) {
                 f >> i;
                 i = std::clamp(i, 0, 25);
@@ -193,6 +198,7 @@ bool editor_preferences_save() {
     auto tmp = config();
     tmp += ".tmp";
     std::ofstream f(tmp);
+    f << "language " << editor_preferences.language << "\n";
     f << "jobs " << editor_preferences.jobs << "\nscale " << editor_preferences.ui_scale << "\nfly "
       << editor_preferences.fly_speed << "\nautosave " << editor_preferences.autosave_seconds << "\ndark "
       << editor_preferences.dark << "\nlibrary " << std::quoted(editor_preferences.library) << "\ncache "
@@ -217,16 +223,17 @@ void panel_editor_settings() {
     ImGui::InputTextWithHint("Search", "Search preferences", search, sizeof search);
     auto section = [&](const char *s) { return !*search || std::string(s).find(search) != std::string::npos; };
     auto &p = editor_preferences;
+    ImGui::Combo(ed_text("Interface language"), &p.language, "English\0Русский\0日本語\0");
     ImGui::BeginDisabled(ed.build_running);
     if (section("Appearance navigation preview shortcuts autosave") &&
-        ImGui::CollapsingHeader("Appearance / Navigation", ImGuiTreeNodeFlags_DefaultOpen)) {
-        ImGui::Checkbox("Dark theme", &p.dark);
-        ImGui::SliderFloat("UI scale", &p.ui_scale, .5, 2);
+        ImGui::CollapsingHeader(ed_text("Appearance / Navigation"), ImGuiTreeNodeFlags_DefaultOpen)) {
+        ImGui::Checkbox(ed_text("Dark theme"), &p.dark);
+        ImGui::SliderFloat(ed_text("UI scale"), &p.ui_scale, .5, 2);
         ImGui::TextDisabled("Scale and theme apply now; font atlas is unchanged.");
-        ImGui::SliderFloat("Viewport fly speed", &p.fly_speed, 1, 100);
+        ImGui::SliderFloat(ed_text("Viewport fly speed"), &p.fly_speed, 1, 100);
         ImGui::SliderInt("Autosave seconds (0 off)", &p.autosave_seconds, 0, 3600);
         ImGui::TextWrapped("Autosave writes Library/autosave.zscene while idle; original scene is preserved.");
-        ImGui::Checkbox("Actor preview grid", &p.preview_grid);
+        ImGui::Checkbox(ed_text("Actor preview grid"), &p.preview_grid);
         const char *names[] = {"Save", "New scene", "Open scene", "Undo",       "Redo",       "Duplicate",
                                "Copy", "Cut",       "Paste",      "Select all", "Play / Stop"};
         for (int action = 0; action < 11; action++) {
@@ -348,4 +355,96 @@ void editor_preferences_smoke() {
     fs::remove_all(destination, error);
     if (error) abort();
     Z_INFO("Editor settings smoke passed: persistence, writer lock, cache move and rollback");
+}
+
+const char *ed_text(const char *english) {
+    static const char *const strings[][3] = {
+    {"Interface language", "Язык интерфейса", "表示言語"},
+    {"File", "Файл", "ファイル"},
+    {"New Scene", "Новая сцена", "新規シーン"},
+    {"Open Scene...", "Открыть сцену...", "シーンを開く..."},
+    {"Save", "Сохранить", "保存"},
+    {"Save All...", "Сохранить всё...", "すべて保存..."},
+    {"Save As...", "Сохранить как...", "名前を付けて保存..."},
+    {"Switch Project...", "Сменить проект...", "プロジェクトを切り替え..."},
+    {"Exit", "Выход", "終了"},
+    {"Edit", "Правка", "編集"},
+    {"Undo", "Отменить", "元に戻す"},
+    {"Redo", "Повторить", "やり直す"},
+    {"Cut", "Вырезать", "切り取り"},
+    {"Copy", "Копировать", "コピー"},
+    {"Paste", "Вставить", "貼り付け"},
+    {"Select All", "Выделить всё", "すべて選択"},
+    {"Duplicate", "Дублировать", "複製"},
+    {"Delete", "Удалить", "削除"},
+    {"Rename", "Переименовать", "名前を変更"},
+    {"Create Prefab from Selection", "Создать префаб из выделения", "選択からプレハブを作成"},
+    {"Refresh All Prefab Instances", "Обновить все экземпляры префабов", "すべてのプレハブを更新"},
+    {"Deselect All", "Снять выделение", "選択解除"},
+    {"Entity", "Объект", "オブジェクト"},
+    {"Create Child", "Создать дочерний объект", "子を作成"},
+    {"Build", "Сборка", "ビルド"},
+    {"Build Window...", "Окно сборки...", "ビルド画面..."},
+    {"Editor Settings...", "Настройки редактора...", "エディター設定..."},
+    {"Build Game (generate C + compile)", "Собрать игру (генерация C и компиляция)", "ゲームをビルド（C生成とコンパイル）"},
+    {"Build and Run", "Собрать и запустить", "ビルドして実行"},
+    {"Project Settings...", "Настройки проекта...", "プロジェクト設定..."},
+    {"Window", "Окно", "ウィンドウ"},
+    {"Hierarchy", "Иерархия", "階層"},
+    {"Scenes", "Сцены", "シーン一覧"},
+    {"Level Tools", "Инструменты уровня", "レベルツール"},
+    {"Animation Tools / Actor Classes", "Анимация и классы Actor", "アニメーションとアクタークラス"},
+    {"Inspector", "Инспектор", "インスペクター"},
+    {"Scene", "Сцена", "シーン"},
+    {"Game", "Игра", "ゲーム"},
+    {"Content Browser", "Браузер ассетов", "コンテンツブラウザー"},
+    {"Asset Import", "Импорт ассетов", "アセットのインポート"},
+    {"Asset Store", "Магазин ассетов", "アセットストア"},
+    {"Console", "Консоль", "コンソール"},
+    {"Visual Script", "Визуальный скрипт", "ビジュアルスクリプト"},
+    {"Material / Shader Graph", "Граф материалов и шейдеров", "マテリアルとシェーダー"},
+    {"Animation Clip", "Клип анимации", "アニメーションクリップ"},
+    {"Animator Controller", "Контроллер анимации", "アニメーション制御"},
+    {"Timeline", "Временная шкала", "タイムライン"},
+    {"Profiler", "Профайлер", "プロファイラー"},
+    {"Editor Settings", "Настройки редактора", "エディター設定"},
+    {"Build Window", "Окно сборки", "ビルド画面"},
+    {"Project Settings", "Настройки проекта", "プロジェクト設定"},
+    {"Statistics", "Статистика", "統計"},
+    {"Reset Layout", "Сбросить расположение окон", "レイアウトをリセット"},
+    {"Help", "Справка", "ヘルプ"},
+    {"Save Selected", "Сохранить выбранные", "選択項目を保存"},
+    {"Save All", "Сохранить всё", "すべて保存"},
+    {"Don't Save", "Не сохранять", "保存しない"},
+    {"Cancel", "Отмена", "キャンセル"},
+    {"Select all", "Выбрать всё", "すべて選択"},
+    {"Select none", "Снять выделение", "選択解除"},
+    {"Back", "Назад", "戻る"},
+    {"Discard and leave", "Выйти без сохранения", "変更を破棄して終了"},
+    {"Dark theme", "Тёмная тема", "ダークテーマ"},
+    {"UI scale", "Масштаб интерфейса", "表示倍率"},
+    {"Appearance / Navigation", "Оформление и навигация", "外観と操作"},
+    {"Viewport fly speed", "Скорость полёта камеры", "カメラ移動速度"},
+    {"Actor preview grid", "Сетка предпросмотра Actor", "アクターのグリッド"},
+    {"Pack Assets", "Упаковать ассеты", "アセットをパック"},
+    {"Obfuscation key", "Ключ обфускации", "難読化キー"},
+    {"Localization", "Локализация", "ローカライズ"},
+    {"Compile", "Компилировать", "コンパイル"},
+    {"Refresh", "Обновить", "更新"},
+    {"+ Add", "+ Добавить", "+ 追加"},
+    {"Play", "Играть", "再生"},
+    {"Stop", "Остановить", "停止"},
+    {"Pause", "Пауза", "一時停止"},
+    {"Resume", "Продолжить", "再開"},
+    {"Open", "Открыть", "開く"},
+    {"Close", "Закрыть", "閉じる"},
+    {"Apply", "Применить", "適用"},
+    {"Create", "Создать", "作成"},
+    {"Search", "Поиск", "検索"},
+    };
+    int language = editor_preferences.language;
+    if (language == 1 || language == 2)
+        for (auto &entry : strings)
+            if (!strcmp(entry[0], english)) return entry[language];
+    return english;
 }

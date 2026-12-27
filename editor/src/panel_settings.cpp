@@ -43,7 +43,7 @@ void panel_settings() {
     ImGui::TextDisabled("%s", ed.settings_path.c_str());
     if (ed.settings_dirty) { ImGui::SameLine(); ImGui::TextColored(ImVec4(1, 0.8f, 0.3f, 1), "*"); }
     ImGui::SameLine(ImGui::GetWindowWidth() - 150);
-    if (ImGui::Button("Save")) ed_save_settings();
+    if (ImGui::Button(ed_text("Save"))) ed_save_settings();
     ImGui::SameLine();
     if (ImGui::Button("Revert")) ed_load_settings();
     ImGui::Separator();
@@ -274,13 +274,17 @@ void panel_settings() {
         ImGui::SameLine();
         if (ImGui::Button("Write To Disk")) z_save_flush();
     }
-    if (section("Build") && begin_table("##build")) {
-        row("Pack Assets");
+    if (section(ed_text("Build")) && begin_table("##build")) {
+        row(ed_text("Pack Assets"));
         if (ImGui::Checkbox("##pack", &st.pack_assets)) changed();
         ImGui::SetItemTooltip("Writes Assets into a single data.zpak next to the game instead of copying the folder");
+        row(ed_text("Obfuscation key"));
+        if (ImGui::InputScalar("##package_seed", ImGuiDataType_U32, &st.package_seed)) changed();
+        ImGui::SetItemTooltip("0 disables obfuscation. Requires packed assets and a compatible player. "
+                              "Audio and streamed scenes stay readable. This is not encryption.");
         ImGui::EndTable();
     }
-    if (section("Localization") && begin_table("##loc")) {
+    if (section(ed_text("Localization")) && begin_table("##loc")) {
         row("String Table (.zloc)");
         if (ImGui::InputText("##loc", st.localization, sizeof st.localization)) changed();
         row("Start Language");

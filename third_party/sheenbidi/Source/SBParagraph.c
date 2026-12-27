@@ -621,7 +621,7 @@ SB_INTERNAL SBParagraphRef SBParagraphCreate(SBAlgorithmRef algorithm,
     SBParagraphRef paragraph;
 
     /* The given range MUST be valid. */
-    SBAssert(SBUIntegerVerifyRange(stringLength, paragraphOffset, suggestedLength) && suggestedLength > 0);
+    if (!SBUIntegerVerifyRange(stringLength, paragraphOffset, suggestedLength) || !suggestedLength) return NULL;
 
     SB_LOG_BLOCK_OPENER("Paragraph Input");
     SB_LOG_STATEMENT("Paragraph Offset", 1, SB_LOG_NUMBER(paragraphOffset));

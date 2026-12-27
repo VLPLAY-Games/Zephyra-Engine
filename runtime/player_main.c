@@ -26,7 +26,11 @@ static void nx_trace(ZLogLevel level, const char *message, void *user) {
 }
 #endif
 
+#ifdef Z_MODULE_VERSION_FN
+int zephyra_player_run(void) {
+#else
 int main(void) {
+#endif
 #ifdef ZEPHYRA_NX_TRACE
     z_log_set_callback(nx_trace, NULL);
     Z_INFO("Starting Switch player");
@@ -36,7 +40,10 @@ int main(void) {
     atexit(unmount_game);
     if (chdir("romfs:/")) return 1;
 #endif
-    z_pak_mount("data.zpak");   /* packed builds keep their assets here; a plain Assets folder works without it */
+    if (z_file_exists("data.zpak") && !z_pak_mount("data.zpak")) {
+        Z_ERROR("Cannot mount data.zpak. Check archive integrity and player version.");
+        return 1;
+    }
     z_assets_load("Assets/.zassets");
     ZProjectSettings st;
     z_project_settings_default(&st);
