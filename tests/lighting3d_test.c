@@ -12,9 +12,9 @@ int main(void) {
     hdr_fixture("lighting_test.hdr"); ZEnvironment3D env={0}; CHECK(z_environment_load(&env,"lighting_test.hdr"));
     CHECK(env.width==32 && env.height==16);
     if (env.rgb) for(int i=0;i<env.width*env.height*3;i++) {
-        if(env.rgb[i] != 4) { fprintf(stderr,"HDR mismatch at %d: %g\n",i,env.rgb[i]); break; }
+        if(env.rgb[i] != 4) { CHECK(env.rgb[i] == 4); break; }
     }
-    ZVec3 c=z_environment_sample(&env,z_v3(1,0,0)); fprintf(stderr,"HDR sample %g %g %g SH %g\n", c.x,c.y,c.z,env.sh[0].x); CHECK(NEAR(c.x,4,0.001f));
+    ZVec3 c=z_environment_sample(&env,z_v3(1,0,0)); CHECK(NEAR(c.x,4,0.001f));
     c=z_sh_irradiance(env.sh,z_v3(0,1,0)); CHECK(NEAR(c.x,4*Z_PI,0.1f));
     c=z_environment_prefilter(&env,z_v3(0,0,1),0.7f,64); CHECK(NEAR(c.x,4,0.001f));
     for(int y=0;y<8;y++) for(int x=0;x<8;x++) { ZVec2 v=z_environment_brdf((x+0.5f)/8,(y+0.5f)/8,64); CHECK(isfinite(v.x)&&isfinite(v.y)&&v.x>=0&&v.y>=0&&v.x+v.y<1.1f); }

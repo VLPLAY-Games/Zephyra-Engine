@@ -76,7 +76,7 @@ int main(int argc, char **argv) {
     }
     if(argc>2 && !strcmp(argv[1],"--import-assets")) {
         std::error_code ec;fs::current_path(argv[2],ec);if(ec)return 1;
-        std::vector<std::string> args={"import","--codec",ZEPHYRA_ASSET_CODEC};
+        std::vector<std::string> args={"import"};
         for(int i=3;i<argc;i++)args.emplace_back(argv[i]);
         return asset_pipeline_command(args,[](const char *line,void*){puts(line);},nullptr)?0:1;
     }

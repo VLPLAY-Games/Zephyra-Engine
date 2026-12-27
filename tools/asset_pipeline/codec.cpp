@@ -500,9 +500,12 @@ static void primitive(const char *source, const char *destination, float reducti
               << "}\n";
 }
 
-int main(int argc, char **argv) {
+#include "aseprite.h"
+int run_codec(int argc, char **argv) {
     try {
-        if (argc == 7 && std::string(argv[1]) == "primitive") {
+        if (argc == 6 && std::string(argv[1]) == "aseprite") {
+            aseprite(argv[2],argv[3],int(number(argv[4],1,8192)),argv[5]);
+        } else if (argc == 7 && std::string(argv[1]) == "primitive") {
             primitive(argv[2], argv[3], float(number(argv[4], 0, 99.999)), number(argv[5], 0, 1) != 0,
                       float(number(argv[6], 0, 1)));
         } else if (argc == 5 && std::string(argv[1]) == "hdr") {

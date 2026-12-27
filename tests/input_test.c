@@ -64,12 +64,9 @@ int main(void) {
     ZInputAction *nj = z_input_action_find(&n, "Jump");
     CHECK(nj && nj->binding_count == 2 && nj->bindings[0].type == Z_BIND_KEY && nj->bindings[0].code == Z_KEY_SPACE &&
           nj->bindings[1].type == Z_BIND_PAD_BUTTON, "bindings round trip");
-    for (int i=0; i<n.count; ++i) {
-        ZInputAction *a=&n.actions[i];
-        fprintf(stderr, "Round trip %s: context=%d enabled=%d binds=%d first=%d/%d right=%d\n",
-                a->name,a->context,n.contexts[a->context].enabled,a->binding_count,
-                a->bindings[0].type,a->bindings[0].code,Z_KEY_RIGHT);
-    }
+    /* The scripted keyboard case must not poll a physical or virtual joystick. */
+    ZInputSystem keyboard_only = {0};
+    z_input_map_attach(&n, &keyboard_only, 0);
     remove("input_test.zinput");
 
     { /* graph: Action Axis drives velocity, Action Pressed gates an impulse, raycast sees the floor */
@@ -108,9 +105,8 @@ int main(void) {
         rt.actions = &n;
         in.key_down[Z_KEY_RIGHT] = true;
         z_input_map_update(&n);
-        fprintf(stderr,"input source %d key=%d left=%g right=%g type=%d status=%d suppress=%d count=%d\n",
-            n.input==&in, in.key_down[Z_KEY_RIGHT],z_input_value(&n,"Left"),z_input_value(&n,"Right"),
-            n.actions[2].type,n.rebind.status,n.rebind.suppress,n.count);
+        CHECK(z_input_value(&n,"Left")==0 && z_input_value(&n,"Right")==1,
+              "keyboard axes left=%g right=%g left key=%d",z_input_value(&n,"Left"),z_input_value(&n,"Right"),in.key_down[Z_KEY_LEFT]);
         CHECK(z_input_axis(&n, "Left", "Right") == 1, "loaded Right action, axis=%g", z_input_axis(&n, "Left", "Right"));
         for (int i = 0; i < 30; i++) z_runtime_update(&rt, 1.0f / 60.0f);
         pd = z_entity_get(&s, p);

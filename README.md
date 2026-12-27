@@ -14,7 +14,7 @@ Extract the **entire** native artifact and launch `zephyra_editor` or `zephyra_e
 - Windows x64 is under validation. Wine smoke tests cover selected paths. Native Windows validation is outstanding.
 - Nintendo Switch 1 homebrew has an experimental .nro build through devkitPro. See [build instructions and checks](docs/RELEASE_CANDIDATE.md) for emulator and hardware limits.
 
-Portable export covers runtime-ready assets, all-assets packaging and Release. Advanced conversion, dependency filtering and AOT require the development tools. Python is optional for building the editor and required for the advanced pipeline. Games do not ship Python.
+Portable Release export uses the native C++ asset coordinator and an interpreted player. AOT builds require development tools. FBX/USD conversion requires a compatible native Assimp CLI. See the [standalone Hub](https://github.com/VLPLAY-Games/zephyra-hub).
 
 Zephyra is licensed under [Apache 2.0](LICENSE). Third-party components retain their own licenses.
 

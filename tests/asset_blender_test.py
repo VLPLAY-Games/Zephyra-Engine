@@ -14,7 +14,7 @@ with tempfile.TemporaryDirectory(prefix='zephyra-fbx-usd-') as name:
     for source in fixtures.rglob('*'):
         if source.is_file() and source.suffix.lower() not in ('.py','.md'):
             dest=assets/source.relative_to(fixtures);dest.parent.mkdir(parents=True,exist_ok=True);shutil.copyfile(source,dest)
-    command=[sys.executable,str(root/'tools/asset_pipeline/pipeline.py'),'--project',name,'import','--codec',codec,'--blender',blender,'--jobs','2']
+    command=[sys.executable,str(root/'tests/asset_reference/pipeline.py'),'--project',name,'import','--codec',codec,'--blender',blender,'--jobs','2']
     subprocess.run(command,check=True)
     index=json.loads((project/'Library/index-desktop.json').read_text())
     for source in ('Assets/rig.fbx','Assets/rig.usda'):

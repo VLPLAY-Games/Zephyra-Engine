@@ -175,7 +175,7 @@ void editor_preferences_load() {
             f >> std::quoted(v);
             char *out = k == "library"   ? editor_preferences.library
                         : k == "cache"   ? editor_preferences.build_cache
-                        : k == "blender" ? editor_preferences.blender
+                        : k == "assimp" ? editor_preferences.assimp
                                          : nullptr;
             if (out)
                 snprintf(out, 512, "%s", v.c_str());
@@ -196,7 +196,7 @@ bool editor_preferences_save() {
     f << "jobs " << editor_preferences.jobs << "\nscale " << editor_preferences.ui_scale << "\nfly "
       << editor_preferences.fly_speed << "\nautosave " << editor_preferences.autosave_seconds << "\ndark "
       << editor_preferences.dark << "\nlibrary " << std::quoted(editor_preferences.library) << "\ncache "
-      << std::quoted(editor_preferences.build_cache) << "\nblender " << std::quoted(editor_preferences.blender) << "\n";
+      << std::quoted(editor_preferences.build_cache) << "\nassimp " << std::quoted(editor_preferences.assimp) << "\n";
     f << "shortcuts";
     for (int key : editor_preferences.shortcuts)
         f << " " << key;
@@ -260,7 +260,7 @@ void panel_editor_settings() {
                     editor_build_jobs());
         ImGui::SliderInt("Compile jobs (0 Auto)", &p.jobs, 0, (int)std::max(1u, std::thread::hardware_concurrency()));
         ImGui::InputText("Build cache root", p.build_cache, 512);
-        ImGui::InputText("Blender executable", p.blender, 512);
+        ImGui::InputText("Assimp CLI executable", p.assimp, 512);
         ImGui::TextDisabled("Build cache / tool paths apply to the next job. Separate project subdirectory is used.");
         ImGui::InputText("This project's Library destination", p.library, 512);
         ImGui::BeginDisabled(!idle());

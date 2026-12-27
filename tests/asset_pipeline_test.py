@@ -14,7 +14,7 @@ from asset_import_fixtures import static_gltf
 
 SOURCE = Path(__file__).resolve().parents[1]
 CODEC = Path(sys.argv.pop(1)).resolve()
-spec = importlib.util.spec_from_file_location('pipeline', SOURCE / 'tools/asset_pipeline/pipeline.py')
+spec = importlib.util.spec_from_file_location('pipeline', SOURCE / 'tests/asset_reference/pipeline.py')
 p = importlib.util.module_from_spec(spec); spec.loader.exec_module(p)
 
 

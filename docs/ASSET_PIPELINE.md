@@ -31,17 +31,10 @@ Source replacement currently accepts PNG only. Other texture sources can be
 reduced as derived copies without changing the source format/file.
 
 Imports and exports share a project writer lock. A second writer reports an error
-and can be retried. Python 3.8+ is required on the editor/build host; no pip packages
-are required. The native codec and Python scripts are copied beside the editor by
-CMake. `ZEPHYRA_PYTHON` can override the interpreter. Exported games require neither
-Python, the codec nor Blender. Import conversion is bounded to two concurrent native
-processes, independently of metadata task count (1–64). Defaults use at most four
-metadata workers. Large source images still require substantial temporary CPU RAM.
-
-FBX/USD use an optional, separately installed **Blender 4.2 LTS** executable.
-Enter its path in the import window or set `ZEPHYRA_BLENDER` for startup/build imports.
-The adapter rejects other Blender minor versions until their fixtures are verified.
-Blender is not linked into, downloaded by, or distributed with the engine.
+and can be retried. The editor launches the native C++ coordinator with embedded codecs.
+For FBX/USD, configure an Assimp CLI build with support for the requested input
+format and GLB export in Editor Settings or via `ZEPHYRA_ASSIMP`. Verify rig and
+animation compatibility on representative projects before switching adapters.
 
 ## Command line
 
@@ -52,22 +45,22 @@ cmake --build build -j4
 build/editor/zephyra_editor --import-assets /path/to/project --profile desktop
 # For FBX/USD:
 build/editor/zephyra_editor --import-assets /path/to/project \
-  --blender /path/to/blender --profile desktop
+  --assimp /path/to/assimp --profile desktop
 ```
 
-The coordinator can also be used independently:
+The coordinator can also be used independently from the project directory:
 
 ```sh
-python3 tools/asset_pipeline/pipeline.py --project /path/to/project scan
-python3 tools/asset_pipeline/pipeline.py --project /path/to/project settings \
+/path/to/build/zephyra_assets scan
+/path/to/build/zephyra_assets settings \
   Assets/Terrain.png --profile switch --json '{"max_resolution":512,"normal_map":false}'
-python3 tools/asset_pipeline/pipeline.py --project /path/to/project settings \
+/path/to/build/zephyra_assets settings \
   Assets/Rock.gltf --profile desktop \
   --json '{"reduction":25,"lock_border":true,"error":0.01,"lods":[{"reduction":50,"distance":20},{"reduction":75,"distance":50}]}'
-python3 tools/asset_pipeline/pipeline.py --project /path/to/project import \
-  --codec /path/to/build/zephyra_asset_codec --profile switch --jobs 2
-python3 tools/asset_pipeline/pipeline.py --project /path/to/project export \
-  --profile switch --destination /path/to/cooked-project
+/path/to/build/zephyra_assets import \
+  --profile switch --jobs 2
+/path/to/build/zephyra_assets export \
+  --profile switch --destination "$PWD/Build/generated/cooked"
 ```
 
 `scan` creates missing stable metadata, validates dependencies and keeps an existing
@@ -152,7 +145,7 @@ format validation inside each runtime loader.
 | Aseprite | Up to 256 RGBA frames, flat visible normal-blend layers, raw/zlib/linked cels. Frames, durations, sheet and native `.zanim` are generated. Integer-duration GCD expands timing into at most 256 runtime frames. Groups, palettes, tilemaps, non-normal blends and cel z-order fail explicitly. Tags/slices are not mapped. |
 | OBJ/MTL | Convex polygon fan triangulation; positions, UVs and normals. Material groups and UV/hard-normal seams are kept in derivatives. The existing OBJ runtime still uses the component material; use glTF for runtime material slots. |
 | glTF 2.0 / GLB | Repacked GLB, preserving mesh attributes, node transforms, PBR materials, skins and animation data. Local/base64 resources are supported. Images are cooked, including embedded images; replaced original payloads are removed from BIN. Required extensions without an adapter are rejected (e.g. Draco/KTX). Runtime capabilities remain those of the native glTF loader, including its 64-joint skin limit. |
-| FBX / USD | Blender 4.2 FBX/USD import followed by glTF 2.0 GLB export and the native cooker. Axes/units are converted through Blender to glTF +Y up/meters. Tested FBX 7400 and USDA scene: cube, PBR material, two-bone skin and keyed animation. Other FBX versions/USD binary/package variants are adapter capabilities, not a promise of lossless arbitrary interchange. |
+| FBX / USD | Native Assimp CLI. Supported variants depend on the adapter build. Declare external resources explicitly. |
 | WAV | Validated PCM8/16 mono/stereo; bytes retained. |
 | OGG/MP3 | Existing runtime formats retained without an unnecessary lossy transcode. They use the existing runtime decoders/streaming support. |
 | FLAC | dr_flac decodes mono/stereo 8–192 kHz to PCM16 WAV in chunks, with a 512 MiB decoded-output budget; original stays unchanged. Higher source bit depth is quantized to PCM16. |
@@ -179,11 +172,8 @@ Library, loose exports and archives. Embedded glTF textures and streamed texture
 still use their existing runtime GPU-mip path. Their authored base images are cooked.
 
 Dependencies are discovered from native reference fields, graph asset nodes,
-glTF local buffers/images, OBJ/MTL and USDA paths. Blender probes resolved external
-image/library dependencies and rechecks them for cache invalidation. USD binary
-sublayer/composition graphs and adapter-specific indirect resources may require
-explicit root-relative entries in `.zmeta` `dependencies_explicit`; this declaration
-must include resources not visible to Blender's image/library lists. Arbitrary
+glTF local buffers/images and OBJ/MTL paths. List indirect FBX/USD dependencies
+under `dependencies_explicit` in the source metadata. Arbitrary
 user strings and localization display text are not rewritten as asset references.
 Missing required resources/importer support are diagnostics, never fake empty assets.
 

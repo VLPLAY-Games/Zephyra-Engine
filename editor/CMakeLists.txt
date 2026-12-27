@@ -63,20 +63,9 @@ endif()
 add_custom_command(TARGET zephyra_editor POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_directory ${CMAKE_CURRENT_SOURCE_DIR}/assets $<TARGET_FILE_DIR:zephyra_editor>/assets)
 
-# Ship offline import tooling beside the editor; runtime games need no Python or converter.
-set_property(TARGET zephyra_editor APPEND PROPERTY LINK_DEPENDS
-  ${CMAKE_SOURCE_DIR}/tools/asset_pipeline/pipeline.py
-  ${CMAKE_SOURCE_DIR}/tools/asset_pipeline/browser.py
-  ${CMAKE_SOURCE_DIR}/tools/asset_pipeline/blender_adapter.py)
+# Copy only native tools. Older build trees may still contain legacy scripts.
 add_custom_command(TARGET zephyra_editor POST_BUILD
-  COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:zephyra_asset_codec> $<TARGET_FILE_DIR:zephyra_editor>
-  COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:zephyra_assets> $<TARGET_FILE_DIR:zephyra_editor>
-  COMMAND ${CMAKE_COMMAND} -E make_directory $<TARGET_FILE_DIR:zephyra_editor>/asset_pipeline
-  COMMAND ${CMAKE_COMMAND} -E copy_if_different
-    ${CMAKE_SOURCE_DIR}/tools/asset_pipeline/pipeline.py
-    ${CMAKE_SOURCE_DIR}/tools/asset_pipeline/browser.py
-    ${CMAKE_SOURCE_DIR}/tools/asset_pipeline/blender_adapter.py
-    $<TARGET_FILE_DIR:zephyra_editor>/asset_pipeline)
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:zephyra_assets> $<TARGET_FILE_DIR:zephyra_editor>)
 
 # Pin portable SDK components to the binaries built alongside this editor.
 set(native_hashes "${CMAKE_CURRENT_BINARY_DIR}/sdk/$<CONFIG>/native_hashes.h")

@@ -31,36 +31,24 @@ void completed_command(const std::vector<std::string> &args) {
 } // namespace
 
 bool asset_pipeline_command(const std::vector<std::string> &args, AssetImportLog log, void *user) {
-    const char *python_override = getenv("ZEPHYRA_PYTHON");
-    std::string python = python_override && *python_override ? python_override : ZEPHYRA_PYTHON;
     fs::path base = fs::u8path(ed.exe_dir);
-    fs::path script = base / "asset_pipeline/pipeline.py";
-    bool native = !fs::is_regular_file(script) || (!python_override && !fs::is_regular_file(python));
 #ifdef _WIN32
     fs::path tool = base / "zephyra_assets.exe";
 #else
     fs::path tool = base / "zephyra_assets";
 #endif
-    if (native && !fs::is_regular_file(tool)) {
+    if (!fs::is_regular_file(tool)) {
         log("Missing zephyra_assets. Restore the complete editor package beside the executable.", user);
         return false;
     }
-#ifdef _WIN32
-    fs::path codec = fs::path(ed.exe_dir) / "zephyra_asset_codec.exe";
-#else
-    fs::path codec = fs::path(ed.exe_dir) / "zephyra_asset_codec";
-#endif
-    std::vector<std::string> command = {python, script.string(), "--project", fs::current_path().string()};
-    if (native) {
-        const auto issue = sdk_check(tool, ASSETS_SHA256);
-        if (!issue.empty()) {
-            log(issue.c_str(), user);
-            return false;
-        }
-        command = {tool.u8string()};
+    const auto issue = sdk_check(tool, ASSETS_SHA256);
+    if (!issue.empty()) {
+        log(issue.c_str(), user);
+        return false;
     }
+    std::vector<std::string> command = {tool.u8string()};
     for (const auto &arg : args)
-        command.push_back(arg == ZEPHYRA_ASSET_CODEC && fs::exists(codec) ? codec.string() : arg);
+        command.push_back(arg);
 #ifdef _WIN32
     if (!windows_command(command, log, user)) {
         log(("Asset job failed using " + command.front()).c_str(), user);
@@ -103,7 +91,7 @@ std::mutex messages_mutex;
 std::vector<std::string> messages;
 std::set<std::string> selection;
 std::string preview_source = getenv("ZEPHYRA_IMPORT_PREVIEW") ? getenv("ZEPHYRA_IMPORT_PREVIEW") : "";
-char blender[512] = "";
+char assimp[512] = "";
 int profile = 0, max_resolution = 2048, job_count = 2;
 bool normal_map = false, mips = true, linear = false, border = true, force = false;
 ZRenderTarget preview_target{};
@@ -130,13 +118,11 @@ void start(std::vector<std::string> args) {
                     "import",
                     "--profile",
                     profiles[profile],
-                    "--codec",
-                    ZEPHYRA_ASSET_CODEC,
                     "--jobs",
                     std::to_string(job_count)};
-        if (blender[0]) {
-            followup.push_back("--blender");
-            followup.push_back(blender);
+        if (assimp[0]) {
+            followup.push_back("--assimp");
+            followup.push_back(assimp);
         }
     }
     args.insert(args.begin(), {"--cancel-file", "Library/.cancel-import"});
@@ -221,14 +207,12 @@ void asset_import_poll() {
         std::vector<std::string> args = {"import",
                                          "--profile",
                                          profiles[profile],
-                                         "--codec",
-                                         ZEPHYRA_ASSET_CODEC,
                                          "--jobs",
                                          std::to_string(job_count)};
-        const char *tool = getenv("ZEPHYRA_BLENDER");
+        const char *tool = editor_preferences.assimp[0] ? editor_preferences.assimp : getenv("ZEPHYRA_ASSIMP");
         if (tool && *tool) {
-            snprintf(blender, sizeof blender, "%s", tool);
-            args.push_back("--blender");
+            snprintf(assimp, sizeof assimp, "%s", tool);
+            args.push_back("--assimp");
             args.push_back(tool);
         }
         start(args);
@@ -303,19 +287,17 @@ void panel_asset_import() {
         start({"inspect", *selection.begin(), "--profile", profiles[profile]});
     ImGui::InputInt("Import jobs", &job_count);
     job_count = std::clamp(job_count, 1, 64);
-    ImGui::InputText("Blender 4.2 (optional FBX/USD)", blender, sizeof blender);
+    ImGui::InputText("Assimp CLI (optional FBX/USD)", assimp, sizeof assimp);
     ImGui::Checkbox("Force reimport", &force);
     if (ImGui::Button("Import All")) {
         std::vector<std::string> args = {"import",
                                          "--profile",
                                          profiles[profile],
-                                         "--codec",
-                                         ZEPHYRA_ASSET_CODEC,
                                          "--jobs",
                                          std::to_string(job_count)};
-        if (blender[0]) {
-            args.push_back("--blender");
-            args.push_back(blender);
+        if (assimp[0]) {
+            args.push_back("--assimp");
+            args.push_back(assimp);
         }
         if (force)
             args.push_back("--force");
@@ -389,7 +371,7 @@ void panel_asset_import() {
     if (!busy && !preview_source.empty()) {
         if (fs::path(preview_source).extension() == ".png") {
             if (ImGui::Button("Preview original PNG reduction (does not modify source)"))
-                start({"preview-source", preview_source, "--codec", ZEPHYRA_ASSET_CODEC, "--max-resolution",
+                start({"preview-source", preview_source, "--max-resolution",
                        std::to_string(max_resolution), "--mode", normal_map ? "normal" : (linear ? "linear" : "srgb")});
             char source_id[39];
             if (z_asset_reference(preview_source.c_str(), "texture", source_id, sizeof source_id)) {
@@ -458,10 +440,10 @@ void panel_asset_import() {
 bool asset_import_busy() { return busy; }
 void asset_import_request() {
     std::vector<std::string> args = {
-        "import", "--profile", profiles[profile], "--codec", ZEPHYRA_ASSET_CODEC, "--jobs", std::to_string(job_count)};
-    if (blender[0]) {
-        args.push_back("--blender");
-        args.push_back(blender);
+        "import", "--profile", profiles[profile], "--jobs", std::to_string(job_count)};
+    if (assimp[0]) {
+        args.push_back("--assimp");
+        args.push_back(assimp);
     }
     start(args);
 }

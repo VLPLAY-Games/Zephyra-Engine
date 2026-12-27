@@ -7,7 +7,7 @@ import sys
 import tempfile
 import unittest
 from unittest import mock
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools/asset_pipeline'))
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tests/asset_reference'))
 import pipeline as p
 import browser as b
 

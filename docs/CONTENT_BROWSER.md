@@ -144,15 +144,15 @@ an import cache refresh/editor restart clears it. Font source files are preserve
 
 ## CLI and verification
 
-Python 3.8+ is needed only on the editor/build host; no pip packages are needed.
+Run the native coordinator from the project folder.
 
 ```sh
-python3 tools/asset_pipeline/pipeline.py --project /project browser list
-python3 tools/asset_pipeline/pipeline.py --project /project browser tags Assets/Hero.png --tags hero,gameplay
-python3 tools/asset_pipeline/pipeline.py --project /project browser move Assets/Hero.png --destination Assets/Art/Hero.png
-python3 tools/asset_pipeline/pipeline.py --project /project browser duplicate Assets/Art/Hero.png --destination Assets/Art/HeroCopy.png
-python3 tools/asset_pipeline/pipeline.py --project /project browser create lut --destination Assets/Identity.cube
-python3 tools/asset_pipeline/pipeline.py --project /project browser delete Assets/Art/HeroCopy.png
+/path/to/zephyra_assets browser list
+/path/to/zephyra_assets browser tags Assets/Hero.png --tags hero,gameplay
+/path/to/zephyra_assets browser move Assets/Hero.png --destination Assets/Art/Hero.png
+/path/to/zephyra_assets browser duplicate Assets/Art/Hero.png --destination Assets/Art/HeroCopy.png
+/path/to/zephyra_assets browser create lut --destination Assets/Identity.cube
+/path/to/zephyra_assets browser delete Assets/Art/HeroCopy.png
 ctest --test-dir build --output-on-failure
 ```
 

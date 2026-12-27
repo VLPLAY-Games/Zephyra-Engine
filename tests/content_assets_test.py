@@ -4,7 +4,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tools/asset_pipeline'))
+sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'tests/asset_reference'))
 import browser as b
 import pipeline as p
 root_source=Path(__file__).resolve().parents[1]

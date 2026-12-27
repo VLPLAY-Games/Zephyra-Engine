@@ -243,14 +243,13 @@ bool build_project(const std::string &start_override, LogFn log, void *user) {
 
     fs::remove("Library/.cancel-import", ec);
     log("[1/4] Importing desktop assets", user);
-    std::vector<std::string> import_args = {"--cancel-file", "Library/.cancel-import", "import", "--profile", "desktop",
-                                            "--codec",       ZEPHYRA_ASSET_CODEC};
+    std::vector<std::string> import_args = {"--cancel-file", "Library/.cancel-import", "import", "--profile", "desktop"};
     import_args.insert(import_args.end(),
                        {"--jobs", std::to_string(std::min(64, options.jobs > 0 ? options.jobs : editor_build_jobs()))});
-    const char *blender_tool = editor_preferences.blender[0] ? editor_preferences.blender : getenv("ZEPHYRA_BLENDER");
-    if (blender_tool && blender_tool[0]) {
-        import_args.push_back("--blender");
-        import_args.push_back(blender_tool);
+    const char *assimp_tool = editor_preferences.assimp[0] ? editor_preferences.assimp : getenv("ZEPHYRA_ASSIMP");
+    if (assimp_tool && assimp_tool[0]) {
+        import_args.push_back("--assimp");
+        import_args.push_back(assimp_tool);
     }
     if (!asset_pipeline_command(import_args, log, user))
         return false;
@@ -407,6 +406,9 @@ bool build_project(const std::string &start_override, LogFn log, void *user) {
         cm += "add_subdirectory(\"" + src + "/engine\" zephyra_engine)\n";
         cm += "file(GLOB GENERATED generated/*.c)\n";
         cm += "add_executable(game \"" + src + "/runtime/player_main.c\" ${GENERATED})\n";
+        cm += "if(WIN32 AND NOT CMAKE_BUILD_TYPE STREQUAL \"Debug\")\n"
+              "  set_target_properties(game PROPERTIES WIN32_EXECUTABLE ON)\n"
+              "  if(MSVC)\n    target_link_options(game PRIVATE /ENTRY:mainCRTStartup)\n  endif()\nendif()\n";
         cm += "if(MINGW)\n  enable_language(RC)\n  target_sources(game PRIVATE \"" + src + "/runtime/windows.rc\")\n";
         cm += "  target_include_directories(game PRIVATE \"" + src + "/runtime\")\n  target_link_options(game PRIVATE -static)\nendif()\n";
         cm += "set_target_properties(game PROPERTIES OUTPUT_NAME \"" + exe + "\")\n";
@@ -600,12 +602,19 @@ void panel_build() {
     int cross = build_options.target != "native";
 #ifdef _WIN32
     constexpr auto other = "linux";
-    constexpr auto choices = "Windows (native)\0Linux x64 (Beta)\0";
+    constexpr auto native_label = "Windows (native)", cross_label = "Linux x64 (Beta)";
 #else
     constexpr auto other = "windows";
-    constexpr auto choices = "Linux (native)\0Windows x64 (Beta)\0";
+    constexpr auto native_label = "Linux (native)", cross_label = "Windows x64 (Beta)";
 #endif
-    if (ImGui::Combo("Target", &cross, choices)) {
+    BuildOptions other_options = build_options;
+    other_options.target = other;
+    std::error_code file_error;
+    bool missing = !fs::is_regular_file(runtime_for(other_options), file_error) ||
+                   !fs::is_regular_file(sdk_for(other_options) / "player.manifest", file_error);
+    std::string label = std::string(cross_label) + (missing ? " [Not Installed]" : "");
+    const char *choices[] = {native_label, label.c_str()};
+    if (ImGui::Combo("Target", &cross, choices, 2)) {
         build_options.target = cross ? other : "native";
         verification.clear();
     }
@@ -618,7 +627,35 @@ void panel_build() {
     if (!verification.empty()) ImGui::TextWrapped("%s", verification.c_str());
     if (!ed.build_running && !report.empty() && ImGui::Button("Copy Diagnostic Report"))
         ImGui::SetClipboardText(report.c_str());
-    if (ImGui::Button("Zephyra Hub / Plugins")) ImGui::OpenPopup("Build plugins");
+    static bool waiting = false;
+    if (waiting && !missing && cross) {
+        waiting = false;
+        verification = verify_tools(build_options);
+    }
+    if (cross && (missing || !verification.empty()) && ImGui::Button("Install in Zephyra Hub")) {
+        const char *path = getenv("ZEPHYRA_HUB");
+        if (!path || !*path) verification = "Launch this editor from Zephyra Hub or use an offline package.";
+        else {
+#ifdef _WIN32
+            auto app = fs::u8path(path);
+            std::wstring command = L"\"" + app.wstring() + L"\" --plugins linux";
+            STARTUPINFOW si{}; si.cb = sizeof(si);
+            PROCESS_INFORMATION pi{};
+            waiting = CreateProcessW(app.c_str(), command.data(), nullptr, nullptr, FALSE, 0, nullptr, nullptr, &si, &pi);
+            if (waiting) { CloseHandle(pi.hThread); CloseHandle(pi.hProcess); }
+#else
+            auto child = fork();
+            if (child == 0) {
+                execl(path, path, "--plugins", other, (char *)nullptr);
+                _exit(127);
+            }
+            waiting = child > 0;
+            if (waiting) std::thread([child]{ waitpid(child, nullptr, 0); }).detach();
+#endif
+            if (!waiting) verification = "Could not launch Zephyra Hub.";
+        }
+    }
+    if (ImGui::Button("Offline plugins")) ImGui::OpenPopup("Build plugins");
     ImGui::SetNextWindowSize(ImVec2(530, 390), ImGuiCond_Appearing);
     if (ImGui::BeginPopupModal("Build plugins")) {
         player_plugins_panel();
@@ -632,12 +669,14 @@ void panel_build() {
     ImGui::Text("Product: %s | %s | %s", ed.settings.product, ed.settings.version, ed.settings.company);
     if (ImGui::Button("Project metadata..."))
         ed.show_settings = true;
+    ImGui::BeginDisabled(cross && missing);
     if (ImGui::Button("Build"))
         ed_start_build(false);
     ImGui::SameLine();
     ImGui::BeginDisabled(cross);
     if (ImGui::Button("Build and Run"))
         ed_start_build(true);
+    ImGui::EndDisabled();
     ImGui::EndDisabled();
     ImGui::SameLine();
     if (ImGui::Button("Editor build/cache settings"))

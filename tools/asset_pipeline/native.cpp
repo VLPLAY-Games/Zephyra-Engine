@@ -10,6 +10,9 @@
 #include <mutex>
 #include <thread>
 #ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include <bcrypt.h>
@@ -331,40 +334,24 @@ static string manifest(){
         out<<m.at("type").get<string>()<<' '<<m.at("id").get<string>()<<' '<<quoted(n)<<'\n';
     return out.str();
 }
-static void directImport(const fs::path &destination){
-    static const set<string> converted={".fbx",".usd",".usda",".usdc",".usdz",".ase",".aseprite",".flac",".psd"};
-    for(auto &[n,m]:meta){
-        check();
-        require(!converted.count(ext(n)) && m["settings"].empty() && m["profiles"][profile].empty(),
-                "Advanced import tools required for "+n);
-    }
-    if(destination.empty()){
-        writeFile("Assets/.zassets",manifest());
-        writeFile(library+"native-"+profile+".json",J(snapshot).dump());
-        return;
-    }
-    require(fs::weakly_canonical(destination)==fs::canonical(".")/"Build/generated/cooked",
-            "Expected export to Build/generated/cooked");
-    require(J(snapshot)==J::parse(readFile(library+"native-"+profile+".json")),"Assets changed. Import again.");
-    for(auto &[n,m]:meta){
-        check();
-        fs::create_directories((destination/n).parent_path());
-        fs::copy_file(n,destination/n);
-        if(fs::exists(n+".zimport"))fs::copy_file(n+".zimport",destination/(n+".zimport"));
-    }
-    writeFile(destination/"Assets/.zassets",manifest());
-}
+#include "models.h"
+#include "cook.h"
 
 int main(int argc,char **argv) try {
     vector<string> args;
-    string destination,tags;
+    string destination,tags,patch,mode="srgb",limit="2048",adapter; vector<string> roots; bool force=false;
     for(int i=1;i<argc;i++){
         string key=argv[i];
         if(key[0]!='-'){args.push_back(key);continue;}
-        if(key=="--force")continue;
+        if(key=="--force"){force=true;continue;}
         require(++i<argc,"Missing option value");
         string v=argv[i];
-        if(key=="--profile")profile=v;
+        if(key=="--json")patch=v;
+        else if(key=="--max-resolution")limit=v;
+        else if(key=="--mode")mode=v;
+        else if(key=="--assimp")adapter=v;
+        else if(key=="--root")roots.push_back(v);
+        else if(key=="--profile")profile=v;
         else if(key=="--tags")tags=v;
         else if(key=="--cancel-file")cancelFile=v;
         else if(key=="--destination")destination=v;
@@ -388,8 +375,12 @@ int main(int argc,char **argv) try {
     auto op=args.at(0);
     if(op=="browser")browser(args.at(1),args.size()>2?args[2]:"",destination,tags);
     else if(op=="scan")writeFile("Assets/.zassets",manifest());
-    else if(op=="import")directImport({});
-    else if(op=="export"&&!destination.empty())directImport(destination);
+    else if(op=="settings"||op=="inspect")editSettings(args,patch);
+    else if(op=="preview-source"||op=="apply-source")sourcePreview(args.at(1),limit,mode,op=="apply-source");
+    else if(op=="import"||(op=="export"&&!destination.empty())){
+        for(auto &[n,m]:meta)if(ext(n)==".glb"||ext(n)==".gltf")modelDependencies(n);
+        nativeImport(op=="export"?destination:"",roots,force,adapter);
+    }
     else throw runtime_error("Advanced import tools required for "+op);
     return 0;
 }catch(const exception &e){
