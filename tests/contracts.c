@@ -55,12 +55,28 @@ int main(int argc, char **argv) {
     CHECK(z_input_map_save(&map, "migrated.zinput"));
     CHECK(z_input_map_load(&map, "migrated.zinput"));
     CHECK(z_input_action_find(&map, "Confirm"));
+    const char malformed_input[] = "ZINPUT 2broken\ndeadzone 0.75\n";
+    CHECK(z_write_file("malformed.zinput", malformed_input, sizeof malformed_input - 1));
+    CHECK(!z_input_map_load(&map, "malformed.zinput"));
+    CHECK(z_input_action_find(&map, "Confirm"));
+    const char future_input[] = "ZINPUT 99\ndeadzone 0.75\n";
+    float old_deadzone = map.deadzone;
+    CHECK(z_write_file("future.zinput", future_input, sizeof future_input - 1));
+    CHECK(!z_input_map_load(&map, "future.zinput"));
+    CHECK(map.deadzone == old_deadzone);
+    CHECK(z_input_action_find(&map, "Confirm"));
     z_input_map_free(&map);
     ZRenderPipelineSettings pipeline;
     CHECK(z_render_pipeline_load(&pipeline, argv[4]));
     CHECK(z_render_pipeline_save(&pipeline, "migrated.zpipeline"));
     CHECK(z_render_pipeline_load(&pipeline, "migrated.zpipeline"));
     CHECK(pipeline.batch_limit == 128);
+    const char future_pipeline[] =
+        "ZPIPELINE 99\nfeatures 1 1 1 1 1 1 1 1\noutput 0 1 256\n";
+    ZRenderPipelineSettings original_pipeline = pipeline;
+    CHECK(z_write_file("future.zpipeline", future_pipeline, sizeof future_pipeline - 1));
+    CHECK(!z_render_pipeline_load(&pipeline, "future.zpipeline"));
+    CHECK(!memcmp(&pipeline, &original_pipeline, sizeof pipeline));
     ZGraph graph;
     z_graph_init(&graph, "Original");
     CHECK(z_graph_save(&graph, "candidate.zgraph"));

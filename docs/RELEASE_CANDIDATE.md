@@ -20,6 +20,8 @@ Run the contracts CTest against [v1 samples](../tests/fixtures/v1). It writes ne
 
 ## Distribution inventory
 
+The contracts test also verifies that future input and render-pipeline versions leave existing settings intact. Input headers with trailing non-whitespace characters are rejected, preserving existing actions.
+
 - Runtime uses Recast/Detour (zlib), stb and minimp3 (embedded notices), plus [HarfBuzz, SheenBidi and libunibreak](../third_party/README.unicode.md). Retain the individual notices alongside Zephyra's Apache 2.0 license.
 - Editor adds Dear ImGui (MIT), Roboto (bundled license) and [offline codec dependencies](../third_party/README.assets.md). Assimp is an optional external converter. Review project fonts, imported content and generated example data individually.
 - Linux uses X11, GL and dynamically loaded ALSA. Windows uses Win32, WGL, IME and waveOut. SDL2 controller support requires an available SDL2 runtime. Audit shipped compiler runtime DLLs and their notices before publication.

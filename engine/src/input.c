@@ -430,7 +430,8 @@ bool z_input_map_load(ZInputMap *m, const char *path) {
     ZInputAction *cur = NULL;
     char *save = NULL;
     char *line = strtok_r(text, "\r\n", &save);
-    if (!line || sscanf(line, "ZINPUT %d", &ver) != 1 || (ver != 1 && ver != 2))
+    char header_extra;
+    if (!line || sscanf(line, "ZINPUT %d %c", &ver, &header_extra) != 1 || (ver != 1 && ver != 2))
         ok = false;
     if (ver == 2)
         tmp->context_count = 0;

@@ -225,6 +225,7 @@ The final local Linux run passed 62/62 tests and the Windows editor linked under
 - [x] Generate compact stb and minimp3 notices for desktop editor, Hub, player SDKs, and exported games. Check that the component terms match the vendored sources.
 
 - [x] Version terrain height grids. Read legacy files, test migration, and prevent fallback terrain from replacing damaged or unsupported input.
+- [x] Verify future input and render-pipeline versions preserve loaded settings. Reject malformed input version headers without replacing existing actions. Linux contracts and input-system tests pass.
 
 Inventory formats/dependencies/licenses/third-party data; establish candidate schemas, migrators and compatibility fixtures. Freeze formats at the end of stage 5. Distinguish file/source-API compatibility from static-library ABI/toolchain compatibility rather than freezing every ABI byte.
 
