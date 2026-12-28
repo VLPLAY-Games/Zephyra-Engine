@@ -1,5 +1,7 @@
 #include "zephyra/zephyra.h"
 #include "../editor/src/content_listing.h"
+#include "../editor/src/content_types.h"
+#include "../editor/src/console_log.h"
 #include <cassert>
 #include <filesystem>
 #include <thread>
@@ -11,6 +13,24 @@ static void init_value(ZScript &s, int i, const char *name, ZValue v) {
     z_script_value_init(&s, i, name, text);
 }
 int main() {
+    assert(content_type_matches("Assets/Hero.ZACTOR", "", " Actor "));
+    assert(content_type_matches("Assets/Hero.ZACTOR", "actor", ".zactor"));
+    assert(content_type_matches("Assets/Hero.ZACTOR", "actor", "ZACTOR"));
+    assert(!content_type_matches("Assets/Hero.zactor", "actor", "scene"));
+    assert(content_type_matches("Assets/ICON.ICO", "data", "Texture"));
+    assert(content_type_matches("Assets/image.JPG", "", "image"));
+    assert(content_type_matches("Assets/model.FBX", "", "mesh"));
+    assert(content_type_matches("Assets/music.FLAC", "audio", "sound"));
+    assert(content_type_matches("Assets/control.zinput", "", "Input"));
+    assert(content_type_matches("Assets/Interface.OTF", "", "Font"));
+    assert(content_type_matches("Assets/anything.unknown", "", " All "));
+    assert(content_type_query("  \t").empty());
+    assert(content_asset_type("Assets/level.zscene") == "scene");
+    assert(console_log_severity(Z_LOG_INFO, "[ERROR] Cannot import") == Z_LOG_ERROR);
+    assert(console_log_severity(Z_LOG_INFO, "[Import] [Warning] Missing texture") == Z_LOG_WARN);
+    assert(console_log_severity(Z_LOG_ERROR, "[info] Still an error") == Z_LOG_ERROR);
+    assert(console_log_severity(Z_LOG_INFO, "Import completed with 0 errors") == Z_LOG_INFO);
+    assert(console_log_contains("[BUILD] Compilation", "[build]"));
     fs::create_directories("editor-runtime-test");
     fs::current_path("editor-runtime-test");
     // Actual folder enumeration used by Content Browser: deep searches must

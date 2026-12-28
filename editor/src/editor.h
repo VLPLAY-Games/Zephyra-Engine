@@ -323,3 +323,5 @@ void panel_authoring_open(const std::string&);
 void panel_authoring_smoke(int step);
 
 void actor_editor_smoke(int step);
+void console_smoke_input();
+void console_smoke_frame();

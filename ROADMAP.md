@@ -235,6 +235,8 @@ Candidate inventory and migration samples are in [Release candidate](docs/RELEAS
 
 ### 4.2. Windows and native Release builds — M
 
+- [x] Embed the UTF-8 manifest in both modular Windows launchers. Verify resource contents and open a Russian/Japanese project path under Wine. Native Hub uses the same manifest and passes startup from a Unicode installation path under Wine. Native Windows hardware checks remain open.
+
 - [x] Share distribution auditing between native CI and local catalog assembly. Reject interpreter files regardless of letter case, bytecode/archive extensions, runtime libraries, interpreter shebangs and symbolic links. Existing Linux and Windows editor staging folders pass the audit.
 
 - [x] Replace the offline search table generator with C++17. Verify all 1,530 mappings against Unicode 15.0.0 with `tests/check_casefold.cmake`. Check the local Linux engine and Windows engine, Hub, player and module archives for script files and interpreter names.
@@ -245,7 +247,7 @@ Ship a relocatable editor with separate fonts, codecs, native asset tools and ho
 
 Complete Windows platform/window/input/audio/filesystem/process/thread/export/editor integration, including Unicode paths, case sensitivity, DPI, clipboard and IME. Verify actual editor/player execution, not compilation alone. Provide Linux/Windows Release CI artifacts and smoke tests. Native builds become the reference for cross builds.
 
-Linux Release and MinGW x64 editor/player builds launched with GL and audio on Linux and under Wine respectively. Unicode-path import passed with Windows Python. Added native Release CI. Native Windows CI now verifies the editor and repeated Release exports. Physical hardware checks remain open.
+Linux Release and MinGW x64 editor/player builds launched with GL and audio on Linux and under Wine respectively. Native imports and Unicode-path editor startup passed under Wine. Native Release CI covers the editor and repeated Release exports. Physical hardware checks remain open.
 
 ### 4.3. Switch 1 through the open stack — M, high platform risk
 
@@ -278,7 +280,8 @@ Expose explicit build phases with a current step and failure location: for examp
 
 - [x] [Public catalog](https://github.com/VLPLAY-Games/zephyra-assets), [Pages index](https://vlplay-games.github.io/zephyra-assets/index.json) and [Starter 0.1.0](https://github.com/VLPLAY-Games/zephyra-assets/releases/tag/starter-0.1.0). Verified local import and portable export of 26 assets. Package size 19,014 bytes.
 - [x] Verify Starter installation in Hub on Linux and under Wine.
-- [ ] Verify remaining target profiles.
+- [x] Verify desktop, Switch and low-resolution cooking limits, exported mipmaps and source preservation with the native importer. The Starter files also cook and export through the Switch profile on Linux and under Wine; the 2048² grid becomes 1024².
+- [ ] Verify Starter rendering and interaction on physical Switch hardware.
 
 Create `VLPLAY-Games/zephyra-assets`: stable IDs/versions/engine-host-target requirements/sizes/SHA-256/dependencies/licenses/URLs. Releases hold archives; Pages hosts the index. Provide original/licensed textures up to 2048² and smaller variants, materials/shaders/meshes/rigs/2D–3D animations/LUTs. Validate provenance/import/platform profiles, starting with a small coherent set.
 
@@ -304,6 +307,9 @@ Before downloading or installing an engine version, offer an optional package/pl
 Mark cross-build plugins (**Cross-Windows/Linux** and **Switch 1 .nro**) with a discreet **Beta** badge in both Hub and Build Game. Keep install/reinstall navigation and pre-flight status consistent between these interfaces.
 
 ### 4.8. Full CI/CD matrix — M
+
+- [x] Run all available native CPU/OpenGL tests in Native Release, reject skipped tests and preserve validation logs on failure. Port interpreted/generated-C comparison to a CMake harness with emulator support. Local Linux Release passes 60/60 native tests and complete packaging/export/preflight checks. Windows under Wine passes all 63 tests after correcting the deterministic input fixture. Hosted results for this package remain pending.
+- [x] Cover missing, modified and non-executable player/helper files in native preflight tests. Linux package validation passes these cases before successful repeated export.
 
 - [x] Add modular launchers and store window smoke checks to the native Release workflow. Check OpenGL imports and GUI subsystem on MinGW. Local Linux and Wine checks passed. Hosted workflow results remain separate.
 
@@ -397,8 +403,8 @@ Give each scene a dedicated visual script analogous to a level Blueprint, access
 ### 5.8. Asset property editors and discoverable Content Browser menus — M
 
 - [ ] Create Actors, scenes, materials and other assets immediately in the current folder with a unique default filename. Focus inline rename in the new tile instead of opening a naming dialog. Test collisions, cancel and reference updates.
-- [ ] Add **Save All** beside **Add / Import** using the same review dialog as File → Save All. Hide the internal **Preview Volume** from browsing and search results.
-- [ ] Repair **Exact Type** and provide clickable **All, Actor, Scene, Material, Texture, Audio, Input, Font** filters. Test with search, current-folder and recursive views.
+- [x] Verify the existing **Save All** toolbar action opens the shared review dialog. Hide the idle **Preview volume** toolbar row; audio controls appear after choosing an audio preview.
+- [x] Repair **Exact Type** and provide clickable **All, Actor, Scene, Material, Texture, Audio, Input, Font** and **Model** filters. Accept case-insensitive registered types and extensions, trim whitespace, and classify known extensions while metadata indexing is pending. Headless checks and all 12 scoped Content Browser creation/regression scenarios pass on Linux and under Wine.
 
 - [x] Searchable right-click and Add menus, grouped creation categories, empty results and Enter activation. Linux content UI regression passed for all 12 creation dialogs, including empty-folder right-click, Apply, scoped search and unsaved document preservation.
 - [ ] WAV defaults, .zinput and remaining property editors.
@@ -410,8 +416,8 @@ Give each scene a dedicated visual script analogous to a level Blueprint, access
 
 ### 5.9. Console, logs and Scene diagnostic view modes — M
 
-- [ ] Fix Console **Fullscreen** on Windows. A second click must restore the previous compact size and docking layout. Repeat after resizing.
-- [ ] Fix missing log colors observed on Windows. Verify visible, distinct colors for `[import]`, `[info]`, `[warn]`, `[error]` and system/build output using actual import and build logs.
+- [x] Fix Console **Fullscreen** while retaining the original compact docked window. Linux and Windows under Wine pass two real-click Fullscreen/Restore cycles and main-window resizing. Native Windows hardware confirmation remains open.
+- [x] Fix Console log rendering and category colors. Errors are red, warnings amber, import teal and build violet. Explicit severity tags feed filters and counters, and `##` remains visible in literal text. Inspect Linux/Wine screenshots and include console reports/screenshots in Native Release CI artifacts.
 - [ ] Expand Scene preview settings and matching visual-script nodes for post-processing, shadow quality, anti-aliasing, lighting, exposure and draw distance. Verify live changes from an exported game's settings menu and consistent preview behavior.
 
 - [x] Shared clear/stat commands with registry tests, editor suggestions and initial severity styling (Windows color regression open), Debug console hints and counters. Scene modes include Unlit, Normals and per-mesh triangle cost. Linux CPU and GL suite passed 60/60.

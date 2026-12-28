@@ -98,6 +98,7 @@ void content_preview_poll() {
         stop_audio();
 }
 void content_audio_controls() {
+    if (audio_path.empty()) return;
     ImGui::SetNextItemWidth(110);
     if (ImGui::SliderFloat("Preview volume", &volume, 0, 1, "%.2f"))
         z_audio_set_bus_volume(Z_BUS_EDITOR, volume);

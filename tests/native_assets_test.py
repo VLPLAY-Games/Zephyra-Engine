@@ -4,6 +4,10 @@ from pathlib import Path
 import json
 import subprocess
 import sys
+import shlex
+import struct
+import zlib
+import shutil
 from tempfile import TemporaryDirectory
 from asset_import_fixtures import static_gltf
 
@@ -47,3 +51,61 @@ with TemporaryDirectory() as folder:
     run('apply-source',receipt.relative_to(root).as_posix(),ok=False)
     run('settings','Assets/grid.obj','--json','{"max_resolution":0}',ok=False)
     run('export','--destination',str(root/'Build/generated/cooked'),ok=False)
+
+# Exercise the external adapter protocol without depending on an installed USD
+# library. The fixture adapter returns a deterministic glTF document.
+if os.name == 'posix':
+    with TemporaryDirectory() as folder:
+        root = Path(folder)
+        (root / 'Assets').mkdir()
+        (root / 'Assets/composed.usda').write_text(
+            '#usda 1.0\ndef Mesh "First" {}\ndef Mesh "Second" {}\n')
+        converted = root / 'converted.gltf'
+        static_gltf(converted, side=1)
+        adapter = root / 'model converter'
+        adapter.write_text('#!/bin/sh\n/bin/cp ' + shlex.quote(str(converted)) + ' "$3"\n')
+        adapter.chmod(0o755)
+        def invoke(*args, ok=True):
+            result = subprocess.run([tool, *args], cwd=root,
+                env=dict(os.environ, PATH=''), capture_output=True)
+            assert (result.returncode == 0) == ok, result.stderr
+        invoke('import', ok=False)
+        invoke('import', '--assimp', str(adapter))
+        database = root / 'Library/native-desktop.json'
+        first = json.loads(database.read_text())['records']['Assets/composed.usda']['artifact']
+        invoke('import', '--assimp', str(adapter))
+        assert json.loads(database.read_text())['records']['Assets/composed.usda']['artifact'] == first
+        adapter.write_text(adapter.read_text() + '# converter version 2\n')
+        invoke('import', '--assimp', str(adapter))
+        second = json.loads(database.read_text())['records']['Assets/composed.usda']['artifact']
+        assert second != first, 'Changed converter must invalidate cached derivatives'
+
+with TemporaryDirectory() as folder:
+    root = Path(folder)
+    (root / 'Assets').mkdir()
+    def chunk(kind, data):
+        return struct.pack('>I', len(data)) + kind + data + struct.pack('>I', zlib.crc32(kind + data))
+    original = (b'\x89PNG\r\n\x1a\n' +
+        chunk(b'IHDR', struct.pack('>IIBBBBB', 2048, 1, 8, 6, 0, 0, 0)) +
+        chunk(b'IDAT', zlib.compress(b'\0' + b'\xff\x80\x40\xff' * 2048)) + chunk(b'IEND', b''))
+    image = root / 'Assets/profile.png'
+    image.write_bytes(original)
+    cooked = root / 'Build/generated/cooked'
+    for profile, width in [('desktop', 2048), ('switch', 1024), ('low', 512)]:
+        for args in [('import',), ('export', '--destination', str(cooked))]:
+            result = subprocess.run([tool, *args, '--profile', profile], cwd=root,
+                env=dict(os.environ, PATH=''), capture_output=True)
+            assert result.returncode == 0, result.stderr
+        assert struct.unpack('>II', (cooked / 'Assets/profile.png').read_bytes()[16:24]) == (width, 1)
+        assert (cooked / 'Assets/profile.png.mip1.png').is_file()
+        assert image.read_bytes() == original, 'Profile cooking must preserve the source'
+        assert (root / f'Library/native-{profile}.json').is_file()
+        shutil.rmtree(cooked)
+    if os.name == 'posix':
+        # Sparse metadata exercises the pre-allocation bound without creating
+        # a large physical fixture or allocating its contents in the importer.
+        with (root / 'Assets/profile.png.zmeta').open('wb') as oversized:
+            oversized.truncate(512 * 1024 * 1024 + 1)
+        result = subprocess.run([tool, 'scan'], cwd=root,
+            env=dict(os.environ, PATH=''), capture_output=True)
+        assert result.returncode != 0 and b'512 MiB input limit' in result.stderr

@@ -35,7 +35,9 @@ static void check(){require(cancelFile.empty()||!fs::exists(cancelFile),"Import 
 static string readFile(fs::path p){
     ifstream f(p,ios::binary);
     require(bool(f)&&!fs::is_symlink(p),"Cannot read "+p.string());
-    string s(fs::file_size(p),0);
+    auto bytes=fs::file_size(p);
+    require(bytes<=512ull*1024*1024,"Asset exceeds the 512 MiB input limit: "+p.string());
+    string s(bytes,0);
     require(bool(f.read(s.data(),s.size())),"Short read "+p.string());
     return s;
 }

@@ -373,6 +373,7 @@ int main(int argc, char **argv) {
         imgui_platform_new_frame(ed.window, dt);
         ImGui_ImplOpenGL3_NewFrame();
         content_browser_smoke_input();
+        console_smoke_input();
         ImGui::NewFrame();
         imgui_platform_apply_cursor();
 
@@ -490,6 +491,7 @@ int main(int argc, char **argv) {
         }
 
         content_browser_smoke_frame();
+        console_smoke_frame();
 
         char title[256];
         snprintf(title, sizeof title, "Zephyra Editor - %s - %s%s", ed.project_name.c_str(), ed.scene.name,
@@ -511,7 +513,7 @@ int main(int argc, char **argv) {
              !strcmp(autotest, "sprite2d") || !strcmp(autotest, "animation3d") || !strcmp(autotest, "aiaudio") ||
              !strcmp(autotest, "runtimeui") || !strcmp(autotest, "assetimport") || !strcmp(autotest, "content") ||
              !strcmp(autotest, "editing") || !strcmp(autotest, "leveltools") || !strcmp(autotest, "authoring") ||
-             !strcmp(autotest, "store") || !strcmp(autotest, "workspace") || !strcmp(autotest, "widgets") || !strcmp(autotest, "play"));
+             !strcmp(autotest, "store") || !strcmp(autotest, "console") || !strcmp(autotest, "workspace") || !strcmp(autotest, "widgets") || !strcmp(autotest, "play"));
         if ((screenshot_mode && frame_no == 90) || (autotest && !strcmp(autotest, "contentfixes") && ed.want_quit)) {
             const char *path = getenv("ZEPHYRA_SMOKE_SCREENSHOT");
             if (path) {

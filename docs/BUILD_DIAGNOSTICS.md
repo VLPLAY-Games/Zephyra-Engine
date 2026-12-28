@@ -45,6 +45,14 @@ Physics inspection lists collider shapes, active pairs and recent 3D contact eve
 
 Fullscreen expands the editor Console to the workspace; Restore returns its previous docking/position. Filtering, history, logs and search remain available. Double-click copies a line; Copy visible copies filtered lines. Tab completes commands; Up/Down navigate history. Execution context is explicit: Editor scene or Play runtime.
 
+Fullscreen keeps the compact docked Console alive underneath the expanded view,
+preserving its dock node through repeated toggles and main-window resizing.
+Errors are red, warnings amber, import messages teal and build messages violet.
+Explicit `[error]`, `[warn]` and `[warning]` tags also set severity for filters and
+counters. Log text is displayed literally, including `##` and multiline output.
+Native Release checks Fullscreen/Restore twice, resizes the main window and
+retains a screenshot and completion report with the CI validation artifacts.
+
 The shared registry includes `help`, `stats`, `entities`, `render.get <key>`, `render.set <key> <number>`, `get <entity> <variable>`, `set <entity> <variable> <number>`, `pause` and `resume`. The editor routes pause/resume through Play state. get/set require initialized runtime variables. Console arguments are whitespace-separated; use Actor names without spaces.
 
 In a Debug player, the grave key opens the overlay, F11 switches half/full screen and Escape closes it. FPS/frame time/draw calls, command input, Tab completion, history and mouse-wheel log scrolling are available. Keyboard/gamepad actions and mouse input are withheld from gameplay while it is open. Command entry is ASCII; output uses the Unicode font runtime. `DebugConsole.ttf` and its license ship only in Debug. Release contains no console state, font, callback or console input handling.

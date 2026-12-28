@@ -76,9 +76,10 @@ the previous published profile index and runtime manifest.
 step. A stale/changed preview or source is rejected. Source replacement invalidates
 normal import keys; cook again (the editor does this automatically).
 
-Build Game currently selects the desktop asset profile. The other profiles can be
-cooked/exported through the importer; they do not enable a cross compiler. The
-platform/profile picker for the full build workflow remains in 3.7 and stage 4.
+Build Game selects the `desktop` asset profile for Windows and Linux and the
+`switch` profile for Switch exports. Additional named profiles can be cooked and
+exported through the importer. Asset profiles configure cooking independently of
+the selected compiler kit.
 
 ## Data and compatibility
 
@@ -145,13 +146,14 @@ format validation inside each runtime loader.
 | Aseprite | Up to 256 RGBA frames, flat visible normal-blend layers, raw/zlib/linked cels. Frames, durations, sheet and native `.zanim` are generated. Integer-duration GCD expands timing into at most 256 runtime frames. Groups, palettes, tilemaps, non-normal blends and cel z-order fail explicitly. Tags/slices are not mapped. |
 | OBJ/MTL | Convex polygon fan triangulation; positions, UVs and normals. Material groups and UV/hard-normal seams are kept in derivatives. The existing OBJ runtime still uses the component material; use glTF for runtime material slots. |
 | glTF 2.0 / GLB | Repacked GLB, preserving mesh attributes, node transforms, PBR materials, skins and animation data. Local/base64 resources are supported. Images are cooked, including embedded images; replaced original payloads are removed from BIN. Required extensions without an adapter are rejected (e.g. Draco/KTX). Runtime capabilities remain those of the native glTF loader, including its 64-joint skin limit. |
-| FBX / USD | FBX uses a native Assimp CLI. The native ASCII USDA reader supports one mesh, flat polygon attributes and sampled skeleton animation. Binary USD requires a compatible converter. Declare external resources explicitly. |
+| FBX / USD | FBX uses a native Assimp CLI. The native ASCII USDA reader supports one mesh, flat polygon attributes and sampled skeleton animation. ASCII documents outside that subset fall back to the selected native converter. Binary USD requires a compatible converter. Declare external resources explicitly. |
 | WAV | Validated PCM8/16 mono/stereo; bytes retained. |
 | OGG/MP3 | Existing runtime formats retained without an unnecessary lossy transcode. They use the existing runtime decoders/streaming support. |
 | FLAC | dr_flac decodes mono/stereo 8–192 kHz to PCM16 WAV in chunks, with a 512 MiB decoded-output budget; original stays unchanged. Higher source bit depth is quantized to PCM16. |
 | Native assets, fonts, LUTs, binary data | Registry/dependencies plus cached copies; existing engine loaders keep their formats. |
 
 Source files are limited to 512 MiB and decoded image dimensions to 8192 per axis.
+Changing the selected converter executable invalidates cached derivatives even when its path stays the same.
 Aseprite sheets must also fit 8192 per axis. The mesh helper accepts at most four
 million vertices/twelve million indices per static glTF primitive. LOD requires
 triangles with dense vector accessors. Skin/morph/animated models are retained;

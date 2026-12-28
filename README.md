@@ -24,6 +24,11 @@ Portable Release export uses a prebuilt player with interpreted graphs by defaul
 
 The [native asset coordinator](docs/ASSET_PIPELINE.md) handles import and export. FBX uses an optional Assimp CLI. A native reader handles a subset of ASCII USDA. See the [AI and audio example](examples/ai_audio/README.md) for navigation, behavior trees, mixer and streaming coverage.
 
+Content Browser includes category filters and case-insensitive type/extension search.
+Console Fullscreen/Restore preserves its docking layout through window resizing,
+with distinct import, build, warning and error colors. These editor checks run on
+Linux and under Wine, alongside the native Release validation workflow.
+
 Zephyra is licensed under [Apache 2.0](LICENSE). Third-party components retain their individual licenses.
 
 ## Build

@@ -3,12 +3,26 @@
 #include "zephyra/script.h"
 
 static int failures;
+static ZInputDevice synthetic_pad = {.id = 1, .connected = true};
+static void poll_synthetic(void *user, ZInputDevice out[Z_INPUT_PLAYERS]) {
+    (void)user;
+    memset(out, 0, sizeof(ZInputDevice) * Z_INPUT_PLAYERS);
+    out[0] = synthetic_pad;
+}
+static void update_actions(ZInputMap *map) {
+    z_input_system_update(map->system);
+    z_input_map_update(map);
+}
 #define CHECK(cond, ...) do { if (!(cond)) { printf("FAIL: " __VA_ARGS__); printf("\n"); failures++; } } while (0)
 
 int main(void) {
     static ZInput in;
     ZInputMap m;
     z_input_map_init(&m, &in);
+    ZInputSystem synthetic;
+    ZInputBackend backend = {.poll = poll_synthetic};
+    CHECK(z_input_system_init(&synthetic, &backend), "synthetic backend initialized");
+    z_input_map_attach(&m, &synthetic, 0);
     ZInputAction *jump = z_input_action_add(&m, "Jump");
     z_input_action_bind(jump, Z_BIND_KEY, Z_KEY_SPACE);
     z_input_action_bind(jump, Z_BIND_PAD_BUTTON, Z_PAD_A);
@@ -20,35 +34,35 @@ int main(void) {
     z_input_action_bind(z_input_action_add(&m, "Fire"), Z_BIND_MOUSE, Z_MOUSE_LEFT);
     CHECK(z_input_action_add(&m, "Jump") == jump, "adding an existing action returns it");
 
-    z_input_map_update(&m);
+    update_actions(&m);
     CHECK(!z_input_down(&m, "Jump") && z_input_value(&m, "Nope") == 0, "idle");
     in.key_down[Z_KEY_SPACE] = true;
-    z_input_map_update(&m);
+    update_actions(&m);
     CHECK(z_input_pressed(&m, "Jump") && z_input_down(&m, "Jump"), "pressed on the first frame");
-    z_input_map_update(&m);
+    update_actions(&m);
     CHECK(!z_input_pressed(&m, "Jump") && z_input_down(&m, "Jump"), "held, no longer pressed");
     in.key_down[Z_KEY_SPACE] = false;
-    z_input_map_update(&m);
+    update_actions(&m);
     CHECK(z_input_released(&m, "Jump") && !z_input_down(&m, "Jump"), "released edge");
 
-    m.pad.button[Z_PAD_A] = true;
-    z_input_map_update(&m);
+    synthetic_pad.button[Z_PAD_A] = true;
+    update_actions(&m);
     CHECK(z_input_down(&m, "Jump"), "pad button triggers the same action");
-    m.pad.button[Z_PAD_A] = false;
+    synthetic_pad.button[Z_PAD_A] = false;
 
-    m.pad.axis[Z_PAD_LX] = 0.1f;
-    z_input_map_update(&m);
+    synthetic_pad.axis[Z_PAD_LX] = 0.1f;
+    update_actions(&m);
     CHECK(z_input_axis(&m, "Left", "Right") == 0, "inside the dead zone");
-    m.pad.axis[Z_PAD_LX] = 0.6f;
-    z_input_map_update(&m);
+    synthetic_pad.axis[Z_PAD_LX] = 0.6f;
+    update_actions(&m);
     float v = z_input_axis(&m, "Left", "Right");
     CHECK(v > 0.45f && v < 0.55f, "analog value rescaled past the dead zone, got %f", v);
-    m.pad.axis[Z_PAD_LX] = -1.0f;
-    z_input_map_update(&m);
+    synthetic_pad.axis[Z_PAD_LX] = -1.0f;
+    update_actions(&m);
     CHECK(z_input_axis(&m, "Left", "Right") < -0.99f, "full left");
-    m.pad.axis[Z_PAD_LX] = 0;
+    synthetic_pad.axis[Z_PAD_LX] = 0;
     in.key_down[Z_KEY_RIGHT] = true; in.mouse_down[Z_MOUSE_LEFT] = true;
-    z_input_map_update(&m);
+    update_actions(&m);
     CHECK(z_input_axis(&m, "Left", "Right") == 1.0f && z_input_down(&m, "Fire"), "keyboard and mouse");
     in.key_down[Z_KEY_RIGHT] = false; in.mouse_down[Z_MOUSE_LEFT] = false;
 
@@ -117,6 +131,7 @@ int main(void) {
         remove("act.zgraph");
     }
     z_input_map_free(&m); z_input_map_free(&n);
+    z_input_system_free(&synthetic);
     if (failures) { printf("%d failure(s)\n", failures); return 1; }
     printf("input tests passed\n");
     return 0;

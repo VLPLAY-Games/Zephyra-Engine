@@ -8,6 +8,7 @@
 #include "level_tools.h"
 #include "editor_history.h"
 #include "asset_import.h"
+#include "console_log.h"
 
 #include <algorithm>
 #include <map>
@@ -36,6 +37,7 @@ static void reset_history() {
 }
 
 static void on_log(ZLogLevel level, const char *msg, void *) {
+    level = console_log_severity(level, msg);
     ed.log.push_back({level, msg, z_time_now()});
     if (ed.log.size() > 2000) ed.log.erase(ed.log.begin(), ed.log.begin() + 500);
     if (level == Z_LOG_INFO || level == Z_LOG_TRACE) ed.log_infos++;

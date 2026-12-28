@@ -13,9 +13,17 @@ Import metadata (`.zmeta`, `.zimport`) and generated manifests stay hidden.
 - Names and tags use Unicode case folding, including Cyrillic, Greek and expansions
   such as `Straße` → `strasse`. The generated Unicode table has no runtime dependency
   on Python; its generator records the database version.
-- Type is an exact registered type, e.g. `texture`, `model`, `font`, `audio_event`.
+- Category buttons select **All, Actor, Scene, Material, Texture, Audio, Input,
+  Font** and **Model**. The type field accepts a registered type such as
+  `audio_event`, or an extension such as `.png` or `PNG`. Matching ignores letter
+  case and surrounding spaces. Known extensions remain searchable before the
+  asset database has finished indexing. **All** clears type filtering.
   Tags are comma separated metadata values, edited through **Edit tags** on a file
   or folder. Hover a tile to see its type, ID and tags.
+
+**Save All** in the toolbar opens the same document review as File → Save All.
+Audio preview volume and transport controls appear while an audio preview is
+active. The browser hides them when there is no preview.
 - **Dependencies** and **Who uses this asset?** display direct registered references.
   Click a result to reveal it; project settings references open Project Settings.
   Folder queries include all contained assets. **Copy stable reference** copies

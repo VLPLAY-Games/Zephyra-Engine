@@ -7,6 +7,7 @@
 #include "content_preview.h"
 #include "content_search.h"
 #include "content_listing.h"
+#include "content_types.h"
 #include "imgui_internal.h"
 #include <fstream>
 #include <iomanip>
@@ -133,7 +134,7 @@ const AssetRow *asset_row(const std::string &path) {
 std::string lower(const std::string &s) { return content_search_fold(s); }
 bool matches(const std::string &path, bool dir) {
     const AssetRow *a = asset_row(path);
-    if (type_filter[0] && (dir || !a || a->type != lower(type_filter)))
+    if (!content_type_query(type_filter).empty() && (dir || !content_type_matches(path, a ? a->type : "", type_filter)))
         return false;
     if (tag_filter[0]) {
         if (dir || !a)
@@ -152,7 +153,8 @@ bool matches(const std::string &path, bool dir) {
     }
     std::istringstream words(lower(g_filter));
     std::string word;
-    std::string hay = lower(path + " " + (a ? a->tags + " " + a->type : "folder"));
+    std::string hay = lower(path + " " + (dir ? "folder" :
+        (a ? a->tags + " " : "") + content_asset_type(path, a ? a->type : "")));
     while (words >> word)
         if (hay.find(word) == std::string::npos)
             return false;
@@ -745,8 +747,17 @@ void panel_content() {
     ImGui::SliderFloat("##size", &g_thumb, 56, 160, "Size %.0f");
     ImGui::Separator();
 
+    for (const char *type : {"All", "Actor", "Scene", "Material", "Texture", "Audio", "Input", "Font", "Model"}) {
+        bool selected = !strcmp(type, "All") ? content_type_query(type_filter).empty() : lower(type) == content_type_query(type_filter);
+        if (selected) ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
+        if (ImGui::SmallButton(type)) snprintf(type_filter, sizeof type_filter, "%s", !strcmp(type, "All") ? "" : type);
+        if (selected) ImGui::PopStyleColor();
+        ImGui::SameLine();
+    }
+    ImGui::NewLine();
+
     ImGui::SetNextItemWidth(130);
-    ImGui::InputTextWithHint("##type", "Exact type (model...)", type_filter, sizeof type_filter);
+    ImGui::InputTextWithHint("##type", "Type or extension", type_filter, sizeof type_filter);
     ImGui::SameLine();
     ImGui::SetNextItemWidth(160);
     ImGui::InputTextWithHint("##tag", "Tag filter", tag_filter, sizeof tag_filter);
@@ -798,7 +809,7 @@ void panel_content() {
     // Right: grid.
     ImGui::BeginChild("##grid", ImVec2(0, 0));
     std::error_code ec;
-    auto items = content_list_folder(ed.content_dir, recursive || g_filter[0] || type_filter[0] || tag_filter[0], ec);
+    auto items = content_list_folder(ed.content_dir, recursive || g_filter[0] || !content_type_query(type_filter).empty() || tag_filter[0], ec);
     items.erase(std::remove_if(items.begin(), items.end(),
                                [](const ContentItem &item) { return !matches(item.path.generic_string(), item.dir); }),
                 items.end());

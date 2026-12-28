@@ -191,6 +191,12 @@ static void nativeImport(const fs::path &destination, const vector<string> &root
     } else
         index = {{"snapshot", snapshot}, {"records", J::object()}};
     auto selected = closure(roots);
+    J adapter_identity;
+    if (!adapter.empty() && !exporting) {
+        require(fs::is_regular_file(adapter), "Missing native model converter: " + adapter);
+        auto resolved_adapter = fs::canonical(adapter).generic_string();
+        adapter_identity = {{"path", resolved_adapter}, {"sha256", digest(resolved_adapter)}};
+    }
     ostringstream rows;
     rows << "ZASSETS 1\n";
     int count = 0;
@@ -201,7 +207,7 @@ static void nativeImport(const fs::path &destination, const vector<string> &root
         J &record = index["records"][n];
         if (!exporting) {
             auto o = optionsFor(m);
-            J key = {"native-v2", profile, n, o, adapter};
+            J key = {"native-v3", profile, n, o, adapter_identity};
             for (auto &dep : closure({n}))
                 key.push_back({dep, snapshot.at(dep)});
             auto hash = hashData(key.dump());

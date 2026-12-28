@@ -32,7 +32,9 @@ The contracts test also verifies that future input and render-pipeline versions 
 
 ## Desktop checks
 
-Run `cmake -P tests/native_release.cmake` with Ninja and a GL 3.3 display on Linux or UCRT64 MinGW on Windows. The workflow builds the editor, codec and demo, tests migration, imports a project under a Unicode path, runs the demo for 30 frames and captures the editor. Portable player exports use the bundled native asset utility and SDK. Verify on native Windows with physical input, DPI, IME, clipboard, audio and an exported game before declaring Windows support.
+Run `cmake -P tests/native_release.cmake` with Ninja and a GL 3.3 display on Linux or UCRT64 MinGW on Windows. The workflow builds all native test targets, runs their complete CTest suite and rejects skipped tests. Repository-only Python integration tests run separately in Linux validation. Native validation saves `build/release-ci/validation.log` and CTest diagnostics as CI artifacts, including on failure. The workflow also imports a project under a Unicode path, runs the demo for 30 frames and captures the editor. Portable player exports use the bundled native asset utility and SDK. Verify on native Windows with physical input, DPI, IME, clipboard, audio and an exported game before declaring Windows support.
+
+Both Windows modular launchers embed the UTF-8 application manifest. The Windows resource tests verify the editor and player manifests, and the editor smoke check opens a project with Russian and Japanese characters in its path. The interpreted/generated-C comparison uses a CMake harness and supports the configured cross emulator.
 
 ## Switch 1 homebrew
 

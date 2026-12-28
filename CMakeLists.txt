@@ -50,7 +50,10 @@ target_compile_definitions(zephyra_demo PRIVATE ZEPHYRA_DEMO)
 add_executable(physics_test tests/physics_test.c)
 target_link_libraries(physics_test PRIVATE zephyra)
 add_test(NAME physics COMMAND physics_test)
-add_test(NAME scripts COMMAND ${CMAKE_SOURCE_DIR}/tests/run_script_test.sh $<TARGET_FILE:zephyra> ${CMAKE_BINARY_DIR}/script_test_work)
+add_test(NAME scripts COMMAND ${CMAKE_COMMAND} "-DCOMPILER=${CMAKE_C_COMPILER}"
+  "-DRUNTIME=$<TARGET_FILE:zephyra>" "-DSOURCE=${CMAKE_SOURCE_DIR}"
+  "-DWORK=${CMAKE_BINARY_DIR}/script_test_work" "-DPLATFORM=${CMAKE_SYSTEM_NAME}"
+  "-DEMULATOR=${CMAKE_CROSSCOMPILING_EMULATOR}" -P ${CMAKE_SOURCE_DIR}/tests/run_script_test.cmake)
 add_executable(audio_anim_test tests/audio_anim_test.c)
 target_link_libraries(audio_anim_test PRIVATE zephyra)
 add_test(NAME audio_animation COMMAND audio_anim_test WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
@@ -174,7 +177,7 @@ target_link_libraries(sprite2d_gl_test PRIVATE zephyra)
 add_test(NAME sprite2d_gl COMMAND sprite2d_gl_test ${CMAKE_SOURCE_DIR} WORKING_DIRECTORY ${CMAKE_BINARY_DIR})
 set_tests_properties(sprite2d_gl PROPERTIES SKIP_RETURN_CODE 77)
 
-add_test(NAME sprite_atlas_pack COMMAND ${CMAKE_COMMAND} -DPACKER=$<TARGET_FILE:sprite_atlas_pack> -DSOURCE=${CMAKE_SOURCE_DIR} -DBINARY=${CMAKE_BINARY_DIR} -P ${CMAKE_SOURCE_DIR}/tests/sprite_atlas_pack_test.cmake)
+add_test(NAME sprite_atlas_pack COMMAND ${CMAKE_COMMAND} -DPACKER=$<TARGET_FILE:sprite_atlas_pack> -DSOURCE=${CMAKE_SOURCE_DIR} -DBINARY=${CMAKE_BINARY_DIR} "-DEMULATOR=${CMAKE_CROSSCOMPILING_EMULATOR}" -P ${CMAKE_SOURCE_DIR}/tests/sprite_atlas_pack_test.cmake)
 
 add_executable(input_system_test tests/input_system_test.c)
 target_link_libraries(input_system_test PRIVATE zephyra)

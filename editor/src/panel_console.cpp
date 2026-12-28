@@ -1,6 +1,15 @@
 #include "editor.h"
+#include "console_log.h"
+#include "imgui_internal.h"
 #include <algorithm>
 namespace {
+bool full = false;
+struct ConsoleSmoke {
+    bool active = getenv("ZEPHYRA_AUTOTEST") && !strcmp(getenv("ZEPHYRA_AUTOTEST"), "console");
+    int frame = 0, step = 0, phase = 0, resize_frame = 0;
+    ImVec2 button, original_size;
+    ImGuiID dock = 0;
+} smoke;
 std::vector<std::string> history;
 int position = -1;
 char command[512];
@@ -51,39 +60,32 @@ int completion(ImGuiInputTextCallbackData *d) {
 }
 } // namespace
 void panel_console() {
-    if (!ed.show_console)
+    if (!ed.show_console) {
+        full = false;
         return;
-    static bool full = false;
-    static ImVec2 oldpos, oldsize;
-    static ImGuiID olddock = 0;
-    static bool toggle = false;
-    if (toggle) {
-        if (full) {
-            auto *v = ImGui::GetMainViewport();
-            ImGui::SetNextWindowDockID(0);
-            ImGui::SetNextWindowPos(v->WorkPos);
-            ImGui::SetNextWindowSize(v->WorkSize);
-        } else {
-            ImGui::SetNextWindowDockID(olddock);
-            if (!olddock) {
-                ImGui::SetNextWindowPos(oldpos);
-                ImGui::SetNextWindowSize(oldsize);
-            }
-        }
-        toggle = false;
     }
-    if (!ImGui::Begin("Console", &ed.show_console, full ? ImGuiWindowFlags_NoDocking : 0)) {
+    if (smoke.active && smoke.frame < 15) ImGui::SetNextWindowFocus();
+    // Keep the docked window alive so maximizing never destroys its dock node.
+    bool visible = ImGui::Begin("Console", &ed.show_console);
+    if (full) {
+        ImGui::End();
+        auto *viewport = ImGui::GetMainViewport();
+        ImGui::SetNextWindowPos(viewport->WorkPos);
+        ImGui::SetNextWindowSize(viewport->WorkSize);
+        visible = ImGui::Begin("Console fullscreen", &ed.show_console,
+            ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoSavedSettings |
+            ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse);
+    }
+    if (!visible) {
         ImGui::End();
         return;
     }
     if (ImGui::Button(full ? "Restore" : "Fullscreen")) {
-        if (!full) {
-            oldpos = ImGui::GetWindowPos();
-            oldsize = ImGui::GetWindowSize();
-            olddock = ImGui::GetWindowDockID();
-        }
         full = !full;
-        toggle = true;
+    }
+    if (smoke.active) {
+        auto a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
+        smoke.button = ImVec2((a.x+b.x)*.5f, (a.y+b.y)*.5f);
     }
     static bool info = true, warn = true, error = true, scroll = true;
     static char filter[128];
@@ -123,10 +125,12 @@ void panel_console() {
         ImVec4 color = l.level == Z_LOG_ERROR  ? ImVec4(1, .45f, .45f, 1)
                        : l.level == Z_LOG_TRACE ? ImVec4(.58f,.66f,.74f,1)
                        : l.level == Z_LOG_WARN ? ImVec4(1, .82f, .35f, 1)
+                       : console_log_contains(l.text, "[import]") ? ImVec4(.35f, .85f, .8f, 1)
+                       : console_log_contains(l.text, "[build]") ? ImVec4(.68f, .65f, 1, 1)
                                                : ImGui::GetStyleColorVec4(ImGuiCol_Text);
         ImGui::PushStyleColor(ImGuiCol_Text, color);
-        if (ImGui::Selectable(l.text.c_str(), false, ImGuiSelectableFlags_AllowDoubleClick) &&
-            ImGui::IsMouseDoubleClicked(0))
+        ImGui::TextUnformatted(l.text.c_str());
+        if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(0))
             ImGui::SetClipboardText(l.text.c_str());
         ImGui::PopStyleColor();
         ImGui::PopID();
@@ -179,6 +183,78 @@ void panel_console() {
         ImGui::SetKeyboardFocusHere(-1);
     }
     ImGui::End();
+}
+
+void console_smoke_input() {
+    if (!smoke.active || !smoke.phase) return;
+    auto &io = ImGui::GetIO();
+    if (smoke.phase <= 3) io.AddMousePosEvent(smoke.button.x, smoke.button.y);
+    if (smoke.phase == 2) io.AddMouseButtonEvent(0, true);
+    if (smoke.phase == 3) io.AddMouseButtonEvent(0, false);
+    if (++smoke.phase == 6) smoke.phase = 0;
+}
+
+void console_smoke_frame() {
+    if (!smoke.active) return;
+    ++smoke.frame;
+    auto require = [](bool ok, const char *why) {
+        if (!ok) {
+            Z_ERROR("Console UI smoke failed: %s (step %d, frame %d, full %d, phase %d)",
+                    why, smoke.step, smoke.frame, full, smoke.phase);
+            std::abort();
+        }
+    };
+    if (smoke.frame == 1) {
+        ed.show_console = true;
+        Z_INFO("[info] Console regression ## full message remains visible");
+        Z_INFO("[Import] Asset import completed");
+        Z_INFO("[Build] Compilation and linking completed");
+        Z_INFO("[warn] Tagged warning");
+        Z_ERROR("[error] Console regression sample");
+    }
+    if (smoke.step == 6) return;
+    require(smoke.frame < 85, "fullscreen cycle timed out");
+    if (smoke.frame < 15 || smoke.phase) return;
+    auto *window = ImGui::FindWindowByName("Console");
+    require(window != nullptr, "Console window missing");
+    if (smoke.step == 0) {
+        smoke.dock = window->DockId;
+        smoke.original_size = window->Size;
+        require(smoke.dock != 0, "test requires a docked Console");
+        smoke.phase = 1;
+        smoke.step = 1;
+    } else if (smoke.step == 1 || smoke.step == 3 || smoke.step == 4) {
+        if (!full) return;
+        auto *expanded = ImGui::FindWindowByName("Console fullscreen");
+        require(expanded && expanded->Active, "fullscreen overlay missing");
+        require(window->DockId == smoke.dock, "fullscreen changed the dock node");
+        if (smoke.step == 3) {
+            z_window_resize(ed.window, 1200, 800);
+            smoke.resize_frame = smoke.frame;
+            smoke.step = 4;
+            return;
+        }
+        if (smoke.step == 4 && smoke.frame - smoke.resize_frame < 5) return;
+        auto size = ImGui::GetMainViewport()->WorkSize;
+        require(fabsf(expanded->Size.x-size.x) < 2 && fabsf(expanded->Size.y-size.y) < 2,
+                "fullscreen did not follow viewport size");
+        smoke.phase = 1;
+        smoke.step = smoke.step == 1 ? 2 : 5;
+    } else if (smoke.step == 2 || smoke.step == 5) {
+        if (full) return;
+        require(window->DockId == smoke.dock, "Restore lost the original dock node");
+        if (smoke.step == 2) {
+            require(fabsf(window->Size.x-smoke.original_size.x) < 2 &&
+                    fabsf(window->Size.y-smoke.original_size.y) < 2, "Restore changed the compact size");
+            smoke.phase = 1;
+            smoke.step = 3;
+        } else {
+            const char *report = getenv("ZEPHYRA_CONSOLE_REPORT");
+            if (report) require(z_write_file(report, "passed\n", 7), "cannot write report");
+            Z_INFO("Console UI smoke: passed");
+            smoke.step = 6;
+        }
+    }
 }
 
 void scene_stats_overlay(ImVec2 origin, bool three_d) {
