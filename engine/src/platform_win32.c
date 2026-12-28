@@ -221,6 +221,7 @@ ZWindow *z_window_create(const char *title, int width, int height) {
     pfd.iPixelType = PFD_TYPE_RGBA;
     pfd.cColorBits = 32;
     pfd.cAlphaBits = 8;
+    pfd.cDepthBits = 24;
     SetPixelFormat(w->dc, ChoosePixelFormat(w->dc, &pfd), &pfd);
     HGLRC tmp = wglCreateContext(w->dc);
     wglMakeCurrent(w->dc, tmp);

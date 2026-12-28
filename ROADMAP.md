@@ -235,6 +235,8 @@ Candidate inventory and migration samples are in [Release candidate](docs/RELEAS
 
 ### 4.2. Windows and native Release builds — M
 
+- [x] Request 24-bit depth in the Windows pixel format. The full native Windows CI exposed a depth-copy error when rendering to an unspecified window depth buffer. Add a default-framebuffer depth regression; Linux and Wine checks pass. Hosted confirmation remains pending.
+
 - [x] Embed the UTF-8 manifest in both modular Windows launchers. Verify resource contents and open a Russian/Japanese project path under Wine. Native Hub uses the same manifest and passes startup from a Unicode installation path under Wine. Native Windows hardware checks remain open.
 
 - [x] Share distribution auditing between native CI and local catalog assembly. Reject interpreter files regardless of letter case, bytecode/archive extensions, runtime libraries, interpreter shebangs and symbolic links. Existing Linux and Windows editor staging folders pass the audit.
@@ -422,6 +424,8 @@ Give each scene a dedicated visual script analogous to a level Blueprint, access
 
 - [x] Shared clear/stat commands with registry tests, editor suggestions and initial severity styling (Windows color regression open), Debug console hints and counters. Scene modes include Unlit, Normals and per-mesh triangle cost. Linux CPU and GL suite passed 60/60.
 - [ ] Complete structured attribution, runtime suggestion selection and interactive validation across platforms.
+- [x] Queue background editor logs before updating UI-owned history. Bound pending messages and line lengths, report overflow, and clear pending output with the console. Concurrent-producer and overflow tests plus Linux console delivery checks pass.
+- [x] Keep command help visible while entering arguments. Tab preserves existing arguments and history navigation remains available. Hide uppercase metadata sidecars and hidden service directories consistently in browsing and native import; wrap category buttons in narrow panels.
 
 1. Extend the shared editor/Debug command registry with `clear` and other useful documented commands, consistent help/arguments/history/context and error feedback.
 2. Add `stat` commands that enable live statistics **over the Scene preview**, analogous to UE viewport statistics, not only text printed once in Console. Define command aliases if retaining existing `stats`, toggles/reset and overlay lifetime; cover FPS/frame time/draw calls/triangles and available CPU/GPU/memory data without inventing unavailable measurements.

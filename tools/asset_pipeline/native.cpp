@@ -141,9 +141,13 @@ static string references(string n,string dest,const map<string,string>&moves){
 static bool validId(string id){return id.size()==32&&id.find_first_not_of("0123456789abcdef")==string::npos;}
 static void scan(){
     meta.clear();ids.clear();deps.clear();snapshot.clear();
-    for(auto &entry:fs::recursive_directory_iterator("Assets")){
+    for(fs::recursive_directory_iterator it("Assets"),end;it!=end;++it){
+        const auto &entry=*it;
         check();auto p=entry.path();require(!entry.is_symlink(),"Asset symlink: "+p.string());
-        if(!entry.is_regular_file()||p.filename().string()[0]=='.'||p.extension()==".zmeta"||p.extension()==".zimport")continue;
+        auto extension=ext(p.u8string());
+        bool internal=p.filename().string()[0]=='.'||extension==".zmeta"||extension==".zimport";
+        if(entry.is_directory()&&internal)it.disable_recursion_pending();
+        if(!entry.is_regular_file()||internal)continue;
         string n=asset(p.generic_string()),side=n+".zmeta";
         require(entry.file_size()<=512ull*1024*1024,"Asset exceeds 512 MiB");
         if(!fs::exists(side))writeFile(side,fresh(n).dump());

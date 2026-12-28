@@ -748,9 +748,14 @@ void panel_content() {
     ImGui::Separator();
 
     for (const char *type : {"All", "Actor", "Scene", "Material", "Texture", "Audio", "Input", "Font", "Model"}) {
+        const char *label = ed_text(type);
+        float width = ImGui::CalcTextSize(label).x + ImGui::GetStyle().FramePadding.x * 2;
+        if (ImGui::GetContentRegionAvail().x < width) ImGui::NewLine();
         bool selected = !strcmp(type, "All") ? content_type_query(type_filter).empty() : lower(type) == content_type_query(type_filter);
         if (selected) ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
-        if (ImGui::SmallButton(type)) snprintf(type_filter, sizeof type_filter, "%s", !strcmp(type, "All") ? "" : type);
+        ImGui::PushID(type);
+        if (ImGui::SmallButton(label)) snprintf(type_filter, sizeof type_filter, "%s", !strcmp(type, "All") ? "" : type);
+        ImGui::PopID();
         if (selected) ImGui::PopStyleColor();
         ImGui::SameLine();
     }

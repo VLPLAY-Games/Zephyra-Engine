@@ -53,6 +53,11 @@ counters. Log text is displayed literally, including `##` and multiline output.
 Native Release checks Fullscreen/Restore twice, resizes the main window and
 retains a screenshot and completion report with the CI validation artifacts.
 
+Background threads enqueue messages for the UI thread. The pending queue holds
+up to 2,000 lines, limits individual messages to 16 KiB and reports dropped
+messages after an overflow. Clear removes pending and displayed output. Command
+help remains visible while arguments are entered, and Tab preserves those arguments.
+
 The shared registry includes `help`, `stats`, `entities`, `render.get <key>`, `render.set <key> <number>`, `get <entity> <variable>`, `set <entity> <variable> <number>`, `pause` and `resume`. The editor routes pause/resume through Play state. get/set require initialized runtime variables. Console arguments are whitespace-separated; use Actor names without spaces.
 
 In a Debug player, the grave key opens the overlay, F11 switches half/full screen and Escape closes it. FPS/frame time/draw calls, command input, Tab completion, history and mouse-wheel log scrolling are available. Keyboard/gamepad actions and mouse input are withheld from gameplay while it is open. Command entry is ASCII; output uses the Unicode font runtime. `DebugConsole.ttf` and its license ship only in Debug. Release contains no console state, font, callback or console input handling.

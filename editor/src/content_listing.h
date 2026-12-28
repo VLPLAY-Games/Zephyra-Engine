@@ -22,8 +22,9 @@ inline std::vector<ContentItem> content_list_folder(const std::filesystem::path 
         if (ec)
             break;
         std::string name = it->path().filename().string();
-        bool internal = (!name.empty() && name[0] == '.') || it->path().extension() == ".zmeta" ||
-                        it->path().extension() == ".zimport";
+        std::string extension = it->path().extension().u8string();
+        for (char &c : extension) if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
+        bool internal = (!name.empty() && name[0] == '.') || extension == ".zmeta" || extension == ".zimport";
         if (link || internal || !deep)
             it.disable_recursion_pending();
         if (!link && !internal)

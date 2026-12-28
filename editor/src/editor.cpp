@@ -18,6 +18,7 @@
 namespace fs = std::filesystem;
 
 Editor ed;
+static EditorLogQueue log_queue;
 
 static bool any_prefab_instance();
 static bool g_open_scene_popup, g_save_as_popup, g_about_popup;
@@ -37,12 +38,30 @@ static void reset_history() {
 }
 
 static void on_log(ZLogLevel level, const char *msg, void *) {
-    level = console_log_severity(level, msg);
-    ed.log.push_back({level, msg, z_time_now()});
+    log_queue.push(level, msg, z_time_now());
+}
+
+static void append_log(LogLine line) {
+    auto level = line.level;
+    ed.log.push_back(std::move(line));
     if (ed.log.size() > 2000) ed.log.erase(ed.log.begin(), ed.log.begin() + 500);
     if (level == Z_LOG_INFO || level == Z_LOG_TRACE) ed.log_infos++;
     else if (level == Z_LOG_WARN) ed.log_warns++;
     else ed.log_errors++;
+}
+
+void ed_flush_logs() {
+    size_t dropped = 0;
+    auto lines = log_queue.drain(dropped);
+    if (dropped) append_log({Z_LOG_WARN, "[editor] Dropped " + std::to_string(dropped) +
+        " log messages while the UI was busy", z_time_now()});
+    for (auto &line : lines) append_log(std::move(line));
+}
+
+void ed_clear_logs() {
+    log_queue.clear();
+    ed.log.clear();
+    ed.log_infos = ed.log_warns = ed.log_errors = 0;
 }
 
 static void generate_player_graph(const char *path) {

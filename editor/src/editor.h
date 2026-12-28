@@ -13,17 +13,14 @@
 
 #include "imgui.h"
 #include "zephyra/zephyra.h"
+#include "editor_log_queue.h"
 #include "zephyra/project.h"
 
 enum class Tool { Hand, Move, Rotate, Scale, Paint };
 enum class TileTool { Paint, Erase, Fill, Pick, Terrain };
 enum class PlayState { Edit, Playing, Paused };
 
-struct LogLine {
-    ZLogLevel level;
-    std::string text;
-    double time;
-};
+using LogLine = EditorLogLine;
 
 struct Editor {
     ZWindow *window = nullptr;
@@ -325,3 +322,5 @@ void panel_authoring_smoke(int step);
 void actor_editor_smoke(int step);
 void console_smoke_input();
 void console_smoke_frame();
+void ed_flush_logs();
+void ed_clear_logs();

@@ -375,6 +375,7 @@ int main(int argc, char **argv) {
         content_browser_smoke_input();
         console_smoke_input();
         ImGui::NewFrame();
+        ed_flush_logs();
         imgui_platform_apply_cursor();
 
         z_prof_frame_begin();
@@ -550,6 +551,7 @@ int main(int argc, char **argv) {
     z_renderer_shutdown();
     z_assets_clear();
     z_window_destroy(ed.window);
+    z_log_set_callback(nullptr, nullptr);
 #ifndef _WIN32
     if (ed.relaunch) {   // back to the project hub
         std::string exe = (fs::path(ed.exe_dir) / "zephyra_editor").string();

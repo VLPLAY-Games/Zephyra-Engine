@@ -15,6 +15,10 @@ int main(void) {
     ZWindow *window=z_window_create("Render pipeline regression",128,128);
     if(!window) return 77;
     CHECK(z_renderer_init());
+    GLint window_depth = 0;
+    glGetFramebufferAttachmentParameteriv(GL_FRAMEBUFFER, 0x1801 /* GL_DEPTH */,
+        0x8216 /* GL_FRAMEBUFFER_ATTACHMENT_DEPTH_SIZE */, &window_depth);
+    CHECK(window_depth >= 24);
     ZRenderTarget target={0}; z_rt_set_depth(&target,true); CHECK(z_rt_create(&target,128,128));
     ZScene s; z_scene_init(&s,"pipeline");
     ZEntity red=z_entity_create(&s,"HDR red",0); ZEntityData *d=z_entity_get(&s,red);

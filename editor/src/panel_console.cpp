@@ -1,7 +1,9 @@
 #include "editor.h"
 #include "console_log.h"
+#include "console_suggestions.h"
 #include "imgui_internal.h"
 #include <algorithm>
+#include <thread>
 namespace {
 bool full = false;
 struct ConsoleSmoke {
@@ -15,24 +17,19 @@ int position = -1;
 char command[512];
 unsigned overlay = 0;
 int choice = 0;
-std::vector<int> suggestions(const char *prefix) {
-    std::vector<int> matches;
-    if (*prefix)
-        for (int i = 0; i < z_command_count(); ++i)
-            if (!strncmp(z_command_name(i), prefix, strlen(prefix))) matches.push_back(i);
-    return matches;
-}
 void clear_log() {
-    ed.log.clear();
-    ed.log_infos = ed.log_warns = ed.log_errors = 0;
+    ed_clear_logs();
 }
 int completion(ImGuiInputTextCallbackData *d) {
     if (d->EventFlag == ImGuiInputTextFlags_CallbackEdit) {
         choice = 0;
+        position = -1;
         return 0;
     }
-    auto matches = suggestions(d->Buf);
-    if (!matches.empty() && (matches.size() > 1 || strcmp(d->Buf, z_command_name(matches[0])))) {
+    auto suggested = console_command_suggestions(d->Buf);
+    const auto &matches = suggested.matches;
+    if (suggested.arguments && d->EventFlag == ImGuiInputTextFlags_CallbackCompletion) return 0;
+    if (!suggested.arguments && !matches.empty() && (matches.size() > 1 || strcmp(d->Buf, z_command_name(matches[0])))) {
         int count = (int)matches.size();
         if (d->EventFlag == ImGuiInputTextFlags_CallbackHistory) {
             choice = (choice + (d->EventKey == ImGuiKey_UpArrow ? count-1 : 1)) % count;
@@ -112,7 +109,8 @@ void panel_console() {
         ImGui::SetClipboardText(all.c_str());
     }
     ImGui::InputTextWithHint("##filter", "Filter logs", filter, sizeof filter);
-    auto matches = suggestions(command);
+    auto suggested = console_command_suggestions(command);
+    const auto &matches = suggested.matches;
     int rows = *command ? std::clamp((int)matches.size(), 1, 5) : 0;
     float area = rows * ImGui::GetTextLineHeightWithSpacing();
     ImGui::BeginChild("##log", ImVec2(0, -65-area), ImGuiChildFlags_None, ImGuiWindowFlags_HorizontalScrollbar);
@@ -138,7 +136,7 @@ void panel_console() {
     if (scroll && ImGui::GetScrollY() >= ImGui::GetScrollMaxY() - 4)
         ImGui::SetScrollHereY(1);
     ImGui::EndChild();
-    ImGui::TextDisabled("Context: %s. Tab completes, Up/Down history. Type help.",
+    ImGui::TextDisabled("Context: %s. Tab completes; Up/Down suggestions or history. Type help.",
                         ed.rt_active ? "Play runtime" : "Editor scene");
     if (rows && matches.empty()) ImGui::TextDisabled("No matching command");
     if (!matches.empty()) {
@@ -147,7 +145,8 @@ void panel_console() {
         for (int i = first; i < first+rows; ++i) {
             auto index = matches[i];
             std::string label = std::string(z_command_name(index))+"    "+z_command_help(index);
-            if (ImGui::Selectable(label.c_str(), choice == i)) {
+            if (suggested.arguments) ImGui::TextDisabled("%s", label.c_str());
+            else if (ImGui::Selectable(label.c_str(), choice == i)) {
                 snprintf(command, sizeof command, "%s", z_command_name(index));
                 choice = 0;
                 ImGui::SetKeyboardFocusHere(rows - (i-first) - 1);
@@ -186,8 +185,10 @@ void panel_console() {
 }
 
 void console_smoke_input() {
-    if (!smoke.active || !smoke.phase) return;
+    if (!smoke.active) return;
     auto &io = ImGui::GetIO();
+    io.AddFocusEvent(true);
+    if (!smoke.phase) return;
     if (smoke.phase <= 3) io.AddMousePosEvent(smoke.button.x, smoke.button.y);
     if (smoke.phase == 2) io.AddMouseButtonEvent(0, true);
     if (smoke.phase == 3) io.AddMouseButtonEvent(0, false);
@@ -211,6 +212,16 @@ void console_smoke_frame() {
         Z_INFO("[Build] Compilation and linking completed");
         Z_INFO("[warn] Tagged warning");
         Z_ERROR("[error] Console regression sample");
+        std::thread worker([] { Z_INFO("[Import] Background log regression"); });
+        worker.join();
+    }
+    if (smoke.frame == 3) {
+        bool background = false, warning = false;
+        for (const auto &line : ed.log) {
+            if (line.text == "[Import] Background log regression") background = true;
+            if (line.text == "[warn] Tagged warning" && line.level == Z_LOG_WARN) warning = true;
+        }
+        require(background && warning, "queued logs or tagged severity were not delivered");
     }
     if (smoke.step == 6) return;
     require(smoke.frame < 85, "fullscreen cycle timed out");

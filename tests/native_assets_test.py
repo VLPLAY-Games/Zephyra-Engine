@@ -26,6 +26,10 @@ with TemporaryDirectory() as folder:
     static_gltf(assets / 'grid.gltf')
     grid(assets / 'grid.obj')
     ase_fixture(assets / 'test.aseprite')
+    (assets / 'private.ZMETA').write_text('private metadata')
+    (assets / 'private.ZIMPORT').write_text('private import settings')
+    (assets / '.internal/nested').mkdir(parents=True)
+    (assets / '.internal/nested/private.txt').write_text('private content')
     patch = {'reduction': 25, 'error': .1, 'lods': [{'distance': 10, 'reduction': 65}]}
     run('settings', '--profile', 'desktop', '--json', json.dumps(patch), 'Assets/grid.obj', 'Assets/grid.gltf')
     run('inspect','Assets/grid.obj')
@@ -36,6 +40,10 @@ with TemporaryDirectory() as folder:
     info = json.loads(report.read_text())
     assert info['joints']==2 and info['channels']==6 and info['triangles']==12, info
     manifest = (assets/'.zassets').read_bytes()
+    assert b'private.ZMETA' not in manifest and b'private.ZIMPORT' not in manifest
+    assert not (assets / 'private.ZMETA.zmeta').exists()
+    assert b'.internal' not in manifest
+    assert not (assets / '.internal/nested/private.txt.zmeta').exists()
     run('import')
     assert (assets/'.zassets').read_bytes() == manifest
     run('export','--destination',str(root/'Build/generated/cooked'))

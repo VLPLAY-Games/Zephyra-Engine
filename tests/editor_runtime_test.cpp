@@ -2,10 +2,14 @@
 #include "../editor/src/content_listing.h"
 #include "../editor/src/content_types.h"
 #include "../editor/src/console_log.h"
+#include "../editor/src/editor_log_queue.h"
+#include "../editor/src/console_suggestions.h"
 #include <cassert>
 #include <filesystem>
 #include <thread>
 #include <limits>
+#include <atomic>
+#include <set>
 namespace fs = std::filesystem;
 static void init_value(ZScript &s, int i, const char *name, ZValue v) {
     char text[5000];
@@ -31,6 +35,55 @@ int main() {
     assert(console_log_severity(Z_LOG_ERROR, "[info] Still an error") == Z_LOG_ERROR);
     assert(console_log_severity(Z_LOG_INFO, "Import completed with 0 errors") == Z_LOG_INFO);
     assert(console_log_contains("[BUILD] Compilation", "[build]"));
+    auto hints = console_command_suggestions("  render.s");
+    assert(hints.matches.size() == 1 && !hints.arguments && !strcmp(z_command_name(hints.matches[0]), "render.set"));
+    hints = console_command_suggestions("render.set exposure 1");
+    assert(hints.matches.size() == 1 && hints.arguments && !strcmp(z_command_name(hints.matches[0]), "render.set"));
+    hints = console_command_suggestions("stat f");
+    assert(hints.matches.size() == 1 && !hints.arguments && !strcmp(z_command_name(hints.matches[0]), "stat fps"));
+    hints = console_command_suggestions("stat fps extra");
+    assert(hints.matches.size() == 1 && hints.arguments && !strcmp(z_command_name(hints.matches[0]), "stat fps"));
+    assert(console_command_suggestions("unknown args").matches.empty());
+    assert(console_command_suggestions(" \t").matches.empty());
+    {
+        EditorLogQueue queue;
+        std::atomic<int> done{0};
+        std::thread writers[3];
+        for (int worker = 0; worker < 3; ++worker)
+            writers[worker] = std::thread([&, worker]() {
+                for (int i = 0; i < 100; ++i) {
+                    auto text = "worker " + std::to_string(worker) + " " + std::to_string(i);
+                    queue.push(Z_LOG_INFO, text.c_str(), worker * 100 + i);
+                }
+                ++done;
+            });
+        std::set<std::string> received;
+        auto consume = [&]() {
+            size_t dropped = 0;
+            auto lines = queue.drain(dropped);
+            assert(dropped == 0);
+            for (auto &line : lines) assert(received.insert(line.text).second);
+        };
+        while (done != 3) { consume(); std::this_thread::yield(); }
+        for (auto &writer : writers) writer.join();
+        consume();
+        assert(received.size() == 300);
+        for (size_t i = 0; i <= EditorLogQueue::max_lines; ++i) queue.push(Z_LOG_INFO, "overflow", i);
+        size_t dropped = 0;
+        auto lines = queue.drain(dropped);
+        assert(dropped == 500 && lines.size() == 1501 && lines.front().time == 500);
+        std::string large(EditorLogQueue::max_text + 100, 'x');
+        queue.push(Z_LOG_INFO, large.c_str(), 0);
+        lines = queue.drain(dropped);
+        assert(dropped == 0 && lines.size() == 1 && lines[0].text.size() < EditorLogQueue::max_text + 32 &&
+            lines[0].text.find("[truncated]") != std::string::npos);
+        queue.push(Z_LOG_INFO, "[ERROR] queued error", 0);
+        lines = queue.drain(dropped);
+        assert(lines.size() == 1 && lines[0].level == Z_LOG_ERROR);
+        queue.push(Z_LOG_INFO, "pending", 0);
+        queue.clear();
+        assert(queue.drain(dropped).empty() && dropped == 0);
+    }
     fs::create_directories("editor-runtime-test");
     fs::current_path("editor-runtime-test");
     // Actual folder enumeration used by Content Browser: deep searches must
@@ -47,6 +100,8 @@ int main() {
     touch("listing/Assets/Selected/direct.txt");
     touch("listing/Assets/Selected/direct.txt.zmeta");
     touch("listing/Assets/Selected/direct.txt.zimport");
+    touch("listing/Assets/Selected/direct.txt.ZMETA");
+    touch("listing/Assets/Selected/direct.txt.ZIMPORT");
     touch("listing/Assets/Selected/Nested/deep.txt");
     touch("listing/Assets/Selected/.hidden/invisible.txt");
     touch("listing/Assets/outside.txt");
