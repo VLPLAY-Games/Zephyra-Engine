@@ -28,6 +28,7 @@ Type=Application
 Name=$name
 Exec="$root/$app"
 Icon=$root/$icon
+StartupWMClass=$app
 Categories=Development;
 Terminal=false
 ENTRY

@@ -12,7 +12,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libx11-dev libgl-dev libcurl4-openssl-dev xvfb xauth
+        run: sudo apt-get update && sudo apt-get install -y libx11-dev libgl-dev libcurl4-openssl-dev xvfb xauth x11-utils desktop-file-utils libglib2.0-bin unzip
       - if: runner.os == 'Windows'
         uses: msys2/setup-msys2@v2
         with:
@@ -27,6 +27,11 @@ jobs:
         run: cmake -P tests/native_release.cmake
       - if: runner.os == 'Linux'
         run: xvfb-run -a cmake -P tests/native_release.cmake
+      - name: Launch installed Linux editor from its desktop entry
+        if: runner.os == 'Linux'
+        run: |
+          cmake -DBUILD_linux="$PWD/build/release-ci" -DMODULES_linux=ON -DOUT="$PWD/build/menu-check" -P cmake/LocalCatalog.cmake
+          xvfb-run -a bash tests/desktop_launch.sh build/menu-check/engine-linux-*.zip
       - uses: actions/upload-artifact@v4
         with:
           name: native-${{ matrix.os }}-release

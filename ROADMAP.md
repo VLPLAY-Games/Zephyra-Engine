@@ -308,7 +308,8 @@ Run CPU, genuinely executed headless OpenGL 3.3, ASAN/UBSAN/available thread che
 - [x] Per-user Linux application menu entries for the unpacked editor and Hub. Both entries passed desktop-file-validate in an isolated installation.
 
 - [x] Original marshmallow icon, SVG, 16–256 px PNGs, multi-resolution ICO, Windows executable resource, Hub/editor window icons and Linux build-tree desktop entry.
-- [ ] Verify installed desktop launchers and native taskbar rendering.
+- [x] Launch both installed Linux desktop entries with GIO and verify X11 class, process ID and window icon. Extract all seven icon resources from the Windows editor and Hub under Wine.
+- [ ] Verify native Windows taskbar rendering on hardware.
 
 Create an original engine icon: editable vector source, multiple PNG sizes and multi-size ICO; integrate editor/Hub windows, Windows executables and Linux desktop entries, checking small/taskbar rendering and source licensing. Engine and game icons are separate assets.
 

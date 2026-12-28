@@ -1,5 +1,9 @@
 #if defined(__linux__) || defined(__unix__)
 
+#ifndef _POSIX_C_SOURCE
+#define _POSIX_C_SOURCE 200809L
+#endif
+#include <unistd.h>
 #include "platform_internal.h"
 #include <wchar.h>
 /* zephyra/gl.h is not included here: GLX pulls in the system GL headers. */
@@ -180,6 +184,25 @@ ZWindow *z_window_create(const char *title, int width, int height) {
     w->targets = XInternAtom(w->dpy, "TARGETS", False);
     w->sel_prop = XInternAtom(w->dpy, "ZEPHYRA_SELECTION", False);
     XSetWMProtocols(w->dpy, w->win, &w->wm_delete, 1);
+#ifdef __linux__
+    char executable[4096];
+    ssize_t len = readlink("/proc/self/exe", executable, sizeof executable - 1);
+    if (len > 0 && (size_t)len < sizeof executable - 1) {
+        executable[len] = 0;
+        char *name = strrchr(executable, '/');
+        name = name ? name + 1 : executable;
+        XClassHint hint = {name, name};
+        XSetClassHint(w->dpy, w->win, &hint);
+    }
+    unsigned long pid = (unsigned long)getpid();
+    XChangeProperty(w->dpy, w->win, XInternAtom(w->dpy, "_NET_WM_PID", False),
+                    XA_CARDINAL, 32, PropModeReplace, (unsigned char *)&pid, 1);
+    char hostname[256] = {0};
+    if (!gethostname(hostname, sizeof hostname - 1)) {
+        XTextProperty machine = {(unsigned char *)hostname, XA_STRING, 8, strlen(hostname)};
+        XSetWMClientMachine(w->dpy, w->win, &machine);
+    }
+#endif
     z_window_set_title(w, title);
 
     /* Context: prefer 3.3 core. */

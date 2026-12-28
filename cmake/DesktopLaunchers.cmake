@@ -39,6 +39,11 @@ foreach(kind player editor)
     BUILD_RPATH_USE_ORIGIN ON INSTALL_RPATH "$ORIGIN")
   if(kind STREQUAL "editor")
     target_compile_definitions(${app} PRIVATE Z_EDITOR_LAUNCHER)
+    if(WIN32)
+      target_sources(${app} PRIVATE editor/icon.rc)
+      target_include_directories(${app} PRIVATE "${CMAKE_SOURCE_DIR}/editor")
+      set_property(SOURCE editor/icon.rc APPEND PROPERTY OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/editor/zephyra.ico")
+    endif()
     add_custom_command(TARGET ${app} POST_BUILD
       COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/editor/assets" "$<TARGET_FILE_DIR:${app}>/assets"
       COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:zephyra_assets>" "$<TARGET_FILE_DIR:${app}>")
@@ -56,4 +61,10 @@ if(MINGW)
   add_test(NAME windows_gl_imports COMMAND ${CMAKE_COMMAND}
     -DOBJDUMP=${CMAKE_OBJDUMP} -DCORE=$<TARGET_FILE:zephyra_core>
     -P ${CMAKE_SOURCE_DIR}/cmake/CheckGLImports.cmake)
+endif()
+if(WIN32)
+  add_executable(windows_icon_test tests/windows_icon.c)
+  target_link_libraries(windows_icon_test PRIVATE user32)
+  add_dependencies(ZephyraEditor windows_icon_test)
+  add_test(NAME windows_editor_icon COMMAND windows_icon_test $<TARGET_FILE:ZephyraEditor>)
 endif()
