@@ -210,7 +210,13 @@ typedef void GLvoid;
     X(void, glFramebufferTexture2D, (GLenum, GLenum, GLenum, GLuint, GLint)) \
     X(GLenum, glCheckFramebufferStatus, (GLenum))
 
+/* MinGW otherwise resolves imported pointer variables to OpenGL32 function
+ * thunks in DLL consumers. Keep the loader lookup strings unchanged. */
+#ifdef __MINGW32__
+#define Z_GL_DECLARE(ret, name, args) extern ret (*name) args __asm__("z_" #name);
+#else
 #define Z_GL_DECLARE(ret, name, args) extern ret (*name) args;
+#endif
 Z_GL_FUNCS(Z_GL_DECLARE)
 #undef Z_GL_DECLARE
 

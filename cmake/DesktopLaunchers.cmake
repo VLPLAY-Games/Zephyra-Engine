@@ -51,3 +51,9 @@ foreach(kind player editor)
   endif()
   add_test(NAME abi_${kind} COMMAND ${app} --verify-modules)
 endforeach()
+
+if(MINGW)
+  add_test(NAME windows_gl_imports COMMAND ${CMAKE_COMMAND}
+    -DOBJDUMP=${CMAKE_OBJDUMP} -DCORE=$<TARGET_FILE:zephyra_core>
+    -P ${CMAKE_SOURCE_DIR}/cmake/CheckGLImports.cmake)
+endif()

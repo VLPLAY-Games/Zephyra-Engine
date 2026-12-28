@@ -4,7 +4,11 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
+#ifdef __MINGW32__
+#define ZEPHYRA_MODULE_ABI 2u
+#else
 #define ZEPHYRA_MODULE_ABI 1u
+#endif
 uint32_t zephyra_core_abi(void);
 uint32_t zephyra_audio_abi(void);
 uint32_t zephyra_physics_abi(void);

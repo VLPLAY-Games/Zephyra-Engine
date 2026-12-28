@@ -346,6 +346,8 @@ Each remainder needs implementation, documentation and reproducible evidence; un
 
 ### 5.4. Shared desktop modules and selective 2D/3D linking — L
 
+- [x] Fix the Windows modular editor startup crash at the first OpenGL query. Verify MinGW imports and open the packaged demo in Wine. Native Windows hardware validation remains open.
+
 The [experimental module build](docs/DESKTOP_MODULES.md) produces both launchers, five runtime libraries and editor/player modules on Linux and MinGW. LocalCatalog can package individual updates. Native source builds now select 2D, 3D or Mixed renderer archives. Linux link maps confirm renderer exclusion. Portable SDK profiles, broader ABI and recovery checks remain open.
 
 - [ ] Turn the desktop editor and player into thin launchers (`ZephyraEditor.exe` and `ZephyraPlayer.exe` on Windows). Ship `zephyra_core`, `zephyra_render`, `zephyra_physics`, `zephyra_audio`, `zephyra_ui` and editor-only `zephyra_editor` as Windows DLLs and Linux shared objects. Publish versioned C interfaces in `include/zephyra/*.h`.

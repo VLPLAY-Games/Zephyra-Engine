@@ -58,3 +58,14 @@ Linux x64 Release measurements with the empty script registry, before stripping
 | 2D | 2,984,704 | z_scene_render_lit |
 | 3D | 3,145,344 | z_scene_render_3d |
 | Mixed | 3,166,664 | Both |
+
+## Windows startup compatibility
+
+MinGW ABI 2 gives OpenGL loader pointers distinct linker names. Install
+the full Windows package in a clean directory when moving from ABI 1.
+Linux remains on ABI 1. The local catalog records the required ABI for
+each module. Hub treats older entries without this field as ABI 1.
+
+Run `ctest -R windows_gl_imports` in the MinGW build directory after
+linking. Also open the packaged demo and enter Play. The launcher ABI
+check alone never creates a GL context.
