@@ -228,6 +228,7 @@ Candidate inventory and migration samples are in [Release candidate](docs/RELEAS
 
 ### 4.2. Windows and native Release builds — M
 
+- [x] Replace the offline search table generator with C++17. Verify all 1,530 mappings against Unicode 15.0.0 with `tests/check_casefold.cmake`. Check the local Linux engine and Windows engine, Hub, player and module archives for script files and interpreter names.
 - [ ] Audit Windows and Linux package assembly, including manual test archives that copied `asset_pipeline/*.py`. Trace every remaining Python dependency in import, conversion, AOT and export. Port required functionality to native tools and remove scripts, bytecode, caches, interpreter dependencies and Python references from the engine pipeline, shipped files and UI. Check archive contents and run end-to-end on clean hosts without Python. Separate repository-only tests from shipped tools.
 - [x] Fix Windows Release game exports. Link every Release player and generated game with `/SUBSYSTEM:WINDOWS` or the equivalent MinGW flag. Check the PE subsystem for native and cross exports, launch from Explorer without a console flash and retain the console only in Debug.
 
