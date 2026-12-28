@@ -1,3 +1,4 @@
+#include "zephyra/terrain.h"
 #include "zephyra/graph.h"
 #include "zephyra/render_pipeline.h"
 #include "zephyra/zephyra.h"
@@ -6,6 +7,31 @@
 
 int main(int argc, char **argv) {
     CHECK(argc == 5);
+    const unsigned char legacy[] = {
+        'Z','H','G','T', 2,0,0,0, 0,0,0,0, 0,0,128,62, 0,0,0,63, 0,0,128,63
+    };
+    ZTerrain3D terrain = {0};
+    terrain.octaves = 1;
+    terrain.noise_scale = 1;
+    strcpy(terrain.heightmap, "legacy.zheight");
+    CHECK(z_write_file(terrain.heightmap, legacy, sizeof legacy));
+    CHECK(z_terrain_resolution(&terrain) == 2);
+    CHECK(z_terrain_save_heights(&terrain, "converted.zheight"));
+    strcpy(terrain.heightmap, "converted.zheight");
+    CHECK(z_terrain_resolution(&terrain) == 2);
+    CHECK(!memcmp(z_terrain_heights(&terrain), legacy + 8, 16));
+    size_t length;
+    unsigned char *data = (unsigned char *)z_read_file(terrain.heightmap, &length);
+    CHECK(data && length == 32 && data[4] == 0 && data[8] == 1);
+    for (int invalid = 0; invalid < 3; ++invalid) {
+        z_terrain_cache_clear();
+        data[8] = invalid == 0 ? 2 : 1;
+        if (invalid == 2) data[31] = 127;
+        CHECK(z_write_file(terrain.heightmap, data, length - (invalid == 1)));
+        CHECK(!z_terrain_save_heights(&terrain, terrain.heightmap));
+    }
+    z_free(data);
+    z_terrain_cache_clear();
     ZProjectSettings project, copy;
     CHECK(z_project_settings_load(&project, argv[1]));
     CHECK(!strcmp(project.product, "ZephyraDemo") && project.width == 1280);

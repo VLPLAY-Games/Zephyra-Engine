@@ -218,9 +218,11 @@ The final local Linux run passed 62/62 tests and the Windows editor linked under
 - [x] **4.5** Pages storefront with category, platform and type filters, search, package details, preview and direct download. Editor catalog snapshot, online refresh, project installation and offline Starter verification.
 - [x] **4.6–4.7** Standalone C++ Hub under Apache-2.0. Local catalog, engine and plugin selection, checksums, dependency checks, patch replacement, parallel minor lines, rollback, project launching and versioned Hub self-update. Tested local installation with engine, Windows and Switch components and exports from the installed Linux editor.
 - [x] **4.8** Hosted Switch compilation and NRO inspection, native Release and cross-export checks, Linux Debug and ASan/UBSan with headless GL. Fixed flat HDR decoding and isolated the keyboard round-trip test from physical gamepads.
-- [ ] **Remaining gates** Complete 4.1 schema and redistribution review. Check native Windows hardware and installed launchers, physical Switch behavior, Windows-host AOT kits, full USD variants, catalog networking and update recovery on both hosts. Validate production plugin integration, full online Hub update recovery and the remaining 4.8–4.9 release checks. Keep the binary catalogs local until publication is approved.
+- [ ] **Remaining gates** Complete 4.1 schema and redistribution review. Check native Windows hardware and installed launchers, physical Switch behavior, Windows-host AOT on hardware, full USD variants, catalog networking and update recovery on both hosts. Validate production plugin integration, full online Hub update recovery and the remaining 4.8–4.9 release checks. Keep the binary catalogs local until publication is approved.
 
 ### 4.1. Candidate 1.0 contracts and distribution audit
+
+- [x] Version terrain height grids. Read legacy files, test migration, and prevent fallback terrain from replacing damaged or unsupported input.
 
 Inventory formats/dependencies/licenses/third-party data; establish candidate schemas, migrators and compatibility fixtures. Freeze formats at the end of stage 5. Distinguish file/source-API compatibility from static-library ABI/toolchain compatibility rather than freezing every ABI byte.
 
@@ -253,7 +255,8 @@ Built the ARM64 demo with libnx, EGL, audout, RomFS and NACP. The NRO layout and
 - [x] Embedded SHA-256 checks for the host player and native asset helper. Linux preflight rejected an altered player. Added negative CI cases for both components.
 - [x] Beta desktop player package generation and export selection. Verified Linux to Windows export by byte comparison. Windows editor cross-compiled locally.
 - [x] Windows to Linux export under Wine, verified by binary comparison. Hub and Build Game share an offline plugin installer with SHA-256 checks, staging and retained backups. Tested reinstall and rejection of a corrupt upgrade on Linux.
-- [ ] Native Windows hardware verification, authenticated cross SDK distribution, Windows-host cross-AOT and full preflight failure coverage.
+- [x] Windows-host C11 AOT on Wine. Install both local compiler packages through native Hub, launch the resulting Linux player, validate Switch NRO and RomFS, and compare the Eden test frame with devkitA64.
+- [ ] Native Windows hardware verification, authenticated cross SDK distribution and full preflight failure coverage.
 
 Versioned host/target/architecture/engine ABI/compiler/flags/dependency manifests; toolchain discovery; static runtime+headers+target libraries+compiler+packager bundles. Cover Windows→Linux/Switch and Linux→Windows/Switch, validating libc/sysroot/backend/compiler compatibility. A runtime archive alone is insufficient. Verify clean-host offline builds, package sizes and redistribution licenses; do not assume a portable Switch toolchain exists on every host.
 

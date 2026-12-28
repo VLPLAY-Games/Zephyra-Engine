@@ -1,11 +1,14 @@
 #pragma once
 #include <set>
 #include <sstream>
+#ifdef _WIN32
+#include "windows_aot.h"
+#endif
 
 // The optional AOT kit belongs to a particular host, target and player ABI.
 static std::string verify_aot(const fs::path &dir, const std::string &target) try {
 #ifdef _WIN32
-    return "AOT needs a Windows-host compiler kit. Use the portable Release player instead.";
+    return windows_kit_check(dir,target);
 #else
     const bool nx = target == "switch";
     if (!nx && target != "windows")
@@ -53,6 +56,9 @@ static std::string verify_aot(const fs::path &dir, const std::string &target) tr
 }
 
 static bool compile_aot(const fs::path &dir, bool nx, const std::vector<std::string> &ids, LogFn log, void *user) {
+#ifdef _WIN32
+    return windows_aot(dir,nx,ids,log,user);
+#else
     const auto root = dir.generic_u8string();
     std::vector<std::string> command = {
         root + (nx ? "/bin/aarch64-none-elf-gcc" : "/bin/x86_64-w64-mingw32-gcc-posix"), "-std=c11", "-O2",
@@ -77,4 +83,5 @@ static bool compile_aot(const fs::path &dir, bool nx, const std::vector<std::str
                                        "-lshell32", "-lole32", "-loleaut32", "-luuid", "-lcomdlg32", "-ladvapi32",
                                        "-o", "Build/generated/game.exe"});
     return run_command(command, log, user);
+#endif
 }

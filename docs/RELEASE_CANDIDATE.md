@@ -14,7 +14,7 @@ These are candidate contracts. The 1.0.0 format freeze, platform certification a
 | ZASSETS, ZSCENES, ZOVERRIDES, ZSAVE, ZLOC | Version 1 records. Keep source paths and IDs independent of cache paths. |
 | ZANIM, ZANIM3D, ZRETARGET3D, ZCTRL, ZTIMELINE, ZBEHAVIOR, ZAUDIOEVENT | Version 1 authoring records. |
 | ZMAT, ZSHADERGRAPH, ZFONT, zatlas, zskel2d, ZBRUSH, ZSPLINE, ZSCATTER | Version 1 asset records. |
-| ZHGT | Legacy resolution and float grid without an explicit schema number. Needs a versioned reader before freeze. |
+| ZHGT | Read legacy resolution and float grid or version 1 (zero marker, version, resolution, grid). Save version 1 on explicit edit. Reject unknown versions, invalid sizes and non-finite values. |
 
 Run the contracts CTest against [v1 samples](../tests/fixtures/v1). It writes new files only in the build directory. These fixtures cover project defaults, scene identity, input and pipeline migration. Graph round trips and future project/graph rejection are also checked. Expand immutable fixtures to all record families and verify unknown-field retention before 4.9. See [asset pipeline](ASSET_PIPELINE.md) for source formats, sidecars and rebuildable Library data. Recompile clients against the matching C headers. Rebuild archives when changing compiler, target, C++ runtime, feature definitions or ABI.
 
@@ -59,7 +59,7 @@ The initial EGL dimensions were zero. Setting and querying the libnx native wind
 
 The Native Release workflow produces a host editor and a separate player package for each desktop platform. Extract the entire editor archive first. Extract the opposite platform's player archive beside the editor so that its manifest lives at `sdk/windows/player.manifest` or `sdk/linux/player.manifest`. On Linux, restore executable permissions on the editor, native player and asset tool if the archive format discarded them. For a Linux game copied through Windows, restore executable permissions on the game after transfer.
 
-Select the Beta target under Build Game, choose Release with all assets, then Verify Toolchain and Build. The equivalent CLI invocation is `zephyra_editor --build path/to/project --release --target windows` or `--target linux`. Build and Run is restricted to native games. Export uses the interpreted graph player and supports both loose assets and data.zpak. It does not provide cross-AOT or a Switch toolchain.
+Select the Beta target under Build Game, choose Release with all assets, then Verify Toolchain and Build. The equivalent CLI invocation is `zephyra_editor --build path/to/project --release --target windows` or `--target linux`. Build and Run is restricted to native games. Export uses the interpreted graph player and supports both loose assets and data.zpak. Cross-AOT and Switch packaging require the optional target kits below.
 
 The editor embeds SHA-256 digests of its own native player and asset utility. An opposite-platform manifest binds the target player to the platform, architecture, engine version, profile and checksum. This detects accidental file damage. The manifest is part of the package and cannot establish publisher identity. Install packages only from trusted releases.
 
@@ -132,3 +132,37 @@ One local RelWithDebInfo run used the virtual SVGA3D LLVM renderer at 1280×720.
 | Instanced forest | 27.06 | 36.961 | 45.549 | 158,732 |
 
 The empty cases retain their respective camera and render settings. The sprite and forest cases use the repository examples directly. For a physical GPU comparison, record the driver, resolution, frame cap, render settings and available memory counters alongside a longer trace.
+
+### Windows-host C11 cross-compilation
+
+Build the target Release player and static engine from the same revision.
+On Linux, prepare a fresh Windows-host SDK containing the appropriate
+player.manifest. Use the Windows x86_64 Zig 0.13.0 distribution
+(archive SHA-256 `d859994725ef9402381e557c60bb57497215682e355204d754ee3df75ee3c158`).
+The kit generator pins the executable digest. It expects the Ubuntu x86_64
+GCC/glibc library layout for Linux and devkitA64 15.2.0 for Switch.
+
+```sh
+cmake -DTARGET_OS=linux -DSDK="$LINUX_SDK" -DBUILD="$LINUX_BUILD" \
+  -DZIG="$ZIG_WINDOWS" -P cmake/WindowsAotKit.cmake
+cmake -DTARGET_OS=switch -DSDK="$SWITCH_SDK" -DBUILD="$NX_BUILD" \
+  -DZIG="$ZIG_WINDOWS" -DDEVKITPRO="$DEVKITPRO" -P cmake/WindowsAotKit.cmake
+```
+
+Use absolute paths. Pass KIT_linux and SWITCH_windows to LocalCatalog.cmake.
+Use only locally generated trusted packages pending redistribution review.
+The Linux executable needs the system libraries from the build host or
+compatible versions. Restore its executable bit after copying from Windows.
+
+Run the integration test from Linux with the installed Windows editor, Wine,
+an OpenGL display and the host check_nro executable.
+
+```sh
+cmake -DEDITOR="$EDITOR_EXE" -DRUNNER=wine -DCHECK_NRO="$PWD/build/check_nro" \
+  -DOUT="$PWD/build/fresh-cross-check" -P tests/windows_aot.cmake
+```
+
+The Linux graph exits on start. The Switch scene keeps the marker visible
+for the emulator comparison. The local Eden 0.2.1 Lavapipe run matched the
+devkitA64 control at 320 × 180. Both runs logged Maxwell shader decoder
+diagnostics. Native Windows and physical Switch validation remain open.

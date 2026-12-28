@@ -2,7 +2,7 @@
 
 #include <stdio.h>
 
-typedef struct HeightData { char key[300]; int res; float *h; uint32_t version; } HeightData;
+typedef struct HeightData { char key[300]; int res; float *h; uint32_t version; bool failed; } HeightData;
 typedef struct RenderData { uint64_t key; ZMesh *mesh; ZTexture tex; } RenderData;
 
 static HeightData *g_hd;
@@ -55,14 +55,25 @@ static bool load_heights(const char *path, int *res, float **out) {
     unsigned char *d = (unsigned char *)z_read_file(path, &n);
     if (!d) return false;
     bool ok = false;
-    if (n >= 12 && !memcmp(d, "ZHGT", 4)) {
-        int r;
-        memcpy(&r, d + 4, 4);
-        if (r >= 2 && r <= 2049 && n >= 8 + sizeof(float) * (size_t)r * (size_t)r) {
-            *out = z_alloc(sizeof(float) * (size_t)r * (size_t)r);
-            memcpy(*out, d + 8, sizeof(float) * (size_t)r * (size_t)r);
-            *res = r;
+    if (n >= 4 && !memcmp(d, "ZHGT", 4)) {
+        uint32_t r = 0;
+        size_t offset = 8;
+        if (n >= 8) memcpy(&r, d + 4, 4);
+        /* Zero is not a valid legacy resolution. It introduces a versioned header. */
+        if (!r && n >= 16) {
+            uint32_t version;
+            memcpy(&version, d + 8, 4);
+            if (version == 1) memcpy(&r, d + 12, 4);
+            offset = 16;
+        }
+        if (r >= 2 && r <= 2049 && n == offset + sizeof(float) * r * r) {
+            float *grid = z_alloc(n - offset);
+            memcpy(grid, d + offset, n - offset);
             ok = true;
+            for (size_t i = 0; i < (size_t)r * r; ++i)
+                if (!isfinite(grid[i])) { ok = false; break; }
+            if (ok) { *out = grid; *res = (int)r; }
+            else z_free(grid);
         }
     } else {   /* any image: luminance of the red channel, square-resampled to its own size */
         int w, h;
@@ -88,7 +99,7 @@ static HeightData *hd_get(const ZTerrain3D *t) {
     memset(&hd, 0, sizeof hd);
     snprintf(hd.key, sizeof hd.key, "%s", key);
     if (t->heightmap[0]) {
-        if (!load_heights(t->heightmap, &hd.res, &hd.h)) { Z_ERROR("Heightmap '%s' cannot be loaded", t->heightmap); hd.res = 0; }
+        if (!load_heights(t->heightmap, &hd.res, &hd.h)) { Z_ERROR("Heightmap '%s' cannot be loaded", t->heightmap); hd.res = 0; hd.failed = true; }
     }
     if (!hd.h) {
         hd.res = t->res < 17 ? 17 : t->res > 513 ? 513 : t->res;
@@ -106,11 +117,15 @@ void z_terrain_mark_dirty(const ZTerrain3D *t) { hd_get(t)->version++; }
 
 bool z_terrain_save_heights(const ZTerrain3D *t, const char *path) {
     HeightData *hd = hd_get(t);
-    size_t bytes = 8 + sizeof(float) * (size_t)hd->res * (size_t)hd->res;
+    if (hd->failed || hd->res < 2 || hd->res > 2049) return false;
+    size_t count = (size_t)hd->res * (size_t)hd->res;
+    for (size_t i = 0; i < count; ++i) if (!isfinite(hd->h[i])) return false;
+    size_t bytes = 16 + sizeof(float) * count;
     unsigned char *buf = z_alloc(bytes);
     memcpy(buf, "ZHGT", 4);
-    memcpy(buf + 4, &hd->res, 4);
-    memcpy(buf + 8, hd->h, bytes - 8);
+    const uint32_t fields[] = {0, 1, (uint32_t)hd->res};
+    memcpy(buf + 4, fields, sizeof fields);
+    memcpy(buf + 16, hd->h, bytes - 16);
     bool ok = z_write_file(path, buf, bytes);
     z_free(buf);
     return ok;

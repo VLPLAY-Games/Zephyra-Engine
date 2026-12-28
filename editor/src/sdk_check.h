@@ -9,10 +9,10 @@
 #endif
 
 // Keep verification independent of the executable under inspection.
-inline std::string sdk_check(const std::filesystem::path &path, const char *expected, std::string *verified = nullptr) {
+inline std::string sdk_check(const std::filesystem::path &path, const char *expected, std::string *verified = nullptr, uint64_t max_bytes = 128ull * 1024 * 1024) {
     std::error_code ec;
     const auto size = std::filesystem::file_size(path, ec);
-    if (ec || !size || size > 128 * 1024 * 1024 || std::filesystem::is_symlink(path, ec))
+    if (ec || !size || size > max_bytes || std::filesystem::is_symlink(path, ec))
         return "Missing or invalid SDK component: " + path.u8string();
     std::string bytes(size, '\0');
     std::ifstream input(path, std::ios::binary);
