@@ -33,6 +33,26 @@ int main(void) {
     ZAnimController l;
     CHECK(z_anim_ctrl_load(&l, "player.zctrl") && l.state_count == 3 && l.transition_count == 4 && l.param_count == 2, "load");
     CHECK(l.transitions[3].has_exit_time && l.transitions[2].from == -1 && l.states[1].speed == 1.5f && !strcmp(l.states[2].clip, "attack.zanim"), "round trip");
+    const char *invalid[] = {
+        "ZCTRL 1\nparam nan \"speed\"\n",
+        "ZCTRL 1\nstate nan \"Idle\" \"idle.zanim\"\n",
+        "ZCTRL 1\nstate 1 \"Idle\"\n",
+        "ZCTRL 1\ndefault -1\n",
+        "ZCTRL 1\ntrans 0 1 0 0 -1\n",
+        "ZCTRL 1\ntrans 0 1 0 0 5\n",
+        "ZCTRL 1\ntrans 0 1 0 nan 0\n",
+        "ZCTRL 1\ntrans 0 1 2 0 0\n",
+        "ZCTRL 1\ntrans 0 1 0 0 1 0 0\n",
+        "ZCTRL 1\nstate 1 \"Idle\" \"idle.zanim\"\ntrans -1 3 0 0 0\n",
+        "ZCTRL 1\nstate 1 \"Idle\" \"idle.zanim\"\ntrans -1 0 0 0 1 0 0 1\n"
+    };
+    ZAnimController before;
+    memcpy(&before, &l, sizeof l);
+    for (size_t i = 0; i < sizeof invalid / sizeof *invalid; ++i) {
+        CHECK(z_write_file("invalid.zctrl", invalid[i], strlen(invalid[i])), "write invalid controller");
+        CHECK(!z_anim_ctrl_load(&l, "invalid.zctrl"), "reject invalid controller %zu", i);
+        CHECK(!memcmp(&before, &l, sizeof l), "preserve controller after failure %zu", i);
+    }
 
     ZScene s; z_scene_init(&s, "t");
     ZEntity e = z_entity_create(&s, "hero", 0);

@@ -16,13 +16,14 @@
 
 typedef struct Entry { char key[KEY_LEN]; bool is_string; float f; char s[STR_LEN]; } Entry;
 
-static struct {
+typedef struct SaveStore {
     char dir[512];
     int slot;
     Entry *e;
     int count, cap;
     bool dirty, ready;
-} S;
+} SaveStore;
+static SaveStore S;
 
 static void mkdirs(const char *path) {
     char tmp[512];
@@ -75,34 +76,52 @@ static bool quoted_n(const char *line, int n, char *out, size_t cap) {
     for (int i = 0;; i++) {
         const char *a = strchr(p, '"'), *b = a ? strchr(a + 1, '"') : NULL;
         if (!b) { out[0] = 0; return false; }
-        if (i == n) { size_t len = (size_t)(b - a - 1); if (len >= cap) len = cap - 1; memcpy(out, a + 1, len); out[len] = 0; return true; }
+        if (i == n) { size_t len = (size_t)(b - a - 1); if (len >= cap) return false; memcpy(out, a + 1, len); out[len] = 0; return true; }
         p = b + 1;
     }
 }
 
-static void load_slot(int slot) {
+static bool load_slot(int slot) {
+    SaveStore previous = S;
+    S.e = NULL;
+    S.cap = 0;
     S.count = 0;
     S.dirty = false;
     char path[600];
     slot_path(slot, path, sizeof path);
     char *text = z_read_file(path, NULL);
-    if (!text) return;
+    if (!text) {
+        if (z_file_exists(path)) { S = previous; return false; }
+        z_free(previous.e);
+        return true;
+    }
     char *save = NULL;
     bool header = false;
     for (char *line = strtok_r(text, "\r\n", &save); line; line = strtok_r(NULL, "\r\n", &save)) {
-        if (!header) { if (strncmp(line, "ZSAVE", 5) != 0) break; header = true; continue; }
+        if (!header) { if (strcmp(line, "ZSAVE 1") != 0) goto invalid; header = true; continue; }
         char key[KEY_LEN], val[STR_LEN];
         if (!strncmp(line, "f ", 2) && quoted_n(line, 0, key, sizeof key)) {
+            float value; char extra;
+            if (sscanf(strrchr(line, '"') + 1, "%f %c", &value, &extra) != 1 || !isfinite(value)) goto invalid;
             Entry *e = get_or_add(key);
             e->is_string = false;
-            e->f = (float)atof(strrchr(line, '"') + 1);
+            e->f = value;
         } else if (!strncmp(line, "s ", 2) && quoted_n(line, 0, key, sizeof key) && quoted_n(line, 1, val, sizeof val)) {
             Entry *e = get_or_add(key);
             e->is_string = true;
             snprintf(e->s, sizeof e->s, "%s", val);
-        }
+        } else if (line[0] != '#') goto invalid;
     }
     z_free(text);
+    if (!header) goto restore;
+    z_free(previous.e);
+    return true;
+invalid:
+    z_free(text);
+restore:
+    z_free(S.e);
+    S = previous;
+    return false;
 }
 
 void z_save_init(const char *directory, int slot) {
@@ -110,7 +129,10 @@ void z_save_init(const char *directory, int slot) {
     mkdirs(S.dir);
     S.slot = slot < 1 ? 1 : slot;
     S.ready = true;
-    load_slot(S.slot);
+    if (!load_slot(S.slot)) {
+        S.ready = false;
+        Z_ERROR("Cannot load save slot %d: unsupported or invalid save file", S.slot);
+    }
 }
 
 void z_save_shutdown(void) {
@@ -120,8 +142,9 @@ void z_save_shutdown(void) {
 
 bool z_save_select_slot(int slot) {
     if (!S.ready || slot < 1) return false;
+    int previous_slot = S.slot;
     S.slot = slot;
-    load_slot(slot);
+    if (!load_slot(slot)) { S.slot = previous_slot; return false; }
     return true;
 }
 
@@ -169,7 +192,7 @@ bool z_save_delete_slot(int slot) {
 void z_save_clear(void) { S.count = 0; S.dirty = true; }
 
 void z_save_set_float(const char *key, float v) {
-    if (!key || !key[0]) return;
+    if (!key || !key[0] || !isfinite(v)) return;
     Entry *e = get_or_add(key);
     if (e->is_string || e->f != v) S.dirty = true;
     e->is_string = false;

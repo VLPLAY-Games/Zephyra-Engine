@@ -13,13 +13,13 @@ static bool quoted(const char *line, char *out, size_t cap) {
     const char *a = strchr(line, '"'), *b = strrchr(line, '"');
     if (!a || b <= a) return false;
     size_t n = (size_t)(b - a - 1);
-    if (n >= cap) n = cap - 1;
+    if (n >= cap) return false;
     memcpy(out, a + 1, n);
     out[n] = 0;
     return true;
 }
 
-bool z_anim_clip_load(ZAnimClip *c, const char *path) {
+static bool anim_clip_parse(ZAnimClip *c, const char *path) {
     char *text = z_read_file(path, NULL);
     if (!text) return false;
     z_anim_clip_default(c);
@@ -28,33 +28,55 @@ bool z_anim_clip_load(ZAnimClip *c, const char *path) {
     char *save = NULL;
     for (char *line = strtok_r(text, "\r\n", &save); line; line = strtok_r(NULL, "\r\n", &save)) {
         if (!header) {
-            if (strncmp(line, "ZANIM", 5) != 0) { z_free(text); return false; }
+            if (strcmp(line, "ZANIM 1") != 0) { z_free(text); return false; }
             header = true;
         } else if (!strncmp(line, "texture ", 8)) {
-            quoted(line, c->texture, sizeof c->texture);
+            if (!quoted(line, c->texture, sizeof c->texture)) goto invalid;
         } else if (!strncmp(line,"atlas ",6)) {
-            quoted(line,c->atlas,sizeof c->atlas);
-        } else if (!strncmp(line,"region ",7)&&c->region_count<Z_ANIM_MAX_FRAMES) {
-            if(quoted(line,c->regions[c->region_count],sizeof c->regions[0]))c->region_count++;
+            if (!quoted(line,c->atlas,sizeof c->atlas)) goto invalid;
+        } else if (!strncmp(line,"region ",7)) {
+            if (c->region_count >= Z_ANIM_MAX_FRAMES ||
+                !quoted(line,c->regions[c->region_count],sizeof c->regions[0])) goto invalid;
+            c->region_count++;
         } else if (!strncmp(line, "grid ", 5)) {
-            sscanf(line + 5, "%d %d", &c->cols, &c->rows);
+            char extra;
+            if (sscanf(line + 5, "%d %d %c", &c->cols, &c->rows, &extra) != 2 ||
+                c->cols < 1 || c->cols > 4096 || c->rows < 1 || c->rows > 4096) goto invalid;
         } else if (!strncmp(line, "fps ", 4)) {
-            sscanf(line + 4, "%f", &c->fps);
+            char extra;
+            if (sscanf(line + 4, "%f %c", &c->fps, &extra) != 1 || !isfinite(c->fps) || c->fps < 0) goto invalid;
         } else if (!strncmp(line, "loop ", 5)) {
-            int l = 1; sscanf(line + 5, "%d", &l); c->loop = l != 0;
-        } else if (!strncmp(line, "frames", 6)) {
+            int l = 1; char extra;
+            if (sscanf(line + 5, "%d %c", &l, &extra) != 1 || (l != 0 && l != 1)) goto invalid;
+            c->loop = l != 0;
+        } else if (!strncmp(line, "frames", 6) && (!line[6] || line[6] == ' ' || line[6] == '\t')) {
             const char *p = line + 6;
             int v, used;
-            while (c->frame_count < Z_ANIM_MAX_FRAMES && sscanf(p, "%d%n", &v, &used) == 1) { c->frames[c->frame_count++] = v; p += used; }
+            while (sscanf(p, "%d%n", &v, &used) == 1) {
+                if (c->frame_count >= Z_ANIM_MAX_FRAMES || v < 0) goto invalid;
+                c->frames[c->frame_count++] = v; p += used;
+            }
+            while (*p == ' ' || *p == '\t') ++p;
+            if (*p) goto invalid;
         }
     }
     z_free(text);
-    if (c->cols < 1) c->cols = 1;
-    if (c->rows < 1) c->rows = 1;
-    if (c->cols > 4096) c->cols = 4096;
-    if (c->rows > 4096) c->rows = 4096;
-    if(!isfinite(c->fps)) c->fps=10;
-    return true;
+    if (!c->atlas[0])
+        for (int i = 0; i < c->frame_count; ++i)
+            if (c->frames[i] >= c->cols * c->rows) return false;
+    return header;
+invalid:
+    z_free(text);
+    return false;
+}
+
+bool z_anim_clip_load(ZAnimClip *c, const char *path) {
+    if (!c || !path) return false;
+    ZAnimClip *prepared = z_alloc(sizeof *prepared);
+    bool ok = anim_clip_parse(prepared, path);
+    if (ok) *c = *prepared;
+    z_free(prepared);
+    return ok;
 }
 
 bool z_anim_clip_save(const ZAnimClip *c, const char *path) {
@@ -117,7 +139,7 @@ bool z_anim_ctrl_save(const ZAnimController *c, const char *path) {
     return true;
 }
 
-bool z_anim_ctrl_load(ZAnimController *c, const char *path) {
+static bool anim_ctrl_parse(ZAnimController *c, const char *path) {
     char *text = z_read_file(path, NULL);
     if (!text) return false;
     z_anim_ctrl_default(c);
@@ -126,52 +148,84 @@ bool z_anim_ctrl_load(ZAnimController *c, const char *path) {
     char *save = NULL;
     for (char *line = strtok_r(text, "\r\n", &save); line; line = strtok_r(NULL, "\r\n", &save)) {
         if (!header) {
-            if (strncmp(line, "ZCTRL", 5) != 0) { z_free(text); return false; }
+            if (strcmp(line, "ZCTRL 1") != 0) { z_free(text); return false; }
             header = true;
-        } else if (!strncmp(line, "param ", 6) && c->param_count < Z_CTRL_MAX_PARAMS) {
-            sscanf(line + 6, "%f", &c->param_defaults[c->param_count]);
-            quoted(line, c->param_names[c->param_count], sizeof c->param_names[0]);
+        } else if (!strncmp(line, "param ", 6)) {
+            if (c->param_count >= Z_CTRL_MAX_PARAMS ||
+                sscanf(line + 6, "%f", &c->param_defaults[c->param_count]) != 1 ||
+                !isfinite(c->param_defaults[c->param_count]) ||
+                !quoted(line, c->param_names[c->param_count], sizeof c->param_names[0])) goto invalid;
             c->param_count++;
-        } else if (!strncmp(line, "state ", 6) && c->state_count < Z_CTRL_MAX_STATES) {
+        } else if (!strncmp(line, "state ", 6)) {
+            if (c->state_count >= Z_CTRL_MAX_STATES) goto invalid;
             ZAnimState *st = &c->states[c->state_count++];
             st->speed = 1;
-            sscanf(line + 6, "%f", &st->speed);
+            if (sscanf(line + 6, "%f", &st->speed) != 1 || !isfinite(st->speed)) goto invalid;
             const char *q1 = strchr(line, '"');
+            if (!q1) goto invalid;
             if (q1) {
                 const char *q2 = strchr(q1 + 1, '"');
+                if (!q2) goto invalid;
                 if (q2) {
                     size_t n = (size_t)(q2 - q1 - 1);
-                    if (n >= sizeof st->name) n = sizeof st->name - 1;
+                    if (n >= sizeof st->name) goto invalid;
                     memcpy(st->name, q1 + 1, n);
                     const char *q3 = strchr(q2 + 1, '"');
                     const char *q4 = q3 ? strrchr(q3 + 1, '"') : NULL;
+                    if (!q3 || !q4 || q4 <= q3) goto invalid;
                     if (q3 && q4 && q4 > q3) {
                         n = (size_t)(q4 - q3 - 1);
-                        if (n >= sizeof st->clip) n = sizeof st->clip - 1;
+                        if (n >= sizeof st->clip) goto invalid;
                         memcpy(st->clip, q3 + 1, n);
                     }
                 }
             }
         } else if (!strncmp(line, "default ", 8)) {
-            sscanf(line + 8, "%d", &c->default_state);
-        } else if (!strncmp(line, "trans ", 6) && c->transition_count < Z_CTRL_MAX_TRANSITIONS) {
+            char extra;
+            if (sscanf(line + 8, "%d %c", &c->default_state, &extra) != 1) goto invalid;
+        } else if (!strncmp(line, "trans ", 6)) {
+            if (c->transition_count >= Z_CTRL_MAX_TRANSITIONS) goto invalid;
             ZAnimTransition *t = &c->transitions[c->transition_count];
             int he = 0, used = 0, nc = 0;
-            if (sscanf(line + 6, "%d %d %d %f %d%n", &t->from, &t->to, &he, &t->exit_time, &nc, &used) < 5) continue;
+            if (sscanf(line + 6, "%d %d %d %f %d%n", &t->from, &t->to, &he, &t->exit_time, &nc, &used) != 5 ||
+                (he != 0 && he != 1) || !isfinite(t->exit_time) || t->exit_time < 0 ||
+                nc < 0 || nc > Z_CTRL_MAX_CONDS) goto invalid;
             t->has_exit_time = he != 0;
             const char *p = line + 6 + used;
             for (int k = 0; k < nc && k < Z_CTRL_MAX_CONDS; k++) {
                 int u2 = 0;
-                if (sscanf(p, "%d %d %f%n", &t->conds[k].param, &t->conds[k].op, &t->conds[k].value, &u2) < 3) break;
+                if (sscanf(p, "%d %d %f%n", &t->conds[k].param, &t->conds[k].op, &t->conds[k].value, &u2) != 3 ||
+                    t->conds[k].op < Z_COND_GREATER || t->conds[k].op > Z_COND_NOT_EQUAL ||
+                    !isfinite(t->conds[k].value)) goto invalid;
                 p += u2;
                 t->cond_count++;
             }
+            while (*p == ' ' || *p == '\t') ++p;
+            if (*p) goto invalid;
             c->transition_count++;
         }
     }
     z_free(text);
-    if (c->default_state < 0 || c->default_state >= c->state_count) c->default_state = 0;
-    return true;
+    if (c->default_state < 0 || (c->state_count ? c->default_state >= c->state_count : c->default_state != 0)) return false;
+    for (int i = 0; i < c->transition_count; ++i) {
+        const ZAnimTransition *tr = &c->transitions[i];
+        if (tr->from < -1 || tr->from >= c->state_count || tr->to < 0 || tr->to >= c->state_count) return false;
+        for (int k = 0; k < tr->cond_count; ++k)
+            if (tr->conds[k].param < 0 || tr->conds[k].param >= c->param_count) return false;
+    }
+    return header;
+invalid:
+    z_free(text);
+    return false;
+}
+
+bool z_anim_ctrl_load(ZAnimController *c, const char *path) {
+    if (!c || !path) return false;
+    ZAnimController *prepared = z_alloc(sizeof *prepared);
+    bool ok = anim_ctrl_parse(prepared, path);
+    if (ok) *c = *prepared;
+    z_free(prepared);
+    return ok;
 }
 
 typedef struct CtrlEntry { ZAnimController ctrl; bool ok; } CtrlEntry;

@@ -227,6 +227,7 @@ The final local Linux run passed 62/62 tests and the Windows editor linked under
 - [x] Version terrain height grids. Read legacy files, test migration, and prevent fallback terrain from replacing damaged or unsupported input.
 - [x] Verify future input and render-pipeline versions preserve loaded settings. Reject malformed input version headers without replacing existing actions. Linux contracts and input-system tests pass.
 - [x] Make Timeline loading transactional. Reject unsupported headers, empty files, invalid numeric values, out-of-range track/interpolation types and track/key overflow while preserving the open document. Linux Timeline regression tests pass.
+- [x] Preserve loaded sprite animation clips and controllers on rejected files. Validate version headers, frame grids/indices, finite numeric values, controller transitions and condition references before accepting data. Preserve the active save slot and unsaved values on malformed/future save files, and prevent flushing over an unsupported save after initialization failure. All 66 Linux tests, including OpenGL, pass. Windows contracts, controllers, saves and Timeline pass under Wine.
 
 Inventory formats/dependencies/licenses/third-party data; establish candidate schemas, migrators and compatibility fixtures. Freeze formats at the end of stage 5. Distinguish file/source-API compatibility from static-library ABI/toolchain compatibility rather than freezing every ABI byte.
 

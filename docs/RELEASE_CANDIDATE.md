@@ -14,6 +14,8 @@ These are candidate contracts. The 1.0.0 format freeze, platform certification a
 | ZASSETS, ZSCENES, ZOVERRIDES, ZSAVE, ZLOC | Version 1 records. Keep source paths and IDs independent of cache paths. |
 | ZANIM, ZANIM3D, ZRETARGET3D, ZCTRL, ZTIMELINE, ZBEHAVIOR, ZAUDIOEVENT | Version 1 authoring records. |
 | ZTIMELINE 1 validation | Reject unknown versions, empty files, non-finite numbers, invalid interpolation/track types and capacity overflow. Failed loads preserve the previously loaded Timeline. |
+| ZANIM 1 / ZCTRL 1 validation | Reject empty and unknown-version files without replacing loaded assets. Validate sprite grids and frame indices, controller state/parameter references, transitions, conditions and finite values. |
+| ZSAVE 1 validation | Failed slot selection preserves the active slot and unsaved values. Unsupported or malformed saves cannot be flushed over following a failed initialization. Missing slots still start empty. |
 | ZMAT, ZSHADERGRAPH, ZFONT, zatlas, zskel2d, ZBRUSH, ZSPLINE, ZSCATTER | Version 1 asset records. |
 | ZHGT | Read legacy resolution and float grid or version 1 (zero marker, version, resolution, grid). Save version 1 on explicit edit. Reject unknown versions, invalid sizes and non-finite values. |
 

@@ -85,6 +85,43 @@ int main(int argc, char **argv) {
     CHECK(!z_graph_load(&graph, "future.zgraph"));
     CHECK(!strcmp(graph.name, "Original"));
     z_graph_free(&graph);
+    ZAnimClip *clip = z_alloc(sizeof *clip), *clip_copy = z_alloc(sizeof *clip_copy);
+    z_anim_clip_default(clip);
+    strcpy(clip->texture, "Assets/Character.png");
+    CHECK(z_anim_clip_save(clip, "candidate.zanim"));
+    CHECK(z_anim_clip_load(clip, "candidate.zanim"));
+    memcpy(clip_copy, clip, sizeof *clip);
+    ZAnimController controller, controller_copy;
+    z_anim_ctrl_default(&controller);
+    controller.param_count = 1;
+    strcpy(controller.param_names[0], "Speed");
+    controller.param_defaults[0] = 0.5f;
+    CHECK(z_anim_ctrl_save(&controller, "candidate.zctrl"));
+    CHECK(z_anim_ctrl_load(&controller, "candidate.zctrl"));
+    memcpy(&controller_copy, &controller, sizeof controller);
+    const char *invalid_anim[] = {"", "ZANIM 99\n", "ZANIMbroken\n"};
+    const char *invalid_ctrl[] = {"", "ZCTRL 99\n", "ZCTRLbroken\n"};
+    for (size_t i = 0; i < 3; ++i) {
+        CHECK(z_write_file("invalid.zanim", invalid_anim[i], strlen(invalid_anim[i])));
+        CHECK(!z_anim_clip_load(clip, "invalid.zanim"));
+        CHECK(!memcmp(clip_copy, clip, sizeof *clip));
+        CHECK(z_write_file("invalid.zctrl", invalid_ctrl[i], strlen(invalid_ctrl[i])));
+        CHECK(!z_anim_ctrl_load(&controller, "invalid.zctrl"));
+        CHECK(!memcmp(&controller_copy, &controller, sizeof controller));
+    }
+    const char *bad_clips[] = {
+        "ZANIM 1\ngrid 0 1\n", "ZANIM 1\ngrid 4097 1\n", "ZANIM 1\nfps nan\n",
+        "ZANIM 1\nfps -1\n", "ZANIM 1\nloop 2\n", "ZANIM 1\ntexture missing-quotes\n",
+        "ZANIM 1\nframes -1\n", "ZANIM 1\ngrid 2 1\nframes 2\n",
+        "ZANIM 1\nframes 0 junk\n", "ZANIM 1\nregion missing-quotes\n"
+    };
+    for (size_t i = 0; i < sizeof bad_clips / sizeof *bad_clips; ++i) {
+        CHECK(z_write_file("invalid.zanim", bad_clips[i], strlen(bad_clips[i])));
+        CHECK(!z_anim_clip_load(clip, "invalid.zanim"));
+        CHECK(!memcmp(clip_copy, clip, sizeof *clip));
+    }
+    z_free(clip_copy);
+    z_free(clip);
     z_scene_free(&scene);
     return 0;
 }

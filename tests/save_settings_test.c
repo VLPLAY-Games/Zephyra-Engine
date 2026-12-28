@@ -38,6 +38,26 @@ int main(void) {
     z_save_flush();
     z_save_select_slot(1);
     CHECK(NEAR(z_save_get_float("hp", 0), 12.5f) && NEAR(z_save_get_float("coins", 0), 3), "slot 1 kept its own data");
+    const char *invalid[] = {"", "ZSAVE 99\nf \"hp\" 1\n", "ZSAVEbroken\n",
+        "ZSAVE 1\nf \"hp\" nan\n", "ZSAVE 1\nf \"hp\" junk\n", "ZSAVE 1\ns \"hp\" missing\n"};
+    z_save_set_float("unsaved", 7);
+    for (size_t i = 0; i < sizeof invalid / sizeof *invalid; ++i) {
+        CHECK(z_write_file("t_saves/save_3.zsave", invalid[i], strlen(invalid[i])), "write invalid save");
+        CHECK(!z_save_select_slot(3), "reject invalid save %zu", i);
+        CHECK(z_save_current_slot() == 1 && z_save_dirty() && z_save_get_float("unsaved", 0) == 7,
+              "keep slot and unsaved data after failure %zu", i);
+        CHECK(z_save_get_float("hp", 0) == 12.5f, "keep loaded save data %zu", i);
+    }
+    z_save_remove("unsaved");
+    z_save_shutdown();
+    const char future_save[] = "ZSAVE 99\nf \"hp\" 123\n";
+    CHECK(z_write_file("t_saves/save_3.zsave", future_save, sizeof future_save - 1), "write future save");
+    z_save_init("t_saves", 3);
+    z_save_set_float("hp", 0);
+    CHECK(!z_save_flush(), "do not overwrite a future save after failed initialization");
+    char *future_data = z_read_file("t_saves/save_3.zsave", NULL);
+    CHECK(future_data && !strcmp(future_data, future_save), "future save remains unchanged");
+    z_free(future_data);
     z_save_shutdown();
     z_save_init("t_saves", 1);                                  /* a new process start */
     CHECK(NEAR(z_save_get_float("hp", 0), 12.5f) && z_save_count() == 3, "data survives a restart (%d keys)", z_save_count());
