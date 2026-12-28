@@ -229,6 +229,17 @@ int main() {
     assert(z_command_execute(&command, "stat off", output, sizeof output) && !command.stats);
     assert(z_command_execute(&command, "render.set exposure 1.75", output, sizeof output));
     assert(z_runtime_render_get(&scene, "exposure", 0) == 1.75f);
+    assert(!z_command_execute(&command, "render.set exposure 9 extra", output, sizeof output));
+    assert(z_runtime_render_get(&scene, "exposure", 0) == 1.75f);
+    assert(!z_command_execute(&command, "render.get exposure extra", output, sizeof output));
+    assert(!z_command_execute(&command, "pause extra", output, sizeof output));
+    assert(!z_command_execute(&command, "resume extra", output, sizeof output));
+    assert(!z_command_execute(&command, "entities extra", output, sizeof output));
+    snprintf(z_entity_get(&scene, self)->name, 64, "Actor With Spaces");
+    assert(z_command_execute(&command, "set \"Actor With Spaces\" health 7", output, sizeof output));
+    assert(z_command_execute(&command, "get \"Actor With Spaces\" health", output, sizeof output));
+    assert(!z_command_execute(&command, "set \"Actor With Spaces\" health 99 extra", output, sizeof output));
+    assert(z_entity_get(&scene, self)->script.vars[1] == 7);
     assert(!z_command_execute(&command, "render.set exposure nan", output, sizeof output));
     assert(!z_command_execute(&command, "nonsense", output, sizeof output));
     // CPU scopes from different threads publish separately.

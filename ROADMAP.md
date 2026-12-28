@@ -424,6 +424,7 @@ Give each scene a dedicated visual script analogous to a level Blueprint, access
 
 - [x] Shared clear/stat commands with registry tests, editor suggestions and initial severity styling (Windows color regression open), Debug console hints and counters. Scene modes include Unlit, Normals and per-mesh triangle cost. Linux CPU and GL suite passed 60/60.
 - [ ] Complete structured attribution, runtime suggestion selection and interactive validation across platforms.
+- [x] Support quoted Actor/variable names in console get/set. Reject trailing arguments before modifying render settings or variables, reject non-finite variable writes, and validate no-argument host/statistics commands. Linux and Wine regression tests pass.
 - [x] Queue background editor logs before updating UI-owned history. Bound pending messages and line lengths, report overflow, and clear pending output with the console. Concurrent-producer and overflow tests plus Linux console delivery checks pass.
 - [x] Keep command help visible while entering arguments. Tab preserves existing arguments and history navigation remains available. Hide uppercase metadata sidecars and hidden service directories consistently in browsing and native import; wrap category buttons in narrow panels.
 

@@ -3,6 +3,7 @@
 #include "zephyra/runtime_settings.h"
 #include <sstream>
 #include <string>
+#include <iomanip>
 namespace {
 struct Command {
     const char *name, *help;
@@ -35,6 +36,7 @@ bool z_command_execute(ZCommandContext *c, const char *line, char *out, size_t c
     in >> cmd;
     std::ostringstream result;
     bool ok = true;
+    auto finished = [&]() { in >> std::ws; return in.eof(); };
     c->clear_log = false;
     if (cmd == "clear") {
         ok = !(in >> key);
@@ -55,6 +57,7 @@ bool z_command_execute(ZCommandContext *c, const char *line, char *out, size_t c
         for (auto &v : commands)
             result << v.name << " : " << v.help << '\n';
     } else if (cmd == "stats") {
+        if (!finished()) { snprintf(out, cap, "Usage: stats"); return false; }
         auto m = z_memory_snapshot();
 
 #ifndef ZEPHYRA_NO_3D_RENDERER
@@ -65,6 +68,7 @@ bool z_command_execute(ZCommandContext *c, const char *line, char *out, size_t c
         result << "Entities " << (c->scene ? c->scene->count : 0) << "; mesh draws " << r.mesh_draw_calls
                << "; live CPU bytes " << m.live_bytes;
     } else if (cmd == "entities") {
+        if (!finished()) { snprintf(out, cap, "Usage: entities"); return false; }
         if (c->scene)
             for (int i = 0; i < c->scene->count; i++)
                 if (c->scene->slots[i].alive)
@@ -74,13 +78,14 @@ bool z_command_execute(ZCommandContext *c, const char *line, char *out, size_t c
         float v = 0;
         if (!c->scene || key.empty())
             ok = false;
+        else if (cmd == "render.get" && !finished()) ok = false;
         else if (cmd == "render.get")
             result << z_runtime_render_get(c->scene, key.c_str(), -1);
-        else if (!(in >> v) || !isfinite(v) || !z_runtime_render_set(c->scene, key.c_str(), v))
+        else if (!(in >> v) || !isfinite(v) || !finished() || !z_runtime_render_set(c->scene, key.c_str(), v))
             ok = false;
     } else if (cmd == "get" || cmd == "set") {
         std::string name;
-        in >> name >> key;
+        in >> std::quoted(name) >> std::quoted(key);
         auto e = c->scene ? z_scene_find_name(c->scene, name.c_str()) : 0;
         auto *d = c->scene ? z_entity_get(c->scene, e) : nullptr;
         int index = -1;
@@ -90,13 +95,14 @@ bool z_command_execute(ZCommandContext *c, const char *line, char *out, size_t c
                     index = i;
         if (index < 0)
             ok = false;
+        else if (cmd == "get" && !finished()) ok = false;
         else if (cmd == "get") {
             auto &v = d->script.values[index];
             result << z_value_type_name(v.type) << " "
                    << (v.type == Z_VALUE_STRING ? v.text[0] : std::to_string(v.number[0]));
         } else {
             float value;
-            if (!(in >> value))
+            if (!(in >> value) || !isfinite(value) || !finished())
                 ok = false;
             else {
                 ZGraphCtx ctx{};
@@ -105,7 +111,8 @@ bool z_command_execute(ZCommandContext *c, const char *line, char *out, size_t c
             }
         }
     } else if (cmd == "pause" || cmd == "resume") {
-        result << "Host command: " << cmd;
+        ok = finished();
+        if (ok) result << "Host command: " << cmd;
     } else
         ok = false;
     if (!ok)
