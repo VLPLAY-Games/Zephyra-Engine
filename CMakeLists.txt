@@ -37,6 +37,7 @@ endif()
 add_executable(check_nro tests/check_nro.cpp)
 target_compile_definitions(check_nro PRIVATE DEMO_FIXTURE="${CMAKE_SOURCE_DIR}/tests/fixtures/v1")
 add_executable(contracts_test tests/contracts.c)
+add_test(NAME distribution_audit COMMAND "${CMAKE_COMMAND}" -P "${CMAKE_SOURCE_DIR}/tests/distribution_audit.cmake")
 target_link_libraries(contracts_test PRIVATE zephyra)
 add_test(NAME contracts COMMAND contracts_test
   "${CMAKE_SOURCE_DIR}/tests/fixtures/v1/game.zproject"
