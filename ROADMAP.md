@@ -267,7 +267,7 @@ Expose explicit build phases with a current step and failure location: for examp
 ### 4.5. Catalog repository and starter assets — S + M
 
 - [x] Build a full public asset and plugin storefront on GitHub Pages. Support browsing by category, search, filters, detail pages with previews, descriptions, licenses, versions and compatibility, and direct downloads from GitHub Releases.
-- [ ] Bring the same storefront into the editor using the shared catalog index. Offer the same browsing, search, filters and package details, plus **Install into Project** for assets and project plugins. Show the target project, check compatibility and package integrity, and register installed content without manual extraction. Keep engine-wide build plugins in Hub.
+- [x] Bring the same storefront into the editor using the shared catalog index. Offer the same browsing, search, filters and package details, plus **Install into Project** for assets and project plugins. Show the target project, check compatibility and package integrity, and register installed content without manual extraction. Keep engine-wide build plugins in Hub.
 
 - [x] [Public catalog](https://github.com/VLPLAY-Games/zephyra-assets), [Pages index](https://vlplay-games.github.io/zephyra-assets/index.json) and [Starter 0.1.0](https://github.com/VLPLAY-Games/zephyra-assets/releases/tag/starter-0.1.0). Verified local import and portable export of 26 assets. Package size 19,014 bytes.
 - [x] Verify Starter installation in Hub on Linux and under Wine.
@@ -279,6 +279,7 @@ Create `VLPLAY-Games/zephyra-assets`: stable IDs/versions/engine-host-target req
 
 - [x] Starter 0.1.0 offline installation via Hub and CLI. Verified extracted contents and license, rejection of a modified archive and preservation of an existing destination.
 - [x] Online Starter installation via libcurl and WinHTTP under Wine, including HTTPS redirects and archive verification.
+- [x] Native Hub offline recovery on Linux and Wine. Test interrupted directory swaps, live installer exclusion, module recovery and toolchain rollback. Verify local catalogs on both hosts.
 - [ ] General package updates, offline recovery and rollback across both hosts.
 
 Use libcurl on Linux and WinHTTP on Windows behind one interface: progress/cancel/timeouts/retries/HTTP errors/TLS verification/checksums/trusted manifests. Temporary downloads, safe extraction/path checks, atomic install/rollback/version conflicts and a separate updater when replacing a running application. Test redirects and offline failures.
@@ -296,6 +297,8 @@ Before downloading or installing an engine version, offer an optional package/pl
 Mark cross-build plugins (**Cross-Windows/Linux** and **Switch 1 .nro**) with a discreet **Beta** badge in both Hub and Build Game. Keep install/reinstall navigation and pre-flight status consistent between these interfaces.
 
 ### 4.8. Full CI/CD matrix — M
+
+- [x] Add modular launchers and store window smoke checks to the native Release workflow. Check OpenGL imports and GUI subsystem on MinGW. Local Linux and Wine checks passed. Hosted workflow results remain separate.
 
 Run CPU, genuinely executed headless OpenGL 3.3, ASAN/UBSAN/available thread checks, Linux/Windows Release, Switch compilation, export/pack/unpack/migration smoke, plugin builds and index validation on each push where runners exist. Preserve artifacts/logs/notices/reproducible toolchain versions. Skipped GL tests do not count as coverage. Real Switch/GPU gates use explicit hardware runners; compilation does not replace them.
 

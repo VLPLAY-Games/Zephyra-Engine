@@ -166,3 +166,18 @@ The Linux graph exits on start. The Switch scene keeps the marker visible
 for the emulator comparison. The local Eden 0.2.1 Lavapipe run matched the
 devkitA64 control at 320 × 180. Both runs logged Maxwell shader decoder
 diagnostics. Native Windows and physical Switch validation remain open.
+
+### Project catalog installation
+
+The editor uses the bundled index until **Refresh online** loads the shared
+catalog. Search includes package IDs, descriptions, contents, categories,
+license and targets. Use **Compatible only** to hide packages with an
+unsupported host, engine mismatch or missing dependencies. Install required
+packages first. Data plugins use Plugins and asset packs use Assets. Build
+toolchains remain in Hub.
+
+Each new installation stages a hidden .zpackage receipt together with the
+content. Its first line is ZPACKAGE 1 and the second is the verified archive
+SHA-256. It records the installed revision without tracking subsequent local
+edits. A folder without a matching receipt remains protected from replacement.
+The editor requests asset import and reindexing after successful installation.

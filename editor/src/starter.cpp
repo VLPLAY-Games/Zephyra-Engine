@@ -109,7 +109,9 @@ bool fetch(Transfer &transfer) {
 
 // Data-only ZIP subset. Never materialize links or archive permissions.
 static bool validFolder(const std::string &name) {
-    return std::regex_match(name, std::regex("[A-Za-z0-9_-]{1,64}"));
+    static const std::regex folder("[A-Za-z0-9_-]{1,64}");
+    static const std::regex device("con|prn|aux|nul|com[0-9]|lpt[0-9]", std::regex::icase);
+    return std::regex_match(name, folder) && !std::regex_match(name, device);
 }
 void unpack(const std::string &data, const fs::path &stage, StarterJob &job) {
     auto get = [&](size_t offset, int n) {
@@ -172,6 +174,25 @@ void unpack(const std::string &data, const fs::path &stage, StarterJob &job) {
 }
 } // namespace
 
+fs::path StorePackage::destination() const {
+    if (!validFolder(folder) || (kind != "plugin" && kind != "assets"))
+        return {};
+    return fs::path(kind == "plugin" ? "Plugins" : "Assets") / folder;
+}
+
+bool StorePackage::installed(const fs::path &project) const {
+    auto dest = destination();
+    if (dest.empty()) return false;
+    auto marker = project / dest / ".zpackage";
+    std::error_code ec;
+    if (fs::is_symlink(project / dest.parent_path(), ec) || fs::is_symlink(project / dest, ec) ||
+        fs::is_symlink(marker, ec) || fs::file_size(marker, ec) != 76 || ec) return false;
+    std::ifstream input(marker, std::ios::binary);
+    std::string header, hash;
+    return std::getline(input, header) && header == "ZPACKAGE 1" &&
+           std::getline(input, hash) && hash == digest;
+}
+
 std::string StarterJob::install(const fs::path &project, const fs::path &offline) try {
     const std::string origin = "https://github.com";
     if (!validFolder(package.folder) || (package.kind != "plugin" && package.kind != "assets") ||
@@ -223,6 +244,11 @@ std::string StarterJob::install(const fs::path &project, const fs::path &offline
     if (!sdk_check(archive, package.digest.c_str(), &bytes).empty())
         return "Cannot verify package (SHA-256). Installation stopped.";
     unpack(bytes, temp / "content", *this);
+    // Publish the receipt and contents together, outside the asset index.
+    std::ofstream receipt(temp / "content" / ".zpackage", std::ios::binary);
+    receipt << "ZPACKAGE 1\n" << package.digest << '\n';
+    receipt.close();
+    if (!receipt) return "Cannot register project package";
     if (cancel)
         return "Installation cancelled";
     if (fs::exists(assets / package.folder) || fs::is_symlink(assets))

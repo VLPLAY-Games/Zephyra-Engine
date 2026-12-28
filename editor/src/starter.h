@@ -8,6 +8,8 @@ struct StorePackage {
     std::string digest = "4788524decea5022ad469b64296338315a4da24a9ca236022ebc9bbd29b5cd6d";
     std::string url = "https://github.com/VLPLAY-Games/zephyra-assets/releases/download/starter-0.1.0/starter-0.1.0.zip";
     unsigned bytes = 19014;
+    std::filesystem::path destination() const;
+    bool installed(const std::filesystem::path &project) const;
 };
 struct StarterJob {
     std::atomic<bool> cancel{false};

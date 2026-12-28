@@ -163,6 +163,7 @@ int main(int argc, char **argv) {
             if (!strcmp(autotest, "graph")) ed_open_graph("Assets/Scripts/PlayerController.zgraph");
             else if (!strcmp(autotest, "materials")) { ed_open_material("examples/materials/FloatingChecker.zmat"); }
             else if (!strcmp(autotest, "play")) ed_play();
+            else if (!strcmp(autotest, "store")) show_store = true;
             else if (!strcmp(autotest, "settings")) { ed.show_settings = true; ed.focus_settings = true; z_save_set_float("best", 12); z_save_set_string("player", "Ada"); }
             else if (!strcmp(autotest, "light") || !strcmp(autotest, "camera")) {
                 Z_SCENE_FOREACH(&ed.scene, e)
@@ -510,7 +511,7 @@ int main(int argc, char **argv) {
              !strcmp(autotest, "sprite2d") || !strcmp(autotest, "animation3d") || !strcmp(autotest, "aiaudio") ||
              !strcmp(autotest, "runtimeui") || !strcmp(autotest, "assetimport") || !strcmp(autotest, "content") ||
              !strcmp(autotest, "editing") || !strcmp(autotest, "leveltools") || !strcmp(autotest, "authoring") ||
-             !strcmp(autotest, "workspace") || !strcmp(autotest, "widgets") || !strcmp(autotest, "play"));
+             !strcmp(autotest, "store") || !strcmp(autotest, "workspace") || !strcmp(autotest, "widgets") || !strcmp(autotest, "play"));
         if ((screenshot_mode && frame_no == 90) || (autotest && !strcmp(autotest, "contentfixes") && ed.want_quit)) {
             const char *path = getenv("ZEPHYRA_SMOKE_SCREENSHOT");
             if (path) {

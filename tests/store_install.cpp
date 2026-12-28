@@ -37,7 +37,12 @@ int main(int argc, char **argv) {
     }
     std::string header;
     std::getline(std::ifstream(dest), header);
-    if (header != "ZINPUT 1" || fs::exists(project / "Assets/Controls")) return 6;
+    if (header != "ZINPUT 1" || fs::exists(project / "Assets/Controls") || !job.package.installed(project)) return 6;
+    auto other = job.package;
+    other.digest.assign(64, '0');
+    if (other.installed(project)) return 9;
+    other.folder = "CON";
+    if (!other.destination().empty()) return 10;
     std::ofstream(dest) << "local changes";
     if (job.install(project, archive).empty()) return 7;
     std::getline(std::ifstream(dest), header);
