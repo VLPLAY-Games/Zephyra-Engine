@@ -30,6 +30,37 @@ int main(void) {
     CHECK(z_timeline_load(&ld, "t.ztimeline") && ld.track_count == 3 && ld.duration == 2 && ld.tracks[1].key_count == 3 && ld.tracks[1].keys[1].interp == Z_INTERP_SMOOTH
           && !strcmp(ld.tracks[2].target, "Sparks") && ld.tracks[2].keys[0].v[0] == 7, "round trip");
 
+    const char *invalid[] = {
+        "", "ZTIMELINE 99\n", "ZTIMELINEbroken\n", "ZTIMELINE 1\nduration nan\n",
+        "ZTIMELINE 1\nduration 0\n", "ZTIMELINE 1\nloop 2\n",
+        "ZTIMELINE 1\ntrack -1 \"\"\n", "ZTIMELINE 1\ntrack 999 \"\"\n",
+        "ZTIMELINE 1\nkey 0 0 0 0 0 0 \"\"\n",
+        "ZTIMELINE 1\ntrack 0 \"Mover\"\nkey 0 99 0 0 0 0 \"\"\n",
+        "ZTIMELINE 1\ntrack 0 \"Mover\"\nkey 0 0 nan 0 0 0 \"\"\n",
+        "ZTIMELINE 1\ntrack 0 \"Mover\"\nkey 0 0 0\n"
+    };
+    ZTimeline *snapshot = z_alloc(sizeof *snapshot);
+    memcpy(snapshot, &ld, sizeof ld);
+    for (size_t i = 0; i < sizeof invalid / sizeof *invalid; ++i) {
+        CHECK(z_write_file("invalid.ztimeline", invalid[i], strlen(invalid[i])), "write invalid fixture");
+        CHECK(!z_timeline_load(&ld, "invalid.ztimeline"), "reject invalid timeline %zu", i);
+        CHECK(!memcmp(snapshot, &ld, sizeof ld), "preserve timeline after failure %zu", i);
+    }
+    z_free(snapshot);
+    char oversized[512];
+    int used = snprintf(oversized, sizeof oversized, "ZTIMELINE 1\n");
+    for (int i = 0; i <= Z_TL_MAX_TRACKS; ++i)
+        used += snprintf(oversized + used, sizeof oversized - (size_t)used, "track 0 \"\"\n");
+    CHECK(z_write_file("invalid.ztimeline", oversized, (size_t)used), "write oversized tracks");
+    CHECK(!z_timeline_load(&ld, "invalid.ztimeline"), "reject track overflow");
+    char *many_keys = z_alloc(8192);
+    used = snprintf(many_keys, 8192, "ZTIMELINE 1\ntrack 0 \"\"\n");
+    for (int i = 0; i <= Z_TL_MAX_KEYS; ++i)
+        used += snprintf(many_keys + used, 8192 - (size_t)used, "key %d 0 0 0 0 0 \"\"\n", i);
+    CHECK(z_write_file("invalid.ztimeline", many_keys, (size_t)used), "write oversized keys");
+    CHECK(!z_timeline_load(&ld, "invalid.ztimeline"), "reject key overflow");
+    z_free(many_keys);
+
     /* ---- sampling ---- */
     ZScene s; z_scene_init(&s, "t");
     ZEntity mover = z_entity_create(&s, "Mover", 0);

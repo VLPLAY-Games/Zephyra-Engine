@@ -75,13 +75,13 @@ static bool quoted(const char *line, char *out, size_t cap) {
     const char *a = strchr(line, '"'), *b = a ? strchr(a + 1, '"') : NULL;
     if (!b) { out[0] = 0; return false; }
     size_t n = (size_t)(b - a - 1);
-    if (n >= cap) n = cap - 1;
+    if (n >= cap) return false;
     memcpy(out, a + 1, n);
     out[n] = 0;
     return true;
 }
 
-bool z_timeline_load(ZTimeline *t, const char *path) {
+static bool timeline_parse(ZTimeline *t, const char *path) {
     char *text = z_read_file(path, NULL);
     if (!text) return false;
     z_timeline_init(t);
@@ -91,28 +91,47 @@ bool z_timeline_load(ZTimeline *t, const char *path) {
     char *save = NULL;
     for (char *line = strtok_r(text, "\r\n", &save); line; line = strtok_r(NULL, "\r\n", &save)) {
         if (!header) {
-            if (strncmp(line, "ZTIMELINE", 9) != 0) { z_free(text); return false; }
+            if (strcmp(line, "ZTIMELINE 1") != 0) { z_free(text); return false; }
             header = true;
         } else if (!strncmp(line, "duration ", 9)) {
-            sscanf(line + 9, "%f", &t->duration);
+            char extra;
+            if (sscanf(line + 9, "%f %c", &t->duration, &extra) != 1 || !isfinite(t->duration) || t->duration <= 0)
+                goto invalid;
         } else if (!strncmp(line, "loop ", 5)) {
-            int l = 0; sscanf(line + 5, "%d", &l); t->loop = l != 0;
-        } else if (!strncmp(line, "track ", 6) && t->track_count < Z_TL_MAX_TRACKS) {
+            int l = 0; char extra;
+            if (sscanf(line + 5, "%d %c", &l, &extra) != 1 || (l != 0 && l != 1)) goto invalid;
+            t->loop = l != 0;
+        } else if (!strncmp(line, "track ", 6)) {
+            if (t->track_count >= Z_TL_MAX_TRACKS) goto invalid;
             cur = &t->tracks[t->track_count++];
             memset(cur, 0, sizeof *cur);
-            sscanf(line + 6, "%d", &cur->type);
-            quoted(line, cur->target, sizeof cur->target);
-        } else if (!strncmp(line, "key ", 4) && cur && cur->key_count < Z_TL_MAX_KEYS) {
+            if (sscanf(line + 6, "%d", &cur->type) != 1 || cur->type < 0 || cur->type >= Z_TRACK_TYPE_COUNT ||
+                !quoted(line, cur->target, sizeof cur->target)) goto invalid;
+        } else if (!strncmp(line, "key ", 4)) {
+            if (!cur || cur->key_count >= Z_TL_MAX_KEYS) goto invalid;
             ZKeyframe *k = &cur->keys[cur->key_count++];
             memset(k, 0, sizeof *k);
-            sscanf(line + 4, "%f %d %f %f %f %f", &k->time, &k->interp, &k->v[0], &k->v[1], &k->v[2], &k->v[3]);
-            quoted(line, k->text, sizeof k->text);
+            if (sscanf(line + 4, "%f %d %f %f %f %f", &k->time, &k->interp, &k->v[0], &k->v[1], &k->v[2], &k->v[3]) != 6 ||
+                !isfinite(k->time) || k->time < 0 || k->interp < Z_INTERP_LINEAR || k->interp > Z_INTERP_SMOOTH ||
+                !quoted(line, k->text, sizeof k->text)) goto invalid;
+            for (int v = 0; v < 4; ++v) if (!isfinite(k->v[v])) goto invalid;
         }
     }
     z_free(text);
     for (int i = 0; i < t->track_count; i++) z_timeline_sort_keys(&t->tracks[i]);
-    if (t->duration <= 0) t->duration = 1;
-    return true;
+    return header;
+invalid:
+    z_free(text);
+    return false;
+}
+
+bool z_timeline_load(ZTimeline *t, const char *path) {
+    if (!t || !path) return false;
+    ZTimeline *prepared = z_alloc(sizeof *prepared);
+    bool ok = timeline_parse(prepared, path);
+    if (ok) *t = *prepared;
+    z_free(prepared);
+    return ok;
 }
 
 typedef struct Entry { ZTimeline tl; bool ok; } Entry;

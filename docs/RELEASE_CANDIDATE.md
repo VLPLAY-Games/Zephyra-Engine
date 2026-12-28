@@ -13,6 +13,7 @@ These are candidate contracts. The 1.0.0 format freeze, platform certification a
 | ZPAK 1 and 2 | Binary header with a 32-bit version, 64-bit index offset and 32-bit count. Version 2 supports optional obfuscation. Regenerate from source assets. |
 | ZASSETS, ZSCENES, ZOVERRIDES, ZSAVE, ZLOC | Version 1 records. Keep source paths and IDs independent of cache paths. |
 | ZANIM, ZANIM3D, ZRETARGET3D, ZCTRL, ZTIMELINE, ZBEHAVIOR, ZAUDIOEVENT | Version 1 authoring records. |
+| ZTIMELINE 1 validation | Reject unknown versions, empty files, non-finite numbers, invalid interpolation/track types and capacity overflow. Failed loads preserve the previously loaded Timeline. |
 | ZMAT, ZSHADERGRAPH, ZFONT, zatlas, zskel2d, ZBRUSH, ZSPLINE, ZSCATTER | Version 1 asset records. |
 | ZHGT | Read legacy resolution and float grid or version 1 (zero marker, version, resolution, grid). Save version 1 on explicit edit. Reject unknown versions, invalid sizes and non-finite values. |
 
