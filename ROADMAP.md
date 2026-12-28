@@ -218,9 +218,11 @@ The final local Linux run passed 62/62 tests and the Windows editor linked under
 - [x] **4.5** Pages storefront with category, platform and type filters, search, package details, preview and direct download. Editor catalog snapshot, online refresh, project installation and offline Starter verification.
 - [x] **4.6–4.7** Standalone C++ Hub under Apache-2.0. Local catalog, engine and plugin selection, checksums, dependency checks, patch replacement, parallel minor lines, rollback, project launching and versioned Hub self-update. Tested local installation with engine, Windows and Switch components and exports from the installed Linux editor.
 - [x] **4.8** Hosted Switch compilation and NRO inspection, native Release and cross-export checks, Linux Debug and ASan/UBSan with headless GL. Fixed flat HDR decoding and isolated the keyboard round-trip test from physical gamepads.
-- [ ] **Remaining gates** Complete 4.1 schema and redistribution review. Check native Windows hardware and installed launchers, physical Switch behavior, Windows-host AOT on hardware, full USD variants, catalog networking and update recovery on both hosts. Validate production plugin integration, full online Hub update recovery and the remaining 4.8–4.9 release checks. Keep the binary catalogs local until publication is approved.
+- [ ] **Remaining gates** Complete 4.1 schema and redistribution review. Check native Windows hardware and taskbar behavior, physical Switch behavior, Windows-host AOT on native hardware, full USD variants, catalog networking and update recovery on both hosts. Validate production plugin integration, full online Hub update recovery and the remaining 4.8–4.9 release checks. Keep the binary catalogs local until publication is approved.
 
 ### 4.1. Candidate 1.0 contracts and distribution audit
+
+- [x] Generate compact stb and minimp3 notices for desktop editor, Hub, player SDKs, and exported games. Check that the component terms match the vendored sources.
 
 - [x] Version terrain height grids. Read legacy files, test migration, and prevent fallback terrain from replacing damaged or unsupported input.
 

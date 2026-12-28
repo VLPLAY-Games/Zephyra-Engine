@@ -1,3 +1,4 @@
+#include "codec_notices.h"
 #include "renderer_profile.h"
 #include "save_review.h"
 #include "player_plugins.h"
@@ -421,6 +422,10 @@ bool build_project(const std::string &start_override, LogFn log, void *user) {
     std::string src = portable ? sdk_for(options).generic_u8string() : ZEPHYRA_SOURCE_DIR;
     // Include notices for dependencies linked into exported players.
     fs::create_directories(build / "licenses", ec);
+    if (ec || !z_write_file("Build/licenses/Codecs.txt", codec_notices, sizeof codec_notices - 1)) {
+        log("Cannot write codec notices", user);
+        return false;
+    }
     const std::pair<const char *, const char *> runtime_notices[] = {
         {"LICENSE", "Zephyra.txt"},
         {"third_party/recast/License.txt", "Recast.txt"},

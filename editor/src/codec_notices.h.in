@@ -1,0 +1,2 @@
+#pragma once
+static constexpr char codec_notices[] = R"ZLICENSE(@codec_notices@)ZLICENSE";

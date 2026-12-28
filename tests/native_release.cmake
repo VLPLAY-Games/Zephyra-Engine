@@ -78,7 +78,14 @@ foreach(notice harfbuzz/COPYING sheenbidi/LICENSE unibreak/LICENCE imgui/LICENSE
   get_filename_component(component "${notice}" DIRECTORY)
   file(COPY "${root}/third_party/${notice}" DESTINATION "${dist}/licenses/${component}")
 endforeach()
-file(COPY "${root}/third_party/stb" DESTINATION "${dist}/licenses")
+include("${root}/cmake/CodecNotices.cmake")
+write_codec_notices("${dist}/licenses")
+
+execute_process(COMMAND "${CMAKE_COMMAND}" -E compare_files "${dist}/licenses/Codecs.txt"
+  "${sample}/Build/licenses/Codecs.txt" RESULT_VARIABLE notice_result)
+if(NOT notice_result EQUAL 0)
+  message(FATAL_ERROR "Exported game is missing matching codec notices")
+endif()
 
 # Publish only the target runtime and notices, independently of the host editor.
 if(WIN32)

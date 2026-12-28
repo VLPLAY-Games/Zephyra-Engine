@@ -10,7 +10,7 @@ These are candidate contracts. The 1.0.0 format freeze, platform certification a
 | ZSCENE 1 | Scene, prefab and Actor records share entity and component serialization. Preserve persistent IDs on round trip. |
 | ZGRAPH 1 | Nodes, links, variables and inheritance. Reject unknown headers before replacing a graph. Generated C is disposable. |
 | ZINPUT and ZPIPELINE | Read versions 1 and 2. Convert legacy bindings to the default context and initialize missing render settings through the existing readers. Explicit save writes version 2. |
-| ZPAK 1 | Binary header with a 32-bit version, 64-bit index offset and 32-bit count. Regenerate from source assets. |
+| ZPAK 1 and 2 | Binary header with a 32-bit version, 64-bit index offset and 32-bit count. Version 2 supports optional obfuscation. Regenerate from source assets. |
 | ZASSETS, ZSCENES, ZOVERRIDES, ZSAVE, ZLOC | Version 1 records. Keep source paths and IDs independent of cache paths. |
 | ZANIM, ZANIM3D, ZRETARGET3D, ZCTRL, ZTIMELINE, ZBEHAVIOR, ZAUDIOEVENT | Version 1 authoring records. |
 | ZMAT, ZSHADERGRAPH, ZFONT, zatlas, zskel2d, ZBRUSH, ZSPLINE, ZSCATTER | Version 1 asset records. |
@@ -181,3 +181,13 @@ content. Its first line is ZPACKAGE 1 and the second is the verified archive
 SHA-256. It records the installed revision without tracking subsequent local
 edits. A folder without a matching receipt remains protected from replacement.
 The editor requests asset import and reindexing after successful installation.
+
+### Codec notices
+
+The editor, native Hub and exported games include licenses/Codecs.txt.
+Player packages include third_party/stb/Codecs.txt. CMake compares the
+shared terms in four stb files and extracts the minimp3 dedication.
+Use a fresh staging directory to avoid retaining old source files.
+The local test removed 211,485 compressed payload bytes from the Linux
+Hub archive's codec notices. This check does not cover compiler runtimes,
+system libraries or platform SDK redistribution.

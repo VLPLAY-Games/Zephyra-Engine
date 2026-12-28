@@ -69,6 +69,12 @@ add_custom_command(TARGET zephyra_editor POST_BUILD
 add_custom_command(TARGET zephyra_editor POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_if_different $<TARGET_FILE:zephyra_assets> $<TARGET_FILE_DIR:zephyra_editor>)
 
+include("${CMAKE_SOURCE_DIR}/cmake/CodecNotices.cmake")
+file(GLOB codec_inputs CONFIGURE_DEPENDS "${codec_dir}/*")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${codec_inputs})
+configure_file(src/codec_notices.h.in "${CMAKE_CURRENT_BINARY_DIR}/codec_notices.h" @ONLY)
+target_include_directories(zephyra_editor PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
+
 # Pin portable SDK components to the binaries built alongside this editor.
 set(native_hashes "${CMAKE_CURRENT_BINARY_DIR}/sdk/$<CONFIG>/native_hashes.h")
 add_custom_command(OUTPUT "${native_hashes}"
