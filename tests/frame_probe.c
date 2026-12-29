@@ -5,6 +5,8 @@
 #include "zephyra/zephyra.h"
 
 void __real_z_window_swap(ZWindow *);
+static double startup_begin;
+__attribute__((constructor)) static void probe_begin(void) { startup_begin = z_time_now(); }
 static int ascending(const void *a, const void *b) {
     double x = *(const double *)a, y = *(const double *)b;
     return (x > y) - (x < y);
@@ -16,6 +18,7 @@ void __wrap_z_window_swap(ZWindow *window) {
     static int count;
     __real_z_window_swap(window);
     double now = z_time_now();
+    if (count == 0) { printf("STARTUP_PROBE first present %.3f ms\n", (now-startup_begin)*1000); fflush(stdout); }
     if (count >= warmup) {
         ms[count - warmup] = 1000 * (now - previous);
         sum += ms[count - warmup];

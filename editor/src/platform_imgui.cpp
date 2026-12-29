@@ -71,6 +71,15 @@ void imgui_platform_event(const ZEvent &e) {
         break;
     case Z_EVENT_SCROLL: io.AddMouseWheelEvent(e.x, e.y); break;
     case Z_EVENT_FOCUS: io.AddFocusEvent(e.down); break;
+    case Z_EVENT_DPI: {
+        if (e.x >= .5f && e.x <= 8) {
+            ImGuiStyle &style = ImGui::GetStyle();
+            const float previous = style.FontScaleDpi > 0 ? style.FontScaleDpi : 1;
+            style.ScaleAllSizes(e.x/previous);
+            style.FontScaleDpi = e.x;
+        }
+        break;
+    }
     default: break;
     }
 }
@@ -84,10 +93,7 @@ void imgui_platform_new_frame(ZWindow *w, float dt) {
 }
 
 void imgui_platform_apply_cursor() {
-    static ImGuiMouseCursor last = -2;
     ImGuiMouseCursor c = ImGui::GetMouseCursor();
-    if (c == last) return;
-    last = c;
     ZCursor zc = Z_CURSOR_ARROW;
     switch (c) {
     case ImGuiMouseCursor_TextInput: zc = Z_CURSOR_IBEAM; break;

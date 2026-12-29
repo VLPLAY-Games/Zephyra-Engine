@@ -307,6 +307,7 @@ void panel_graph(bool embedded) {
     }
     ZGraph &g = ed.graph;
 
+    if (ImGui::CollapsingHeader("Graph / Inheritance", ImGuiTreeNodeFlags_DefaultOpen)) {
     if(ImGui::InputText("Parent graph",g.parent,sizeof g.parent))mark();
     if(g.parent[0] && ImGui::TreeNode("Inherited members (read only)")){
         ZGraph merged;z_graph_init(&merged,"");
@@ -319,6 +320,7 @@ void panel_graph(bool embedded) {
             ImGui::TextWrapped("Local events override matching parent events. Call Parent uses on_start, on_update, on_key_pressed_<key code>, or a function name.");
         }else ImGui::TextUnformatted("Invalid parent / cycle / capacity exceeded");
         z_graph_free(&merged);ImGui::TreePop();
+    }
     }
     // Toolbar
     ImGui::Text("%s", g.path);
@@ -361,7 +363,8 @@ void panel_graph(bool embedded) {
     } else ImGui::TextColored(ImVec4(.42f,.9f,.62f,1), "Validated and generated C11");
 
     // Variables sidebar
-    ImGui::BeginChild("##vars", ImVec2(190, 0), ImGuiChildFlags_Borders);
+    ImGui::BeginChild("##vars", ImVec2(220, 0), ImGuiChildFlags_Borders);
+    if (ImGui::CollapsingHeader("Variables", ImGuiTreeNodeFlags_DefaultOpen)) {
     ImGui::TextDisabled("VARIABLES (per entity)");
     for (int i = 0; i < g.var_count; i++) {
         ImGui::PushID(i);
@@ -377,7 +380,9 @@ void panel_graph(bool embedded) {
         z_graph_add_var(&g, nm, 0);
         mark();
     }
+    }
     ImGui::Spacing();
+    if (ImGui::CollapsingHeader("Graph controls"))
     ImGui::TextWrapped("Right-click: add node. Middle-drag: pan. Drag a pin to link; drop on empty space to create a connected node. Right-click a link to remove it. Del removes the selected node.");
     ImGui::EndChild();
     ImGui::SameLine();

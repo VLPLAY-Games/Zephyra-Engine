@@ -24,7 +24,18 @@ static void accept_entity_drop(ZEntity parent, ZEntity before) {
     }
 }
 
+static void create_folder(ZEntity parent) {
+    ZEntity folder = z_entity_create(&ed.scene, "New Folder", parent);
+    if (auto *d = z_entity_get(&ed.scene, folder)) {
+        d->mask |= Z_COMP_FOLDER;
+        ed_select(folder);
+        ed_begin_rename(folder);
+        ed_mark_edited();
+    }
+}
+
 static void context_menu(ZEntity e) {
+    if (ImGui::MenuItem("New Folder")) create_folder(e);
     if (ImGui::BeginMenu(ed_text("Create Child"))) { ed_draw_create_menu(e); ImGui::EndMenu(); }
     ImGui::Separator();
     if (z_prefab_root_of(&ed.scene, e)) {
@@ -55,6 +66,7 @@ static bool matches_filter(const ZEntityData *d) {
 }
 
 static Icon entity_icon(const ZEntityData *d) {
+    if (d->mask & Z_COMP_FOLDER) return Icon::Folder;
     if (d->mask & Z_COMP_CAMERA) return Icon::Camera;
     if (d->mask & Z_COMP_UI) return Icon::UIElement;
     if (d->mask & Z_COMP_LIGHT) return Icon::Light;
@@ -113,6 +125,9 @@ static void draw_node(ZEntity e, bool flat) {
         ed.cam_pos = {w.m[12], w.m[13]};
     }
     if (ImGui::BeginPopupContextItem("##ctx")) { if (!ed_is_selected(e)) ed_select(e); context_menu(e); ImGui::EndPopup(); }
+    // Context actions may grow the slot array or delete this subtree.
+    d = z_entity_get(&ed.scene, e);
+    if (!d) { if (open) ImGui::TreePop(); ImGui::PopID(); return; }
 
     if (ImGui::BeginDragDropSource()) {
         ImGui::SetDragDropPayload("ENTITY", &e, sizeof e);
@@ -127,7 +142,9 @@ static void draw_node(ZEntity e, bool flat) {
     if (open) {
         if (!flat)
             for (ZEntity c = d->first_child; c;) {
-                ZEntity next = z_entity_get(&ed.scene, c)->next_sibling;
+                const auto *child = z_entity_get(&ed.scene, c);
+                if (!child) break;
+                ZEntity next = child->next_sibling;
                 draw_node(c, false);
                 c = next;
             }
@@ -141,7 +158,7 @@ void panel_hierarchy() {
     if (!ImGui::Begin("Hierarchy", &ed.show_hierarchy)) { ImGui::End(); return; }
 
     if (ImGui::Button("+ Create")) ImGui::OpenPopup("##create");
-    if (ImGui::BeginPopup("##create")) { ed_draw_create_menu(Z_NULL_ENTITY); ImGui::EndPopup(); }
+    if (ImGui::BeginPopup("##create")) { if (ImGui::MenuItem("New Folder")) create_folder(Z_NULL_ENTITY); ed_draw_create_menu(Z_NULL_ENTITY); ImGui::EndPopup(); }
     ImGui::SameLine();
     ImGui::SetNextItemWidth(-FLT_MIN);
     ImGui::InputTextWithHint("##filter", "Search...", g_filter, sizeof g_filter);
@@ -166,7 +183,9 @@ void panel_hierarchy() {
         }
     } else {
         for (ZEntity e = ed.scene.root_first; e;) {
-            ZEntity next = z_entity_get(&ed.scene, e)->next_sibling;
+            const auto *root = z_entity_get(&ed.scene, e);
+            if (!root) break;
+            ZEntity next = root->next_sibling;
             draw_node(e, false);
             e = next;
         }
@@ -181,7 +200,7 @@ void panel_hierarchy() {
         accept_entity_drop(Z_NULL_ENTITY, Z_NULL_ENTITY);
         ImGui::EndDragDropTarget();
     }
-    if (ImGui::BeginPopupContextItem("##emptyctx")) { ed_draw_create_menu(Z_NULL_ENTITY); ImGui::EndPopup(); }
+    if (ImGui::BeginPopupContextItem("##emptyctx")) { if (ImGui::MenuItem("New Folder")) create_folder(Z_NULL_ENTITY); ed_draw_create_menu(Z_NULL_ENTITY); ImGui::EndPopup(); }
 
     ImGui::PopStyleVar(2);
     ImGui::EndChild();

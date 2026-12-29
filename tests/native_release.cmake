@@ -42,6 +42,16 @@ foreach(notice recast/License.txt harfbuzz/COPYING sheenbidi/LICENSE unibreak/LI
   file(COPY "${root}/third_party/${notice}" DESTINATION "${sdk}/third_party/${component}")
 endforeach()
 file(COPY "${root}/third_party/nlohmann/COPYING" DESTINATION "${dist}/licenses/nlohmann")
+if(WIN32)
+  set(target_os windows)
+else()
+  set(target_os linux)
+endif()
+run("${CMAKE_COMMAND}" "-DTARGET_OS=${target_os}" "-DPLAYER=${build}/zephyra_player${ext}"
+    "-DDEST=${build}/package" -P "${root}/cmake/PlayerPackage.cmake")
+file(COPY "${build}/package/sdk/${target_os}/player.manifest" DESTINATION "${sdk}")
+run("${CMAKE_COMMAND}" "-DBUILD_ROOT=${build}/renderer-profiles" "-DSDK=${sdk}"
+    "-DTARGET_OS=${target_os}" -DJOBS=2 -P "${root}/cmake/BuildRendererSDK.cmake")
 set(editor "${dist}/zephyra_editor${ext}")
 # Fail before launching any modified helper or copying a damaged runtime.
 foreach(component "${sdk}/zephyra_player${ext}" "${dist}/zephyra_assets${ext}")
@@ -80,6 +90,17 @@ run("${CMAKE_COMMAND}" -E env ZEPHYRA_AUTOTEST=store "ZEPHYRA_EDITOR_CONFIG=${bu
   "ZEPHYRA_SMOKE_SCREENSHOT=${build}/modular-store.png" "${build}/modules/ZephyraEditor${ext}" "${sample}")
 if(NOT EXISTS "${build}/modular-store.png")
   message(FATAL_ERROR "Modular editor failed to render the store")
+endif()
+set(workspace "${build}/Workspace Тест 日本")
+file(REMOVE_RECURSE "${workspace}")
+file(MAKE_DIRECTORY "${workspace}")
+run("${CMAKE_COMMAND}" -E chdir "${workspace}" "${build}/animation_authoring_example${ext}")
+file(REMOVE "${build}/workspace.png")
+run("${CMAKE_COMMAND}" -E env ZEPHYRA_AUTOTEST=workspace "ZEPHYRA_EDITOR_CONFIG=${build}/workspace-settings.txt"
+  "ZEPHYRA_WORKSPACE_SCREENSHOT=${build}/workspace.png" "ZEPHYRA_GRAPH_SCREENSHOT=${build}/workspace-graph.png"
+  "${build}/modules/ZephyraEditor${ext}" "${workspace}")
+if(NOT EXISTS "${build}/workspace.png" OR NOT EXISTS "${build}/workspace-graph.png")
+  message(FATAL_ERROR "Native auxiliary Actor workspace failed to render")
 endif()
 file(REMOVE "${build}/console-smoke.txt" "${build}/console.png")
 run("${CMAKE_COMMAND}" -E env ZEPHYRA_AUTOTEST=console "ZEPHYRA_EDITOR_CONFIG=${build}/console-settings.txt"
@@ -128,6 +149,7 @@ else()
 endif()
 run("${CMAKE_COMMAND}" "-DTARGET_OS=${target_os}" "-DPLAYER=${build}/zephyra_player${ext}"
     "-DDEST=${build}/package" -P "${root}/cmake/PlayerPackage.cmake")
+file(COPY "${sdk}/profiles" DESTINATION "${build}/package/sdk/${target_os}")
 
 include("${root}/cmake/DistributionAudit.cmake")
 foreach(folder "${dist}" "${build}/package" "${sample}/Build")

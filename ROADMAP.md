@@ -45,9 +45,9 @@ This document distinguishes completed work from future requirements. S/M/L indic
 - [ ] 5.1. Audit candidate systems and register unfinished work
 - [ ] 5.2. Format and migration requirements
 - [ ] 5.3. Complete unfinished stage 2–4 systems
-- [ ] 5.4. Shared desktop modules and selective 2D/3D linking
+- [x] 5.4. Shared desktop modules and selective 2D/3D linking (implementation; hardware gates below)
 - [ ] 5.5. Warning-free engine builds
-- [ ] 5.6. Native auxiliary editor windows and tabbed documents
+- [x] 5.6. Native auxiliary editor windows and tabbed documents (implementation; hardware gates below)
 - [ ] 5.7. Scene-owned scripts
 - [ ] 5.8. Asset property editors and discoverable Content Browser menus
 - [ ] 5.9. Console, logs and Scene diagnostic view modes
@@ -218,7 +218,7 @@ The final local Linux run passed 62/62 tests and the Windows editor linked under
 - [x] **4.5** Pages storefront with category, platform and type filters, search, package details, preview and direct download. Editor catalog snapshot, online refresh, project installation and offline Starter verification.
 - [x] **4.6–4.7** Standalone C++ Hub under Apache-2.0. Local catalog, engine and plugin selection, checksums, dependency checks, patch replacement, parallel minor lines, rollback, project launching and versioned Hub self-update. Tested local installation with engine, Windows and Switch components and exports from the installed Linux editor.
 - [x] **4.8** Hosted Switch compilation and NRO inspection, native Release and cross-export checks, Linux Debug and ASan/UBSan with headless GL. Fixed flat HDR decoding and isolated the keyboard round-trip test from physical gamepads.
-- [ ] **Remaining gates** Complete 4.1 schema and redistribution review. Check native Windows hardware and taskbar behavior, physical Switch behavior, Windows-host AOT on native hardware, full USD variants, catalog networking and update recovery on both hosts. Validate production plugin integration, full online Hub update recovery and the remaining 4.8–4.9 release checks. Keep the binary catalogs local until publication is approved.
+- [ ] **Remaining gates** Complete 4.1 schema and redistribution review. Check native Windows hardware and taskbar behavior, physical Switch behavior, Windows-host AOT on native hardware, full USD variants, catalog networking and update recovery on both hosts. Validate production plugin integration, full online Hub update recovery and the remaining 4.8–4.9 release checks. Publish development archives only as clearly marked TEST ONLY prereleases; stable catalogs remain gated by the release checklist.
 
 ### 4.1. Candidate 1.0 contracts and distribution audit
 
@@ -371,14 +371,22 @@ Each remainder needs implementation, documentation and reproducible evidence; un
 
 - [x] Fix the Windows modular editor startup crash at the first OpenGL query. Verify MinGW imports and open the packaged demo in Wine. Native Windows hardware validation remains open.
 
-The [experimental module build](docs/DESKTOP_MODULES.md) produces both launchers, five runtime libraries and editor/player modules on Linux and MinGW. LocalCatalog can package individual updates. Native source builds now select 2D, 3D or Mixed renderer archives. Linux link maps confirm renderer exclusion. Portable SDK profiles, broader ABI and recovery checks remain open.
+The [experimental module build](docs/DESKTOP_MODULES.md) produces both launchers, five runtime libraries and editor/player modules on Linux and MinGW. LocalCatalog can package individual updates. Native and portable SDK builds select 2D, 3D or Mixed renderer profiles. Versioned C contracts, separate runtime packages and ABI/layout/configuration recovery fixtures are implemented. Automated validation and physical-hardware gates are recorded separately below.
 
-- [ ] Turn the desktop editor and player into thin launchers (`ZephyraEditor.exe` and `ZephyraPlayer.exe` on Windows). Ship `zephyra_core`, `zephyra_render`, `zephyra_physics`, `zephyra_audio`, `zephyra_ui` and editor-only `zephyra_editor` as Windows DLLs and Linux shared objects. Publish versioned C interfaces in `include/zephyra/*.h`.
-- [ ] Package runtime dependencies separately from editor modules. Verify an ABI-compatible module update through Hub without rebuilding or redistributing the launcher or unaffected modules. Check version mismatches, missing modules and rollback. Apply selective static linking below inside renderer builds and on static targets.
+- [x] Turn the desktop editor and player into thin launchers (`ZephyraEditor.exe` and `ZephyraPlayer.exe` on Windows). Ship `zephyra_core`, `zephyra_render`, `zephyra_physics`, `zephyra_audio`, `zephyra_ui` and editor-only `zephyra_editor` as Windows DLLs and Linux shared objects. Publish versioned C interfaces in `include/zephyra/*.h`.
+- [x] Package runtime dependencies separately from editor modules. Verify an ABI-compatible module update through Hub without rebuilding or redistributing the launcher or unaffected modules. Check version mismatches, missing modules and rollback. Apply selective static linking below inside renderer builds and on static targets.
 
 Split shared core and independent `libzephyra_2d.a` / `libzephyra_3d.a` (corresponding Windows `.lib`). Analyze scenes/Actors/graphs/asset dependencies/declared dynamic loads and automatically link only required subsystems. Mixed projects link both. Undetectable dynamic requirements use explicit Auto / 2D / 3D / Mixed overrides and diagnostics, never silent omission. Share input/UI/audio/assets/scripts/serialization without duplication; generated-script registration must not pull everything through one symbol table. Coordinate OpenXR and cross-build plugins.
 
 Retain 1.0.0 project/scene/Actor/graph compatibility across build profiles: linking policy is a build choice, not incompatible content. Test 2D-only/3D-only/Mixed, runtime/dynamic loads, Linux/Windows/Switch, Debug/Release and loose/packed assets. Compare executable/archive sizes/startup/RAM to baseline; linker maps must prove unwanted subsystem exclusion. Follow 5.2.
+
+Implementation checkpoint: desktop modules are enabled by default on supported
+Linux/MinGW editor builds. Thin launchers now diagnose missing/corrupt modules
+before application startup. Recovery tests include a deliberately wrong ABI.
+Portable SDK profiles, their static archives/public headers, profile-preserving
+installation and AOT runtime selection are implemented; the build report records
+the selected renderer. Local Linux Hub module installation and CPU tests pass.
+Linux, Windows and Switch 2D/3D/Mixed Debug/Release linker matrices pass (18 combinations). Linux and Wine module-update tests verify an independently linked replacement, untouched launcher/dependencies and rollback. Renderer partitioning excludes the unused renderer; common scene data, physics and animation remain shared. Comparative startup/RAM results are recorded in the module guide. Physical Windows/Switch checks remain release gates.
 
 ### 5.5. Warning-free engine builds — M
 
@@ -390,13 +398,24 @@ Done when supported clean Debug/Release build logs contain **zero warnings** at 
 
 ### 5.6. Native auxiliary editor windows and tabbed documents — L
 
-- [ ] Reorganize editor panels, Inspector, Actor and visual-script editors into UE5-style collapsible Details categories with accent headers and grouped properties.
-- [ ] Give each `.zactor` its own **Viewport** and **Event Graph** tabs. Store and edit the graph inside the Actor without requiring a separate `.zgraph`. Preserve existing external graph references and verify save, reopen, inheritance, compilation, Play and export.
-- [ ] Add persistent nested folders to Scene Hierarchy. Drag objects and folders between folders and the root, prevent cycles, preserve transforms and support Undo/Redo.
+- [x] Reorganize editor panels, Inspector, Actor and visual-script editors into UE5-style collapsible Details categories with accent headers and grouped properties.
+- [x] Give each `.zactor` its own **Viewport** and **Event Graph** tabs. Store and edit the graph inside the Actor without requiring a separate `.zgraph`. Preserve existing external graph references and verify save, reopen, inheritance, compilation, Play and export.
+- [x] Add persistent nested folders to Scene Hierarchy. Drag objects and folders between folders and the root, prevent cycles, preserve transforms and support Undo/Redo.
 
 Project Settings, Editor Settings, Actor editing and comparable tools open in an additional native window associated with the main editor, supporting minimize/maximize/restore/resizing and normal OS focus/taskbar behavior. Reuse the auxiliary workspace when it is already open: add or activate tabs across its top instead of creating duplicate native windows/documents. Reopening a settings page focuses its existing tab; Actor documents occupy separate tabs in that workspace.
 
 Retain document state, Undo/Redo, preview render contexts, keyboard focus, dirty-close prompts and safe main-window shutdown. Persist placement/DPI/tab state where appropriate and verify multi-monitor Linux/Windows behavior, minimizing/restoring/maximizing and switching Play/Actor/settings contexts. Native child-window ownership/lifecycle must be explicit; in-editor docking alone does not satisfy this requirement.
+
+Implementation checkpoint: [native document workspace](docs/EDITOR_WORKSPACE.md)
+now hosts settings and one top-level tab per Actor. Actor-owned graphs save in
+`.zactor`, retaining external graph compatibility. Hierarchy folders serialize,
+reparent without changing world transforms, reject cycles and use scene history.
+Actor sections/graph categories, document persistence, dirty-close review,
+independent input contexts, native window state/placement and DPI events are
+implemented. Linux and Wine GUI checkpoints pass after correcting ImGui context
+selection and incremental helper staging. Physical multi-monitor/DPI and native
+Windows filesystem confirmation remain open; no HTTP 403 blocker remains.
+The final combined results are recorded in the workspace documentation.
 
 ### 5.7. Scene-owned scripts — M
 
@@ -502,6 +521,12 @@ Project XR enable/capabilities/rig; XR Play mirror/safe Stop/input restore; pose
 One project supports desktop/VR locomotion/interactions/hands/world-space localized UI/3D audio/persistent settings. Document tested headsets/runtimes/drivers/reproduction/install/build/fallback; do not redistribute closed vendor components without rights.
 
 ### 5.18. Compatibility baseline, hardware validation and release 1.0.0
+
+Carry-forward physical checks from 5.4/5.6 (implementation and automated checks complete):
+
+- [ ] Native Windows module/launcher behavior and NTFS cache relocation.
+- [ ] Windows/Linux multi-monitor DPI transitions, removed-monitor placement and taskbar ownership.
+- [ ] Physical Switch execution, startup, memory and performance for renderer profiles.
 
 Freeze immutable fixtures for projects, scenes, prefabs, scripts, rigs, UI, localization, input, assets and packaging. Exercise open, save, reopen, export and run on supported targets. Reject unsupported major versions without modifying originals. Require future 1.x releases to migrate these projects losslessly. Test both loose and packed deployments.
 

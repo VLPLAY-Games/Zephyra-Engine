@@ -1,4 +1,5 @@
 #include "save_review.h"
+void actor_editor_restore_documents();
 #include "player_plugins.h"
 // Zephyra Editor entry point.
 #include "editor.h"
@@ -67,6 +68,7 @@ extern "C" int zephyra_editor_run(int argc, char **argv) {
 int main(int argc, char **argv) {
 #endif
     ed.exe_dir = executable_dir();
+    if (argc == 2 && !strcmp(argv[1], "--smoke-sleep")) { z_sleep_ms(5000); return 0; }
 
     if (argc == 4 && !strcmp(argv[1], "--install-player")) {
         auto error = install_player_package(fs::u8path(argv[3]), fs::u8path(ed.exe_dir)/"sdk", argv[2]);
@@ -91,7 +93,7 @@ int main(int argc, char **argv) {
         fs::current_path(argv[2], bec);
         if (bec) { fprintf(stderr, "Cannot open project '%s'\n", argv[2]); return 1; }
         editor_preferences_load();std::string scene;
-        for(int i=3;i<argc;i++){std::string a=argv[i];if(a=="--aot")build_options.aot=true;else if(a=="--dependencies")build_options.dependency_only=true;else if(a=="--debug")build_options.profile="Debug";else if(a=="--release")build_options.profile="Release";else if(a=="--jobs"&&i+1<argc){try{build_options.jobs=std::stoi(argv[++i]);}catch(...){return 2;}if(build_options.jobs<1||build_options.jobs>256)return 2;}else if(a=="--target"&&i+1<argc)build_options.target=argv[++i];else if(a.size()&&a[0]!='-')scene=a;else return 2;}
+        for(int i=3;i<argc;i++){std::string a=argv[i];if(a=="--aot")build_options.aot=true;else if(a=="--renderer"&&i+1<argc){std::string p=argv[++i];if(p=="Auto")build_options.renderer_mode=0;else if(p=="2D")build_options.renderer_mode=1;else if(p=="3D")build_options.renderer_mode=2;else if(p=="Mixed")build_options.renderer_mode=3;else return 2;}else if(a=="--dependencies")build_options.dependency_only=true;else if(a=="--debug")build_options.profile="Debug";else if(a=="--release")build_options.profile="Release";else if(a=="--jobs"&&i+1<argc){try{build_options.jobs=std::stoi(argv[++i]);}catch(...){return 2;}if(build_options.jobs<1||build_options.jobs>256)return 2;}else if(a=="--target"&&i+1<argc)build_options.target=argv[++i];else if(a.size()&&a[0]!='-')scene=a;else return 2;}
         return build_project(scene, [](const char *line, void *) { printf("%s\n", line); fflush(stdout); }, nullptr) ? 0 : 1;
     }
 
@@ -134,6 +136,7 @@ int main(int argc, char **argv) {
     ed_init();
     if(getenv("ZEPHYRA_AUTOTEST")&&!strcmp(getenv("ZEPHYRA_AUTOTEST"),"assetimport"))show_asset_import=true;
     z_assets_load("Assets/.zassets");
+    actor_editor_restore_documents();
     if(const char *preview=getenv("ZEPHYRA_PREVIEW_ASSET"))content_preview_open(preview);
     if(const char *dir=getenv("ZEPHYRA_CONTENT_DIR"))ed.content_dir=dir;
 
@@ -461,19 +464,20 @@ int main(int argc, char **argv) {
             panel_material();
             panel_animation();
             panel_authoring();
-            actor_editor_panel();
+
             panel_controller();
             panel_profiler();
             panel_timeline();
-            panel_settings();
+
             editor_preferences_tick();
-            panel_editor_settings();
+
             panel_build();
             if (ed.show_demo)
                 ImGui::ShowDemoWindow(&ed.show_demo);
 
             ed_draw_status_bar(status_h);
             ImGui::EndDisabled();
+            auxiliary_workspace_frame(dt);
             draw_save_review();
             if (!content_locked) {
                 ed_commit_if_idle();
@@ -534,6 +538,7 @@ int main(int argc, char **argv) {
     content_browser_shutdown();
     content_preview_shutdown();
     build_shutdown();
+    auxiliary_workspace_shutdown();
     actor_editor_shutdown();
     panel_authoring_shutdown();
     panel_material_shutdown();

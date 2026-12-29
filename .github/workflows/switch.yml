@@ -21,3 +21,4 @@ jobs:
           c++ -std=c++17 -DDEMO_FIXTURE="\"$PWD/tests/fixtures/v1\"" tests/check_nro.cpp -o build/check_nro
           build/check_nro build/nx/zephyra_nx.nro
           cmake -DHOST_OS=linux -DDEVKITPRO="$DEVKITPRO" -DPLAYER="$PWD/build/nx/zephyra_nx.elf" -DDEST="$PWD/build/test-plugin" -P cmake/SwitchPlayer.cmake
+          cmake -DBUILD_ROOT="$PWD/build/nx-profiles" -DSDK="$PWD/build/test-plugin/sdk/switch" -DTARGET_OS=switch -DTOOLCHAIN="$DEVKITPRO/cmake/Switch.cmake" -DJOBS=2 -P cmake/BuildRendererSDK.cmake

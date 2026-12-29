@@ -39,6 +39,7 @@ typedef enum ZComponentBit {
     Z_COMP_NAVMESH = 1u << 17,
     Z_COMP_LIGHT_PROBE = 1u << 18,
     Z_COMP_AI = 1u << 19,
+    Z_COMP_FOLDER = 1u << 20, /* editor hierarchy folder; identity transform */
     Z_COMP_LEVEL_SOURCE = 1u << 23 /* editor authoring source; runtime uses baked data */
 } ZComponentBit;
 

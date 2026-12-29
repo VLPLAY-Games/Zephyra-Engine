@@ -430,7 +430,7 @@ void panel_scene_view() {
     }
 
     // Gizmo interaction.
-    bool has_sel = z_entity_valid(&ed.scene, ed.selected);
+    bool has_sel = z_entity_valid(&ed.scene, ed.selected) && !(z_entity_get(&ed.scene, ed.selected)->mask & Z_COMP_FOLDER);
     GizmoFrame gf{};
     Handle hover = Handle::None;
     ZEntityData *sel_data = has_sel ? z_entity_get(&ed.scene, ed.selected) : nullptr;

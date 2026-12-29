@@ -1,3 +1,4 @@
+bool auxiliary_workspace_can_edit();
 #include "editor.h"
 #include "asset_import.h"
 #include "content_browser.h"
@@ -11,6 +12,7 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#include <winioctl.h>
 #else
 #include <sys/file.h>
 #include <fcntl.h>
@@ -78,6 +80,55 @@ std::string message;
 bool idle() { return !ed.build_running && !asset_import_busy() && !content_browser_working(); }
 // Preserve Library paths used by editor, cooker, reference journals and artifact keys.
 // A directory link is switched only while every job is idle; old cache is retained.
+bool cache_within(const fs::path &child, const fs::path &parent) {
+    auto c = child.begin();
+    for (auto p = parent.begin(); p != parent.end(); ++p, ++c) {
+        if (c == child.end()) return false;
+#ifdef _WIN32
+        const auto a = c->wstring(), b = p->wstring();
+        if (CompareStringOrdinal(a.c_str(), (int)a.size(), b.c_str(), (int)b.size(), TRUE) != CSTR_EQUAL) return false;
+#else
+        if (*c != *p) return false;
+#endif
+    }
+    return true;
+}
+bool directory_link(const fs::path &target, const fs::path &link, std::error_code &ec) {
+    fs::create_directory_symlink(target, link, ec);
+#ifndef _WIN32
+    return !ec;
+#else
+    if (!ec) return true;
+    ec.clear();
+    if (!fs::create_directory(link, ec)) return false;
+    HANDLE handle = CreateFileW(link.c_str(), GENERIC_WRITE, 0, nullptr, OPEN_EXISTING,
+        FILE_FLAG_OPEN_REPARSE_POINT | FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+    if (handle == INVALID_HANDLE_VALUE) {
+        ec = std::error_code(GetLastError(), std::system_category());
+        std::error_code ignored; fs::remove(link, ignored); return false;
+    }
+    const auto print = fs::absolute(target).make_preferred().wstring();
+    const auto substitute = print.rfind(L"\\\\", 0) == 0 ? L"\\??\\UNC\\" + print.substr(2) : L"\\??\\" + print;
+    const size_t names = (substitute.size() + print.size() + 2) * sizeof(wchar_t);
+    if (names + 16 > MAXIMUM_REPARSE_DATA_BUFFER_SIZE) {
+        CloseHandle(handle); ec = std::make_error_code(std::errc::filename_too_long);
+        std::error_code ignored; fs::remove(link, ignored); return false;
+    }
+    std::vector<unsigned char> bytes(16 + names, 0);
+    DWORD tag = IO_REPARSE_TAG_MOUNT_POINT;
+    WORD length = static_cast<WORD>(8 + names);
+    WORD fields[4] = {0, static_cast<WORD>(substitute.size()*2), static_cast<WORD>((substitute.size()+1)*2), static_cast<WORD>(print.size()*2)};
+    memcpy(bytes.data(), &tag, 4); memcpy(bytes.data()+4, &length, 2);
+    memcpy(bytes.data()+8, fields, 8);
+    memcpy(bytes.data()+16, substitute.c_str(), (substitute.size()+1)*2);
+    memcpy(bytes.data()+16+(substitute.size()+1)*2, print.c_str(), (print.size()+1)*2);
+    DWORD returned;
+    bool ok = DeviceIoControl(handle, FSCTL_SET_REPARSE_POINT, bytes.data(), (DWORD)bytes.size(), nullptr, 0, &returned, nullptr) != 0;
+    DWORD error = ok ? ERROR_SUCCESS : GetLastError(); CloseHandle(handle);
+    if (!ok) { ec = std::error_code(error, std::system_category()); std::error_code ignored; fs::remove(link, ignored); }
+    return ok;
+#endif
+}
 bool relocate(const fs::path &destination) {
     CacheLock lock;
     if (!lock.valid()) {
@@ -89,10 +140,10 @@ bool relocate(const fs::path &destination) {
     if (ec)
         return false;
     auto dest = fs::weakly_canonical(destination, ec);
-    if (ec || dest == source)
-        return !ec;
-    auto a = source.generic_string() + "/", b = dest.generic_string() + "/";
-    if (a.find(b) == 0 || b.find(a) == 0) {
+    if (ec) return false;
+    const bool inside = cache_within(dest, source), outside = cache_within(source, dest);
+    if (inside && outside) return true;
+    if (inside || outside) {
         message = "Cache roots cannot contain one another";
         return false;
     }
@@ -110,7 +161,10 @@ bool relocate(const fs::path &destination) {
         message = "Insufficient free space";
         return false;
     }
-    fs::copy(source, dest, fs::copy_options::recursive, ec);
+    for (fs::directory_iterator it(source, ec), end; !ec && it != end; it.increment(ec)) {
+        fs::copy(it->path(), dest / it->path().filename(), fs::copy_options::recursive, ec);
+        if (ec) break;
+    }
     if (ec) {
         message = ec.message();
         return false;
@@ -120,7 +174,7 @@ bool relocate(const fs::path &destination) {
         message = "Library.next already exists";
         return false;
     }
-    fs::create_directory_symlink(dest, link, ec);
+    directory_link(dest, link, ec);
     if (ec) {
         message = "Directory links unavailable: " + ec.message();
         return false;
@@ -218,6 +272,8 @@ void panel_editor_settings() {
         ImGui::End();
         return;
     }
+    if (auxiliary_workspace_can_edit() && ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && ImGui::GetIO().KeyCtrl && !ImGui::GetIO().WantTextInput &&
+        ImGui::IsKeyPressed((ImGuiKey)(ImGuiKey_A+editor_preferences.shortcuts[0]), false)) editor_preferences_save();
     ImGui::TextWrapped("Personal settings: %s. Project defaults are in Project Settings.", config().string().c_str());
     static char search[128];
     ImGui::InputTextWithHint("Search", "Search preferences", search, sizeof search);
@@ -335,28 +391,37 @@ void editor_preferences_smoke() {
     editor_preferences.jobs = 2;
     editor_preferences.language = 2;
     editor_preferences.preview_grid = false;
-    if (!editor_preferences_save()) abort();
+    if (!editor_preferences_save()) { Z_ERROR("Editor settings smoke failed at line %d: %s", __LINE__, message.c_str()); fflush(stdout); abort(); }
     editor_preferences = {};
     editor_preferences_load();
-    if (strcmp(ed_text("Save"), "保存") || strcmp(ed_text("NoTranslation"), "NoTranslation")) abort();
+    if (strcmp(ed_text("Save"), "保存") || strcmp(ed_text("NoTranslation"), "NoTranslation")) { Z_ERROR("Editor settings smoke failed at line %d: %s", __LINE__, message.c_str()); fflush(stdout); abort(); }
     editor_preferences.language = 1;
-    if (strcmp(ed_text("Save"), "Сохранить")) abort();
-    if (editor_preferences.jobs != 2 || editor_preferences.preview_grid) abort();
+    if (strcmp(ed_text("Save"), "Сохранить")) { Z_ERROR("Editor settings smoke failed at line %d: %s", __LINE__, message.c_str()); fflush(stdout); abort(); }
+    if (editor_preferences.jobs != 2 || editor_preferences.preview_grid) { Z_ERROR("Editor settings smoke failed at line %d: %s", __LINE__, message.c_str()); fflush(stdout); abort(); }
     editor_preferences = original;
-    if (!editor_preferences_save()) abort();
+    if (!editor_preferences_save()) { Z_ERROR("Editor settings smoke failed at line %d: %s", __LINE__, message.c_str()); fflush(stdout); abort(); }
     const auto destination = fs::absolute("Library.smoke-moved");
     {
         CacheLock held;
-        if (!held.valid() || relocate(destination)) abort();
+        if (!held.valid() || relocate(destination)) { Z_ERROR("Editor settings smoke failed at line %d: %s", __LINE__, message.c_str()); fflush(stdout); abort(); }
     }
     const auto initial = bytes("Library");
-    if (!relocate(destination) || !fs::is_symlink("Library") || bytes("Library") != initial) abort();
+    if (!relocate(destination)) {
+        if (message.rfind("Directory links unavailable:", 0) == 0 && bytes("Library") == initial && !fs::exists("Library.before-move")) {
+            std::error_code cleanup; fs::remove_all(destination, cleanup);
+            if (cleanup) abort();
+            Z_WARN("Cache relocation capability unavailable on this filesystem: %s. Verified that the original cache is intact; native filesystem validation remains required.", message.c_str());
+            return;
+        }
+        Z_ERROR("Editor settings smoke failed: %s", message.c_str()); fflush(stdout); abort();
+    }
+    if (!fs::equivalent("Library", destination) || bytes("Library") != initial) { Z_ERROR("Editor settings smoke failed at line %d: %s", __LINE__, message.c_str()); fflush(stdout); abort(); }
     std::error_code error;
     fs::remove("Library", error);
-    if (error) abort();
+    if (error) { Z_ERROR("Editor settings smoke failed at line %d: %s", __LINE__, message.c_str()); fflush(stdout); abort(); }
     fs::rename("Library.before-move", "Library", error);
-    if (error) abort();
+    if (error) { Z_ERROR("Editor settings smoke failed at line %d: %s", __LINE__, message.c_str()); fflush(stdout); abort(); }
     fs::remove_all(destination, error);
-    if (error) abort();
+    if (error) { Z_ERROR("Editor settings smoke failed at line %d: %s", __LINE__, message.c_str()); fflush(stdout); abort(); }
     Z_INFO("Editor settings smoke passed: persistence, writer lock, cache move and rollback");
 }

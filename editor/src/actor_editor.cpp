@@ -1,10 +1,14 @@
+bool auxiliary_workspace_can_edit();
 #include "save_review.h"
 // A class document owns its scene and graph; opening never edits the level.
 #include "editor.h"
+#include "imgui_internal.h"
 #include "value_widget.h"
 #include <filesystem>
 #include <memory>
 #include <algorithm>
+#include <fstream>
+#include <iomanip>
 namespace {
 struct GraphSnapshot {
     ZGraph header{};
@@ -44,14 +48,14 @@ struct Document {
     ZScene scene{};
     ZEntity root = 0, selected = 0;
     ZGraph graph{};
-    bool graph_open = false, dirty = false;
+    bool graph_open = false, dirty = false, close_requested = false, select_graph = false;
     ZRenderTarget preview{};
     std::vector<ZScene> undo, redo;
     ZScene before{};
     std::vector<GraphSnapshot> graph_undo, graph_redo;
     GraphSnapshot pending_graph;
     bool graph_pending = false;
-    int graph_selected = -1;
+    int graph_selected = -1, workspace_tab = 0;
     Document() {
         z_scene_init(&scene, "Actor");
         z_graph_init(&graph, "Actor");
@@ -83,6 +87,9 @@ struct Document {
 std::vector<std::unique_ptr<Document>> docs;
 int active = 0;int select_document=-1;
 bool focused = false;
+ImVec2 mesh_drop_center;
+bool mesh_drop_visible;
+std::string smoke_drop_asset;
 void tree(Document &d, ZEntity e) {
     auto *n = z_entity_get(&d.scene, e);
     if (!n)
@@ -116,22 +123,20 @@ void graph(Document &d) {
             ImGui::Text("Inherited graph: %s", r->script.graph);
         if (ImGui::Button(inherited ? "Create child graph (inherit parent)" : "Create Actor visual script")) {
             d.checkpoint();
-            std::string path = std::filesystem::path(d.path).replace_extension(".zgraph").generic_string();
-            if (std::filesystem::exists(path)) {
-                Z_ERROR("Graph already exists: %s. Assign it explicitly instead of overwriting.", path.c_str());
-                return;
-            }
+            std::string path = d.path;
             ZGraph g{};
             z_graph_init(&g, r->name);
             if (inherited)
                 snprintf(g.parent, 256, "%s", r->script.graph);
             else
                 z_graph_add_node(&g, ZN_ON_START, 40, 40);
-            if (z_graph_save(&g, path.c_str())) {
-                r->mask |= Z_COMP_SCRIPT;
-                snprintf(r->script.graph, 256, "%s", path.c_str());
-            }
-            z_graph_free(&g);
+            r->mask |= Z_COMP_SCRIPT;
+            snprintf(r->script.graph, 256, "%s", path.c_str());
+            snprintf(g.path, sizeof g.path, "%s", path.c_str());
+            z_graph_free(&d.graph);
+            d.graph = g;
+            d.graph_open = true;
+            d.dirty = true;
         }
         return;
     }
@@ -186,8 +191,9 @@ void graph(Document &d) {
     ed.show_graph = show;
 }
 bool save_actor(Document &d) {
-    if ((d.graph_open && !z_graph_save(&d.graph, d.graph.path)) ||
-        !z_actor_class_save(&d.scene, d.root, d.path.c_str(), d.parent.c_str())) {
+    const bool embedded = d.graph_open && d.path == d.graph.path;
+    if ((d.graph_open && !embedded && !z_graph_save(&d.graph, d.graph.path)) ||
+        !z_actor_class_save_graph(&d.scene, d.root, d.path.c_str(), d.parent.c_str(), embedded ? &d.graph : nullptr)) {
         Z_ERROR("Cannot save Actor %s", d.path.c_str());
         return false;
     }
@@ -206,10 +212,11 @@ void append_actor_saves(std::vector<PendingSave> &rows) {
             for (auto &current : docs)
                 if (current->path == name) return save_actor(*current);
             return false;
-        }, doc->graph_open ? doc->graph.path : ""});
+        }, doc->graph_open && doc->path != doc->graph.path ? doc->graph.path : ""});
     }
 }
 void actor_editor_open(const std::string &p) {
+    auxiliary_actor_opened();
     if (ed.play != PlayState::Edit)
         return;
     for (size_t i = 0; i < docs.size(); i++)
@@ -234,33 +241,24 @@ void actor_editor_open(const std::string &p) {
     docs.push_back(std::move(d));
     active = (int)docs.size() - 1;select_document=active;
 }
-void actor_editor_panel() {
-    focused = false;
-    if (docs.empty())
-        return;
+static void draw_actor_document(int index) {
+    auto &d = *docs[index];
+    const std::string title = std::filesystem::path(d.path).filename().string() + (d.dirty ? " *" : "") + "###Actor:" + d.path;
     ImGui::SetNextWindowSize(ImVec2(1050, 750), ImGuiCond_FirstUseEver);
-    if (!ImGui::Begin("Actor Editor")) {
-        ImGui::End();
-        return;
-    }
-    focused = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
-    if (ImGui::BeginTabBar("Documents")) {
-        for (int i = 0; i < (int)docs.size(); i++) {
-            auto &d = *docs[i];
-            std::string label = d.path + (d.dirty ? " *" : "")+"###"+d.path;
-            if (ImGui::BeginTabItem(label.c_str(),nullptr,i==select_document?ImGuiTabItemFlags_SetSelected:0)) {
-                active = i;
-                ImGui::EndTabItem();
-            }
-        }
-        ImGui::EndTabBar();select_document=-1;
-    }
-    auto &d = *docs[active];
+    if (index == select_document || d.close_requested) ImGui::SetNextWindowFocus();
+    bool open = true;
+    const bool draw = ImGui::Begin(title.c_str(), &open);
+    if (!open && !d.dirty) { ImGui::End(); docs.erase(docs.begin()+index); active = 0; return; }
+    if (!open) d.close_requested = true;
+    if (!draw) { ImGui::End(); return; }
+    active = index;
+    const bool document_focused = !ImGui::GetIO().AppFocusLost && ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
+    focused |= document_focused;
     if (ImGui::IsMouseClicked(0) || ImGui::IsKeyPressed(ImGuiKey_Tab))
         z_scene_copy(&d.before, &d.scene);
     ImGui::BeginDisabled(ed.play != PlayState::Edit);
     if (ImGui::Button(ed_text("Save Class + Graph")) ||
-        (focused && ImGui::GetIO().KeyCtrl && !ImGui::GetIO().KeyAlt && !ImGui::GetIO().WantTextInput &&
+        (document_focused && auxiliary_workspace_can_edit() && ImGui::GetIO().KeyCtrl && !ImGui::GetIO().KeyAlt && !ImGui::GetIO().WantTextInput &&
          ImGui::IsKeyPressed((ImGuiKey)(ImGuiKey_A + editor_preferences.shortcuts[0]), false))) {
         save_actor(d);
     }
@@ -287,7 +285,8 @@ void actor_editor_panel() {
         d.dirty = true;
     }
     ImGui::SameLine();
-    if (ImGui::Button(ed_text("Close"))) {
+    if (ImGui::Button(ed_text("Close")) || d.close_requested) {
+        d.close_requested = false;
         if (d.dirty)
             ImGui::OpenPopup("Unsaved Actor");
         else {
@@ -301,6 +300,8 @@ void actor_editor_panel() {
     bool discard = false;
     if (ImGui::BeginPopupModal("Unsaved Actor", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
         ImGui::TextUnformatted("Save before closing, or discard this document?");
+        if (ImGui::Button("Save and Close") && save_actor(d)) { discard = true; ImGui::CloseCurrentPopup(); }
+        ImGui::SameLine();
         if (ImGui::Button(ed_text("Keep editing")))
             ImGui::CloseCurrentPopup();
         ImGui::SameLine();
@@ -331,7 +332,8 @@ void actor_editor_panel() {
     }
     ImGui::TextDisabled("Class document. Level is unchanged. Parent: %s", d.parent.empty() ? "none" : d.parent.c_str());
     if (ImGui::BeginTabBar("Workspace")) {
-        if (ImGui::BeginTabItem(ed_text("Components / Preview"))) {
+        if (ImGui::BeginTabItem(ed_text("Viewport"))) {
+            d.workspace_tab = 0;
             ImGui::BeginChild("Components", ImVec2(290, 0), ImGuiChildFlags_Borders);
             tree(d, d.root);
             static int kind = 0;
@@ -360,6 +362,7 @@ void actor_editor_panel() {
                 };
                 ImGui::InputText("Name", c->name, 64);
                 before();
+                if (ImGui::CollapsingHeader("Transform", ImGuiTreeNodeFlags_DefaultOpen)) {
                 float p[3] = {c->transform.position.x, c->transform.position.y, c->transform.z};
                 if (ImGui::DragFloat3("Position", p, .05f)) {
                     c->transform.position = {p[0], p[1]};
@@ -382,18 +385,22 @@ void actor_editor_panel() {
                     d.dirty = true;
                 }
                 before();
-                if (c->mask & Z_COMP_MESH) {
+                }
+                if ((c->mask & Z_COMP_MESH) && ImGui::CollapsingHeader("Static / Skeletal Mesh", ImGuiTreeNodeFlags_DefaultOpen)) {
                     ImGui::InputText("Mesh", c->mesh.mesh, 256);
+                    mesh_drop_center = ImVec2((ImGui::GetItemRectMin().x+ImGui::GetItemRectMax().x)*.5f, (ImGui::GetItemRectMin().y+ImGui::GetItemRectMax().y)*.5f);
+                    mesh_drop_visible = true;
                     before();
                     if (ImGui::BeginDragDropTarget()) {
                         if (auto *p = ImGui::AcceptDragDropPayload("ASSET_PATH")) {
                             d.checkpoint();
                             snprintf(c->mesh.mesh, 256, "%s", (const char *)p->Data);
+                            ImGui::ClearActiveID();
                         }
                         ImGui::EndDragDropTarget();
                     }
                 }
-                if (c->mask & Z_COMP_LIGHT) {
+                if ((c->mask & Z_COMP_LIGHT) && ImGui::CollapsingHeader("Light", ImGuiTreeNodeFlags_DefaultOpen)) {
                     ImGui::ColorEdit3("Light color", &c->light.color.r);
                     before();
                     ImGui::DragFloat("Intensity", &c->light.intensity, .05f, 0, 1000);
@@ -401,7 +408,7 @@ void actor_editor_panel() {
                     ImGui::DragFloat("Radius", &c->light.radius, .1f, .01f, 1000);
                     before();
                 }
-                if (c->mask & Z_COMP_AUDIO) {
+                if ((c->mask & Z_COMP_AUDIO) && ImGui::CollapsingHeader("Audio", ImGuiTreeNodeFlags_DefaultOpen)) {
                     ImGui::InputText("Sound", c->audio.clip, 256);
                     before();
                     ImGui::SliderFloat("Volume", &c->audio.volume, 0, 1);
@@ -409,13 +416,13 @@ void actor_editor_panel() {
                     ImGui::Checkbox(ed_text("Loop"), &c->audio.loop);
                     before();
                 }
-                if (c->mask & Z_COMP_COLLIDER3D) {
+                if ((c->mask & Z_COMP_COLLIDER3D) && ImGui::CollapsingHeader("Collision", ImGuiTreeNodeFlags_DefaultOpen)) {
                     ImGui::DragFloat3("Collider size", &c->collider3d.size.x, .05f, .01f, 1000);
                     before();
                     ImGui::Checkbox(ed_text("Trigger"), &c->collider3d.is_trigger);
                     before();
                 }
-                if (c->mask & Z_COMP_CAMERA) {
+                if ((c->mask & Z_COMP_CAMERA) && ImGui::CollapsingHeader("Camera", ImGuiTreeNodeFlags_DefaultOpen)) {
                     ImGui::SliderFloat("FOV", &c->camera.fov, 10, 150);
                     before();
                 }
@@ -487,16 +494,73 @@ void actor_editor_panel() {
             ImGui::EndChild();
             ImGui::EndTabItem();
         }
-        if (ImGui::BeginTabItem(ed_text("Visual Script / Variables"))) {
+        if (ImGui::BeginTabItem(ed_text("Event Graph"), nullptr, d.select_graph ? ImGuiTabItemFlags_SetSelected : 0)) {
+            d.select_graph = false;
+            d.workspace_tab = 1;
             graph(d);
             ImGui::EndTabItem();
         }
         ImGui::EndTabBar();
     }
+    if (document_focused && auxiliary_workspace_can_edit() && ed.play == PlayState::Edit && ImGui::GetIO().KeyCtrl && !ImGui::GetIO().WantTextInput) {
+        const bool undo = ImGui::IsKeyPressed((ImGuiKey)(ImGuiKey_A+editor_preferences.shortcuts[3]), false) && !ImGui::GetIO().KeyShift;
+        const bool redo = ImGui::IsKeyPressed((ImGuiKey)(ImGuiKey_A+editor_preferences.shortcuts[4]), false) || (ImGui::IsKeyPressed((ImGuiKey)(ImGuiKey_A+editor_preferences.shortcuts[3]), false) && ImGui::GetIO().KeyShift);
+        if (undo || redo) {
+            if (d.workspace_tab == 1) {
+                auto &from = undo ? d.graph_undo : d.graph_redo;
+                auto &to = undo ? d.graph_redo : d.graph_undo;
+                if (!from.empty()) { to.emplace_back(d.graph); from.back().restore(d.graph); from.pop_back(); d.dirty = true; }
+            } else {
+                auto &from = undo ? d.undo : d.redo;
+                auto &to = undo ? d.redo : d.undo;
+                if (!from.empty()) {
+                    ZScene snapshot{}; z_scene_copy(&snapshot, &d.scene); to.push_back(snapshot);
+                    z_scene_free(&d.scene); d.scene = from.back(); from.pop_back(); d.selected = d.root; d.dirty = true;
+                }
+            }
+        }
+    }
     ImGui::EndDisabled();
     ImGui::End();
 }
-void actor_editor_shutdown() { docs.clear(); }
+ImGuiID auxiliary_workspace_dock();
+void actor_editor_panel() {
+    focused = false;
+    mesh_drop_visible = false;
+    Document *requested = select_document >= 0 && select_document < (int)docs.size() ? docs[select_document].get() : nullptr;
+    // Draw the requested tab last so another newly appearing tab cannot steal focus.
+    for (int i = 0; i < (int)docs.size();) {
+        if (docs[i].get() == requested) { ++i; continue; }
+        const auto count = docs.size();
+        ImGui::SetNextWindowDockID(auxiliary_workspace_dock(), ImGuiCond_Always);
+        draw_actor_document(i);
+        if (docs.size() >= count) ++i;
+    }
+    if (requested) for (int i = 0; i < (int)docs.size(); ++i) if (docs[i].get() == requested) {
+        ImGui::SetNextWindowDockID(auxiliary_workspace_dock(), ImGuiCond_Always);
+        draw_actor_document(i); break;
+    }
+    select_document = -1;
+}
+void actor_editor_shutdown() {
+    if (!getenv("ZEPHYRA_AUTOTEST")) {
+        std::ofstream state("documents-state.ini");
+        state << "ZDOCUMENTS 1 " << active << '\n';
+        for (auto &doc : docs) state << std::quoted(doc->path) << '\n';
+    }
+    docs.clear();
+}
+void actor_editor_restore_documents() {
+    if (getenv("ZEPHYRA_AUTOTEST")) return;
+    std::ifstream state("documents-state.ini");
+    std::string magic, path; int version = 0, selected = 0;
+    if (!(state >> magic >> version >> selected) || magic != "ZDOCUMENTS" || version != 1) return;
+    for (int i = 0; i < 64 && state >> std::quoted(path); ++i) {
+        std::error_code ec;
+        if (path.size() < 256 && std::filesystem::path(path).extension() == ".zactor" && std::filesystem::is_regular_file(path, ec)) actor_editor_open(path);
+    }
+    if (selected >= 0 && selected < (int)docs.size()) active = select_document = selected;
+}
 
 bool actor_editor_focused() { return focused; }
 
@@ -516,6 +580,11 @@ void actor_editor_smoke(int step) {
         actor_editor_open("Assets/Actors/Derived.zactor");
         require(!docs.empty() && ed.scene.count == count && ed.dirty == dirty,
                 "double click opens isolated document without level mutation");
+        const auto documents = docs.size();
+        actor_editor_open("Assets/Actors/Base.zactor");
+        require(docs.size() == documents+1, "a second Actor owns a separate document tab");
+        actor_editor_open("Assets/Actors/Derived.zactor");
+        require(docs.size() == documents+1 && docs[active]->path == "Assets/Actors/Derived.zactor", "reopening focuses the existing Actor tab");
     }
     if (step == 1) {
         auto &d = *docs[active];
@@ -533,6 +602,7 @@ void actor_editor_smoke(int step) {
         require(d.scene.count == count, "component undo");
         z_scene_free(&d.scene);
         d.scene = redo;
+        d.selected = e;
         require(d.scene.count == count + 1, "component redo");
         require(z_actor_class_save(&d.scene, d.root, d.path.c_str(), d.parent.c_str()), "save class");
         d.dirty = false;
@@ -550,5 +620,54 @@ bool actor_editor_documents_clean() {
     for (auto &d : docs)
         if (d->dirty)
             return false;
+    return true;
+}
+
+bool actor_editor_has_documents() { return !docs.empty(); }
+
+void actor_editor_clear_focus() { focused = false; }
+
+void actor_editor_smoke_embedded_graph() {
+    if (docs.empty()) abort();
+    auto &document = *docs[active];
+    auto *root = z_entity_get(&document.scene, document.root);
+    if (!root) abort();
+    ZGraph graph{}; z_graph_init(&graph, root->name);
+    const std::string parent = root->script.graph == document.path ? document.inherited_graph : root->script.graph;
+    snprintf(graph.parent, sizeof graph.parent, "%s", parent.c_str());
+    snprintf(graph.path, sizeof graph.path, "%s", document.path.c_str());
+    z_graph_add_var(&graph, "WorkspaceRoundTrip", 7);
+    z_graph_add_node(&graph, ZN_ON_START, 40, 40);
+    z_graph_free(&document.graph); document.graph = graph; document.graph_open = true;
+    root->mask |= Z_COMP_SCRIPT;
+    snprintf(root->script.graph, sizeof root->script.graph, "%s", document.path.c_str());
+    document.dirty = true;
+    if (!save_actor(document) || !z_graph_load(&document.graph, document.path.c_str())) abort();
+    char issue[512]; char *code = z_graph_compile(&document.graph, "workspace_round_trip", nullptr, issue, sizeof issue);
+    if (!code) { Z_ERROR("Embedded Actor smoke compile failed: %s", issue); abort(); }
+    z_free(code);
+    document.select_graph = true;
+    Z_INFO("Actor workspace smoke passed: embedded Event Graph save, reopen, inheritance and compilation");
+}
+
+bool actor_editor_smoke_drop(float *x, float *y, std::string &asset, bool verify) {
+    if (docs.empty() || !mesh_drop_visible) return false;
+    auto &document = *docs[active];
+    if (smoke_drop_asset.empty()) for (int i=0;i<document.scene.count;++i) {
+        const auto &entity = document.scene.slots[i];
+        if (entity.alive && (entity.mask & Z_COMP_MESH) && !strncmp(entity.mesh.mesh,"Assets/",7) && z_file_exists(entity.mesh.mesh)) { smoke_drop_asset=entity.mesh.mesh; break; }
+    }
+    if (smoke_drop_asset.empty()) {
+        std::error_code error;
+        for (std::filesystem::recursive_directory_iterator it("Assets",error),end; !error && it!=end; it.increment(error))
+            if (it->is_regular_file() && (it->path().extension()==".gltf" || it->path().extension()==".glb")) { smoke_drop_asset=it->path().generic_string(); break; }
+    }
+    if (smoke_drop_asset.empty()) abort();
+    *x=mesh_drop_center.x; *y=mesh_drop_center.y; asset=smoke_drop_asset;
+    if (verify) {
+        auto *selected=z_entity_get(&document.scene,document.selected);
+        if (!selected || smoke_drop_asset!=selected->mesh.mesh) { Z_ERROR("Cross-window asset drag failed"); abort(); }
+        Z_INFO("Actor workspace smoke passed: asset drag across independent native contexts");
+    }
     return true;
 }

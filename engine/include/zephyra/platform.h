@@ -44,7 +44,8 @@ typedef enum ZEventType {
     Z_EVENT_MOUSE_BUTTON, /* button, down */
     Z_EVENT_SCROLL,       /* x,y = horizontal / vertical wheel steps */
     Z_EVENT_FOCUS,        /* down = focused */
-    Z_EVENT_COMPOSITION   /* text = UTF-8 preedit; down = active; cursor = codepoint index */
+    Z_EVENT_COMPOSITION,  /* text = UTF-8 preedit; down = active; cursor = codepoint index */
+    Z_EVENT_DPI           /* x,y = content scale relative to 96 DPI */
 } ZEventType;
 
 typedef struct ZEvent {
@@ -79,6 +80,19 @@ typedef enum ZCursor { Z_CURSOR_ARROW, Z_CURSOR_IBEAM, Z_CURSOR_HAND, Z_CURSOR_R
 /* Creates a window with a current OpenGL 3.3 core context and loads GL. */
 ZWindow *z_window_create(const char *title, int width, int height);
 void     z_window_destroy(ZWindow *w);
+/* Auxiliary native windows may render with the owner's GL context. */
+bool     z_window_bind_context(ZWindow *owner, ZWindow *drawable);
+void     z_window_set_owner(ZWindow *w, ZWindow *owner);
+void     z_window_focus(ZWindow *w);
+/* Client-relative pointer state, including while another window owns capture. */
+bool     z_window_pointer(ZWindow *w, float *x, float *y, bool *left_down);
+void     z_window_show(ZWindow *w, bool visible);
+typedef enum ZWindowState { Z_WINDOW_NORMAL, Z_WINDOW_MINIMIZED, Z_WINDOW_MAXIMIZED } ZWindowState;
+ZWindowState z_window_state(ZWindow *w);
+void z_window_set_state(ZWindow *w, ZWindowState state);
+typedef struct ZWindowPlacement { int x, y, width, height; } ZWindowPlacement;
+bool     z_window_get_placement(ZWindow *w, ZWindowPlacement *placement);
+void     z_window_set_placement(ZWindow *w, const ZWindowPlacement *placement);
 void     z_window_set_title(ZWindow *w, const char *title);
 void     z_window_resize(ZWindow *w,int width,int height);
 void     z_window_size(ZWindow *w, int *width, int *height);

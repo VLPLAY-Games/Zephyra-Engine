@@ -48,5 +48,13 @@ int main() {
     needs={};needs.scan(dir);
     check(needs.profile(0)=="2D","2D-only");
     fs::remove(dir/"flat.zactor");
+    std::ofstream(dir/"dynamic.ZGRAPH") << "ZGRAPH 1\r\nnode 1 load_scene 0 0 0 0\r\n";
+    needs={}; needs.scan(dir);
+    check(needs.dynamic && needs.profile(0)=="Mixed", "graph dynamic loads are conservative");
+    fs::remove(dir/"dynamic.ZGRAPH");
+    std::ofstream(dir/"flat.ZSCENE") << "  entity 1\r\n  sprite foo\r\nend\r\n";
+    needs={}; needs.scan(dir);
+    check(needs.profile(0)=="2D", "case and CRLF scene scan");
+    fs::remove(dir/"flat.ZSCENE");
     fs::remove(dir);
 }

@@ -4,7 +4,7 @@
 #include "content_browser.h"
 
 namespace {
-bool requested;
+bool requested, visible;
 bool exiting, switching, confirm;
 std::vector<PendingSave> rows;
 std::string error;
@@ -25,6 +25,7 @@ void collect() {
 
 }
 void request_save_review() { requested = true; }
+bool save_review_active() { return requested || visible; }
 void draw_save_review() {
     if (ed.want_quit) {
         if (ed.play != PlayState::Edit) ed_stop();
@@ -41,7 +42,8 @@ void draw_save_review() {
         ImGui::OpenPopup("Save All");
     }
     ImGui::SetNextWindowSize(ImVec2(610,390), ImGuiCond_Appearing);
-    if (!ImGui::BeginPopupModal("Save All", nullptr)) return;
+    visible = ImGui::BeginPopupModal("Save All", nullptr);
+    if (!visible) return;
     if (confirm) {
         ImGui::Text(ed_text("Discard remaining changes to %d documents and leave?"), (int)rows.size());
         if (ImGui::Button(ed_text("Discard and leave"))) {

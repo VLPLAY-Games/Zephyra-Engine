@@ -42,6 +42,8 @@ jobs:
             build/release-ci/console-smoke.txt
             build/release-ci/console.png
             build/release-ci/modular-store.png
+            build/release-ci/workspace.png
+            build/release-ci/workspace-graph.png
             build/release-ci/editor.png
       - uses: actions/upload-artifact@v4
         with:
@@ -85,4 +87,7 @@ jobs:
           fi
           ./editor/zephyra_editor --install-player ${{ matrix.platform }} package/sdk/${{ matrix.platform }}
           ./editor/zephyra_editor --build editor/demo --release --target ${{ matrix.platform }}
-          cmp editor/demo/Build/${{ matrix.binary }} package/sdk/${{ matrix.platform }}/zephyra_player*
+          renderer=$(awk '$1 == "Renderer" { print $2 }' editor/demo/Build/size-report.txt)
+          runtime="package/sdk/${{ matrix.platform }}"
+          if [[ "$renderer" != Mixed ]]; then runtime="$runtime/profiles/$renderer"; fi
+          cmp editor/demo/Build/${{ matrix.binary }} "$runtime"/zephyra_player*

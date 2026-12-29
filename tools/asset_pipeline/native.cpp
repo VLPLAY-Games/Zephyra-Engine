@@ -115,14 +115,17 @@ static string references(string n,string dest,const map<string,string>&moves){
     static const set<string> skip={"entity","name","tag","scene","uiinput","uistyle","camrig","camrig3","exposed","joint","meshanim","var"};
     static const set<string> nodes={"play_sound","play_music","play_animation","spawn_prefab","load_scene","lut_set"};
     string result,line;istringstream input(text);
+    bool embedded_graph = false;
     while(getline(input,line)){
         istringstream words(line);string field,id,node;words>>field>>id>>node;
+        if(field=="actorgraph")embedded_graph=true;
+        bool graph_file=e==".zgraph"||embedded_graph;
         int quotes=0;size_t pos=0;
         if(!skip.count(field)&&(!project||field=="startscene"||field=="icon"||field=="localization")&&
-           (e!=".zgraph"||field=="parent"||(field=="node"&&nodes.count(node)))){
+           (!graph_file||field=="parent"||(field=="node"&&nodes.count(node)))){
             for(sregex_iterator it(line.begin(),line.end(),token),end;it!=end;++it){
                 auto &m=*it;bool q=m[1].matched;quotes+=q;string v=m[q?1:2];
-                if(v.empty()||(field=="ui"&&quotes<=1)||((field=="spriteatlas"||field=="spriteskeleton"||e==".zgraph")&&quotes>1)||(field=="ai"&&quotes>2))continue;
+                if(v.empty()||(field=="ui"&&quotes<=1)||((field=="spriteatlas"||field=="spriteskeleton"||graph_file)&&quotes>1)||(field=="ai"&&quotes>2))continue;
                 bool relative=(e==".zaudioevent"&&field=="clip"&&q)||(e==".obj"&&field=="mtllib"&&v!=field)||(e==".mtl"&&(field.rfind("map_",0)==0||field=="bump")&&v!=field);
                 if(v.rfind("Assets/",0)==0||v.rfind("asset:",0)==0)relative=false;
                 else if(!relative)continue;

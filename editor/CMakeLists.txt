@@ -28,6 +28,7 @@ add_executable(zephyra_editor
   src/panel_graph.cpp
   src/panel_material.cpp
   src/panel_authoring.cpp
+  src/auxiliary_workspace.cpp
   src/actor_editor.cpp
   src/panel_animation.cpp
   src/panel_controller.cpp
@@ -115,4 +116,16 @@ if(WIN32)
   target_link_libraries(store_install_test PRIVATE bcrypt winhttp)
 else()
   target_link_libraries(store_install_test PRIVATE CURL::libcurl)
+endif()
+
+add_executable(player_profiles_test ../tests/player_profiles_test.cpp src/player_plugins.cpp)
+target_include_directories(player_profiles_test PRIVATE src)
+target_link_libraries(player_profiles_test PRIVATE zephyra imgui)
+if(WIN32)
+  target_link_libraries(player_profiles_test PRIVATE bcrypt)
+endif()
+if(MSVC)
+  target_compile_options(player_profiles_test PRIVATE /UNDEBUG)
+else()
+  target_compile_options(player_profiles_test PRIVATE -UNDEBUG)
 endif()

@@ -119,6 +119,12 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             push(w, (ZEvent){.type = Z_EVENT_RESIZE, .x = (float)w->width, .y = (float)w->height});
         }
         return 0;
+    case WM_DPICHANGED: {
+        const RECT *r = (const RECT *)lp;
+        SetWindowPos(hwnd, NULL, r->left, r->top, r->right-r->left, r->bottom-r->top, SWP_NOZORDER | SWP_NOACTIVATE);
+        push(w, (ZEvent){.type = Z_EVENT_DPI, .x = LOWORD(wp)/96.0f, .y = HIWORD(wp)/96.0f});
+        return 0;
+    }
     case WM_SETFOCUS: push(w, (ZEvent){.type = Z_EVENT_FOCUS, .down = true}); return 0;
     case WM_KILLFOCUS: push(w, (ZEvent){.type = Z_EVENT_FOCUS, .down = false}); return 0;
     case WM_SETCURSOR:
@@ -243,6 +249,11 @@ ZWindow *z_window_create(const char *title, int width, int height) {
     RECT cr;
     GetClientRect(w->hwnd, &cr);
     w->width = cr.right; w->height = cr.bottom;
+    typedef UINT (WINAPI *DpiForWindow)(HWND);
+    DpiForWindow dpi_for_window = (DpiForWindow)(void *)GetProcAddress(GetModuleHandleW(L"user32.dll"), "GetDpiForWindow");
+    float dpi = dpi_for_window ? (float)dpi_for_window(w->hwnd) : (float)GetDeviceCaps(w->dc, LOGPIXELSX);
+    if (dpi < 48 || dpi > 768) dpi = 96;
+    push(w, (ZEvent){.type = Z_EVENT_DPI, .x = dpi/96.0f, .y = dpi/96.0f});
     return w;
 }
 
@@ -297,7 +308,19 @@ void z_window_set_fullscreen(ZWindow *w, bool on) {
 
 bool z_window_is_fullscreen(const ZWindow *w) { return w->fullscreen; }
 
-void z_window_resize(ZWindow*w,int width,int height){if(!w||width<1||height<1)return;RECT r={0,0,width,height};AdjustWindowRect(&r,GetWindowLong(w->hwnd,GWL_STYLE),FALSE);SetWindowPos(w->hwnd,NULL,0,0,r.right-r.left,r.bottom-r.top,SWP_NOMOVE|SWP_NOZORDER);}
+void z_window_resize(ZWindow *w, int width, int height) {
+    if (!w || width < 1 || height < 1) return;
+    RECT rect = {0, 0, width, height};
+    DWORD style = (DWORD)GetWindowLongPtrW(w->hwnd, GWL_STYLE);
+    DWORD extended = (DWORD)GetWindowLongPtrW(w->hwnd, GWL_EXSTYLE);
+    typedef BOOL (WINAPI *AdjustForDpi)(LPRECT, DWORD, BOOL, DWORD, UINT);
+    typedef UINT (WINAPI *WindowDpi)(HWND);
+    HMODULE user32 = GetModuleHandleW(L"user32.dll");
+    AdjustForDpi adjust = (AdjustForDpi)(void *)GetProcAddress(user32, "AdjustWindowRectExForDpi");
+    WindowDpi dpi = (WindowDpi)(void *)GetProcAddress(user32, "GetDpiForWindow");
+    if (!adjust || !dpi || !adjust(&rect, style, FALSE, extended, dpi(w->hwnd))) AdjustWindowRectEx(&rect, style, FALSE, extended);
+    SetWindowPos(w->hwnd, NULL, 0, 0, rect.right-rect.left, rect.bottom-rect.top, SWP_NOMOVE | SWP_NOZORDER);
+}
 void z_window_set_resizable(ZWindow *w, bool on) {
     LONG style = GetWindowLong(w->hwnd, GWL_STYLE);
     if (on) style |= WS_THICKFRAME | WS_MAXIMIZEBOX; else style &= ~(WS_THICKFRAME | WS_MAXIMIZEBOX);
@@ -360,4 +383,56 @@ const char *z_clipboard_get(ZWindow *w) {
     return w->clip ? w->clip : "";
 }
 
+
+bool z_window_bind_context(ZWindow *owner, ZWindow *drawable) {
+    return owner && drawable && wglMakeCurrent(drawable->dc, owner->rc) != 0;
+}
+void z_window_set_owner(ZWindow *w, ZWindow *owner) {
+    if (w) SetWindowLongPtrW(w->hwnd, GWLP_HWNDPARENT, owner ? (LONG_PTR)owner->hwnd : 0);
+}
+void z_window_focus(ZWindow *w) {
+    if (w) { ShowWindow(w->hwnd, IsIconic(w->hwnd) ? SW_RESTORE : SW_SHOW); SetForegroundWindow(w->hwnd); }
+}
+void z_window_show(ZWindow *w, bool visible) { if (w) ShowWindow(w->hwnd, visible ? SW_SHOW : SW_HIDE); }
+bool z_window_get_placement(ZWindow *w, ZWindowPlacement *p) {
+    if (!w || !p || IsIconic(w->hwnd)) return false;
+    RECT r; GetWindowRect(w->hwnd, &r);
+    p->x = r.left; p->y = r.top; p->width = w->width; p->height = w->height;
+    return p->width > 0 && p->height > 0;
+}
+void z_window_set_placement(ZWindow *w, const ZWindowPlacement *p) {
+    if (!w || !p) return;
+    RECT r = {p->x, p->y, p->x + p->width, p->y + p->height};
+    MONITORINFO monitor = {0}; monitor.cbSize = sizeof monitor;
+    GetMonitorInfoW(MonitorFromRect(&r, MONITOR_DEFAULTTONEAREST), &monitor);
+    int width = p->width, height = p->height;
+    if (width < 480) width = 480;
+    if (height < 320) height = 320;
+    if (width > monitor.rcWork.right-monitor.rcWork.left) width = monitor.rcWork.right-monitor.rcWork.left;
+    if (height > monitor.rcWork.bottom-monitor.rcWork.top) height = monitor.rcWork.bottom-monitor.rcWork.top;
+    int x = p->x, y = p->y;
+    if (x < monitor.rcWork.left || x > monitor.rcWork.right - 64) x = monitor.rcWork.left;
+    if (y < monitor.rcWork.top || y > monitor.rcWork.bottom - 64) y = monitor.rcWork.top;
+    SetWindowPos(w->hwnd, NULL, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
+    /* Position first: a monitor-DPI transition may resize the window synchronously. */
+    z_window_resize(w, width, height);
+}
+ZWindowState z_window_state(ZWindow *w) {
+    if (!w) return Z_WINDOW_NORMAL;
+    if (IsIconic(w->hwnd)) return Z_WINDOW_MINIMIZED;
+    return IsZoomed(w->hwnd) ? Z_WINDOW_MAXIMIZED : Z_WINDOW_NORMAL;
+}
+void z_window_set_state(ZWindow *w, ZWindowState state) {
+    if (w) ShowWindow(w->hwnd, state == Z_WINDOW_MINIMIZED ? SW_MINIMIZE : state == Z_WINDOW_MAXIMIZED ? SW_MAXIMIZE : SW_RESTORE);
+}
+bool z_window_pointer(ZWindow *w, float *x, float *y, bool *down) {
+    if (!w || !x || !y || !down) return false;
+    POINT screen, client;
+    if (!GetCursorPos(&screen)) return false;
+    client = screen; if (!ScreenToClient(w->hwnd, &client)) return false;
+    *x = (float)client.x; *y = (float)client.y; *down = (GetAsyncKeyState(GetSystemMetrics(SM_SWAPBUTTON) ? VK_RBUTTON : VK_LBUTTON)&0x8000) != 0;
+    HWND hit = WindowFromPoint(screen);
+    return IsWindowVisible(w->hwnd) && !IsIconic(w->hwnd) && (hit == w->hwnd || IsChild(w->hwnd, hit)) &&
+        client.x >= 0 && client.y >= 0 && client.x < w->width && client.y < w->height;
+}
 #endif

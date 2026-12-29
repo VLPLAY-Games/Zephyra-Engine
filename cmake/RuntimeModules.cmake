@@ -22,7 +22,7 @@ foreach(group core render physics audio ui)
   set_target_properties(${target}_objects PROPERTIES POSITION_INDEPENDENT_CODE ON)
   add_library(${target} SHARED $<TARGET_OBJECTS:${target}_objects>)
   target_include_directories(${target} PUBLIC include)
-  target_compile_definitions(${target}_objects PRIVATE Z_MODULE_VERSION_FN=${target}_abi
+  target_compile_definitions(${target}_objects PRIVATE Z_MODULE_VERSION_FN=${target}_abi Z_MODULE_QUERY_FN=${target}_query_v1
     "$<TARGET_PROPERTY:zephyra,COMPILE_DEFINITIONS>")
   target_compile_options(${target}_objects PRIVATE "$<TARGET_PROPERTY:zephyra,COMPILE_OPTIONS>")
   target_include_directories(${target}_objects PUBLIC include PRIVATE "$<TARGET_PROPERTY:zephyra,INCLUDE_DIRECTORIES>")

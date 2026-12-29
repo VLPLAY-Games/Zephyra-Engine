@@ -34,7 +34,12 @@ with TemporaryDirectory() as folder:
     run('settings', '--profile', 'desktop', '--json', json.dumps(patch), 'Assets/grid.obj', 'Assets/grid.gltf')
     run('inspect','Assets/grid.obj')
     assert '65 10' in (root/'Library/import-inspect.txt').read_text()
+    (assets / 'Actor.zactor').write_text('ZSCENE 1\nname "Actor"\nentity 0 -1 1 "Actor"\nscript "Assets/Actor.zactor"\nend\nactorgraph\nZGRAPH 1\nname "Actor"\nnode 0 debug_log 0 0 0 0 0 0 0 0 0 "Assets/nonexistent-debug-text" ""\nnode 1 spawn_prefab 0 0 0 0 0 0 0 0 0 "Assets/grid.gltf" ""\n')
     run('import')
+    run('browser', 'list')
+    actor_index = next(line for line in (root/'Library/content-index.txt').read_text().splitlines() if line.startswith('"Assets/Actor.zactor"'))
+    assert '"Assets/grid.gltf"' in actor_index
+    assert 'nonexistent-debug-text' not in actor_index
     report = next(path for path in (root / 'Library/artifacts').glob('*/model.json')
                   if json.loads(path.read_text())['skins'] == 1)
     info = json.loads(report.read_text())

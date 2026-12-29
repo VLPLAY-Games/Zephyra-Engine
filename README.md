@@ -31,6 +31,26 @@ Linux and under Wine, alongside the native Release validation workflow.
 
 Zephyra is licensed under [Apache 2.0](LICENSE). Third-party components retain their individual licenses.
 
+## Desktop modules and Actor documents
+
+Desktop builds provide thin `ZephyraEditor` / `ZephyraPlayer` launchers and separate
+runtime/editor libraries. Versioned module contracts check public layouts,
+compiler and Debug/Release configuration before entering the application.
+Portable SDKs can select 2D, 3D or Mixed renderer archives/players. See
+[desktop modules and SDK profiles](docs/DESKTOP_MODULES.md).
+
+Actor documents and Project/Editor Settings share an owned native workspace.
+Each Actor has Viewport and Event Graph tabs; new Actor graphs are stored inside
+`.zactor` while existing external graphs remain supported. Scene Hierarchy has
+persistent nested folders with cycle-safe reparenting and scene history.
+See [workspace ownership and validation](docs/EDITOR_WORKSPACE.md).
+
+These stage 5 additions are available as **TEST ONLY prereleases** on
+[GitHub Releases](https://github.com/VLPLAY-Games/Zephyra-Engine/releases).
+See [changes, checks and package instructions](docs/TEST_BUILD_54_56.md).
+They are experimental builds, not release 1.0.0. Physical Windows/Switch and
+multi-monitor validation gates stay listed in the [roadmap](ROADMAP.md).
+
 ## Build
 
 Install CMake, Ninja and a C/C++ toolchain. For an extracted Linux package, run `./install-desktop.sh` beside the executable to add a per-user application menu entry. Rerun it after moving the folder.

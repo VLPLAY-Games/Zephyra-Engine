@@ -1,3 +1,4 @@
+bool auxiliary_workspace_editing();
 #include "editor.h"
 #include "editor_history.h"
 #include "command_history.h"
@@ -171,7 +172,7 @@ void ed_history_commit() {
         before.reset();
         return;
     }
-    if (ImGui::IsAnyItemActive() || ImGui::IsMouseDown(0))
+    if (auxiliary_workspace_editing() || ImGui::IsAnyItemActive() || ImGui::IsMouseDown(0))
         return;
     auto after = std::make_shared<Documents>();
     if (different(*before, *after)) {

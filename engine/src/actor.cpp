@@ -8,7 +8,7 @@ static bool actor_path(const char *p) { return p && std::filesystem::path(p).ext
 ZEntity z_actor_instantiate(ZScene *s, const char *p, ZEntity parent) {
     return s && actor_path(p) ? z_prefab_instantiate(s, p, parent) : Z_NULL_ENTITY;
 }
-bool z_actor_class_save(const ZScene *s, ZEntity root, const char *path, const char *parent) {
+static bool actor_save_scene(const ZScene *s, ZEntity root, const char *path, const char *parent) {
     if (!s || !z_entity_valid(s, root) || !actor_path(path))
         return false;
     if (!parent || !*parent)
@@ -43,6 +43,45 @@ bool z_actor_class_save(const ZScene *s, ZEntity root, const char *path, const c
     bool ok = z_prefab_variant_save(&copy, r, path);
     z_scene_free(&copy);
     return ok;
+}
+bool z_actor_class_save_graph(const ZScene *s, ZEntity root, const char *path, const char *parent, const ZGraph *graph) {
+    if (!actor_path(path) || (parent && *parent && std::filesystem::path(path).lexically_normal() == std::filesystem::path(parent).lexically_normal())) return false;
+    std::error_code ec;
+    auto destination = std::filesystem::weakly_canonical(path, ec);
+    if (ec) return false;
+    std::string ancestor = parent ? parent : "";
+    std::set<std::string> ancestors;
+    for (int depth = 0; !ancestor.empty(); ++depth) {
+        if (depth >= 8) return false;
+        auto canonical = std::filesystem::weakly_canonical(ancestor, ec);
+        if (ec || canonical == destination || !ancestors.insert(canonical.generic_string()).second) return false;
+        ZScene base{}; z_scene_init(&base, "");
+        if (!z_scene_load(&base, ancestor.c_str()) || !base.root_first) { z_scene_free(&base); return false; }
+        ancestor = z_entity_get(&base, base.root_first)->prefab;
+        z_scene_free(&base);
+    }
+    std::string temporary = std::string(path) + ".saving.zactor";
+    if (std::filesystem::exists(temporary, ec) || ec) return false;
+    ZGraph previous{}; z_graph_init(&previous, "Actor");
+    const ZGraph *embedded = graph;
+    if (!embedded) {
+        char *text = z_read_file(path, nullptr);
+        bool present = text && strstr(text, "\nactorgraph\n");
+        z_free(text);
+        if (present) {
+            if (!z_graph_load(&previous, path)) { z_graph_free(&previous); return false; }
+            embedded = &previous;
+        }
+    }
+    bool ok = actor_save_scene(s, root, temporary.c_str(), parent);
+    if (ok && embedded) ok = z_graph_save(embedded, temporary.c_str());
+    if (ok) ok = z_replace_file(temporary.c_str(), path);
+    if (!ok) std::filesystem::remove(temporary, ec);
+    z_graph_free(&previous);
+    return ok;
+}
+bool z_actor_class_save(const ZScene *s, ZEntity root, const char *path, const char *parent) {
+    return z_actor_class_save_graph(s, root, path, parent, nullptr);
 }
 bool z_actor_property_set(ZScene *s, ZEntity e, const char *name, float value) {
     auto *d = z_entity_get(s, e);

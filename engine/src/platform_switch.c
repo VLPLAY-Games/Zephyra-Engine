@@ -87,3 +87,17 @@ void z_window_set_icon(ZWindow *w, const unsigned char *rgba, int x, int y) {}
 void z_window_resize(ZWindow *w, int x, int y) {}
 const char *z_clipboard_get(ZWindow *w) { return ""; }
 void z_clipboard_set(ZWindow *w, const char *text) {}
+
+bool z_window_bind_context(ZWindow *owner, ZWindow *drawable) { return owner && owner == drawable; }
+void z_window_set_owner(ZWindow *w, ZWindow *owner) { (void)w; (void)owner; }
+void z_window_focus(ZWindow *w) { (void)w; }
+
+void z_window_show(ZWindow *w, bool visible) { (void)w; (void)visible; }
+
+bool z_window_get_placement(ZWindow *w, ZWindowPlacement *p) { (void)w; (void)p; return false; }
+void z_window_set_placement(ZWindow *w, const ZWindowPlacement *p) { (void)w; (void)p; }
+
+ZWindowState z_window_state(ZWindow *w) { (void)w; return Z_WINDOW_NORMAL; }
+void z_window_set_state(ZWindow *w, ZWindowState state) { (void)w; (void)state; }
+
+bool z_window_pointer(ZWindow *w, float *x, float *y, bool *down) { (void)w; if(x)*x=0; if(y)*y=0; if(down)*down=false; return false; }

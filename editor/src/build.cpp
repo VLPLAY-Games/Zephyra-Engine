@@ -170,8 +170,12 @@ static bool windows_target(const BuildOptions &options) {
     return options.target == "windows" || (options.target == "native" && std::string(host) == "Windows");
 }
 
+static fs::path sdk_base(const BuildOptions &options) { return fs::u8path(ed.exe_dir) / "sdk" / options.target; }
 static fs::path sdk_for(const BuildOptions &options) {
-    return fs::u8path(ed.exe_dir) / "sdk" / options.target;
+    auto root = sdk_base(options);
+    if (options.renderer_mode == 1 || options.renderer_mode == 2)
+        root /= options.renderer_mode == 1 ? "profiles/2D" : "profiles/3D";
+    return root;
 }
 
 static fs::path runtime_for(const BuildOptions &options) {
@@ -180,9 +184,37 @@ static fs::path runtime_for(const BuildOptions &options) {
 }
 
 static std::string verify_player(const BuildOptions &options) {
-    if (options.target == "native") return sdk_check(runtime_for(options), PLAYER_SHA256);
+    if (options.renderer_mode == 1 || options.renderer_mode == 2) {
+        std::ifstream descriptor(sdk_for(options)/"renderer.profile");
+        std::string magic, version, dimension, extra;
+        if (!(descriptor >> magic >> version >> dimension) || magic != "ZRENDERER" || version != "1" ||
+            dimension != (options.renderer_mode == 1 ? "2D" : "3D") || descriptor >> extra)
+            return "Missing or incompatible renderer SDK profile. Install matching profiles through Hub or select Auto/Mixed.";
+    }
+    if (options.target == "native") {
+        if (options.renderer_mode == 1 || options.renderer_mode == 2)
+            return verify_player_package(sdk_for(options), std::string(host) == "Windows" ? "windows" : "linux");
+        return sdk_check(runtime_for(options), PLAYER_SHA256);
+    }
     if(options.target=="switch") return switch_check(sdk_for(options));
     return verify_player_package(sdk_for(options), options.target);
+}
+
+static std::string verify_renderer_archives(const BuildOptions &options) {
+    const auto root = sdk_for(options);
+    std::ifstream files(root/"renderer.files");
+    std::string magic, version, hash, path;
+    if (!(files >> magic >> version) || magic != "ZRENDERERFILES" || version != "1") return "Missing renderer archive manifest";
+    std::set<std::string> required = {"player.o", "lib/libzephyra.a", options.renderer_mode == 1 ? "lib/libzephyra_2d.a" : "lib/libzephyra_3d.a"};
+    int count = 0;
+    while (files >> hash) {
+        if (!(files >> path) || ++count > 32 || hash.size() != 64 || path.find("..") != std::string::npos || fs::path(path).is_absolute()) return "Invalid renderer archive manifest";
+        if (!required.erase(path)) return "Unexpected or duplicate renderer archive";
+        auto issue = sdk_check(root/path, hash.c_str());
+        if (!issue.empty()) return issue;
+    }
+    if (!files.eof() || !required.empty()) return "Incomplete renderer archive manifest";
+    return {};
 }
 
 static std::string verify_tools(const BuildOptions &options) {
@@ -197,7 +229,8 @@ static std::string verify_tools(const BuildOptions &options) {
         if (options.dependency_only) return "Portable export requires all assets. Disable dependency filtering.";
         tools = {runtime_for(options), fs::u8path(ed.exe_dir)/assets_name};
         auto issue = verify_player(options);
-        if (issue.empty() && options.aot) issue = verify_aot(sdk_for(options)/"aot",options.target);
+        if (issue.empty() && options.aot) issue = verify_aot(sdk_base(options)/"aot",options.target);
+        if (issue.empty() && options.aot && (options.renderer_mode == 1 || options.renderer_mode == 2)) issue = verify_renderer_archives(options);
         if (issue.empty()) issue = sdk_check(tools[1], ASSETS_SHA256);
         if (!issue.empty()) return issue;
     } else {
@@ -241,7 +274,7 @@ static std::string diagnostic(const BuildOptions &options, const std::string &is
     return message;
 }
 bool build_project(const std::string &start_override, LogFn log, void *user) {
-    const BuildOptions options = build_options;
+    BuildOptions options = build_options;
     const bool portable = options.target != "native" || fs::exists(native_sdk());
     const auto error = verify_tools(options);
     if (!error.empty()) {
@@ -309,17 +342,40 @@ bool build_project(const std::string &start_override, LogFn log, void *user) {
         return false;
     progress = 35;
     RendererNeeds needs;
-    if (!portable) needs.scan(cooked / "Assets");
+    needs.scan(cooked / "Assets");
+    const auto renderer_profile = needs.profile(options.renderer_mode);
+    if (renderer_profile.empty()) {
+        log("Renderer override conflicts with packaged assets. Select Auto or Mixed.", user);
+        return false;
+    }
+    if (portable) {
+        if (options.renderer_mode == 0 && renderer_profile != "Mixed") {
+            BuildOptions candidate = options;
+            candidate.renderer_mode = renderer_profile == "2D" ? 1 : 2;
+            if (fs::is_regular_file(runtime_for(candidate))) options = candidate;
+            else log(("SDK has no " + renderer_profile + " player; retaining the Mixed runtime. Install renderer profiles for selective linking.").c_str(), user);
+        }
+        const auto issue = verify_tools(options);
+        if (!issue.empty()) { log(issue.c_str(), user); return false; }
+        log(("SDK renderer profile: " + std::string(options.renderer_mode == 1 ? "2D" : options.renderer_mode == 2 ? "3D" : "Mixed")).c_str(), user);
+    }
+    const std::string selected_renderer = portable ? (options.renderer_mode == 1 ? "2D" : options.renderer_mode == 2 ? "3D" : "Mixed") : renderer_profile;
     const bool interpreted = portable && !options.aot;
     log(interpreted ? "[2/4] Validating interpreted graphs" : "[2/4] Generating C11 from visual scripts", user);
     std::vector<std::string> idents;
-    for (fs::recursive_directory_iterator it("Assets", ec), end; !ec && it != end; it.increment(ec)) {
-        if (!it->is_regular_file() || it->path().extension() != ".zgraph")
-            continue;
-        std::string path = it->path().generic_string();
+    for (fs::recursive_directory_iterator it(cooked / "Assets", ec), end; !ec && it != end; it.increment(ec)) {
+        if (!it->is_regular_file()) continue;
+        const auto extension = it->path().extension();
+        if (extension != ".zgraph" && extension != ".zactor") continue;
+        if (extension == ".zactor") {
+            std::ifstream actor(it->path());
+            std::string contents((std::istreambuf_iterator<char>(actor)), {});
+            if (contents.find("\nactorgraph\n") == std::string::npos) continue;
+        }
+        std::string path = fs::relative(it->path(), cooked).generic_string();
         ZGraph g;
         z_graph_init(&g, "Graph");
-        if (!z_graph_load(&g, ("./" + path).c_str())) {
+        if (!z_graph_load(&g, it->path().generic_string().c_str())) {
             z_graph_free(&g);
             log(("Failed to load " + path).c_str(), user);
             return false;
@@ -363,7 +419,8 @@ bool build_project(const std::string &start_override, LogFn log, void *user) {
     }
     if(portable && options.aot){
         log("[2/4] Compiling C11 and linking the target runtime",user);
-        if(!compile_aot(sdk_for(options)/"aot",nx,idents,log,user))return false;
+        const auto runtime = options.renderer_mode == 1 || options.renderer_mode == 2 ? sdk_for(options) : fs::path{};
+        if(!compile_aot(sdk_base(options)/"aot",nx,idents,log,user,runtime))return false;
     }
 
     if (cancelled)
@@ -552,7 +609,7 @@ bool build_project(const std::string &start_override, LogFn log, void *user) {
     }
     uintmax_t executable = fs::exists(build / binary) ? fs::file_size(build / binary) : 0;
     std::ofstream report(build / "size-report.txt");
-    report << "Profile " << options.profile << "\nExecutable bytes " << executable << "\nAssets bytes " << assets
+    report << "Profile " << options.profile << "\nRenderer " << selected_renderer << "\nExecutable bytes " << executable << "\nAssets bytes " << assets
            << "\nOther files bytes " << dependencies << "\n";
     report.close();
     log(("Size: executable " + std::to_string(executable) + ", assets " + std::to_string(assets) + ", other " +
@@ -691,10 +748,8 @@ void panel_build() {
     const bool missing=cross==2?nx_missing:other_missing;
     if(cross && ImGui::Checkbox(ed_text("Compile visual scripts to C11 (AOT kit)"),&build_options.aot))verification.clear();
     ImGui::TextUnformatted(build_options.aot?"C11 AOT / cross compiler":cross || fs::exists(native_sdk()) ? "Release player / interpreted graphs" : "Native desktop / C11 AOT");
-    if (!cross && !fs::exists(native_sdk())) {
-        ImGui::Combo(ed_text("Renderer"), &build_options.renderer_mode, "Auto\0" "2D\0" "3D\0Mixed\0");
-        ImGui::SetItemTooltip("Auto scans cooked scenes and Actors. Dynamic scene loads keep both renderers.");
-    } else ImGui::TextDisabled("Prebuilt SDK renderer profile: Mixed");
+    ImGui::Combo(ed_text("Renderer"), &build_options.renderer_mode, "Auto\0" "2D\0" "3D\0Mixed\0");
+    ImGui::SetItemTooltip("Auto scans cooked scenes, Actors and graphs. Dynamic scene loads keep both renderers. Explicit profiles require matching SDK players.");
     if (ImGui::Button(ed_text("Verify Toolchain"))) {
         verification = verify_tools(build_options);
         report = verification.empty() ? "" : diagnostic(build_options, verification, {});
@@ -778,7 +833,15 @@ void build_backend_smoke() {
     const double start = z_time_now();
     cancelled=false;
     std::thread cancel([](){std::this_thread::sleep_for(std::chrono::milliseconds(150));cancelled=true;});
-    bool ok=run_command({ZEPHYRA_CMAKE,"-E","sleep","5"},[](const char*,void*){},nullptr);
+#ifdef _WIN32
+    wchar_t executable[32768];
+    DWORD length = GetModuleFileNameW(nullptr, executable, 32768);
+    if (!length || length >= 32768) abort();
+    const auto program = fs::path(executable).u8string();
+#else
+    const auto program = fs::read_symlink("/proc/self/exe").string();
+#endif
+    bool ok=run_command({program,"--smoke-sleep"},[](const char*,void*){},nullptr);
     cancel.join();
     if(ok||z_time_now()-start>2)abort();
     cancelled=false;

@@ -154,7 +154,7 @@ static void texture_picker(ZSprite *sp) {
 static bool multi_inspector() {
     auto entities = ed_selection();
     std::vector<ZEntityData *> values;
-    for (auto e : entities) if (auto *d = z_entity_get(&ed.scene,e)) values.push_back(d);
+    for (auto e : entities) if (auto *d = z_entity_get(&ed.scene,e); d && !(d->mask & Z_COMP_FOLDER)) values.push_back(d);
     if (values.size() < 2) return false;
     ImGui::Text("%zu selected objects", values.size());
     auto field = [&](const char *label, auto address, float step) {
@@ -216,6 +216,11 @@ void panel_inspector() {
     ImGui::InputText("##name", d->name, sizeof d->name);
     if (ImGui::IsItemEdited()) ed_mark_edited();
     ImGui::TextDisabled("ID %llu", (unsigned long long)d->persistent_id);
+    if (d->mask & Z_COMP_FOLDER) {
+        ImGui::TextWrapped("Hierarchy folder. Drag objects or folders here to organize the scene. Moving items preserves their world transforms.");
+        ImGui::End();
+        return;
+    }
     g_insp = d;
     ZEntity inst_root = z_prefab_root_of(&ed.scene, ed.selected);
     if (inst_root) {

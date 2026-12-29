@@ -333,8 +333,22 @@ static const char *clean(const char *in, char *out) {
 
 bool z_graph_save(const ZGraph *g, const char *path) {
     char a[128], b[128];
-    FILE *f = fopen(path, "wb");
-    if (!f) { Z_ERROR("Cannot write graph '%s'", path); return false; }
+    size_t prefix_size = 0;
+    char *prefix = NULL;
+    size_t path_len = strlen(path);
+    bool actor = path_len >= 7 && !strcmp(path + path_len - 7, ".zactor");
+    if (actor) {
+        prefix = z_read_file(path, &prefix_size);
+        if (!prefix) return false;
+        char *marker = strstr(prefix, "\nactorgraph\n");
+        if (marker) prefix_size = (size_t)(marker - prefix);
+    }
+    char temporary[1024];
+    if (snprintf(temporary, sizeof temporary, "%s.graph-tmp", path) >= (int)sizeof temporary) { z_free(prefix); return false; }
+    FILE *f = fopen(temporary, "wb");
+    if (!f) { z_free(prefix); Z_ERROR("Cannot write graph '%s'", path); return false; }
+    if (actor) { fwrite(prefix, 1, prefix_size, f); fputs("\nactorgraph\n", f); }
+    z_free(prefix);
     fprintf(f, "ZGRAPH 1\nname \"%s\"\n", g->name);
     if(g->parent[0])fprintf(f,"parent \"%s\"\n",g->parent);
     for (int i = 0; i < g->var_count; i++) fprintf(f, "var \"%s\" %.9g\n", g->vars[i].name, g->vars[i].def);
@@ -346,8 +360,11 @@ bool z_graph_save(const ZGraph *g, const char *path) {
     }
     for (int i = 0; i < g->link_count; i++)
         fprintf(f, "link %d %d %d %d\n", g->links[i].from_node, g->links[i].from_pin, g->links[i].to_node, g->links[i].to_pin);
-    fclose(f);
-    return true;
+    bool ok = !ferror(f);
+    if (fclose(f)) ok = false;
+    if (ok) ok = z_replace_file(temporary, path);
+    if (!ok) remove(temporary);
+    return ok;
 }
 
 static bool quoted_n(const char *line, int n, char *out, size_t cap) {
@@ -380,12 +397,19 @@ static bool quoted(const char *line, char *out, size_t cap) {
 bool z_graph_load(ZGraph *g, const char *path) {
     char *text = z_read_file(path, NULL);
     if (!text) { Z_ERROR("Cannot read graph '%s'", path); return false; }
+    char *graph_text = text;
+    size_t path_len = strlen(path);
+    if (path_len >= 7 && !strcmp(path + path_len - 7, ".zactor")) {
+        char *marker = strstr(text, "\nactorgraph\n");
+        if (!marker) { z_free(text); return false; }
+        graph_text = marker + strlen("\nactorgraph\n");
+    }
     ZGraph fresh;
     z_graph_init(&fresh, "Graph");
     snprintf(fresh.path, sizeof fresh.path, "%s", path);
     bool header = false;
     char *save = NULL;
-    for (char *line = strtok_r(text, "\r\n", &save); line; line = strtok_r(NULL, "\r\n", &save)) {
+    for (char *line = strtok_r(graph_text, "\r\n", &save); line; line = strtok_r(NULL, "\r\n", &save)) {
         if (!header) {
             if (strcmp(line, "ZGRAPH 1") != 0) { Z_ERROR("'%s' is not a Zephyra graph", path); z_free(text); z_graph_free(&fresh); return false; }
             header = true;

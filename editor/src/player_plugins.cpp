@@ -43,7 +43,26 @@ std::string verify_player_package(const fs::path &folder, const std::string &tar
         platform != target || arch != "x64" || profile != "Release" ||
         digest.size() != 64 || manifest >> extra)
         return "Expected a " + target + " x64 Release package for Zephyra " ZEPHYRA_VERSION_STRING;
-    return sdk_check(folder/player(target), digest.c_str());
+    auto issue = sdk_check(folder/player(target), digest.c_str());
+    if (!issue.empty()) return issue;
+    if (fs::exists(folder / "profiles")) {
+        if (fs::is_symlink(folder / "profiles")) return "Linked renderer profiles are not supported";
+        for (auto &entry : fs::directory_iterator(folder / "profiles")) {
+            const auto dimension = entry.path().filename().string();
+            if ((dimension != "2D" && dimension != "3D") || !entry.is_directory() || fs::is_symlink(entry.path()) || fs::exists(entry.path()/"profiles")) return "Invalid renderer profile folder";
+            if (!local_file(entry.path(), "renderer.profile")) return "Missing renderer profile descriptor";
+            std::ifstream descriptor(entry.path()/"renderer.profile");
+            std::string tag, version, selected, extra;
+            if (!(descriptor >> tag >> version >> selected) || tag != "ZRENDERER" || version != "1" || selected != dimension || descriptor >> extra) return "Invalid renderer profile descriptor";
+            issue = verify_player_package(entry.path(), target);
+            if (!issue.empty()) return dimension + ": " + issue;
+            for (auto &file : fs::recursive_directory_iterator(entry.path())) {
+                if (fs::is_symlink(file.path())) return "Linked renderer component";
+                if (file.is_regular_file() && !local_file(folder, fs::relative(file.path(), folder))) return "Invalid renderer component";
+            }
+        }
+    }
+    return {};
 } catch (const std::exception &e) { return e.what(); }
 
 std::string install_player_package(const fs::path &source, const fs::path &sdk, const std::string &target) try {
@@ -55,8 +74,12 @@ std::string install_player_package(const fs::path &source, const fs::path &sdk, 
     if (fs::is_symlink(dest)) return "Cannot replace linked SDK folder";
     if (fs::exists(dest) && !fs::is_regular_file(dest/"player.manifest"))
         return "Existing folder is not a player package. No changes made.";
+    auto package_files = files(target);
+    if (fs::exists(source/"profiles"))
+        for (auto &entry : fs::recursive_directory_iterator(source/"profiles"))
+            if (entry.is_regular_file()) package_files.push_back(fs::relative(entry.path(), source));
     uintmax_t needed = 1024*1024;
-    for (auto &name : files(target)) needed += fs::file_size(source/name);
+    for (auto &name : package_files) needed += fs::file_size(source/name);
     if (fs::space(sdk).available < needed) return "Insufficient disk space for staging the player";
     const auto id = std::to_string(std::random_device{}());
     auto stage = sdk/(".install-"+id);
@@ -66,7 +89,7 @@ std::string install_player_package(const fs::path &source, const fs::path &sdk, 
         fs::path path;
         ~Temp() { std::error_code ec; fs::remove_all(path, ec); }
     } cleanup{stage};
-    for (auto &name : files(target)) {
+    for (auto &name : package_files) {
         fs::create_directories((stage/name).parent_path());
         fs::copy_file(source/name, stage/name);
     }

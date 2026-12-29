@@ -569,6 +569,7 @@ static void out_printf(Out *o, const char *fmt, ...) {
 
 /* Component lines of an entity; `only` = one Z_COMP_* bit, or 0 for all of them. */
 static void write_comps(Out *o, const ZEntityData *d, uint32_t only) {
+    if ((d->mask & Z_COMP_FOLDER) && (!only || only == Z_COMP_FOLDER)) out_printf(o, "folder\n");
     if ((d->mask & Z_COMP_LIGHT_PROBE) && (!only || only == Z_COMP_LIGHT_PROBE)) {
         out_printf(o, "lightprobe %g %g %d\n", d->light_probe.radius, d->light_probe.intensity, d->light_probe.baked);
         for (int i = 0; i < 9; i++) out_printf(o, "probesh %d %.9g %.9g %.9g\n", i, d->light_probe.sh[i].x, d->light_probe.sh[i].y, d->light_probe.sh[i].z);
@@ -875,7 +876,9 @@ bool z_scene_prepare_text_budget(ZScene *s, char *text, size_t budget) {
             if (id >= ids) ids = id + 1;
         } else if (cur) {
             ZEntityData *d = z_entity_get(&fresh, cur);
-            if (strncmp(line, "identity ", 9) == 0) {
+            if (!strcmp(line, "folder")) {
+                d->mask |= Z_COMP_FOLDER;
+            } else if (strncmp(line, "identity ", 9) == 0) {
                 uint64_t id = 0, source = 0;
                 if (sscanf(line + 9, "%" SCNu64 " %" SCNu64, &id, &source) >= 1 && id) {
                     if(id>UINT64_MAX-1048576)goto invalid_scene;

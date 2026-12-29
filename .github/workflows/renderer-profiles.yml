@@ -1,0 +1,40 @@
+name: Static renderer profiles
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  profiles:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        configuration: [Debug, Release]
+        profile: [2D, 3D, Mixed]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y ninja-build libx11-dev libgl-dev
+      - if: runner.os == 'Windows'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          install: mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-cmake
+      - if: runner.os == 'Linux'
+        run: |
+          cmake -S tests/renderer_profile -B build/profile -G Ninja -DZEPHYRA_GAME_RENDERERS=${{ matrix.profile }} -DCMAKE_BUILD_TYPE=${{ matrix.configuration }}
+          cmake --build build/profile -j2
+          cmake -DPROFILE=${{ matrix.profile }} -DPLAYER="$PWD/build/profile/profile_player" -DMAP="$PWD/build/profile/renderer.map" -DNM="$(command -v nm)" -P tests/check_renderer_profile.cmake | tee build/profile/verification.txt
+      - if: runner.os == 'Windows'
+        shell: msys2 {0}
+        run: |
+          cmake -S tests/renderer_profile -B build/profile -G Ninja -DZEPHYRA_GAME_RENDERERS=${{ matrix.profile }} -DCMAKE_BUILD_TYPE=${{ matrix.configuration }}
+          cmake --build build/profile -j2
+          cmake -DPROFILE=${{ matrix.profile }} -DPLAYER="$PWD/build/profile/profile_player.exe" -DMAP="$PWD/build/profile/renderer.map" -DNM="$(command -v nm)" -P tests/check_renderer_profile.cmake | tee build/profile/verification.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: renderer-${{ matrix.os }}-${{ matrix.configuration }}-${{ matrix.profile }}
+          path: |
+            build/profile/renderer.map
+            build/profile/verification.txt

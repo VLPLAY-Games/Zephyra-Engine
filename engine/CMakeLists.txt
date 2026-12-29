@@ -126,6 +126,10 @@ set_source_files_properties(../third_party/harfbuzz/src/harfbuzz.cc PROPERTIES
 if(NOT MSVC AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
   set_property(SOURCE ../third_party/harfbuzz/src/harfbuzz.cc APPEND PROPERTY COMPILE_OPTIONS "$<$<CONFIG:Debug>:-g>" "$<$<NOT:$<CONFIG:Debug>>:-g0>")
 endif()
+if(MINGW)
+  # The Debug unity object exceeds standard COFF's section limit.
+  set_property(SOURCE ../third_party/harfbuzz/src/harfbuzz.cc APPEND PROPERTY COMPILE_OPTIONS -Wa,-mbig-obj)
+endif()
 set_source_files_properties(../third_party/sheenbidi/Source/SheenBidi.c PROPERTIES COMPILE_DEFINITIONS SB_CONFIG_UNITY)
 
 if(ZEPHYRA_DESKTOP_MODULES AND NOT NINTENDO_SWITCH)

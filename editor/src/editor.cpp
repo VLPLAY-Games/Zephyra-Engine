@@ -1,3 +1,5 @@
+bool auxiliary_workspace_editing();
+void auxiliary_focus_workspace();
 #include "starter.h"
 #include "save_review.h"
 // Editor document model: undo/redo, play mode, scene operations, menus, toolbar.
@@ -575,7 +577,7 @@ void ed_mark_edited() {
 void ed_commit_if_idle() {
     if (ed.edit_pending && any_prefab_instance()) z_scene_update_overrides(&ed.scene);
     ed_history_commit();
-    if (!ed.edit_pending || ImGui::IsAnyItemActive() || ImGui::IsMouseDown(0)) return;
+    if (!ed.edit_pending || auxiliary_workspace_editing() || ImGui::IsAnyItemActive() || ImGui::IsMouseDown(0)) return;
     if (any_prefab_instance()) z_scene_update_overrides(&ed.scene);
     z_scene_copy(&ed.baseline, &ed.scene); ed.edit_pending = false; ed.dirty = true;
 }
@@ -1689,7 +1691,7 @@ void ed_draw_menu_bar() {
         }
         if (ImGui::BeginMenu(ed_text("Build"))) {
             if(ImGui::MenuItem(ed_text("Build Window...")))ed.show_build=true;
-            if(ImGui::MenuItem(ed_text("Editor Settings...")))ed.show_editor_settings=true;
+            if(ImGui::MenuItem(ed_text("Editor Settings..."))){ed.show_editor_settings=true;auxiliary_focus_workspace();}
             if (ImGui::MenuItem(ed_text("Build Game (generate C + compile)"), nullptr, false, !ed.build_running)) ed_start_build(false);
             if (ImGui::MenuItem(ed_text("Build and Run"), nullptr, false, !ed.build_running)) ed_start_build(true);
             ImGui::Separator();
@@ -1715,7 +1717,7 @@ void ed_draw_menu_bar() {
             if (ImGui::MenuItem(ed_text("Animator Controller"), nullptr, &ed.show_ctrl)) ed.focus_ctrl = ed.show_ctrl;
             ImGui::MenuItem(ed_text("Timeline"), nullptr, &ed.show_timeline);
             ImGui::MenuItem(ed_text("Profiler"), nullptr, &ed.show_profiler);
-            ImGui::MenuItem(ed_text("Editor Settings"),nullptr,&ed.show_editor_settings);
+            if(ImGui::MenuItem(ed_text("Editor Settings"),nullptr,&ed.show_editor_settings)&&ed.show_editor_settings)auxiliary_focus_workspace();
             ImGui::MenuItem(ed_text("Build Window"),nullptr,&ed.show_build);
             if (ImGui::MenuItem(ed_text("Project Settings"), nullptr, &ed.show_settings)) ed.focus_settings = ed.show_settings;
             ImGui::MenuItem(ed_text("Statistics"), nullptr, &ed.show_stats);
@@ -1887,7 +1889,7 @@ void ed_handle_shortcuts() {
         if (ed.play == PlayState::Edit) request_save_review();
         return;
     }
-    if (io.WantTextInput || actor_editor_focused()) return;
+    if (io.AppFocusLost || io.WantTextInput || ImGui::GetDragDropPayload()) return;
     bool ctrl = io.KeyCtrl, shift = io.KeyShift;
     if (ctrl && ImGui::IsKeyPressed((ImGuiKey)(ImGuiKey_A+editor_preferences.shortcuts[0]), false)) {
         if (shift) { snprintf(g_save_as_buf, sizeof g_save_as_buf, "%s", ed.scene_path.c_str()); g_save_as_popup = true; }

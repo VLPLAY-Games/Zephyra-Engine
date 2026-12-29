@@ -541,7 +541,7 @@ void panel_scene_view_3d() {
     }
 
     // ---- selection + gizmo
-    bool has_sel = z_entity_valid(&ed.scene, ed.selected);
+    bool has_sel = z_entity_valid(&ed.scene, ed.selected) && !(z_entity_get(&ed.scene, ed.selected)->mask & Z_COMP_FOLDER);
     int axis = -1;
     H hover = H::None;
     Frame fr{};

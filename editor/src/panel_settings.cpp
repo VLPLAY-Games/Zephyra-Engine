@@ -1,3 +1,4 @@
+bool auxiliary_workspace_can_edit();
 // Project Settings: identity, display, physics and save options, plus a viewer for the save data.
 #include "editor.h"
 
@@ -34,6 +35,12 @@ void panel_settings() {
     if (ed.focus_settings) { ImGui::SetNextWindowFocus(); ed.focus_settings = false; }
     ImGui::SetNextWindowSize(ImVec2(520, 640), ImGuiCond_FirstUseEver);
     if (!ImGui::Begin("Project Settings", &ed.show_settings)) { ImGui::End(); return; }
+    if (auxiliary_workspace_can_edit() && ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && ImGui::GetIO().KeyCtrl && !ImGui::GetIO().WantTextInput) {
+        if (ImGui::IsKeyPressed((ImGuiKey)(ImGuiKey_A+editor_preferences.shortcuts[0]), false)) ed_save_settings();
+        const bool undo_key = ImGui::IsKeyPressed((ImGuiKey)(ImGuiKey_A+editor_preferences.shortcuts[3]), false);
+        if (undo_key && !ImGui::GetIO().KeyShift) ed_undo();
+        if (ImGui::IsKeyPressed((ImGuiKey)(ImGuiKey_A+editor_preferences.shortcuts[4]), false) || (undo_key && ImGui::GetIO().KeyShift)) ed_redo();
+    }
     ZProjectSettings &st = ed.settings;
     ImGui::TextDisabled("Shared project defaults (version controlled). Scene rendering options save with the scene.");
     ImGui::InputTextWithHint("Search settings","Section name",setting_search,sizeof setting_search);

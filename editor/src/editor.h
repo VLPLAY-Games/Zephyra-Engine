@@ -324,3 +324,9 @@ void console_smoke_input();
 void console_smoke_frame();
 void ed_flush_logs();
 void ed_clear_logs();
+
+void auxiliary_actor_opened();
+void auxiliary_workspace_frame(float dt);
+void auxiliary_workspace_shutdown();
+
+bool actor_editor_has_documents();

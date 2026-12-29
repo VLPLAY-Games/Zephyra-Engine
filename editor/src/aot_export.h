@@ -55,9 +55,9 @@ static std::string verify_aot(const fs::path &dir, const std::string &target) tr
     return e.what();
 }
 
-static bool compile_aot(const fs::path &dir, bool nx, const std::vector<std::string> &ids, LogFn log, void *user) {
+static bool compile_aot(const fs::path &dir, bool nx, const std::vector<std::string> &ids, LogFn log, void *user, const fs::path &renderer = {}) {
 #ifdef _WIN32
-    return windows_aot(dir,nx,ids,log,user);
+    return windows_aot(dir,nx,ids,log,user,renderer);
 #else
     const auto root = dir.generic_u8string();
     std::vector<std::string> command = {
@@ -74,7 +74,14 @@ static bool compile_aot(const fs::path &dir, bool nx, const std::vector<std::str
     command.push_back("Build/generated/registry.c");
     for (auto &id : ids)
         command.push_back("Build/generated/" + id + ".c");
-    command.insert(command.end(), {root + "/player.o", root + "/libzephyra.a"});
+    if (renderer.empty()) command.insert(command.end(), {root + "/player.o", root + "/libzephyra.a"});
+    else {
+        command.push_back((renderer/"player.o").generic_u8string());
+        command.push_back("-Wl,--start-group");
+        command.push_back((renderer/"lib/libzephyra.a").generic_u8string());
+        command.push_back((renderer/"lib"/(renderer.filename() == "2D" ? "libzephyra_2d.a" : "libzephyra_3d.a")).generic_u8string());
+        command.push_back("-Wl,--end-group");
+    }
     if (nx)
         command.insert(command.end(), {"-lEGL", "-lglapi", "-ldrm_nouveau", "-lnx", "-lnx", "-lstdc++", "-lm",
                                        "-o", "Build/generated/game.elf"});

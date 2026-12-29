@@ -1,3 +1,20 @@
+add_library(module_abi_mismatch SHARED tests/module_abi_mismatch.c)
+target_include_directories(module_abi_mismatch PRIVATE engine/include)
+set_target_properties(module_abi_mismatch PROPERTIES
+  LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/module-fixtures"
+  RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/module-fixtures")
+add_library(module_layout_mismatch SHARED tests/module_abi_mismatch.c)
+target_include_directories(module_layout_mismatch PRIVATE engine/include)
+target_compile_definitions(module_layout_mismatch PRIVATE Z_BAD_LAYOUT)
+set_target_properties(module_layout_mismatch PROPERTIES
+  LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/module-fixtures"
+  RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/module-fixtures")
+add_library(module_configuration_mismatch SHARED tests/module_abi_mismatch.c)
+target_include_directories(module_configuration_mismatch PRIVATE engine/include)
+target_compile_definitions(module_configuration_mismatch PRIVATE Z_BAD_CONFIG)
+set_target_properties(module_configuration_mismatch PROPERTIES
+  LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/module-fixtures"
+  RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/module-fixtures")
 foreach(kind player editor)
   set(original zephyra_${kind})
   set(module ${original}_module)
@@ -12,7 +29,7 @@ foreach(kind player editor)
   endforeach()
   add_library(${module} SHARED ${files} runtime/module_version.c)
   target_compile_options(${module} PRIVATE "$<TARGET_PROPERTY:${original},COMPILE_OPTIONS>")
-  target_compile_definitions(${module} PRIVATE Z_MODULE_VERSION_FN=${original}_abi
+  target_compile_definitions(${module} PRIVATE Z_MODULE_VERSION_FN=${original}_abi Z_MODULE_QUERY_FN=${original}_query_v1
     "$<TARGET_PROPERTY:${original},COMPILE_DEFINITIONS>")
   target_include_directories(${module} PRIVATE "$<TARGET_PROPERTY:${original},INCLUDE_DIRECTORIES>")
   if(kind STREQUAL "editor")
@@ -34,7 +51,9 @@ foreach(kind player editor)
   set_target_properties(${module} PROPERTIES OUTPUT_NAME ${original}
     LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/modules" BUILD_RPATH_USE_ORIGIN ON INSTALL_RPATH "$ORIGIN")
   add_executable(${app} runtime/module_launcher.c)
-  target_link_libraries(${app} PRIVATE ${module} ${Z_RUNTIME_TARGETS})
+  target_include_directories(${app} PRIVATE "${CMAKE_SOURCE_DIR}/engine/include")
+  target_link_libraries(${app} PRIVATE ${CMAKE_DL_LIBS})
+  add_dependencies(${app} ${module} module_abi_mismatch module_layout_mismatch module_configuration_mismatch)
   set_target_properties(${app} PROPERTIES RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/modules"
     BUILD_RPATH_USE_ORIGIN ON INSTALL_RPATH "$ORIGIN")
   if(WIN32)
@@ -48,9 +67,9 @@ foreach(kind player editor)
       target_include_directories(${app} PRIVATE "${CMAKE_SOURCE_DIR}/editor")
       set_property(SOURCE editor/icon.rc APPEND PROPERTY OBJECT_DEPENDS "${CMAKE_SOURCE_DIR}/editor/zephyra.ico")
     endif()
-    add_custom_command(TARGET ${app} POST_BUILD
-      COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/editor/assets" "$<TARGET_FILE_DIR:${app}>/assets"
-      COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:zephyra_assets>" "$<TARGET_FILE_DIR:${app}>")
+    add_custom_command(TARGET ${module} POST_BUILD
+      COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_SOURCE_DIR}/editor/assets" "$<TARGET_FILE_DIR:${module}>/assets"
+      COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:zephyra_assets>" "$<TARGET_FILE_DIR:${module}>")
   endif()
   if(MINGW)
     set_target_properties(${module} PROPERTIES PREFIX "" RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/modules")
@@ -58,7 +77,28 @@ foreach(kind player editor)
     target_link_options(${app} PRIVATE -static)
     set_target_properties(${app} PROPERTIES WIN32_EXECUTABLE "$<NOT:$<CONFIG:Debug>>")
   endif()
+  if(kind STREQUAL "player")
+    add_library(zephyra_player_update SHARED ${files} runtime/module_version.c tests/module_update_tag.c)
+    target_compile_options(zephyra_player_update PRIVATE "$<TARGET_PROPERTY:${original},COMPILE_OPTIONS>")
+    target_compile_definitions(zephyra_player_update PRIVATE Z_MODULE_VERSION_FN=zephyra_player_abi Z_MODULE_QUERY_FN=zephyra_player_query_v1
+      "$<TARGET_PROPERTY:${original},COMPILE_DEFINITIONS>")
+    target_include_directories(zephyra_player_update PRIVATE "$<TARGET_PROPERTY:${original},INCLUDE_DIRECTORIES>")
+    target_link_libraries(zephyra_player_update PRIVATE ${Z_RUNTIME_TARGETS})
+    set_target_properties(zephyra_player_update PROPERTIES OUTPUT_NAME zephyra_player
+      LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/module-fixtures/update"
+      ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/module-fixtures/update"
+      RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/module-fixtures/update"
+      BUILD_WITH_INSTALL_RPATH ON INSTALL_RPATH "$ORIGIN")
+    if(MINGW)
+      set_target_properties(zephyra_player_update PROPERTIES PREFIX "")
+      target_link_options(zephyra_player_update PRIVATE -static)
+    endif()
+  endif()
   add_test(NAME abi_${kind} COMMAND ${app} --verify-modules)
+  add_test(NAME recovery_${kind} COMMAND ${CMAKE_COMMAND}
+    "-DLAUNCHER=$<TARGET_FILE:${app}>" "-DMODULE_DIR=$<TARGET_FILE_DIR:${app}>"
+    "-DOUT=${CMAKE_BINARY_DIR}/module-recovery-${kind}" "-DWINDOWS_TARGET=${WIN32}"
+    "-DEMULATOR=${CMAKE_CROSSCOMPILING_EMULATOR}" "-DBAD=$<TARGET_FILE:module_abi_mismatch>" "-DBAD_LAYOUT=$<TARGET_FILE:module_layout_mismatch>" "-DBAD_CONFIG=$<TARGET_FILE:module_configuration_mismatch>" "-DKIND=${kind}" -P "${CMAKE_SOURCE_DIR}/tests/module_recovery.cmake")
 endforeach()
 
 if(MINGW)
