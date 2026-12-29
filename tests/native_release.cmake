@@ -18,7 +18,39 @@ if(WIN32)
   set(ext .exe)
   find_program(gcc gcc REQUIRED)
   get_filename_component(bin "${gcc}" DIRECTORY)
-  foreach(dir "${dist}" "${dist}/demo" "${build}/modules" "${build}")
+  # The modular launchers deliberately exclude PATH from DLL lookup. Mesa's
+  # opengl32.dll also needs its MSYS2 dependencies (LLVM, compression, etc.).
+  # Stage the complete import closure, rather than relying on the runner PATH.
+  set(CMAKE_GET_RUNTIME_DEPENDENCIES_TOOL objdump)
+  find_program(CMAKE_GET_RUNTIME_DEPENDENCIES_COMMAND objdump HINTS "${bin}" REQUIRED)
+  file(GET_RUNTIME_DEPENDENCIES
+    LIBRARIES "${bin}/opengl32.dll" "${bin}/libgcc_s_seh-1.dll"
+      "${bin}/libstdc++-6.dll" "${bin}/libwinpthread-1.dll"
+    DIRECTORIES "${bin}"
+    PRE_EXCLUDE_REGEXES "api-ms-.*" "ext-ms-.*"
+    RESOLVED_DEPENDENCIES_VAR runtime_dependencies
+    UNRESOLVED_DEPENDENCIES_VAR missing_dependencies)
+  if(missing_dependencies)
+    message(FATAL_ERROR "Missing Windows validation DLL dependencies: ${missing_dependencies}")
+  endif()
+  set(validation_dlls "${bin}/opengl32.dll" "${bin}/libgcc_s_seh-1.dll"
+    "${bin}/libstdc++-6.dll" "${bin}/libwinpthread-1.dll")
+  foreach(dll IN LISTS runtime_dependencies)
+    get_filename_component(directory "${dll}" DIRECTORY)
+    string(TOLOWER "${directory}" directory)
+    string(TOLOWER "${bin}" toolchain_directory)
+    # System DLLs stay in Windows; only redistribute the toolchain runtimes.
+    if(directory STREQUAL toolchain_directory)
+      list(APPEND validation_dlls "${dll}")
+    endif()
+  endforeach()
+  list(REMOVE_DUPLICATES validation_dlls)
+  foreach(dir "${build}/modules" "${build}")
+    file(COPY ${validation_dlls} DESTINATION "${dir}")
+  endforeach()
+  # Distribution smoke tests use the monolithic applications; Mesa is removed
+  # below before packaging. Do not ship its potentially large LLVM dependency.
+  foreach(dir "${dist}" "${dist}/demo")
     foreach(dll libgcc_s_seh-1 libstdc++-6 libwinpthread-1 opengl32)
       file(COPY "${bin}/${dll}.dll" DESTINATION "${dir}")
     endforeach()
