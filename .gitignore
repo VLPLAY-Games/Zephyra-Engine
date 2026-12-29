@@ -7,7 +7,11 @@ imgui.ini
 # Dear ImGui: keep only what the editor builds against
 third_party/imgui/examples/
 third_party/imgui/docs/
-third_party/imgui/misc/
+third_party/imgui/misc/*
+!third_party/imgui/misc/cpp/
+third_party/imgui/misc/cpp/*
+!third_party/imgui/misc/cpp/imgui_stdlib.cpp
+!third_party/imgui/misc/cpp/imgui_stdlib.h
 third_party/imgui/.github/
 third_party/imgui/backends/*
 !third_party/imgui/backends/imgui_impl_opengl3.cpp
