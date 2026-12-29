@@ -2,6 +2,7 @@
 #include "editor.h"
 #include "asset_import.h"
 #include "content_browser.h"
+#include "asset_properties.h"
 
 namespace {
 bool requested, visible;
@@ -21,6 +22,7 @@ void collect() {
     if (ed.actions_dirty) rows.push_back({"Assets/input.zinput", ed_save_actions});
     append_actor_saves(rows);
     append_material_save(rows);
+    append_asset_property_saves(rows);
 }
 
 }

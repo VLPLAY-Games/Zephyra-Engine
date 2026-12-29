@@ -30,7 +30,7 @@ struct RendererNeeds {
                 if (start == std::string::npos) continue;
                 line.erase(0, start);
                 if (!line.empty() && line.back() == '\r') line.pop_back();
-                if (line.find(" spawn_prefab ") != std::string::npos || line.find(" load_scene ") != std::string::npos) dynamic = true;
+                if (line.find(" spawn_prefab ") != std::string::npos || line.find(" load_scene ") != std::string::npos || line.find(" scene_additive ") != std::string::npos) dynamic = true;
                 if (line.rfind("entity ", 0) == 0 || line == "end") flush();
                 else if (line.rfind("camera ", 0) == 0) camera = true;
                 else if (line.rfind("cam3d ", 0) == 0) three = true;

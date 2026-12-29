@@ -76,6 +76,7 @@ void editor_scenes_shutdown() {
     active = 0;
 }
 const ZScene *editor_scenes_view() {
+    if(ed.play!=PlayState::Edit)return &ed.scene;
     if (!scenes)
         return &ed.scene;
     uint64_t stamp = ed.edit_revision * 1099511628211ull + active;
@@ -95,8 +96,7 @@ const ZScene *editor_scenes_view() {
         auto append = [&](const ZScene *source) {
             if (!source)
                 return;
-            for (auto root = source->root_first; root; root = z_entity_get_const(source, root)->next_sibling)
-                z_entity_copy_tree(&composite, source, root, 0);
+            z_scene_mount(&composite,source);
         };
         if (active)
             append(&primary);
@@ -132,7 +132,7 @@ void editor_scenes_content_changed(const std::string &from,const std::string &to
 void panel_scenes() {
     if (!scenes)
         scenes = z_scene_set_create(256u * 1024 * 1024, nullptr, nullptr);
-    z_scene_set_update(scenes, 1);
+    if(ed.play==PlayState::Edit)z_scene_set_update(scenes, 1);
     if (!ed.show_scenes)
         return;
     if (!ImGui::Begin("Scenes", &ed.show_scenes)) {
@@ -140,6 +140,26 @@ void panel_scenes() {
         return;
     }
     ImGui::BeginDisabled(ed.play != PlayState::Edit || ed.timeline_preview);
+    if(ImGui::CollapsingHeader("Scene visual script",ImGuiTreeNodeFlags_DefaultOpen)) {
+        if(ImGui::InputText("Graph asset",ed.scene.scene_script,sizeof ed.scene.scene_script))ed_mark_edited();
+        bool can_create=ed.scene.scene_script[0] || (ed.scene_path.rfind("Assets/",0)==0);
+        ImGui::BeginDisabled(!can_create);
+        if(ImGui::Button("Create / Open Scene Script")) {
+            if(!ed.scene.scene_script[0]) {
+                auto script=std::filesystem::path(ed.scene_path).replace_extension(".scene.zgraph").generic_string();
+                if(!std::filesystem::exists(script)) {
+                    ZGraph graph;z_graph_init(&graph,"Scene Script");
+                    z_graph_add_node(&graph,ZN_ON_START,0,0);z_graph_add_node(&graph,ZN_ON_UPDATE,0,120);z_graph_add_node(&graph,ZN_ON_SCENE_END,0,240);
+                    if(z_graph_save(&graph,script.c_str())) { snprintf(ed.scene.scene_script,sizeof ed.scene.scene_script,"%s",script.c_str());ed_mark_edited(); }
+                    z_graph_free(&graph);
+                } else { snprintf(ed.scene.scene_script,sizeof ed.scene.scene_script,"%s",script.c_str());ed_mark_edited(); }
+            }
+            if(ed.scene.scene_script[0])ed_open_graph(ed.scene.scene_script);
+        }
+        ImGui::EndDisabled();
+        if(!can_create)ImGui::TextDisabled("Save the scene under Assets/ before creating its script.");
+        ImGui::TextWrapped("On Start = Scene Begin; On Update = Scene Update; On Scene End runs before unload/Stop. Scene Object references an object in its own scene instance; references expire on unload.");
+    }
     ImGui::InputText("Scene path", path, sizeof path);
     ImGui::InputInt("Priority", &priority);
     if (ImGui::Button("Load additive")) {

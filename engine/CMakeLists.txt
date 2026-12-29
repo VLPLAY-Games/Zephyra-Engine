@@ -34,6 +34,7 @@ add_library(zephyra STATIC
   src/runtime_settings.cpp
   src/audio_event.c
   src/audio.c
+  src/audio_settings.c
   src/audio_mp3.c
   src/audio_alsa.c
   src/audio_win32.c
@@ -77,6 +78,7 @@ add_library(zephyra STATIC
   src/renderer.c
   src/scene_stream.cpp
   src/scene.c
+  src/scene_mount.c
   src/prefab.c
   src/actor.cpp)
 

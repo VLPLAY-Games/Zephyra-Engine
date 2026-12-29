@@ -113,7 +113,7 @@ static string references(string n,string dest,const map<string,string>&moves){
     if(e==".zloc"||e==".zheight"||!(e.rfind(".z",0)==0||e==".glsl"||e==".frag"||e==".vert"||e==".obj"||e==".mtl"))return text;
     static const regex token(R"rx("([^"\r\n]*)"|([^\s"]+))rx");
     static const set<string> skip={"entity","name","tag","scene","uiinput","uistyle","camrig","camrig3","exposed","joint","meshanim","var"};
-    static const set<string> nodes={"play_sound","play_music","play_animation","spawn_prefab","load_scene","lut_set"};
+    static const set<string> nodes={"play_sound","play_music","play_animation","spawn_prefab","load_scene","scene_additive","lut_set"};
     string result,line;istringstream input(text);
     bool embedded_graph = false;
     while(getline(input,line)){
@@ -148,7 +148,7 @@ static void scan(){
         const auto &entry=*it;
         check();auto p=entry.path();require(!entry.is_symlink(),"Asset symlink: "+p.string());
         auto extension=ext(p.u8string());
-        bool internal=p.filename().string()[0]=='.'||extension==".zmeta"||extension==".zimport";
+        bool internal=p.filename().string()[0]=='.'||extension==".zmeta"||extension==".zimport"||extension==".zaudio";
         if(entry.is_directory()&&internal)it.disable_recursion_pending();
         if(!entry.is_regular_file()||internal)continue;
         string n=asset(p.generic_string()),side=n+".zmeta";
@@ -157,7 +157,7 @@ static void scan(){
         auto m=J::parse(readFile(side));string id=m.at("id");
         require(m.at("version")==1&&validId(id)&&!ids.count(id),"Invalid or duplicate metadata: "+n);
         ids[id]=n;meta[n]=m;
-        snapshot[n]={digest(n),digest(side),digest(n+".zimport")};
+        snapshot[n]={digest(n),digest(side),digest(n+".zimport"),digest(n+".zaudio")};
     }
     for(auto &[n,m]:meta){
         for(auto &d:m.value("dependencies_explicit",J::array()))deps[n].insert(resolve(d));
@@ -200,7 +200,7 @@ static void recover(){
 }
 static string manifest();
 static void publish(Changes changes,bool history=true){
-    for(auto &[n,data]:changes)if(data&&n.rfind("Assets/",0)==0&&ext(n)!=".zmeta"&&ext(n)!=".zimport"&&!changes.count(n+".zmeta")&&!fs::exists(n+".zmeta"))
+    for(auto &[n,data]:changes)if(data&&n.rfind("Assets/",0)==0&&ext(n)!=".zmeta"&&ext(n)!=".zimport"&&ext(n)!=".zaudio"&&!changes.count(n+".zmeta")&&!fs::exists(n+".zmeta"))
         changes[n+".zmeta"]=fresh(n).dump();
     changes["Assets/.zassets"]=nullopt;
     auto rev=uuid(),folder=library+"content-history/"+rev+"/";
@@ -317,8 +317,9 @@ static void browser(string op,string source,string dest,string tags){
             changes[d]=references(n,d,op=="move"?moves:map<string,string>{});
             changes[d+".zmeta"]=m.dump();
             if(fs::exists(n+".zimport"))changes[d+".zimport"]=readFile(n+".zimport");
+            if(fs::exists(n+".zaudio"))changes[d+".zaudio"]=readFile(n+".zaudio");
         }
-        if(op!="duplicate")for(string suffix:{"",".zmeta",".zimport"})if(fs::exists(n+suffix))changes[n+suffix]=nullopt;
+        if(op!="duplicate")for(string suffix:{"",".zmeta",".zimport",".zaudio"})if(fs::exists(n+suffix))changes[n+suffix]=nullopt;
     }
     if(op=="move")for(auto &[n,refs]:deps){
         bool changed=false;

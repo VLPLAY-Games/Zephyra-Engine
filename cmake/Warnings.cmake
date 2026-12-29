@@ -1,0 +1,11 @@
+# Enforce the existing warning levels; never silence dependency diagnostics.
+option(ZEPHYRA_WARNINGS_AS_ERRORS "Fail on compiler warnings at the configured warning level" OFF)
+if(ZEPHYRA_WARNINGS_AS_ERRORS)
+  if(MSVC)
+    add_compile_options(/WX)
+  elseif(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
+    add_compile_options(-Werror)
+  else()
+    message(FATAL_ERROR "Warning gate is not configured for this compiler")
+  endif()
+endif()

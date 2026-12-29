@@ -49,7 +49,7 @@ else()
 endif()
 run("${CMAKE_COMMAND}" "-DTARGET_OS=${target_os}" "-DPLAYER=${build}/zephyra_player${ext}"
     "-DDEST=${build}/package" -P "${root}/cmake/PlayerPackage.cmake")
-file(COPY "${build}/package/sdk/${target_os}/player.manifest" DESTINATION "${sdk}")
+file(COPY "${build}/package/sdk/${target_os}/player.manifest" "${build}/package/sdk/${target_os}/script.abi" DESTINATION "${sdk}")
 run("${CMAKE_COMMAND}" "-DBUILD_ROOT=${build}/renderer-profiles" "-DSDK=${sdk}"
     "-DTARGET_OS=${target_os}" -DJOBS=2 -P "${root}/cmake/BuildRendererSDK.cmake")
 set(editor "${dist}/zephyra_editor${ext}")
@@ -112,6 +112,17 @@ endif()
 file(READ "${build}/console-smoke.txt" console_result)
 if(NOT console_result STREQUAL "passed\n")
   message(FATAL_ERROR "Console fullscreen regression failed")
+endif()
+file(REMOVE "${build}/properties-smoke.txt" "${build}/properties.png")
+run("${CMAKE_COMMAND}" -E env ZEPHYRA_AUTOTEST=properties "ZEPHYRA_EDITOR_CONFIG=${build}/properties-settings.txt"
+  "ZEPHYRA_PROPERTY_REPORT=${build}/properties-smoke.txt" "ZEPHYRA_PROPERTY_SCREENSHOT=${build}/properties.png"
+  "${build}/modules/ZephyraEditor${ext}" "${sample}")
+if(NOT EXISTS "${build}/properties-smoke.txt" OR NOT EXISTS "${build}/properties.png")
+  message(FATAL_ERROR "Native property document regression did not finish")
+endif()
+file(READ "${build}/properties-smoke.txt" property_result)
+if(NOT property_result MATCHES "^PASS properties:")
+  message(FATAL_ERROR "Property Undo/Redo or Save All regression failed: ${property_result}")
 endif()
 file(REMOVE "${build}/editor.png")
 run("${CMAKE_COMMAND}" -E env ZEPHYRA_AUTOTEST=content "ZEPHYRA_EDITOR_CONFIG=${build}/settings.txt"

@@ -31,3 +31,5 @@ foreach(tool player.elf nacptool${ext} elf2nro${ext})
   string(APPEND manifest "${tool} ${sha}\n")
 endforeach()
 file(WRITE "${dir}/player.manifest" "${manifest}")
+
+file(WRITE "${dir}/script.abi" "2\n")

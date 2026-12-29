@@ -9,6 +9,7 @@ void actor_editor_restore_documents();
 #include "editor_history.h"
 #include "asset_import.h"
 #include "content_browser.h"
+#include "asset_properties.h"
 #include "content_preview.h"
 #include "zephyra/gl.h"
 #include "stb_image_write.h"
@@ -151,6 +152,7 @@ int main(int argc, char **argv) {
     bool first_frame = true;
     while (!ed.want_quit) {
         asset_import_poll();
+        asset_properties_poll();
         content_browser_poll();
         double now = z_time_now();
         float dt = (float)(now - last);
@@ -427,6 +429,7 @@ int main(int argc, char **argv) {
                     ed.game_input.key_pressed[Z_KEY_E] = true;
                 if (autotest && !strcmp(autotest, "play") && frame_no > 60 && frame_no < 140)
                     ed.game_input.key_down[Z_KEY_RIGHT] = true;
+                if(autotest&&!strcmp(autotest,"properties")&&frame_no>=36&&frame_no<=41)asset_properties_smoke(frame_no-36);
                 if(autotest&&!strcmp(autotest,"workspace")&&frame_no>=36&&frame_no<=39)actor_editor_smoke(frame_no-36);
                 ed_tick(dt);
                 ed_handle_shortcuts();
@@ -527,7 +530,7 @@ int main(int argc, char **argv) {
              !strcmp(autotest, "sprite2d") || !strcmp(autotest, "animation3d") || !strcmp(autotest, "aiaudio") ||
              !strcmp(autotest, "runtimeui") || !strcmp(autotest, "assetimport") || !strcmp(autotest, "content") ||
              !strcmp(autotest, "editing") || !strcmp(autotest, "leveltools") || !strcmp(autotest, "authoring") ||
-             !strcmp(autotest, "store") || !strcmp(autotest, "console") || !strcmp(autotest, "workspace") || !strcmp(autotest, "widgets") || !strcmp(autotest, "play"));
+             !strcmp(autotest, "properties") || !strcmp(autotest, "store") || !strcmp(autotest, "console") || !strcmp(autotest, "workspace") || !strcmp(autotest, "widgets") || !strcmp(autotest, "play"));
         if ((screenshot_mode && frame_no == 90) || (autotest && !strcmp(autotest, "contentfixes") && ed.want_quit)) {
             const char *path = getenv("ZEPHYRA_SMOKE_SCREENSHOT");
             if (path) {

@@ -4,6 +4,10 @@ permissions:
   contents: read
 jobs:
   switch:
+    strategy:
+      fail-fast: false
+      matrix:
+        configuration: [Debug, Release]
     runs-on: ubuntu-latest
     container: devkitpro/devkita64:latest
     steps:
@@ -16,7 +20,7 @@ jobs:
           dkp-pacman -Q | grep -E 'devkitA64|libnx|switch-(mesa|tools|libdrm)'
       - name: Build ARM64 demo and check NRO on the host
         run: |
-          cmake -S . -B build/nx -DCMAKE_TOOLCHAIN_FILE="$DEVKITPRO/cmake/Switch.cmake" -DCMAKE_BUILD_TYPE=Release
+          cmake -S . -B build/nx -DCMAKE_TOOLCHAIN_FILE="$DEVKITPRO/cmake/Switch.cmake" -DZEPHYRA_WARNINGS_AS_ERRORS=ON -DCMAKE_BUILD_TYPE=${{ matrix.configuration }}
           cmake --build build/nx -j2
           c++ -std=c++17 -DDEMO_FIXTURE="\"$PWD/tests/fixtures/v1\"" tests/check_nro.cpp -o build/check_nro
           build/check_nro build/nx/zephyra_nx.nro

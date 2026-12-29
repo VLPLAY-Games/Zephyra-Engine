@@ -112,7 +112,7 @@ bool scene_changed(const ZScene &a, const ZScene &b) {
         return true;
     if (memcmp(&a.lighting3d, &b.lighting3d, sizeof a.lighting3d) ||
         memcmp(&a.render_settings, &b.render_settings, sizeof a.render_settings) ||
-        strcmp(a.render_pipeline, b.render_pipeline))
+        strcmp(a.render_pipeline, b.render_pipeline) || strcmp(a.scene_script,b.scene_script))
         return true;
     for (int i = 0; i < a.count; ++i) {
         auto x = a.slots[i], y = b.slots[i];

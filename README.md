@@ -1,6 +1,6 @@
 # Zephyra Engine
 
-Zephyra is a 2D and 3D engine with a C11 runtime, C++ middleware and a C++17 Dear ImGui editor. Visual scripts can run in the interpreter or compile ahead of time to C11. The project is in stage 4 of the [roadmap](ROADMAP.md). These are development builds.
+Zephyra is a 2D and 3D engine with a C11 runtime, C++ middleware and a C++17 Dear ImGui editor. Visual scripts can run in the interpreter or compile ahead of time to C11. The project is completing stages 4 and 5 of the [roadmap](ROADMAP.md). These are development builds.
 
 [Zephyra Hub](https://github.com/VLPLAY-Games/zephyra-hub) · [Asset store](https://vlplay-games.github.io/zephyra-assets/) · [Demo project](tests/fixtures/v1) · [Build and hardware checks](docs/RELEASE_CANDIDATE.md) · [Apache 2.0](LICENSE)
 
@@ -50,6 +50,14 @@ These stage 5 additions are available as **TEST ONLY prereleases** on
 See [changes, checks and package instructions](docs/TEST_BUILD_54_56.md).
 They are experimental builds, not release 1.0.0. Physical Windows/Switch and
 multi-monitor validation gates stay listed in the [roadmap](ROADMAP.md).
+
+## Scene scripts and asset properties
+
+Scenes own Begin/Update/End visual scripts, independent additive-instance state
+and generation-checked object references. Audio and Input Actions have property
+documents with validation, Undo and Save All; other registered formats expose
+dedicated editors or honest source/metadata inspection. See
+[scene scripts, property capabilities and warning CI](docs/SCENE_SCRIPTS_AND_PROPERTIES.md).
 
 ## Build
 

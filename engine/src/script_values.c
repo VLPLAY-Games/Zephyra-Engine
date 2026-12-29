@@ -48,7 +48,7 @@ static ZEntity actor(ZGraphCtx *c, float token) {
     ZEntity e = c->rt->actor_handles[(int)token - 1];
     return z_entity_valid(c->scene, e) ? e : 0;
 }
-static float token(ZGraphCtx *c, ZEntity e) {
+float z_script_actor_token(ZGraphCtx *c, ZEntity e) {
     for (int i = 0; i < 4096; i++)
         if (c->rt->actor_handles[i] == e)
             return (float)(i + 1);
@@ -69,7 +69,7 @@ float z_sapi_actor_find(ZGraphCtx *c, const char *s, float index, float cls) {
         ZEntityData *d = &c->scene->slots[i];
         if (match(d, s, cls != 0)) {
             if (index-- == 0)
-                return token(c, ((d->gen << 20) | (i + 1)));
+                return z_script_actor_token(c, ((d->gen << 20) | (i + 1)));
         }
     }
     return -1;
@@ -82,6 +82,7 @@ float z_sapi_actor_count(ZGraphCtx *c, const char *s, float cls) {
     return (float)n;
 }
 static ZScript *script(ZGraphCtx *c, float t) {
+    if(t==0 && !c->self)return c->script;
     ZEntityData *d = z_entity_get(c->scene, actor(c, t));
     return d && (d->mask & Z_COMP_SCRIPT) ? &d->script : NULL;
 }

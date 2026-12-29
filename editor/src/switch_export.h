@@ -7,6 +7,8 @@ constexpr auto switch_host = "linux", nacp_binary = "nacptool", nro_binary = "el
 #endif
 
 static std::string switch_check(const fs::path &sdk) {
+    std::ifstream abi(sdk/"script.abi");std::string version_abi;
+    if(!(abi>>version_abi)||version_abi!="2")return "Install a rebuilt Switch SDK with scene-script ABI 2.";
     std::ifstream input(sdk / "player.manifest");
     std::string schema, version, platform, profile;
     int format = 0;

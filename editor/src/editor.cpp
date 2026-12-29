@@ -1,4 +1,5 @@
 #include "content_browser.h"
+#include "asset_properties.h"
 bool auxiliary_workspace_editing();
 void auxiliary_focus_workspace();
 #include "starter.h"
@@ -547,6 +548,7 @@ void ed_init() {
 }
 
 void ed_shutdown() {
+    asset_properties_shutdown();
     ed_history_reset();
     z_input_map_free(&ed.actions);
     z_input_system_free(&ed.input_system);
@@ -1211,6 +1213,8 @@ void ed_play() {
     z_timeline_cache_clear();
     const double prepared = z_time_now();
     z_scene_copy(&ed.play_backup, &ed.scene);
+    const ZScene *play_world=editor_scenes_view();
+    if(play_world!=&ed.scene)z_scene_copy(&ed.scene,play_world);
     const double copied = z_time_now();
     z_particles_reset();
     if (ed.settings.localization[0] && z_loc_load(ed.settings.localization) && ed.settings.language[0]) z_loc_set_language(ed.settings.language);
@@ -1330,6 +1334,7 @@ void ed_tick(float dt) {
             ZScene next;
             z_scene_init(&next, "next");
             if (z_scene_load(&next, path.c_str())) {
+                z_runtime_scene_will_change(&ed.rt);
                 z_script_cache_clear();
                 z_scene_free(&ed.scene);
                 ed.scene = next;

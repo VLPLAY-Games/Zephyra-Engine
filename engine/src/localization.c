@@ -61,7 +61,7 @@ static char *field(const char **p) {
     return out;
 }
 
-bool z_loc_load(const char *path) {
+static bool load_table(const char *path,bool publish) {
     char *text = z_read_file(path, NULL);
     if (!text)
         return false;
@@ -126,6 +126,7 @@ bool z_loc_load(const char *path) {
         revision = old_revision;
         return false;
     }
+    if(!publish) { z_loc_clear();L=previous;revision=old_revision;return true; }
     LocTable replacement = L;
     L = previous;
     z_loc_clear();
@@ -271,3 +272,6 @@ bool z_loc_format(char *out, size_t cap, const char *key, int64_t n, const ZLocA
     out[used] = 0;
     return ok;
 }
+
+bool z_loc_load(const char *path) { return load_table(path,true); }
+bool z_loc_validate(const char *path) { return load_table(path,false); }

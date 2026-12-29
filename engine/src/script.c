@@ -2,6 +2,7 @@
 #include "zephyra/ui_runtime.h"
 #include "zephyra/ai.h"
 #include "zephyra/script.h"
+#include "zephyra/scene_stream.h"
 #include "zephyra/runtime_settings.h"
 #include "zephyra/audio.h"
 #include "zephyra/animation.h"
@@ -121,7 +122,7 @@ void z_sapi_set_color(ZGraphCtx *c, float r, float g, float b, float a) {
     if (d && (d->mask & Z_COMP_SPRITE)) d->sprite.color = (ZColor){r, g, b, a};
 }
 
-void z_sapi_play_sound(ZGraphCtx *c, const char *clip, float volume) { (void)c; z_audio_play(z_audio_clip_get(clip), volume, 1.0f, false); }
+void z_sapi_play_sound(ZGraphCtx *c, const char *clip, float volume) { (void)c; z_audio_play_asset(clip, volume, -1); }
 void z_sapi_play_music(ZGraphCtx *c, const char *clip, float volume, float fade) { (void)c; z_audio_music_play(z_audio_clip_get(clip), volume, fade); }
 void z_sapi_stop_music(ZGraphCtx *c, float fade) { (void)c; z_audio_music_stop(fade); }
 void z_sapi_set_bus_volume(ZGraphCtx *c, const char *bus, float volume) { (void)c; z_audio_set_bus_volume(z_audio_bus_from_name(bus), volume); }
@@ -232,6 +233,7 @@ void z_sapi_set_active_by_name(ZGraphCtx *c, const char *target, float active) {
 }
 void z_sapi_spawn_prefab(ZGraphCtx *c, const char *prefab, float x, float y) {
     ZRuntime *rt = c->rt;
+    if(rt->scene_closing)return;
     if (rt->spawn_count == rt->spawn_cap) {
         rt->spawn_cap = rt->spawn_cap ? rt->spawn_cap * 2 : 8;
         rt->spawn_list = z_realloc(rt->spawn_list, sizeof(ZSpawnRequest) * (size_t)rt->spawn_cap);
@@ -239,8 +241,9 @@ void z_sapi_spawn_prefab(ZGraphCtx *c, const char *prefab, float x, float y) {
     ZSpawnRequest *r = &rt->spawn_list[rt->spawn_count++];
     snprintf(r->path, sizeof r->path, "%s", prefab);
     r->pos = z_v2(x, y);
+    r->scene_instance=z_sapi_scene_instance(c);
 }
-void z_sapi_load_scene(ZGraphCtx *c, const char *scene) { snprintf(c->rt->pending_scene, sizeof c->rt->pending_scene, "%s", scene); }
+void z_sapi_load_scene(ZGraphCtx *c, const char *scene) { if(c->rt->scene_closing)return; snprintf(c->rt->pending_scene, sizeof c->rt->pending_scene, "%s", scene); }
 void z_sapi_quit_game(ZGraphCtx *c) { c->rt->quit_requested = true; }
 
 static ZEntity target_or_self(ZGraphCtx *c, const char *name) { return name[0] ? find_by_name(c->scene, name) : c->self; }
@@ -266,16 +269,17 @@ float z_sapi_get_tile(ZGraphCtx *c, const char *target, float x, float y) {
 
 void z_sapi_delay(ZGraphCtx *c, float seconds, int node_id) {
     ZRuntime *rt = c->rt;
+    if(rt->scene_closing)return;
     if (rt->timer_count == rt->timer_cap) {
         rt->timer_cap = rt->timer_cap ? rt->timer_cap * 2 : 16;
         rt->timers = z_realloc(rt->timers, sizeof(ZTimer) * (size_t)rt->timer_cap);
     }
-    rt->timers[rt->timer_count++] = (ZTimer){c->self, node_id, seconds > 0 ? seconds : 0};
+    rt->timers[rt->timer_count++] = (ZTimer){c->self, node_id, seconds > 0 ? seconds : 0,z_sapi_scene_instance(c)};
 }
 void z_sapi_cancel_delays(ZGraphCtx *c) {
     ZRuntime *rt = c->rt;
     int k = 0;
-    for (int i = 0; i < rt->timer_count; i++) if (rt->timers[i].e != c->self) rt->timers[k++] = rt->timers[i];
+    for (int i = 0; i < rt->timer_count; i++) if (rt->timers[i].e != c->self || (!c->self && rt->timers[i].scene_instance != z_sapi_scene_instance(c))) rt->timers[k++] = rt->timers[i];
     rt->timer_count = k;
 }
 void z_sapi_play_timeline(ZGraphCtx *c, const char *target) {
@@ -394,6 +398,8 @@ static float eval_out(Interp *I, const ZGraphNode *n, int pin, int depth) {
     case ZN_KEY_DOWN: return z_sapi_key_down(c, n->ivalue);
     case ZN_GET_UI_VALUE: return z_sapi_get_ui_value(c, n->text);
     case ZN_TEXT_EQUALS: return z_sapi_text_equals(c, n->text, n->text2);
+    case ZN_SCENE_OBJECT:return z_sapi_scene_object(c,n->text);
+    case ZN_SCENE_INSTANCE:return (float)z_sapi_scene_instance(c);
     case ZN_EVENT_VALUE: return c->event_value;
     case ZN_TO_INT: return z_sapi_integer(IN(0));
     case ZN_ARRAY_GET: return z_sapi_array_get(c,IN(0),IN(1));
@@ -482,6 +488,8 @@ static void exec_node(Interp *I, int id, int depth) {
     case ZN_ACTOR_SET:z_sapi_actor_set(c,IN(1),n->text,IN(2),IN(3));break;
     case ZN_VALUE_TEXT_GET:case ZN_VALUE_TEXT_SET:z_sapi_value_text(c,IN(1),n->text,n->text2,IN(2),n->type==ZN_VALUE_TEXT_SET);break;
     case ZN_VALUE_COPY:z_sapi_value_copy(c,IN(1),n->text,n->text2);break;
+    case ZN_SCENE_ADDITIVE:z_sapi_scene_additive(c,n->text);break;
+    case ZN_SCENE_UNLOAD:z_sapi_scene_unload(c,IN(1));break;
     case ZN_VALUE_RESIZE:z_sapi_value_resize(c,IN(1),n->text,IN(2));break;
     case ZN_SET_VAR: z_sapi_var_set(c,(unsigned)n->ivalue % Z_SCRIPT_MAX_VARS, IN(1)); break;
     case ZN_SET_VELOCITY3: z_sapi_set_velocity3(c, IN(1), IN(2), IN(3)); break;
@@ -552,7 +560,7 @@ static void exec_node(Interp *I, int id, int depth) {
 #undef IN
 }
 
-typedef enum Event { EV_START, EV_UPDATE, EV_COLLISION_ENTER, EV_COLLISION_EXIT, EV_TRIGGER_ENTER, EV_KEY, EV_UI_CLICK, EV_TIMER } Event;
+typedef enum Event { EV_START, EV_UPDATE, EV_COLLISION_ENTER, EV_COLLISION_EXIT, EV_TRIGGER_ENTER, EV_KEY, EV_UI_CLICK, EV_TIMER, EV_SCENE_END } Event;
 
 static void interpret_timer(const ZGraph *g, ZGraphCtx *c, int node_id) {
     const ZGraphNode *n = z_graph_find_node(g, node_id);
@@ -564,7 +572,7 @@ static void interpret_timer(const ZGraph *g, ZGraphCtx *c, int node_id) {
 }
 
 static void interpret(const ZGraph *g, ZGraphCtx *c, Event ev, int key) {
-    static const ZNodeType type_of[] = {ZN_ON_START, ZN_ON_UPDATE, ZN_ON_COLLISION_ENTER, ZN_ON_COLLISION_EXIT, ZN_ON_TRIGGER_ENTER, ZN_ON_KEY_PRESSED, ZN_ON_UI_CLICK};
+    static const ZNodeType type_of[] = {ZN_ON_START, ZN_ON_UPDATE, ZN_ON_COLLISION_ENTER, ZN_ON_COLLISION_EXIT, ZN_ON_TRIGGER_ENTER, ZN_ON_KEY_PRESSED, ZN_ON_UI_CLICK, ZN_COUNT, ZN_ON_SCENE_END};
     Interp *I = z_alloc(sizeof *I);
     I->g = g; I->c = c;
     for (int i = 0; i < g->node_count; i++) {
@@ -631,6 +639,7 @@ static void dispatch(ZRuntime *rt, ZEntity e, Event ev, ZEntity other, int key) 
         case EV_KEY: if (vt->on_key_pressed) vt->on_key_pressed(&c, key); break;
         case EV_UI_CLICK: if (vt->on_ui_click) vt->on_ui_click(&c); break;
         case EV_TIMER: if (vt->on_timer) vt->on_timer(&c, key); break;
+        case EV_SCENE_END: break; /* Scene lifecycle is dispatched by scene_program_event. */
         }
         return;
     }
@@ -647,16 +656,22 @@ static void timeline_named(ZScene*s,ZEntity e,const char*name,float value,void*u
     Interp interpreter={0};interpreter.g=g;interpreter.c=&c;
     for(int i=0;i<g->node_count;i++)if(g->nodes[i].type==ZN_FUNCTION&&!strcmp(g->nodes[i].text,name))run_from(&interpreter,&g->nodes[i],0,0);
 }
-static void init_script(ZRuntime *rt, ZEntityData *d) {
-    memset(d->script.vars,0,sizeof d->script.vars);
-    memset(d->script.arrays,0,sizeof d->script.arrays);
-    const ZScriptVTable *vt=find_compiled(d->script.graph);
-    const ZGraph *g=find_graph(d->script.graph);
-    if(vt&&vt->init)vt->init(&d->script);
-    else if(g)for(int i=0;i<g->var_count;i++){char encoded[5000];ZValue v=g->vars[i].value;if(v.type==Z_VALUE_FLOAT)v.number[0]=g->vars[i].def;if(z_value_encode(&v,encoded,sizeof encoded))z_script_value_init(&d->script,i,g->vars[i].name,encoded);}
-    for(int i=0;i<d->script.exposed_count&&i<Z_SCRIPT_MAX_VARS;i++)for(int j=0;j<d->script.value_count;j++)if(!strcmp(d->script.exposed[i].name,d->script.value_names[j])){if(d->script.exposed[i].typed&&d->script.exposed[i].data.type==d->script.values[j].type)d->script.values[j]=d->script.exposed[i].data;else z_value_number(&d->script.values[j],d->script.exposed[i].value,0);d->script.vars[j]=d->script.values[j].type==Z_VALUE_INT64?(float)d->script.values[j].integer[0]:(float)d->script.values[j].number[0];}
+static void init_state(ZRuntime *rt, ZScript *state) {
+    memset(state->values,0,sizeof state->values);
+    memset(state->value_names,0,sizeof state->value_names);
+    memset(state->texts,0,sizeof state->texts);
+    state->value_count=0;
+    memset((*state).vars,0,sizeof (*state).vars);
+    memset((*state).arrays,0,sizeof (*state).arrays);
+    const ZScriptVTable *vt=find_compiled((*state).graph);
+    const ZGraph *g=vt && vt->init ? NULL : find_graph((*state).graph);
+    if(vt&&vt->init)vt->init(&(*state));
+    else if(g)for(int i=0;i<g->var_count;i++){char encoded[5000];ZValue v=g->vars[i].value;if(v.type==Z_VALUE_FLOAT)v.number[0]=g->vars[i].def;if(z_value_encode(&v,encoded,sizeof encoded))z_script_value_init(&(*state),i,g->vars[i].name,encoded);}
+    for(int i=0;i<(*state).exposed_count&&i<Z_SCRIPT_MAX_VARS;i++)for(int j=0;j<(*state).value_count;j++)if(!strcmp((*state).exposed[i].name,(*state).value_names[j])){if((*state).exposed[i].typed&&(*state).exposed[i].data.type==(*state).values[j].type)(*state).values[j]=(*state).exposed[i].data;else z_value_number(&(*state).values[j],(*state).exposed[i].value,0);(*state).vars[j]=(*state).values[j].type==Z_VALUE_INT64?(float)(*state).values[j].integer[0]:(float)(*state).values[j].number[0];}
     (void)rt;
 }
+
+#include "scene_programs.inc"
 
 void z_runtime_init(ZRuntime *rt, ZScene *scene, const ZInput *input) {
     memset(rt, 0, sizeof *rt);
@@ -677,6 +692,7 @@ void z_runtime_apply_settings(ZRuntime *rt, const ZProjectSettings *st) {
 }
 
 void z_runtime_free(ZRuntime *rt) {
+    z_runtime_scene_will_change(rt);
     z_ui_runtime_free(rt->ui);
     z_ai_runtime_free(rt->ai);
     for(int i=0;i<rt->scene->count;i++){ZEntityData *d=&rt->scene->slots[i];if(d->audio.stream){z_audio_stream_close(d->audio.stream);d->audio.stream=NULL;}}
@@ -696,12 +712,17 @@ static void flush_destroys(ZRuntime *rt) {
     /* spawns are deferred too: creating entities may move the scene's slot array */
     for (int i = 0; i < rt->spawn_count; i++) {
         ZEntity e = z_prefab_instantiate(rt->scene, rt->spawn_list[i].path, Z_NULL_ENTITY);
-        if (e) z_entity_set_world_position(rt->scene, e, rt->spawn_list[i].pos);
+        if (e) {
+            z_entity_set_world_position(rt->scene, e, rt->spawn_list[i].pos);
+            scene_programs_spawn_scope(rt->scene,e,rt->spawn_list[i].scene_instance);
+        }
     }
     rt->spawn_count = 0;
 }
 
 void z_runtime_scene_changed(ZRuntime *rt) {
+    scene_programs_dispose(rt);
+    rt->scene_closing=false;
     memset(rt->actor_handles,0,sizeof rt->actor_handles);
     for(int i=0;i<rt->scene->count;i++){rt->scene->slots[i].script.started=false;rt->scene->slots[i].script.initialized=false;}
     z_ui_runtime_free(rt->ui);rt->ui=z_ui_runtime_create(rt->scene);z_ui_layout_invalidate();
@@ -723,20 +744,25 @@ static void run_timers(ZRuntime *rt, float dt) {
         if (t.remaining <= 0 && nd < 64) due[nd++] = t; else rt->timers[k++] = t;
     }
     rt->timer_count = k;
-    for (int i = 0; i < nd; i++) dispatch(rt, due[i].e, EV_TIMER, Z_NULL_ENTITY, due[i].id);   /* may schedule new timers */
+    for (int i = 0; i < nd; i++) {
+        if(due[i].e) dispatch(rt, due[i].e, EV_TIMER, Z_NULL_ENTITY, due[i].id);
+        else scene_programs_timer(rt,due[i].scene_instance,due[i].id);
+    }   /* may schedule new timers */
 }
 
 void z_runtime_update(ZRuntime *rt, float dt) {
     ZScene *s = rt->scene;
     rt->dt = dt;
     rt->time += dt;
+    scene_programs_sync(rt);
 
     for (int i = 0; i < s->count; i++) {
         ZEntityData *d = &s->slots[i];
         if (!d->alive || !(d->mask & Z_COMP_SCRIPT) || d->script.initialized || !d->active) continue;
         d->script.initialized = true;
-        init_script(rt, d);
+        init_state(rt, &d->script);
     }
+    scene_programs_begin(rt);
     for(int i=0;i<s->count;i++) { ZEntityData*d=&s->slots[i];
         if(!d->alive||!d->active||!(d->mask&Z_COMP_SCRIPT)||!d->script.initialized||d->script.started)continue;
         d->script.started=true;
@@ -749,8 +775,16 @@ void z_runtime_update(ZRuntime *rt, float dt) {
         if (d->audio.play_on_start) {
             ZAudioPlay pl = z_audio_play_defaults();
             pl.volume = d->audio.volume; pl.loop = d->audio.loop; pl.bus = d->audio.bus;
-            if(d->audio.streaming){d->audio.stream=z_audio_stream_open(d->audio.clip,d->audio.loop);d->audio.voice=z_audio_stream_play(d->audio.stream,d->audio.volume,0);}
+            bool streaming=d->audio.streaming;d->audio.asset_gain=1;
+            ZAudioAssetSettings defaults;z_audio_asset_defaults(&defaults);
+            if(d->audio.use_asset_defaults) {
+                if(!z_audio_asset_settings_load(&defaults,d->audio.clip)){Z_WARN("[Audio] Invalid source defaults: %s",d->audio.clip);continue;}
+                d->audio.asset_gain=defaults.volume;
+                pl.volume*=defaults.volume;pl.pitch=defaults.pitch;pl.pan=defaults.pan;pl.loop=defaults.loop;pl.bus=defaults.bus;streaming=defaults.streaming;
+            }
+            if(streaming){d->audio.stream=z_audio_stream_open(d->audio.clip,pl.loop);d->audio.voice=z_audio_stream_play_ex(d->audio.stream,pl,0);}
             else d->audio.voice = z_audio_play_ex(z_audio_clip_get(d->audio.clip), pl);
+            if(d->audio.voice&&d->audio.use_asset_defaults)z_audio_voice_priority(d->audio.voice,defaults.priority);
         }
     }
     {   /* positional sources follow the listener (primary camera) */
@@ -766,7 +800,7 @@ void z_runtime_update(ZRuntime *rt, float dt) {
                 float vol, pan;
                 if (three_d) z_audio_spatial3(lpos, lright, z_v3(sm.m[12], sm.m[13], sm.m[14]), d->audio.min_dist, d->audio.max_dist, &vol, &pan);
                 else z_audio_spatial(z_v2(cm.m[12], cm.m[13]), z_v2(sm.m[12], sm.m[13]), d->audio.min_dist, d->audio.max_dist, &vol, &pan);
-                z_audio_voice_set_volume(d->audio.voice, d->audio.volume * vol);
+                z_audio_voice_set_volume(d->audio.voice, d->audio.volume * d->audio.asset_gain * vol);
                 z_audio_voice_set_pan(d->audio.voice, pan);
                 if(three_d&&d->audio.hrtf){ZVec3 delta=z_v3_sub(z_v3(sm.m[12],sm.m[13],sm.m[14]),lpos);ZVec3 up=z_v3_norm(z_mat4_dir3(cm,z_v3(0,1,0))),back=z_v3_norm(z_mat4_dir3(cm,z_v3(0,0,1)));
                     z_audio_voice_direction(d->audio.voice,z_v3(z_v3_dot(delta,lright),z_v3_dot(delta,up),z_v3_dot(delta,back)),true); }
@@ -782,6 +816,7 @@ void z_runtime_update(ZRuntime *rt, float dt) {
             }
         }
     }
+    scene_programs_update(rt);
     Z_PROF("scripts") for (int i = 0; i < s->count; i++) {
         ZEntityData *d = &s->slots[i];
         if (d->alive && d->active && (d->mask & Z_COMP_SCRIPT) && d->script.started) dispatch(rt, z_entity_handle(d, i), EV_UPDATE, Z_NULL_ENTITY, 0);
@@ -842,4 +877,5 @@ void z_runtime_update(ZRuntime *rt, float dt) {
         }
     }
     flush_destroys(rt);
+    scene_programs_unloads(rt);
 }

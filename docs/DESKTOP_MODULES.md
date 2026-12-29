@@ -64,7 +64,9 @@ Current comparative measurements are recorded below under
 
 MinGW ABI 2 gives OpenGL loader pointers distinct linker names. Install
 the full Windows package in a clean directory when moving from ABI 1.
-The versioned contract advances Windows to ABI 3 and Linux to ABI 2.
+The current scene-script/property contract uses Windows ABI 7 and Linux ABI 6,
+with generated script ABI 2. Rebuild portable players and AOT kits together;
+see [scene scripts and properties](SCENE_SCRIPTS_AND_PROPERTIES.md).
 Install a full engine package before installing individual updates for this ABI. The local catalog records the required ABI for
 each module. Hub treats older entries without this field as ABI 1.
 

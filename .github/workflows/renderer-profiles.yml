@@ -22,13 +22,13 @@ jobs:
           install: mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-cmake
       - if: runner.os == 'Linux'
         run: |
-          cmake -S tests/renderer_profile -B build/profile -G Ninja -DZEPHYRA_GAME_RENDERERS=${{ matrix.profile }} -DCMAKE_BUILD_TYPE=${{ matrix.configuration }}
+          cmake -S tests/renderer_profile -B build/profile -G Ninja -DZEPHYRA_GAME_RENDERERS=${{ matrix.profile }} -DZEPHYRA_WARNINGS_AS_ERRORS=ON -DCMAKE_BUILD_TYPE=${{ matrix.configuration }}
           cmake --build build/profile -j2
           cmake -DPROFILE=${{ matrix.profile }} -DPLAYER="$PWD/build/profile/profile_player" -DMAP="$PWD/build/profile/renderer.map" -DNM="$(command -v nm)" -P tests/check_renderer_profile.cmake | tee build/profile/verification.txt
       - if: runner.os == 'Windows'
         shell: msys2 {0}
         run: |
-          cmake -S tests/renderer_profile -B build/profile -G Ninja -DZEPHYRA_GAME_RENDERERS=${{ matrix.profile }} -DCMAKE_BUILD_TYPE=${{ matrix.configuration }}
+          cmake -S tests/renderer_profile -B build/profile -G Ninja -DZEPHYRA_GAME_RENDERERS=${{ matrix.profile }} -DZEPHYRA_WARNINGS_AS_ERRORS=ON -DCMAKE_BUILD_TYPE=${{ matrix.configuration }}
           cmake --build build/profile -j2
           cmake -DPROFILE=${{ matrix.profile }} -DPLAYER="$PWD/build/profile/profile_player.exe" -DMAP="$PWD/build/profile/renderer.map" -DNM="$(command -v nm)" -P tests/check_renderer_profile.cmake | tee build/profile/verification.txt
       - uses: actions/upload-artifact@v4

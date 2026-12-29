@@ -13,7 +13,8 @@ extern "C" {
  *   languages en ru de
  *   "menu.start" "Start" "Старт" "Spiel starten"
  * Missing translations fall back to the first language, then to the key itself. */
-bool z_loc_load(const char *path);                   /* replaces the current table; keeps the language if still present */
+bool z_loc_load(const char *path); /* replaces the current table; preserves the language if present */
+bool z_loc_validate(const char *path); /* parse without changing active table/language/revision */
 void z_loc_clear(void);
 bool z_loc_set_language(const char *name);           /* false if the table does not know it */
 const char *z_loc_language(void);

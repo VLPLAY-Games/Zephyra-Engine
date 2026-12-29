@@ -1,3 +1,4 @@
+#include <string>
 #pragma once
 void content_browser_poll();
 void content_browser_shutdown();
@@ -15,3 +16,5 @@ void content_browser_smoke_frame();
 void content_browser_reindex();
 
 bool content_browser_owns_keyboard();
+
+void content_browser_request_move(const std::string &source,const std::string &destination);

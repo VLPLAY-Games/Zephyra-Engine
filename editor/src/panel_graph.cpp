@@ -209,6 +209,20 @@ void draw_node_widgets(ZGraph &g, ZGraphNode &n, const NodeBox &b, const ZNodeDe
                 }
                 ImGui::EndDragDropTarget();
             }
+        } else if(n.type==ZN_SCENE_OBJECT) {
+            ImGui::SetNextItemWidth(w);
+            if(ImGui::BeginCombo("##scene_object",n.text[0]?n.text:"Choose scene object")) {
+                for(int i=0;i<ed.scene.count;i++) {
+                    auto &object=ed.scene.slots[i];if(!object.alive||object.scene_instance)continue;
+                    char id[32];snprintf(id,sizeof id,"%llu",(unsigned long long)object.persistent_id);
+                    ImGui::PushID(i);
+                    if(ImGui::Selectable(object.name,!strcmp(n.text,id))) {snprintf(n.text,sizeof n.text,"%s",id);mark();}
+                    ImGui::PopID();
+                }
+                ImGui::EndCombo();
+            }
+            ImGui::SetNextItemWidth(w);
+            if(ImGui::InputTextWithHint("##persistent", "Source persistent ID",n.text,sizeof n.text))mark();
         } else if (d->params & ZP_TEXT) {
             bool two = (d->params & ZP_TEXT2) != 0;
             float cw = two ? (w - 6) / 2 : w;

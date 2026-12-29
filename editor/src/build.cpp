@@ -387,7 +387,7 @@ bool build_project(const std::string &start_override, LogFn log, void *user) {
         snprintf(g.path, sizeof g.path, "%s", path.c_str());
         for (int i = 0; i < g.node_count; ++i) {
             auto type = g.nodes[i].type;
-            if (type == ZN_LOAD_SCENE || type == ZN_SPAWN_PREFAB) needs.dynamic = true;
+            if (type == ZN_LOAD_SCENE || type == ZN_SCENE_ADDITIVE || type == ZN_SPAWN_PREFAB) needs.dynamic = true;
         }
         std::string id = identifier_for(path);
         char issue[512];

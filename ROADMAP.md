@@ -46,10 +46,10 @@ This document distinguishes completed work from future requirements. S/M/L indic
 - [ ] 5.2. Format and migration requirements
 - [ ] 5.3. Complete unfinished stage 2–4 systems
 - [x] 5.4. Shared desktop modules and selective 2D/3D linking (implementation; hardware gates below)
-- [ ] 5.5. Warning-free engine builds
+- [x] 5.5. Warning-free engine builds
 - [x] 5.6. Native auxiliary editor windows and tabbed documents (implementation; hardware gates below)
-- [ ] 5.7. Scene-owned scripts
-- [ ] 5.8. Asset property editors and discoverable Content Browser menus
+- [x] 5.7. Scene-owned scripts
+- [x] 5.8. Asset property editors and discoverable Content Browser menus
 - [ ] 5.9. Console, logs and Scene diagnostic view modes
 - [ ] 5.10. In-editor visual-script compilation and selective Save All
 - [ ] 5.11. Object references, widgets and richer visual-script data
@@ -141,7 +141,7 @@ Shared selection/history; vertex/edge/face modeling with extrude/inset/split/mer
 
 Regional Recast baking rasterizes dirty tiles/borders and copies unchanged tiles. Persistent-ID comparison detects geometry changes; terrain dirties conservatively. Full CPU geometry collection remains global. Grid/vertical bounds are fixed by full bake; loaded navmeshes, custom areas/off-mesh links or expanded bounds need Full bake. Fixture: **1/36 tiles**, about **0.7 ms** on the development VM, not a gameplay benchmark.
 
-Limits: box collision proxy, not precise mesh collision/CSG/full DCC; Convert regenerates UV seams; world-up ribbons lack transport frames/banking; terrain albedo bakes to 512² and rebuilds the whole selected terrain, without GPU patches/per-layer normals/roughness. Scatter uses saved child renderers, up to 4096 UI attempts, upright rigid OBJ/primitive/terrain projection and panel-defined sphere erase. Continuous foliage brushes, compact instance assets, persistent bindings/automatic regeneration, background large bakes and revision GC remain open for 5.7.
+Limits: box collision proxy, not precise mesh collision/CSG/full DCC; Convert regenerates UV seams; world-up ribbons lack transport frames/banking; terrain albedo bakes to 512² and rebuilds the whole selected terrain, without GPU patches/per-layer normals/roughness. Scatter uses saved child renderers, up to 4096 UI attempts, upright rigid OBJ/primitive/terrain projection and panel-defined sphere erase. Continuous foliage brushes, compact instance assets, persistent bindings/automatic regeneration, background large bakes and revision GC remain open under 5.3 (level-tool follow-ups).
 
 [Guide](docs/LEVEL_TOOLS.md), [project generator](examples/level_tools/README.md). Validation: **56/56 CTest**, **10 GL**, **45/45 CPU ASAN/UBSAN**; modeling/splines/heights/weights/scatter/regional nav/invalid inputs/prefab round trips, actual terrain pixels/map restoration/GPU instancing, 15 Content Browser scenarios, GUI Undo/Redo/save and real standalone Release player.
 
@@ -390,7 +390,7 @@ Linux, Windows and Switch 2D/3D/Mixed Debug/Release linker matrices pass (18 com
 
 ### 5.5. Warning-free engine builds — M
 
-Corrected initialization, lifetime, X11 callback, MinGW and dependency diagnostics. See [dependency changes](docs/DESKTOP_MODULES.md). Full clean build coverage across configurations remains open.
+Completed the established local compiler matrix: Linux GCC 13.3, Windows cross-GCC 13-posix and Switch devkitA64 15.2, each in Debug and Release, with zero compiler warnings and warnings treated as errors. Corrected graph-inheritance prefix handling and the key-name buffer instead of suppressing diagnostics. Clean Linux/Windows UCRT64 CI and both Switch configurations now enforce the warning gate; renderer profile CI does the same. CI execution and physical hardware are separate release gates. See [coverage and usage](docs/SCENE_SCRIPTS_AND_PROPERTIES.md#warning-regression-gate) and [dependency changes](docs/DESKTOP_MODULES.md).
 
 Clean-build the engine/editor/tools/examples in supported compiler/platform/configuration combinations and inventory every warning by source and toolchain. Correct actual causes, including integration/local dependency patches where appropriate; do not hide issues with blanket suppression, disabled warnings or removed features. Document unavoidable toolchain-specific exceptions explicitly instead of calling such a build warning-free. Preserve upstream licenses and record dependency patches.
 
@@ -419,6 +419,8 @@ The final combined results are recorded in the workspace documentation.
 
 ### 5.7. Scene-owned scripts — M
 
+Implemented native scene-owned state, Begin/Update/End events, per-instance persistent-ID object references, Actor communication, asynchronous additive activation/unload and scoped timer/spawn cleanup. Editor Play runs the composed world and restores its authoring backup on Stop; scene assignment serializes as an optional compatible field. Interpreter/generated C11 tests execute the same reference/variable/lifecycle scenario, and runtime tests cover duplicate scene instances, generation invalidation, unload ordering and reset. SDK script ABI 2 rejects stale packages. See [scene execution and reference lifetime](docs/SCENE_SCRIPTS_AND_PROPERTIES.md#scene-owned-visual-scripts).
+
 Give each scene a dedicated visual script analogous to a level Blueprint, accessible directly from scene tools. Define scene begin/update/end events, scene-object references and communication with Actors. Connect scene save/load, additive scene-instance ownership, streaming activation/unload, Play resets and generated builds to one execution model. Do not simulate scene ownership with an unexplained hidden Actor. Preserve scenes without scripts and specify reference lifetime across unload.
 
 ### 5.8. Asset property editors and discoverable Content Browser menus — M
@@ -428,7 +430,9 @@ Give each scene a dedicated visual script analogous to a level Blueprint, access
 - [x] Repair **Exact Type** and provide clickable **All, Actor, Scene, Material, Texture, Audio, Input, Font** and **Model** filters. Accept case-insensitive registered types and extensions, trim whitespace, and classify known extensions while metadata indexing is pending. Headless checks and all 12 scoped Content Browser creation/regression scenarios pass on Linux and under Wine.
 
 - [x] Searchable right-click and Add menus, grouped creation categories, empty results and Enter activation. Linux content UI regression passed for all 12 creation dialogs, including empty-folder right-click, Apply, scoped search and unsaved document preservation.
-- [ ] WAV defaults, .zinput and remaining property editors.
+- [x] WAV/audio defaults with validated sidecars, draft preview, explicit source overrides, offline playback checks, loose/pak loading, reference-aware move, duplication, deletion and content history.
+- [x] Independent `.zinput` property documents with contexts/actions/bindings/deadzones; render-pipeline properties, validated source editors and an audited capability table for all registered extensions. Unsupported binary schemas are explicitly read-only.
+- [x] Property tabs share the native workspace and support document Undo/Redo, Save All, dirty-close review, reload/conflict protection and atomic validated saves. Linux and Wine document regressions pass. See [property workflows and capabilities](docs/SCENE_SCRIPTS_AND_PROPERTIES.md#property-documents).
 
 1. **WAV/audio settings:** expose editable file/source path, default volume, looping and other supported playback/import settings, with preview, validation, persistence, Undo and correct runtime defaults/instance overrides. Path changes must update references through the asset workflow rather than leave stale data.
 2. **Other asset types:** audit registered extensions, including `.zinput`, and provide appropriate settings/properties editors for currently unsupported ones. Keep a capability table; display unsupported fields/types honestly rather than an empty panel.
@@ -522,7 +526,7 @@ One project supports desktop/VR locomotion/interactions/hands/world-space locali
 
 ### 5.18. Compatibility baseline, hardware validation and release 1.0.0
 
-Carry-forward physical checks from 5.4/5.6 (implementation and automated checks complete):
+Carry-forward physical checks from 5.4/5.6/5.7/5.8 (implementation and automated checks complete):
 
 - [ ] Native Windows module/launcher behavior and NTFS cache relocation.
 - [ ] Windows/Linux multi-monitor DPI transitions, removed-monitor placement and taskbar ownership.
@@ -533,6 +537,8 @@ Freeze immutable fixtures for projects, scenes, prefabs, scripts, rigs, UI, loca
 Validate headset interaction, haptics, long sessions and reconnects on declared devices. Measure flat and stereo performance, memory and sizes. Resolve blockers, publish known limits, upgrade instructions and licenses, then tag and distribute 1.0.0.
 
 ## Historical verification record
+
+Roadmap 5.5/5.7/5.8 combined validation: Linux Release **70/70** and Debug **65/65**, including OpenGL, with no skips; Windows under Wine **58/58** CPU checks and **6/6** affected Debug checks. Native property-workspace smoke checks pass on Linux and Wine for tab reuse, Undo/Redo, Save All, persisted audio defaults and independent input maps. Switch Debug/Release NRO structures pass the host checker. Native Windows hardware and physical Switch execution remain 5.18 gates. Full results and compiler coverage: [scene scripts and asset properties](docs/SCENE_SCRIPTS_AND_PROPERTIES.md).
 
 These measurements describe their original fixtures/configurations, not current universal performance guarantees. Later packages supersede suite counts without invalidating earlier evidence.
 

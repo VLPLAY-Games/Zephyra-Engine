@@ -122,3 +122,41 @@ with TemporaryDirectory() as folder:
         result = subprocess.run([tool, 'scan'], cwd=root,
             env=dict(os.environ, PATH=''), capture_output=True)
         assert result.returncode != 0 and b'512 MiB input limit' in result.stderr
+
+# Audio defaults are service sidecars: move/duplicate/history/cook with the clip,
+# participate in cache invalidation, and never become visible content assets.
+with TemporaryDirectory() as folder:
+    import wave
+    root = Path(folder)
+    (root/'Assets').mkdir()
+    with wave.open(str(root/'Assets/clip.wav'), 'wb') as wav:
+        wav.setnchannels(1); wav.setsampwidth(2); wav.setframerate(48000)
+        wav.writeframes(b'\0\0'*64)
+    side = 'ZAUDIO 1\nvolume 0.25\nloop 1\n'
+    (root/'Assets/clip.wav.zaudio').write_text(side)
+    (root/'Assets/level.zscene').write_text('ZSCENE 1\nname "Audio"\nentity 0 -1 1 "Audio"\naudio 1 0 1 0 0 2 20 "Assets/clip.wav"\naudiodefaults 1\nend\n')
+    def audio_run(*args):
+        result = subprocess.run([tool, *args], cwd=root, env=dict(os.environ, PATH=''), capture_output=True)
+        assert result.returncode == 0, result.stderr
+        return result.stdout.decode()
+    audio_run('import')
+    audio_run('export', '--destination', str(root/'Build/generated/cooked'))
+    assert (root/'Build/generated/cooked/Assets/clip.wav.zaudio').read_text() == side
+    audio_run('browser','list')
+    assert '.zaudio"' not in (root/'Library/content-index.txt').read_text()
+    output = audio_run('browser', 'move', 'Assets/clip.wav', '--destination', 'Assets/Moved/clip.wav')
+    revision = output.split('CONTENT_HISTORY ')[1].split()[0]
+    assert (root/'Assets/Moved/clip.wav.zaudio').read_text() == side
+    assert 'Assets/Moved/clip.wav' in (root/'Assets/level.zscene').read_text()
+    audio_run('browser', 'history-undo', revision)
+    assert (root/'Assets/clip.wav.zaudio').read_text() == side
+    assert not (root/'Assets/Moved/clip.wav.zaudio').exists()
+    audio_run('browser', 'history-redo', revision)
+    audio_run('browser', 'duplicate', 'Assets/Moved/clip.wav', '--destination', 'Assets/duplicate.wav')
+    assert (root/'Assets/duplicate.wav.zaudio').read_text() == side
+    audio_run('import')
+    (root/'Assets/duplicate.wav.zaudio').write_text('ZAUDIO 1\nvolume 0.5\n')
+    stale = subprocess.run([tool,'export','--destination',str(root/'Build/generated/cooked')], cwd=root, capture_output=True)
+    assert stale.returncode != 0 and b'Import again' in stale.stderr
+    audio_run('browser','delete','Assets/duplicate.wav')
+    assert not (root/'Assets/duplicate.wav.zaudio').exists()

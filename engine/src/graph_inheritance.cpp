@@ -56,7 +56,8 @@ bool resolve(const ZGraph *l, ZGraph *out, std::vector<std::string> &stack) {
                 z_graph_free(&r);
                 return false;
             }
-            snprintf(name, sizeof name, "@ancestor/%s", r.nodes[i].text);
+            memcpy(name, "@ancestor/", 10);
+            memcpy(name + 10, r.nodes[i].text, strlen(r.nodes[i].text) + 1);
             snprintf(r.nodes[i].text, sizeof r.nodes[i].text, "%s", name);
         }
     int base_count = r.node_count;

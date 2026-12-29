@@ -41,6 +41,7 @@ struct ZAudioStream {
 #endif
     int voice;
     float gain;
+    ZAudioPlay settings;
     bool thread_started;
     unsigned char scratch[4096];
 };
@@ -1091,17 +1092,25 @@ fail:
     return NULL;
 }
 int z_audio_stream_play(ZAudioStream *s, float volume, float fade) {
+    ZAudioPlay p=z_audio_play_defaults();p.volume=volume;p.bus=Z_BUS_MUSIC;
+    return z_audio_stream_play_ex(s,p,fade);
+}
+int z_audio_stream_play_ex(ZAudioStream *s,ZAudioPlay p,float fade) {
+    float volume=p.volume;
+    if(!isfinite(p.pitch)||p.pitch!=1||!isfinite(p.pan)||p.bus<0||p.bus>=Z_BUS_COUNT)return 0;
     if (!s || !isfinite(volume) || !isfinite(fade) || z_audio_voice_playing(s->voice))
         return 0;
     Voice v = {0};
     v.stream = s;
     v.volume = fade > 0 ? 0 : z_clamp(volume, 0, 16);
     v.pitch = 1;
-    v.bus = Z_BUS_MUSIC;
+    v.bus = p.bus;
+    v.pan=z_clamp(p.pan,-1,1);
     v.priority = 100;
     int id = play_voice(v);
     s->voice = id;
     s->gain = z_clamp(volume, 0, 16);
+    s->settings=p;
     if (id && fade > 0)
         z_audio_voice_fade(id, volume, fade, false);
     return id;
@@ -1130,8 +1139,10 @@ bool z_audio_stream_seek(ZAudioStream *s, float seconds) {
         return false;
     for (int i = 0; i < 1000 && !atomic_load(&s->eof) && atomic_load(&s->write) < 2048; i++)
         z_sleep_ms(1);
-    if (playing)
-        z_audio_stream_play(s, s->gain, 0.01f);
+    if (playing) {
+        s->settings.volume=s->gain;
+        z_audio_stream_play_ex(s,s->settings,0.01f);
+    }
     return true;
 }
 void z_audio_stream_close(ZAudioStream *s) {

@@ -45,8 +45,8 @@ static const struct {
 };
 
 const char *z_key_name(int key) {
-    static char buf[4][8];
-    static int slot;
+    static char buf[4][16];
+    static unsigned slot;
     for (size_t i = 0; i < Z_ARRAY_LEN(k_names); i++)
         if (k_names[i].key == key)
             return k_names[i].name;
@@ -57,10 +57,10 @@ const char *z_key_name(int key) {
         return b;
     }
     if (key >= Z_KEY_F1 && key <= Z_KEY_F12) {
-        snprintf(b, 8, "F%d", key - Z_KEY_F1 + 1);
+        snprintf(b, sizeof buf[0], "F%d", key - Z_KEY_F1 + 1);
         return b;
     }
-    snprintf(b, 8, "#%d", key);
+    snprintf(b, sizeof buf[0], "#%d", key);
     return b;
 }
 

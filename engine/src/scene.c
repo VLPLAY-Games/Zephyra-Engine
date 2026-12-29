@@ -32,6 +32,8 @@ void z_scene_free(ZScene *s) {
         if(s->slots[i].audio.voice)z_audio_stop(s->slots[i].audio.voice);
         z_free(s->slots[i].tilemap.tiles);
     }
+    for(int i=0;i<s->mount_count;i++) z_free(s->mounts[i].references);
+    z_free(s->mounts);
     z_free(s->slots);
     z_free(s->free_list);
     memset(s, 0, sizeof *s);
@@ -48,6 +50,16 @@ void z_scene_copy(ZScene *dst, const ZScene *src) {
     z_scene_free(dst);
     *dst = *src;
     dst->animation3d_runtime = NULL;
+    dst->mounts = NULL;
+    if(src->mount_count) {
+        dst->mounts=z_alloc(sizeof(ZSceneMount)*(size_t)src->mount_count);
+        memcpy(dst->mounts,src->mounts,sizeof(ZSceneMount)*(size_t)src->mount_count);
+        for(int i=0;i<src->mount_count;i++) {
+            size_t bytes=sizeof(ZSceneEntityReference)*(size_t)src->mounts[i].count;
+            dst->mounts[i].references=z_alloc(bytes?bytes:1);
+            if(bytes)memcpy(dst->mounts[i].references,src->mounts[i].references,bytes);
+        }
+    }
     dst->slots = z_alloc(sizeof(ZEntityData) * (size_t)(src->capacity ? src->capacity : 1));
     if (src->count) memcpy(dst->slots, src->slots, sizeof(ZEntityData) * (size_t)src->count);
     for (int i = 0; i < src->count; i++) {   /* tile buffers are owned per scene */
@@ -164,6 +176,7 @@ ZEntity z_entity_copy_tree(ZScene *dst, const ZScene *src, ZEntity src_root, ZEn
     ZEntity e = z_entity_create(dst, copy.name, dst_parent);
     ZEntityData *d = z_entity_get(dst, e);
     d->prefab_source_id = copy.prefab_source_id;
+    d->scene_instance = dst==src ? copy.scene_instance : 0;
     d->active = copy.active; d->mask = copy.mask; d->transform = copy.transform;
     d->sprite = copy.sprite; d->camera = copy.camera; d->body = copy.body; d->collider = copy.collider;
     d->script = copy.script; d->script.started = false; d->script.initialized=false;
@@ -201,6 +214,8 @@ size_t z_scene_memory_usage(const ZScene *s) {
     size_t n = sizeof(*s) + sizeof(ZEntityData) * (size_t)s->capacity + sizeof(int) * (size_t)s->free_capacity;
     for (int i = 0; i < s->count; ++i) if (s->slots[i].tilemap.tiles)
         n += sizeof(int16_t) * (size_t)s->slots[i].tilemap.width * (size_t)s->slots[i].tilemap.height;
+    n += sizeof(ZSceneMount)*(size_t)s->mount_count;
+    for(int i=0;i<s->mount_count;i++)n+=sizeof(ZSceneEntityReference)*(size_t)s->mounts[i].count;
     return n;
 }
 
@@ -387,7 +402,7 @@ void z_entity_add_joint(ZEntityData *d, ZJointType type) {
 
 void z_entity_add_audio(ZEntityData *d) {
     d->mask |= Z_COMP_AUDIO;
-    d->audio = (ZAudioSource){.volume=1,.play_on_start=true,.min_dist=2,.max_dist=20};
+    d->audio = (ZAudioSource){.volume=1,.play_on_start=true,.min_dist=2,.max_dist=20,.use_asset_defaults=true,.asset_gain=1};
 }
 
 void z_entity_add_ui(ZEntityData *d, ZUIType type) {
@@ -732,6 +747,7 @@ static void write_comps(Out *o, const ZEntityData *d, uint32_t only) {
     if ((d->mask & Z_COMP_AUDIO) && (!only || only == Z_COMP_AUDIO))
         out_printf(o, "audio %g %d %d %d %d %g %g \"%s\"\n", d->audio.volume, d->audio.loop, d->audio.play_on_start, d->audio.bus, d->audio.spatial,
                    d->audio.min_dist, d->audio.max_dist, d->audio.clip);
+    if ((d->mask & Z_COMP_AUDIO) && d->audio.use_asset_defaults && (!only || only==Z_COMP_AUDIO)) out_printf(o,"audiodefaults 1\n");
     if ((d->mask & Z_COMP_AUDIO) && (!only || only==Z_COMP_AUDIO)) out_printf(o, "audioadvanced %d %d\n", d->audio.streaming, d->audio.hrtf);
     if ((d->mask & Z_COMP_ANIMATOR) && (!only || only == Z_COMP_ANIMATOR))
         out_printf(o, "animator %g %d \"%s\" \"%s\"\n", d->animator.speed, d->animator.playing, d->animator.clip, d->animator.controller);
@@ -744,6 +760,7 @@ static void write_comps(Out *o, const ZEntityData *d, uint32_t only) {
 
 static void write_entity(Out *o, const ZScene *s, ZEntity e, int parent_id, int *next_id) {
     const ZEntityData *d = z_entity_get_const(s, e);
+    if(d->scene_instance)return;
     int id = (*next_id)++;
     out_printf(o, "entity %d %d %d \"%s\"\n", id, parent_id, d->active, d->name);
     out_printf(o, "identity %" PRIu64 " %" PRIu64 "\n", d->persistent_id, d->prefab_source_id);
@@ -780,6 +797,7 @@ bool z_scene_save(const ZScene *s, const char *path) {
     const ZRenderPipelineSettings *p = &s->render_settings;
     fprintf(f, "renderpolicy %d %d %d %d %d %d %d %d %d %d %.9g\n", p->shadows,p->depth_prepass,p->ssao,p->sky,p->transparent,p->bloom,p->instancing,p->static_batching,p->batch_limit,p->tone_mapping,p->exposure);
     fprintf(f,"post3d %s\n",post_policy);
+    fprintf(f, "scenescript \"%s\"\n", s->scene_script);
     fprintf(f, "renderpipeline \"%s\"\n", s->render_pipeline);
     int next = 0;
     Out o = {f, NULL, 0, 0};
@@ -851,6 +869,8 @@ bool z_scene_prepare_text_budget(ZScene *s, char *text, size_t budget) {
             sscanf(line + 11, "%f %f %d %d %f %f %f %d %f %f %f %f", &l->environment_intensity, &l->environment_rotation, &sky, &ao,
                    &l->ssao_radius, &l->ssao_bias, &l->ssao_strength, &l->shadow_resolution, &l->shadow_distance, &l->cascade_lambda, &l->shadow_bias, &l->shadow_normal_bias);
             l->environment_sky = sky != 0; l->ssao = ao != 0; read_quoted(line, l->environment, sizeof l->environment);
+        } else if (strncmp(line, "scenescript ", 12) == 0) {
+            read_quoted(line, fresh.scene_script, sizeof fresh.scene_script);
         } else if (strncmp(line, "renderpipeline ", 15) == 0) {
             read_quoted(line, fresh.render_pipeline, sizeof fresh.render_pipeline);
         } else if (strncmp(line, "post3d ", 7) == 0) {
@@ -1171,11 +1191,14 @@ bool z_scene_prepare_text_budget(ZScene *s, char *text, size_t budget) {
                 int fit = 1;
                 sscanf(line + 9, "%d %f %f %f %f %f %d %d", &u->layout, &u->spacing, &u->padding.x, &u->padding.y, &u->cell.x, &u->cell.y, &u->columns, &fit);
                 u->fit_children = fit != 0;
+            } else if (strncmp(line,"audiodefaults ",14)==0) {
+                int use=0;sscanf(line+14,"%d",&use);d->audio.use_asset_defaults=use!=0;
             } else if (strncmp(line, "audioadvanced ", 14) == 0) {
                 int stream=0,hrtf=0;sscanf(line+14,"%d %d",&stream,&hrtf);d->audio.streaming=stream!=0;d->audio.hrtf=hrtf!=0;
             } else if (strncmp(line, "audio ", 6) == 0) {
                 int lp = 0, pos = 1;
                 z_entity_add_audio(d);
+                d->audio.use_asset_defaults=false;
                 int sp = 0;
                 sscanf(line + 6, "%f %d %d %d %d %f %f", &d->audio.volume, &lp, &pos, &d->audio.bus, &sp, &d->audio.min_dist, &d->audio.max_dist);
                 d->audio.loop = lp != 0; d->audio.play_on_start = pos != 0; d->audio.spatial = sp != 0;

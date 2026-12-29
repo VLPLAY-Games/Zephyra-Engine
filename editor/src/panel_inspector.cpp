@@ -1483,12 +1483,16 @@ void panel_inspector() {
                 if (ed.audio_assets.empty()) ImGui::TextDisabled("Put .wav / .ogg files into Assets/");
                 ImGui::EndPopup();
             }
-            begin_row("Volume");
+            begin_row("Inherit clip defaults");
+            if(ImGui::Checkbox("##assetdefaults",&au.use_asset_defaults))ed_mark_edited();
+            begin_row("Volume multiplier / override");
             if (ImGui::SliderFloat("##vol", &au.volume, 0, 1, "%.2f")) ed_mark_edited();
+            ImGui::BeginDisabled(au.use_asset_defaults);
             begin_row("Bus");
             { const char *buses[] = {"SFX", "Music", "UI", "Voice"}; if (ImGui::Combo("##bus", &au.bus, buses, 4)) ed_mark_edited(); }
             begin_row("Streaming WAV/OGG");
             if(ImGui::Checkbox("##streaming",&au.streaming))ed_mark_edited();
+            ImGui::EndDisabled();
             begin_row("HRTF (headphones)");
             if(ImGui::Checkbox("##hrtf",&au.hrtf))ed_mark_edited();
             begin_row("Positional");
@@ -1498,8 +1502,10 @@ void panel_inspector() {
                 float md[2] = {au.min_dist, au.max_dist};
                 if (ImGui::DragFloat2("##md", md, 0.1f, 0, 500)) { au.min_dist = md[0]; au.max_dist = md[1]; ed_mark_edited(); }
             }
+            ImGui::BeginDisabled(au.use_asset_defaults);
             begin_row(ed_text("Loop"));
             if (ImGui::Checkbox("##loop", &au.loop)) ed_mark_edited();
+            ImGui::EndDisabled();
             begin_row("Play On Start");
             if (ImGui::Checkbox("##pos", &au.play_on_start)) ed_mark_edited();
             ImGui::EndTable();

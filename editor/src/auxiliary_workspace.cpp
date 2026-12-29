@@ -6,6 +6,7 @@
 #include "save_review.h"
 #include "content_browser.h"
 #include "asset_import.h"
+#include "asset_properties.h"
 #include <fstream>
 #include "stb_image_write.h"
 
@@ -25,6 +26,7 @@ std::vector<PendingSave> close_rows;
 std::string close_error;
 void hide_workspace() {
     actor_open = false; ed.show_settings = ed.show_editor_settings = false;
+    asset_properties_hide();
     z_window_show(window, false); visible = false;
 }
 
@@ -75,7 +77,7 @@ void auxiliary_workspace_frame(float dt) {
         return;
     }
     actor_open = actor_open && actor_editor_has_documents();
-    const bool wanted = actor_open || ed.show_settings || ed.show_editor_settings;
+    const bool wanted = actor_open || ed.show_settings || ed.show_editor_settings || asset_properties_visible();
     if (!wanted) { if (window && visible) z_window_show(window, false); visible = false; previous_project = previous_editor = false; return; }
     if (creation_failed) {
         if (ImGui::Begin("Documents workspace unavailable")) {
@@ -146,6 +148,7 @@ void auxiliary_workspace_frame(float dt) {
     if (close) {
         close_rows.clear(); close_error.clear();
         append_actor_saves(close_rows);
+        append_asset_property_saves(close_rows);
         if (ed.settings_dirty) close_rows.push_back({ed.settings_path, ed_save_settings});
         if (close_rows.empty()) hide_workspace();
         else ImGui::OpenPopup("Close documents workspace?");
@@ -171,6 +174,7 @@ void auxiliary_workspace_frame(float dt) {
     if (actor_open) { ImGui::SetNextWindowDockID(dock, ImGuiCond_Always); actor_editor_panel(); }
     if (ed.show_settings) { ImGui::SetNextWindowDockID(dock, ImGuiCond_Always); panel_settings(); }
     if (ed.show_editor_settings) { ImGui::SetNextWindowDockID(dock, ImGuiCond_Always); panel_editor_settings(); }
+    asset_properties_draw(dock);
     ImGui::EndDisabled();
     editing = ImGui::IsAnyItemActive() || ImGui::IsMouseDown(0);
     imgui_platform_apply_cursor();
@@ -219,6 +223,15 @@ void auxiliary_workspace_frame(float dt) {
                 if (!stbi_write_png(path, width, height, 4, pixels.data(), width * 4)) abort();
                 stbi_flip_vertically_on_write(0);
             }
+        }
+    }
+    if(const char *test=getenv("ZEPHYRA_AUTOTEST");test&&!strcmp(test,"properties")) {
+        if(++smoke_frames==20)if(const char *path=getenv("ZEPHYRA_PROPERTY_SCREENSHOT")) {
+            std::vector<unsigned char> pixels((size_t)width*height*4);
+            glReadPixels(0,0,width,height,GL_RGBA,GL_UNSIGNED_BYTE,pixels.data());
+            stbi_flip_vertically_on_write(1);
+            if(!stbi_write_png(path,width,height,4,pixels.data(),width*4))abort();
+            stbi_flip_vertically_on_write(0);
         }
     }
     z_window_set_vsync(window,ed.settings.vsync);

@@ -186,6 +186,7 @@ int main(int argc, char **argv) {
     ZEntityData *d = z_entity_get(&scene, e);
     z_entity_add_audio(d);
     strcpy(d->audio.clip, "advanced.wav");
+    d->audio.use_asset_defaults = false; /* explicit per-source streaming override */
     d->audio.streaming = true;
     d->audio.hrtf = true;
     CHECK(z_scene_save(&scene, "advanced.zscene"));

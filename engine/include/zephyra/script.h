@@ -2,6 +2,7 @@
  * registry and the API both of them call into. */
 #ifndef ZEPHYRA_SCRIPT_H
 #define ZEPHYRA_SCRIPT_H
+#define ZEPHYRA_SCRIPT_ABI 2
 
 #include "zephyra/graph.h"
 #include "zephyra/input.h"
@@ -15,6 +16,8 @@ extern "C" {
 
 typedef struct ZRuntime {
     ZScene *scene;
+    struct ZScenePrograms *scene_programs;
+    bool scene_closing;
     struct ZAIRuntime *ai;
     struct ZUIRuntime *ui;
     ZPhysicsWorld physics;
@@ -43,9 +46,9 @@ typedef struct ZRuntime {
     int fullscreen_request;     /* -1 none, 0 windowed, 1 fullscreen */
 } ZRuntime;
 
-typedef struct ZTimer { ZEntity e; int id; float remaining; } ZTimer;
+typedef struct ZTimer { ZEntity e; int id; float remaining; uint64_t scene_instance; } ZTimer;
 
-typedef struct ZSpawnRequest { char path[256]; ZVec2 pos; } ZSpawnRequest;
+typedef struct ZSpawnRequest { char path[256]; ZVec2 pos; uint64_t scene_instance; } ZSpawnRequest;
 
 /* What a running script event can see. */
 typedef struct ZGraphCtx {
@@ -71,6 +74,7 @@ typedef struct ZScriptVTable {
     void (*on_ui_click)(ZGraphCtx *);
     void (*on_timer)(ZGraphCtx *, int id);
     void (*on_named)(ZGraphCtx *, const char *);
+    void (*on_scene_end)(ZGraphCtx *);
 } ZScriptVTable;
 
 /* Compiled scripts take priority over interpreting the .zgraph file. */
@@ -112,6 +116,14 @@ void z_runtime_apply_settings(ZRuntime *rt, const struct ZProjectSettings *setti
 void z_runtime_free(ZRuntime *rt);
 void z_runtime_update(ZRuntime *rt, float dt);
 /* Call after the host swapped the scene contents (load scene): drops timers, spawns, contacts, particles. */
+void z_runtime_scene_will_change(ZRuntime *rt); /* before freeing/replacing the old scene */
+uint64_t z_runtime_scene_request(ZRuntime *rt,const char *path);
+uint64_t z_runtime_scene_instance(ZRuntime *rt,uint64_t request);
+bool z_runtime_scene_unmount(ZRuntime *rt,uint64_t instance); /* control thread, between updates */
+uint64_t z_sapi_scene_instance(ZGraphCtx *c);
+float z_sapi_scene_object(ZGraphCtx *c,const char *persistent_id);
+void z_sapi_scene_additive(ZGraphCtx *c,const char *path);
+void z_sapi_scene_unload(ZGraphCtx *c,float instance); /* negative = this additive owner */
 void z_runtime_scene_changed(ZRuntime *rt);   /* scripts -> physics -> contact events */
 
 /* ---- script API (used by interpreter and generated code) ---- */

@@ -147,6 +147,7 @@ int main(void) {
             ZScene next;
             z_scene_init(&next, "Game");
             if (z_scene_load(&next, rt.pending_scene)) {
+                z_runtime_scene_will_change(&rt);
                 z_scene_free(&scene);
                 scene = next;
                 z_runtime_scene_changed(&rt);

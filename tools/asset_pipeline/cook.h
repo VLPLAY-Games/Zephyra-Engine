@@ -279,6 +279,7 @@ static void nativeImport(const fs::path &destination, const vector<string> &root
                  << quoted(n + suffix) << ' ' << quoted(deliver(n + suffix, file)) << " 0\n";
             ++count;
         }
+        if(exporting && fs::exists(n+".zaudio"))fs::copy_file(n+".zaudio",destination/(n+".zaudio"));
         if (exporting && fs::exists(n + ".zimport") && !record["extra"].contains(".zimport"))
             fs::copy_file(n + ".zimport", destination / (n + ".zimport"));
     }

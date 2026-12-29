@@ -4,6 +4,7 @@
 #include "editor_history.h"
 #include "asset_import.h"
 #include "content_browser.h"
+#include "asset_properties.h"
 #include "content_preview.h"
 #include "content_search.h"
 #include "content_listing.h"
@@ -109,7 +110,7 @@ bool operation_reopen = false, pending_save_review = false;
 bool documents_clean() {
     return ed.play == PlayState::Edit && !ed.build_running && !asset_import_busy() && !ed.dirty && !(ed.graph_open && ed.graph_dirty) &&
            !(ed.clip_open && ed.clip_dirty) && !(ed.ctrl_open && ed.ctrl_dirty) && !(ed.timeline_open && ed.timeline_dirty) && !ed.actions_dirty && !ed.settings_dirty &&
-           !panel_material_dirty() && editor_scenes_documents_clean() && actor_editor_documents_clean();
+           !panel_material_dirty() && asset_properties_clean() && editor_scenes_documents_clean() && actor_editor_documents_clean();
 }
 bool operation_requires_clean(const std::string &op) { return op == "move" || op == "delete"; }
 bool operation_ready(const std::string &op) {
@@ -255,6 +256,7 @@ void asset_menu(const std::string &gp, bool dir, ActionFilter &filter) {
         show_links = true;
         incoming = true;
     }
+    if (filter.item("Properties", !dir))asset_properties_open(gp);
     if (filter.item("Import settings", !dir)) {
         asset_import_select(gp);
     }
@@ -524,6 +526,7 @@ void apply_content_result(const std::vector<std::string> &args) {
         return;
     }
     asset_import_content_changed(args[2], args[1] == "move" ? args.back() : "");
+    asset_properties_content_changed(args[2],args[1]=="move"?args.back():"");
     // No ImGui draw data exists yet: invalidate asset pointers before submitting this frame.
     content_preview_shutdown();
     ed_timeline_preview_end();
@@ -573,6 +576,11 @@ bool content_browser_owns_keyboard() {
     auto *focused=ImGui::GetCurrentContext()->NavWindow;
     return window && focused && focused->RootWindow==window->RootWindow;
 }
+void content_browser_request_move(const std::string &source,const std::string &target) {
+    if(target.size()>=sizeof destination){status="Destination exceeds path limit.";return;}
+    request_operation("move",source);snprintf(destination,sizeof destination,"%s",target.c_str());
+    ed.show_content=true;z_window_focus(ed.window);
+}
 void content_browser_reindex() { index_needed = true; }
 void content_browser_poll() {
     content_preview_poll();
@@ -587,8 +595,7 @@ void content_browser_poll() {
     std::string cwd = fs::current_path().string();
     if (cwd != project_root) {
         g_selection.clear(); selected_types.clear(); inline_path.clear();
-        if (!project_root.empty())
-            content_preview_shutdown();
+        if (!project_root.empty()) { content_preview_shutdown();asset_properties_shutdown(); }
         database.clear();
         row_index.clear();
         g_selected.clear();
@@ -978,11 +985,12 @@ void panel_content() {
                     ed_open_clip(gp);
             } else if (icon == Icon::Timeline)
                 ed_open_timeline(gp);
-            else if (icon == Icon::Audio) {
-            } // The explicit overlay controls playback.
+            else if (icon == Icon::Audio) {asset_properties_open(gp);}
+            else if (extension==".zinput"||extension==".zpipeline"||extension==".zloc"||extension==".zaudioevent"||extension==".zbt"||extension==".zatlas"||extension==".cube"||extension==".zspline"||extension==".zscatter")asset_properties_open(gp);
             else if (icon == Icon::Image || extension == ".ico" || extension == ".ttf" || extension == ".otf" ||
                      extension == ".zfont")
                 content_preview_open(gp);
+            else asset_properties_open(gp);
         }
         if (!it.dir && ImGui::BeginDragDropSource(ImGuiDragDropFlags_SourceAllowNullID)) {
             char buf[512];

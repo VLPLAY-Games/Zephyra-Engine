@@ -1,0 +1,37 @@
+name: Clean warning gate
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        configuration: [Debug, Release]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y ninja-build libx11-dev libgl-dev libcurl4-openssl-dev libsdl2-dev
+      - if: runner.os == 'Windows'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          install: mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-curl
+      - if: runner.os == 'Linux'
+        run: |
+          set -o pipefail
+          cmake -S . -B build/warning-gate -G Ninja -DCMAKE_BUILD_TYPE=${{ matrix.configuration }} -DZEPHYRA_WARNINGS_AS_ERRORS=ON
+          cmake --build build/warning-gate -j4 2>&1 | tee build/warning-gate/build.log
+      - if: runner.os == 'Windows'
+        shell: msys2 {0}
+        run: |
+          set -o pipefail
+          cmake -S . -B build/warning-gate -G Ninja -DCMAKE_BUILD_TYPE=${{ matrix.configuration }} -DZEPHYRA_WARNINGS_AS_ERRORS=ON
+          cmake --build build/warning-gate -j4 2>&1 | tee build/warning-gate/build.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: warning-log-${{ matrix.os }}-${{ matrix.configuration }}
+          path: build/warning-gate/build.log

@@ -2,6 +2,7 @@
 set(IMGUI_DIR ${CMAKE_SOURCE_DIR}/third_party/imgui)
 
 add_library(imgui STATIC
+  ${IMGUI_DIR}/misc/cpp/imgui_stdlib.cpp
   ${IMGUI_DIR}/imgui.cpp
   ${IMGUI_DIR}/imgui_demo.cpp
   ${IMGUI_DIR}/imgui_draw.cpp
@@ -44,6 +45,8 @@ add_executable(zephyra_editor
   src/panel_hierarchy.cpp
   src/panel_inspector.cpp
   src/panel_viewport.cpp
+  src/asset_document.cpp
+  src/asset_properties.cpp
   src/content_preview.cpp
   src/panel_content.cpp
   src/panel_console.cpp)

@@ -15,6 +15,16 @@ typedef struct ZAudioClip {
     float duration;     /* seconds */
 } ZAudioClip;
 
+/* Optional <clip>.zaudio sidecars. Missing files use identity defaults; corrupt
+ * files are rejected. Explicit low-level z_audio_play_ex parameters override them. */
+typedef struct ZAudioAssetSettings { float volume,pitch,pan;bool loop,streaming;int bus,priority; } ZAudioAssetSettings;
+void z_audio_asset_defaults(ZAudioAssetSettings *settings);
+bool z_audio_asset_settings_valid(const ZAudioAssetSettings *settings);
+bool z_audio_asset_settings_decode(ZAudioAssetSettings *settings,const char *text);
+bool z_audio_asset_settings_encode(const ZAudioAssetSettings *settings,char *text,size_t size);
+bool z_audio_asset_settings_load(ZAudioAssetSettings *settings,const char *clip);
+int z_audio_play_asset(const char *path,float gain,int bus_override); /* -1 inherits bus */
+
 /* Opens the default output device and starts the mixer thread. Returns false
  * when no device is available; the API stays usable (clips still decode) but
  * nothing is audible. */
@@ -98,6 +108,7 @@ bool z_audio_flush(unsigned timeout_ms);
 typedef struct ZAudioStream ZAudioStream;
 ZAudioStream *z_audio_stream_open(const char *path,bool loop);
 int z_audio_stream_play(ZAudioStream *,float volume,float fade_seconds);
+int z_audio_stream_play_ex(ZAudioStream *,ZAudioPlay,float fade_seconds); /* streams support pitch 1 */
 bool z_audio_stream_seek(ZAudioStream *,float seconds); /* stop/flush/rebuffer/resume */
 void z_audio_stream_close(ZAudioStream *);
 size_t z_audio_stream_buffer_bytes(void);

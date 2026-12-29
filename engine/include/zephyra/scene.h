@@ -170,6 +170,8 @@ typedef struct ZAudioSource {
     bool spatial;           /* positional: volume and pan follow the distance to the listener (the primary camera) */
     float min_dist, max_dist;
     bool streaming, hrtf;
+    bool use_asset_defaults;
+    float asset_gain; /* transient inherited volume for spatial updates */
     struct ZAudioStream *stream; /* runtime-owned, never serialized */
 } ZAudioSource;
 
@@ -467,10 +469,22 @@ typedef struct ZEntityData {
     ZNavMeshSettings navmesh;
     ZAISettings ai;
     ZLightProbe light_probe;
+    uint64_t scene_instance; /* transient additive ownership; 0 primary */
 } ZEntityData;
 
+typedef struct ZSceneEntityReference { uint64_t source_id; ZEntity entity; } ZSceneEntityReference;
+typedef struct ZSceneMount {
+    uint64_t instance;
+    char graph[256];
+    ZSceneEntityReference *references;
+    int count;
+} ZSceneMount;
 typedef struct ZScene {
     char name[64];
+    char scene_script[256]; /* explicit scene-owned graph, never an entity */
+    ZSceneMount *mounts;
+    int mount_count;
+    uint64_t next_instance;
     uint64_t next_persistent_id;
     ZEntityData *slots;
     int count, capacity;      /* slots in use / allocated */
@@ -484,6 +498,10 @@ typedef struct ZScene {
     char render_pipeline[256];  /* optional .zpipeline; empty uses render_settings */
 } ZScene;
 
+/* Runtime/composite mounts are transient; standalone scene serialization keeps its own graph. */
+uint64_t z_scene_mount(ZScene *world, const ZScene *source);
+bool z_scene_unmount(ZScene *world, uint64_t instance);
+ZEntity z_scene_resolve_object(const ZScene *world, uint64_t instance, uint64_t source_id);
 void z_scene_init(ZScene *s, const char *name);
 void z_scene_free(ZScene *s);
 void z_scene_clear(ZScene *s);

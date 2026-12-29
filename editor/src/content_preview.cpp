@@ -79,13 +79,15 @@ void content_audio_toggle(const std::string &p) {
         Z_WARN("Cannot preview audio: %s (import the asset first)", p.c_str());
         return;
     }
-    ZAudioPlay play = z_audio_play_defaults();
-    play.bus = Z_BUS_EDITOR;
-    play.volume = 1;
     z_audio_set_bus_volume(Z_BUS_EDITOR, volume);
-    voice = z_audio_play_ex(clip, play);
+    voice = z_audio_play_asset(p.c_str(),1,Z_BUS_EDITOR);
     audio_path = p;
     duration = clip->duration;
+}
+void content_audio_preview(const std::string &p,ZAudioPlay settings) {
+    stop_audio();const ZAudioClip *clip=z_audio_clip_get(p.c_str());if(!clip)return;
+    settings.bus=Z_BUS_EDITOR;z_audio_set_bus_volume(Z_BUS_EDITOR,volume);
+    voice=z_audio_play_ex(clip,settings);audio_path=p;duration=clip->duration;
 }
 bool content_audio_playing(const std::string &p) { return audio_path == p && z_audio_voice_playing(voice); }
 void content_preview_poll() {

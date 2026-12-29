@@ -17,3 +17,5 @@ string(REGEX MATCH "ZPLAYER 1 ([0-9.]+)" version "${header}")
 set(version "${CMAKE_MATCH_1}")
 file(SHA256 "${PLAYER}" hash)
 file(WRITE "${SDK}/debug/player.manifest" "ZPLAYER 1 ${version} ${TARGET_OS} x64 Debug ${hash}\n")
+
+file(WRITE "${SDK}/debug/script.abi" "2\n")

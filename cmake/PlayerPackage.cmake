@@ -23,3 +23,5 @@ foreach(notice recast/License.txt harfbuzz/COPYING sheenbidi/LICENSE unibreak/LI
   get_filename_component(component "${notice}" DIRECTORY)
   file(COPY "${root}/third_party/${notice}" DESTINATION "${dir}/third_party/${component}")
 endforeach()
+
+file(WRITE "${dir}/script.abi" "2\n")

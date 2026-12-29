@@ -11,6 +11,11 @@
 #define I Z_PIN_INT
 
 static const ZNodeDef g_defs[ZN_COUNT] = {
+    [ZN_ON_SCENE_END]={"on_scene_end","On Scene End","Scene",0,1,{{0}},{{"",E,0}},0},
+    [ZN_SCENE_OBJECT]={"scene_object","Scene Object (persistent ID)","Scene",0,1,{{0}},{{"Actor",F,0}},ZP_TEXT},
+    [ZN_SCENE_INSTANCE]={"scene_instance","Scene Instance","Scene",0,1,{{0}},{{"Instance",F,0}},0},
+    [ZN_SCENE_ADDITIVE]={"scene_additive","Load Scene Additive","Scene",1,1,{{"",E,0}},{{"",E,0}},ZP_TEXT|ZP_SCENE},
+    [ZN_SCENE_UNLOAD]={"scene_unload","Unload Scene Instance","Scene",2,1,{{"",E,0},{"Instance (-1 this)",F,-1}},{{"",E,0}},0},
     [ZN_ON_START]           = {"on_start", "On Start", "Events", 0, 1, {{0}}, {{"", E, 0}}, 0},
     [ZN_ON_UPDATE]          = {"on_update", "On Update", "Events", 0, 2, {{0}}, {{"", E, 0}, {"Delta Time", F, 0}}, 0},
     [ZN_ON_COLLISION_ENTER] = {"on_collision_enter", "On Collision Enter", "Events", 0, 1, {{0}}, {{"", E, 0}}, 0},
@@ -183,7 +188,7 @@ static const ZNodeDef g_defs[ZN_COUNT] = {
 #undef B
 
 const ZNodeDef *z_node_def(ZNodeType t) { return (t >= 0 && t < ZN_COUNT) ? &g_defs[t] : &g_defs[0]; }
-bool z_node_is_event(ZNodeType t) { return t >= ZN_ON_START && t <= ZN_ON_UI_CLICK; }
+bool z_node_is_event(ZNodeType t) { return (t >= ZN_ON_START && t <= ZN_ON_UI_CLICK) || t==ZN_ON_SCENE_END; }
 
 /* ---- keys ---- */
 
@@ -522,6 +527,8 @@ static char *expr_out(const ZGraph *g, const ZGraphNode *n, int pin, int depth) 
     switch (n->type) {
     case ZN_ON_UPDATE: r = dupf("c->dt"); break;
     case ZN_REPEAT: r = dupf("(float)loop_%d", n->id); break;
+    case ZN_SCENE_OBJECT: { char *text=cstr(n->text); r=dupf("z_sapi_scene_object(c,%s)",text); z_free(text); break; }
+    case ZN_SCENE_INSTANCE: r=dupf("(float)z_sapi_scene_instance(c)");break;
     case ZN_ACTOR_FIND:case ZN_ACTOR_GET:case ZN_ACTOR_COUNT:{char *t=cstr(n->text),*a=expr_in(g,n,0,depth),*b=expr_in(g,n,1,depth);if(n->type==ZN_ACTOR_FIND)r=dupf("z_sapi_actor_find(c,%s,%s,%s)",t,a,b);else if(n->type==ZN_ACTOR_COUNT)r=dupf("z_sapi_actor_count(c,%s,%s)",t,a);else r=dupf("z_sapi_actor_get(c,%s,%s,%s)",a,t,b);z_free(t);z_free(a);z_free(b);break;}
     case ZN_VALUE_LENGTH:{char*t=cstr(n->text),*a=expr_in(g,n,0,depth);r=dupf("z_sapi_value_length(c,%s,%s)",a,t);z_free(t);z_free(a);break;}
     case ZN_GET_VAR: r = dupf("z_sapi_var_get(c,%d)", n->ivalue < 0 ? 0 : n->ivalue % Z_GRAPH_MAX_VARS); break;
@@ -652,6 +659,8 @@ static void emit_chain(const ZGraph *g, SB *sb, int node_id, int ind, int depth)
         return;
     }
     case ZN_ACTOR_SET:case ZN_VALUE_TEXT_GET:case ZN_VALUE_TEXT_SET:case ZN_VALUE_COPY:{char *a=expr_in(g,n,1,depth),*b=expr_in(g,n,2,depth),*v=expr_in(g,n,3,depth),*t=cstr(n->text),*u=cstr(n->text2);if(n->type==ZN_ACTOR_SET)sb_add(sb,"%*sz_sapi_actor_set(c,%s,%s,%s,%s);\n",ind,"",a,t,b,v);else if(n->type==ZN_VALUE_COPY)sb_add(sb,"%*sz_sapi_value_copy(c,%s,%s,%s);\n",ind,"",a,t,u);else sb_add(sb,"%*sz_sapi_value_text(c,%s,%s,%s,%s,%s);\n",ind,"",a,t,u,b,n->type==ZN_VALUE_TEXT_SET?"true":"false");z_free(a);z_free(b);z_free(v);z_free(t);z_free(u);break;}
+    case ZN_SCENE_ADDITIVE:{char*t=cstr(n->text);sb_add(sb,"%*sz_sapi_scene_additive(c,%s);\n",ind,"",t);z_free(t);break;}
+    case ZN_SCENE_UNLOAD:{char*v=expr_in(g,n,1,depth);sb_add(sb,"%*sz_sapi_scene_unload(c,%s);\n",ind,"",v);z_free(v);break;}
     case ZN_VALUE_RESIZE:{char*t=cstr(n->text),*a=expr_in(g,n,1,depth),*b=expr_in(g,n,2,depth);sb_add(sb,"%*sz_sapi_value_resize(c,%s,%s,%s);\n",ind,"",a,t,b);z_free(t);z_free(a);z_free(b);break;}
     case ZN_SET_VAR: {
         char *v = expr_in(g, n, 1, depth);
@@ -917,6 +926,7 @@ static char *graph_to_c_flat(const ZGraph *g, const char *ident) {
     emit_event_fn(g, &sb, ident, "on_trigger_enter", ZN_ON_TRIGGER_ENTER, false);
     emit_event_fn(g, &sb, ident, "on_key_pressed", ZN_ON_KEY_PRESSED, true);
     emit_event_fn(g, &sb, ident, "on_ui_click", ZN_ON_UI_CLICK, false);
+    emit_event_fn(g, &sb, ident, "on_scene_end", ZN_ON_SCENE_END, false);
 
     /* continuations of Delay nodes */
     int delays = 0;
@@ -955,6 +965,9 @@ static char *graph_to_c_flat(const ZGraph *g, const char *ident) {
     }
     if (delays) sb_add(&sb, "    zg_%s_on_timer,\n", ident); else sb_add(&sb, "    0,\n");
     sb_add(&sb,"    zg_%s_on_named,\n",ident);
+    bool scene_end_used=false;
+    for(int i=0;i<g->node_count;i++)if(g->nodes[i].type==ZN_ON_SCENE_END&&z_graph_link_from(g,g->nodes[i].id,0))scene_end_used=true;
+    if(scene_end_used)sb_add(&sb,"    zg_%s_on_scene_end,\n",ident);else sb_add(&sb,"    0,\n");
     sb_add(&sb, "};\n");
     return sb.s;
 }
