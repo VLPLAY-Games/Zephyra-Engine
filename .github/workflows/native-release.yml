@@ -45,6 +45,9 @@ jobs:
             build/release-ci/workspace.png
             build/release-ci/workspace-graph.png
             build/release-ci/editor.png
+            build/release-ci/editor/codec_notices.h
+            build/release-ci/dist/licenses/Codecs.txt
+            build/release-ci/Demo*/Build/licenses/Codecs.txt
       - uses: actions/upload-artifact@v4
         with:
           name: native-${{ matrix.os }}-release

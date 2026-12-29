@@ -178,7 +178,9 @@ endforeach()
 include("${root}/cmake/CodecNotices.cmake")
 write_codec_notices("${dist}/licenses")
 
-execute_process(COMMAND "${CMAKE_COMMAND}" -E compare_files "${dist}/licenses/Codecs.txt"
+# The notice is text: Windows checkout/compiler line endings may differ, but
+# every license character must still match.
+execute_process(COMMAND "${CMAKE_COMMAND}" -E compare_files --ignore-eol "${dist}/licenses/Codecs.txt"
   "${sample}/Build/licenses/Codecs.txt" RESULT_VARIABLE notice_result)
 if(NOT notice_result EQUAL 0)
   message(FATAL_ERROR "Exported game is missing matching codec notices")
