@@ -167,6 +167,7 @@ int main(int argc, char **argv) {
             else if (!strcmp(autotest, "materials")) { ed_open_material("examples/materials/FloatingChecker.zmat"); }
             else if (!strcmp(autotest, "play")) ed_play();
             else if (!strcmp(autotest, "store")) show_store = true;
+            else if (!strcmp(autotest, "buildpack")) { z_window_focus(ed.window); ed.show_build = true; ed.settings.pack_assets = false; ed.settings.package_seed = 0; ed.settings_dirty = true; ed_save_settings(); }
             else if (!strcmp(autotest, "settings")) { ed.show_settings = true; ed.focus_settings = true; z_save_set_float("best", 12); z_save_set_string("player", "Ada"); }
             else if (!strcmp(autotest, "light") || !strcmp(autotest, "camera")) {
                 Z_SCENE_FOREACH(&ed.scene, e)

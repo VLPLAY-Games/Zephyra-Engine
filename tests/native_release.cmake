@@ -155,3 +155,10 @@ include("${root}/cmake/DistributionAudit.cmake")
 foreach(folder "${dist}" "${build}/package" "${sample}/Build")
   audit_distribution("${folder}")
 endforeach()
+
+# Exercise the actual Build Game checkbox, saving before both packed and loose exports.
+run("${CMAKE_COMMAND}" -E env ZEPHYRA_AUTOTEST=buildpack
+    "ZEPHYRA_EDITOR_CONFIG=${build}/packaging-settings.txt" "${editor}" "${sample}")
+if(EXISTS "${sample}/Build/data.zpak" OR NOT IS_DIRECTORY "${sample}/Build/Assets")
+  message(FATAL_ERROR "Build Game packaging toggle did not finish the loose second export")
+endif()

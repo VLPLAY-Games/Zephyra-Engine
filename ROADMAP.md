@@ -557,3 +557,15 @@ Vendored Unicode builds/export notices passed. `ui_runtime_unicode` covered shap
 `ui_unicode_gl` verified actual FBO glyph pixels and image stability after atlas growth. The 24-agent/streaming-music/animated-character/localized-menu demo was checked at 1280×720 and 800×720, Russian/Arabic, wrapping/scrolling, editor Inspector and reviewed screenshots. Menu CPU font cache was about **17.37 MB**, GPU atlas pages another **12 MiB**, and `sizeof(ZUI)` **1240 bytes** on this ABI. Arabic 800×720/120 frames measured approximately **0.416 ms update / 41.658 ms total frame**; 1280×720 during parallel checks **0.448 / 63.568 ms**. Mesa/SVGA3D VM, VSync and cold start make these unsuitable as clean FPS benchmarks; empty-game FPS was not measured.
 
 ASAN found a zero-length libunibreak IME call; the adapter now skips empty arrays and validates UTF-32 code points without modifying upstream. Deterministic malformed/high-byte fixtures were added. Final **46/46 CTest with 8 real GL**, **38/38 CPU ASAN/UBSAN**, separate Unicode GL sanitizer and four external LeakSanitizer checks passed. Packed Unicode Release export/player and Russian/Arabic editor smoke passed. Native IME services, Windows/Switch and physical controllers remained explicit stage 4 gates.
+
+### Windows test-build follow-up: online catalog and packing
+
+Hub 0.2.1 discovers indexed GitHub prereleases, resolves package URLs against
+uploaded assets and falls back to the Pages catalog. TEST ONLY status is visible;
+failed refresh retains cached packages and reports the endpoint. Prebuilt
+Linux/Windows/Switch export plugins are indexed for the appropriate hosts.
+AOT compiler kits remain optional and separate from these prebuilt plugins.
+Build Game's zpak checkbox now persists before export; the Windows Wine GUI
+regression clicks it on/off, checks packed/loose outputs and verifies saved settings.
+Package obfuscation is under Project Settings / Build; cryptographic encryption
+is not implemented. Physical Windows confirmation remains a manual gate.

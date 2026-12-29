@@ -61,3 +61,22 @@ help remains visible while arguments are entered, and Tab preserves those argume
 The shared registry includes `help`, `stats`, `entities`, `render.get <key>`, `render.set <key> <number>`, `get <entity> <variable>`, `set <entity> <variable> <number>`, `pause` and `resume`. The editor routes pause/resume through Play state. get/set require initialized runtime variables. Quote names containing spaces, for example `get "Actor With Spaces" health`. Render and variable writes reject trailing arguments before modifying values. Numeric variable writes reject non-finite values.
 
 In a Debug player, the grave key opens the overlay, F11 switches half/full screen and Escape closes it. FPS/frame time/draw calls, command input, Tab completion, history and mouse-wheel log scrolling are available. Keyboard/gamepad actions and mouse input are withheld from gameplay while it is open. Command entry is ASCII; output uses the Unicode font runtime. `DebugConsole.ttf` and its license ship only in Debug. Release contains no console state, font, callback or console input handling.
+
+## Portable Windows SDK and package settings
+
+Portable desktop packages use prebuilt players with interpreted graphs by default;
+a native Windows target does not automatically enable an AOT kit. Cross-target
+AOT is optional and requires a matching compiler kit in addition to the prebuilt
+export plugin. Prebuilt Linux/Windows/Switch export plugins do not include these
+compilers. Source-tree builds with an installed native toolchain remain separate.
+
+Build Game's **Single data.zpak** checkbox marks Project Settings dirty. Build
+saves it before loading the project on the worker; packed output is
+`Build/data.zpak`, and a later loose export removes that archive. Internal
+`Build/generated/cooked/Assets` is build staging, not the deployment's loose
+`Build/Assets` directory.
+
+**Project Settings → Build → Obfuscation key** selects optional package
+obfuscation; zero disables it and packed assets are required. Build Game links
+to these settings. This is not cryptographic encryption; audio and streamed
+scenes stay readable. Full package encryption is not currently implemented.

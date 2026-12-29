@@ -11,6 +11,9 @@
 #include <winhttp.h>
 #else
 #include <curl/curl.h>
+#if LIBCURL_VERSION_NUM >= 0x075500
+#include <curl/options.h>
+#endif
 #endif
 #include "sdk_check.h"
 
@@ -22,6 +25,8 @@ struct Transfer {
     std::ostream &output;
     unsigned limit;
     std::string host, path;
+    unsigned status = 0;
+    std::string error{};
     bool append(const char *bytes, size_t count) {
         if (job.cancel || count > limit - job.received.load())
             return false;
@@ -40,7 +45,8 @@ struct InternetHandle {
     }
 };
 bool fetch(Transfer &transfer) {
-    InternetHandle session{WinHttpOpen(L"Zephyra Hub", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, nullptr, nullptr, 0)};
+    InternetHandle session{WinHttpOpen(L"Zephyra Hub", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, nullptr, nullptr, 0)};
+    if (!session.value) session.value = WinHttpOpen(L"Zephyra Hub", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, nullptr, nullptr, 0);
     if (!session.value || !WinHttpSetTimeouts(session.value, 5000, 5000, 10000, 10000))
         return false;
     InternetHandle server{WinHttpConnect(session.value,
@@ -59,9 +65,9 @@ bool fetch(Transfer &transfer) {
         return false;
     DWORD status = 0, length = sizeof status;
     if (!WinHttpQueryHeaders(request.value, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER, nullptr,
-                             &status, &length, nullptr) ||
-        status != 200)
-        return false;
+                             &status, &length, nullptr)) return false;
+    transfer.status = status;
+    if (status != 200) { transfer.error = "HTTP " + std::to_string(status); return false; }
     char buf[8192];
     DWORD count;
     while (WinHttpReadData(request.value, buf, sizeof buf, &count)) {
@@ -87,23 +93,40 @@ bool fetch(Transfer &transfer) {
     if (!handle)
         return false;
     CURL *c = handle.get();
-    if (curl_easy_setopt(c, CURLOPT_URL, ("https://" + transfer.host + transfer.path).c_str()) ||
+    CURLcode redirect;
 #if LIBCURL_VERSION_NUM >= 0x075500
-        curl_easy_setopt(c, CURLOPT_REDIR_PROTOCOLS_STR, "https") ||
+    redirect = curl_easy_setopt(c, CURLOPT_REDIR_PROTOCOLS_STR, "https");
+    // Some distributions compile with newer headers than the linked libcurl.
+    if (redirect == CURLE_UNKNOWN_OPTION) {
+        const auto *legacy = curl_easy_option_by_name("REDIR_PROTOCOLS");
+        if (legacy) redirect = curl_easy_setopt(c, legacy->id, long(CURLPROTO_HTTPS));
+    }
 #else
-        curl_easy_setopt(c, CURLOPT_REDIR_PROTOCOLS, long(CURLPROTO_HTTPS)) ||
+    redirect = curl_easy_setopt(c, CURLOPT_REDIR_PROTOCOLS, long(CURLPROTO_HTTPS));
 #endif
-        curl_easy_setopt(c, CURLOPT_FOLLOWLOCATION, 1L) || curl_easy_setopt(c, CURLOPT_MAXREDIRS, 4L) ||
-        curl_easy_setopt(c, CURLOPT_FAILONERROR, 1L) || curl_easy_setopt(c, CURLOPT_NOSIGNAL, 1L) ||
-        curl_easy_setopt(c, CURLOPT_CONNECTTIMEOUT, 5L) || curl_easy_setopt(c, CURLOPT_TIMEOUT, 30L) ||
-        curl_easy_setopt(c, CURLOPT_NOPROGRESS, 0L) || curl_easy_setopt(c, CURLOPT_XFERINFOFUNCTION, progress) ||
-        curl_easy_setopt(c, CURLOPT_XFERINFODATA, &transfer.job) ||
-        curl_easy_setopt(c, CURLOPT_WRITEFUNCTION, write_data) ||
-        curl_easy_setopt(c, CURLOPT_WRITEDATA, &transfer))
+    if (redirect != CURLE_OK) { transfer.error = curl_easy_strerror(redirect); return false; }
+    auto set = [&](CURLoption option, auto value) {
+        const auto result = curl_easy_setopt(c, option, value);
+        if (result != CURLE_OK) transfer.error = "curl option " + std::to_string(int(option)) + ": " + curl_easy_strerror(result);
+        return result;
+    };
+    if (set( CURLOPT_URL, ("https://" + transfer.host + transfer.path).c_str()) ||
+        set( CURLOPT_USERAGENT, "Zephyra-Hub/0.2") ||
+        set( CURLOPT_FOLLOWLOCATION, 1L) || set( CURLOPT_MAXREDIRS, 4L) ||
+        set( CURLOPT_FAILONERROR, 1L) || set( CURLOPT_NOSIGNAL, 1L) ||
+        set( CURLOPT_CONNECTTIMEOUT, 5L) || set( CURLOPT_TIMEOUT, 30L) ||
+        set( CURLOPT_NOPROGRESS, 0L) || set( CURLOPT_XFERINFOFUNCTION, progress) ||
+        set( CURLOPT_XFERINFODATA, &transfer.job) ||
+        set( CURLOPT_WRITEFUNCTION, write_data) ||
+        set( CURLOPT_WRITEDATA, &transfer))
         return false;
     long status = 0;
-    return curl_easy_perform(c) == CURLE_OK && !curl_easy_getinfo(c, CURLINFO_RESPONSE_CODE, &status) &&
-           status == 200;
+    const auto result = curl_easy_perform(c);
+    curl_easy_getinfo(c, CURLINFO_RESPONSE_CODE, &status);
+    transfer.status = unsigned(status);
+    if (result != CURLE_OK) transfer.error = curl_easy_strerror(result);
+    else if (status != 200) transfer.error = "HTTP " + std::to_string(status);
+    return result == CURLE_OK && status == 200;
 }
 #endif
 

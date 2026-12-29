@@ -710,9 +710,48 @@ void ed_start_build(bool run) {
     });
 }
 
+namespace {
+struct PackSmoke {
+    bool active = getenv("ZEPHYRA_AUTOTEST") && !strcmp(getenv("ZEPHYRA_AUTOTEST"), "buildpack");
+    int frame = 0, phase = 0, builds = 0;
+    ImVec2 checkbox;
+} pack_smoke;
+void pack_smoke_tick() {
+    auto &s = pack_smoke;
+    if (!s.active) return;
+    auto check = [](bool valid, const char *why) { if (!valid) { Z_ERROR("Build packaging regression: %s", why); exit(1); } };
+    ++s.frame;
+    check(s.frame < 6000, "timed out");
+    if (s.phase == 0 && s.frame > 8) s.phase = 1;
+    else if (s.phase >= 1 && s.phase <= 3) {
+        auto &io = ImGui::GetIO();
+        io.AddFocusEvent(true);
+        io.AddMousePosEvent(s.checkbox.x, s.checkbox.y);
+        if (s.phase == 2) io.AddMouseButtonEvent(0, true);
+        if (s.phase == 3) io.AddMouseButtonEvent(0, false);
+        ++s.phase;
+    } else if (s.phase == 4 && ed.settings.pack_assets == (s.builds == 0)) {
+        check(ed.settings_dirty, "checkbox did not mark project settings dirty");
+        ed_start_build(false);
+        check(!ed.settings_dirty && ed.build_running, "settings not saved before build");
+        s.phase = 5;
+    } else if (s.phase == 5 && !ed.build_running) {
+        const bool packed = s.builds == 0;
+        check(fs::is_regular_file("Build/data.zpak") == packed, "wrong package output");
+        check(fs::is_directory("Build/Assets") != packed, "stale loose assets or missing Assets");
+        ZProjectSettings saved; z_project_settings_default(&saved);
+        check(z_project_settings_load(&saved, ed.settings_path.c_str()) && saved.pack_assets == packed,
+              "project packaging preference was not persisted");
+        if (++s.builds == 2) { Z_INFO("Build packaging smoke passed: real checkbox clicks, packed then loose exports and persisted settings"); ed.want_quit = true; s.phase = 6; }
+        else { s.phase = 0; s.frame = 0; }
+    }
+}
+}
+
 void panel_build() {
     if (!ed.show_build)
         return;
+    if (pack_smoke.active) ImGui::SetNextWindowFocus();
     ImGui::SetNextWindowSize(ImVec2(720, 560), ImGuiCond_FirstUseEver);
     if (!ImGui::Begin("Build Game", &ed.show_build)) {
         ImGui::End();
@@ -797,7 +836,11 @@ void panel_build() {
     ImGui::Checkbox(ed_text("Include start-scene dependencies only"), &build_options.dependency_only);
     ImGui::SetItemTooltip(
         "Dynamic loads must be declared in .zimport dependencies_explicit; otherwise use all assets.");
-    ImGui::Checkbox(ed_text("Single data.zpak"), &ed.settings.pack_assets);
+    if (ImGui::Checkbox(ed_text("Single data.zpak"), &ed.settings.pack_assets)) ed.settings_dirty = true;
+    if (pack_smoke.active) { auto a=ImGui::GetItemRectMin(); auto b=ImGui::GetItemRectMax(); pack_smoke.checkbox = ImVec2((a.x+b.x)/2, (a.y+b.y)/2); }
+    ImGui::TextDisabled("Packaging settings are saved to the project before Build.");
+    if (ImGui::Button("Package obfuscation settings...")) { ed.show_settings = true; ed.focus_settings = true; }
+    pack_smoke_tick();
     ImGui::Text("Product: %s | %s | %s", ed.settings.product, ed.settings.version, ed.settings.company);
     if (ImGui::Button(ed_text("Project metadata...")))
         ed.show_settings = true;

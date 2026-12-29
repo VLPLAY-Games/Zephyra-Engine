@@ -155,5 +155,5 @@ void player_plugins_panel() {
     ImGui::TextUnformatted("Switch 1 .nro");
     ImGui::SameLine();
     ImGui::TextColored(ImVec4(0.95f,0.73f,0.32f,1), "Beta");
-    ImGui::TextWrapped("Separate devkitPro build required. No installable Switch package is available yet.");
+    ImGui::TextWrapped("Install the Switch export plugin for this host in Zephyra Hub. The prebuilt player does not require an AOT compiler kit.");
 }
