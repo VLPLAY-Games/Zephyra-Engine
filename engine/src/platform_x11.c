@@ -610,4 +610,24 @@ bool z_window_pointer(ZWindow *w, float *x, float *y, bool *down) {
     if (!XQueryPointer(w->dpy, root, &root, &hovered, &rx, &ry, &cx, &cy, &mask)) return false;
     return hovered == top;
 }
+
+void z_window_set_decorated(ZWindow *w, bool decorated) {
+    if (!w) return;
+    struct { unsigned long flags, functions, decorations; long input; unsigned long status; } hints = {2,0,decorated?1:0,0,0};
+    Atom motif=XInternAtom(w->dpy,"_MOTIF_WM_HINTS",False);
+    XChangeProperty(w->dpy,w->win,motif,motif,32,PropModeReplace,(unsigned char*)&hints,5); XFlush(w->dpy);
+}
+static void chrome_move(ZWindow *w, long action) {
+    if(!w) return;
+    Window root,child; int rx,ry,x,y; unsigned mask;
+    XQueryPointer(w->dpy,w->win,&root,&child,&rx,&ry,&x,&y,&mask);
+    XUngrabPointer(w->dpy,CurrentTime);
+    XEvent e={0}; e.xclient.type=ClientMessage; e.xclient.window=w->win;
+    e.xclient.message_type=XInternAtom(w->dpy,"_NET_WM_MOVERESIZE",False); e.xclient.format=32;
+    e.xclient.data.l[0]=rx; e.xclient.data.l[1]=ry; e.xclient.data.l[2]=action; e.xclient.data.l[3]=1; e.xclient.data.l[4]=1;
+    XSendEvent(w->dpy,DefaultRootWindow(w->dpy),False,SubstructureRedirectMask|SubstructureNotifyMask,&e); XFlush(w->dpy);
+}
+void z_window_begin_move(ZWindow *w) { chrome_move(w,8); }
+void z_window_begin_resize(ZWindow *w) { chrome_move(w,4); }
+
 #endif

@@ -49,6 +49,7 @@ typedef struct ZCommandContext {
     bool editor;
     unsigned stats;
     bool clear_log;
+    bool vsync_change, vsync;
 } ZCommandContext;
 int z_command_count(void);
 const char *z_command_name(int index);

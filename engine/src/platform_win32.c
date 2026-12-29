@@ -36,7 +36,7 @@ struct ZWindow {
     int width, height;
     HCURSOR cursors[8];
     ZCursor cursor;
-    bool tracking, fullscreen;
+    bool tracking, fullscreen, custom_chrome;
     LONG saved_style;
     RECT saved_rect;
     wchar_t high_surrogate;
@@ -112,6 +112,18 @@ static LRESULT CALLBACK wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     ZWindow *w = (ZWindow *)GetWindowLongPtrW(hwnd, GWLP_USERDATA);
     if (!w) return DefWindowProcW(hwnd, msg, wp, lp);
     switch (msg) {
+    case WM_NCCALCSIZE: if (w->custom_chrome && wp) return 0; break;
+    case WM_NCHITTEST:
+        if (w->custom_chrome && !IsZoomed(hwnd)) {
+            RECT r; GetWindowRect(hwnd,&r);
+            int x=GET_X_LPARAM(lp), y=GET_Y_LPARAM(lp), edge=7;
+            bool left=x<r.left+edge, right=x>=r.right-edge, top=y<r.top+edge, bottom=y>=r.bottom-edge;
+            if(top) return left?HTTOPLEFT:right?HTTOPRIGHT:HTTOP;
+            if(bottom) return left?HTBOTTOMLEFT:right?HTBOTTOMRIGHT:HTBOTTOM;
+            if(left) return HTLEFT;
+            if(right) return HTRIGHT;
+        }
+        break;
     case WM_CLOSE: push(w, (ZEvent){.type = Z_EVENT_CLOSE}); return 0;
     case WM_SIZE:
         if (wp != SIZE_MINIMIZED) {
@@ -435,4 +447,13 @@ bool z_window_pointer(ZWindow *w, float *x, float *y, bool *down) {
     return IsWindowVisible(w->hwnd) && !IsIconic(w->hwnd) && (hit == w->hwnd || IsChild(w->hwnd, hit)) &&
         client.x >= 0 && client.y >= 0 && client.x < w->width && client.y < w->height;
 }
-#endif
+
+void z_window_set_decorated(ZWindow *w, bool decorated) {
+    if (!w) return;
+    w->custom_chrome = !decorated;
+    SetWindowPos(w->hwnd,NULL,0,0,0,0,SWP_NOMOVE|SWP_NOSIZE|SWP_NOZORDER|SWP_FRAMECHANGED);
+}
+void z_window_begin_move(ZWindow *w) { if(w) { ReleaseCapture(); SendMessageW(w->hwnd,WM_SYSCOMMAND,SC_MOVE|HTCAPTION,0); } }
+void z_window_begin_resize(ZWindow *w) { if(w) { ReleaseCapture(); SendMessageW(w->hwnd,WM_SYSCOMMAND,SC_SIZE|WMSZ_BOTTOMRIGHT,0); } }
+
+#endif /* _WIN32 client chrome */

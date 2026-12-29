@@ -1,3 +1,4 @@
+#include "content_search.h"
 #include "editor.h"
 #include "console_log.h"
 #include "console_suggestions.h"
@@ -102,22 +103,26 @@ void panel_console() {
     if (ImGui::Button("Copy visible")) {
         std::string all;
         for (auto &l : ed.log)
-            if ((!*filter || l.text.find(filter) != std::string::npos) &&
+            if ((!*filter || content_search_contains(l.text, filter)) &&
                 ((l.level == Z_LOG_ERROR && error) || (l.level == Z_LOG_WARN && warn) ||
                  (l.level <= Z_LOG_INFO && info)))
                 all += l.text + "\n";
         ImGui::SetClipboardText(all.c_str());
     }
     ImGui::InputTextWithHint("##filter", "Filter logs", filter, sizeof filter);
+    float &log_scale = editor_preferences.console_scale;
+    ImGui::SetNextItemWidth(160);
+    if (ImGui::SliderFloat("Log text size", &log_scale, 0.75f, 2.0f, "%.2fx")) editor_preferences_save();
     auto suggested = console_command_suggestions(command);
     const auto &matches = suggested.matches;
     int rows = *command ? std::clamp((int)matches.size(), 1, 5) : 0;
     float area = rows * ImGui::GetTextLineHeightWithSpacing();
     ImGui::BeginChild("##log", ImVec2(0, -65-area), ImGuiChildFlags_None, ImGuiWindowFlags_HorizontalScrollbar);
+    ImGui::PushFont(nullptr, ImGui::GetFontSize()*log_scale);
     for (size_t i = 0; i < ed.log.size(); i++) {
         auto &l = ed.log[i];
         if ((l.level == Z_LOG_ERROR && !error) || (l.level == Z_LOG_WARN && !warn) ||
-            (l.level <= Z_LOG_INFO && !info) || (*filter && l.text.find(filter) == std::string::npos))
+            (l.level <= Z_LOG_INFO && !info) || (*filter && !content_search_contains(l.text, filter)))
             continue;
         ImGui::PushID((int)i);
         ImVec4 color = l.level == Z_LOG_ERROR  ? ImVec4(1, .45f, .45f, 1)
@@ -135,6 +140,7 @@ void panel_console() {
     }
     if (scroll && ImGui::GetScrollY() >= ImGui::GetScrollMaxY() - 4)
         ImGui::SetScrollHereY(1);
+    ImGui::PopFont();
     ImGui::EndChild();
     ImGui::TextDisabled("Context: %s. Tab completes; Up/Down suggestions or history. Type help.",
                         ed.rt_active ? "Play runtime" : "Editor scene");
@@ -163,8 +169,9 @@ void panel_console() {
             history.erase(history.begin());
         position = -1;
         char output[8192];
-        ZCommandContext ctx{&ed.scene, ed.rt_active ? &ed.rt : nullptr, true, overlay, false};
+        ZCommandContext ctx{&ed.scene, ed.rt_active ? &ed.rt : nullptr, true, overlay, false, false, false};
         bool ok = z_command_execute(&ctx, command, output, sizeof output);
+        if (ctx.vsync_change) { ed.settings.vsync = ctx.vsync; ed.settings_dirty = true; z_window_set_vsync(ed.window, ctx.vsync); }
         overlay = ctx.stats;
         choice = 0;
         if (ctx.clear_log) clear_log();

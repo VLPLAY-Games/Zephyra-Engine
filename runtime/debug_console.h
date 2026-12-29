@@ -1,7 +1,7 @@
 /* Included only by a Debug player. No console state or input capture in Release. */
 #ifndef NDEBUG
 static struct {
-    bool open, full, paused, release_input;
+    bool open, full, paused, release_input, vsync_change, vsync;
     char input[512], history[64][512], log[128][1024];
     int history_count, history_pos, log_count, scroll;
     unsigned stats;
@@ -61,9 +61,10 @@ static void debug_console_event(const ZEvent *e, ZScene *s, ZRuntime *rt) {
     }
     if (e->key == Z_KEY_ENTER && *debug_console.input) {
         char out[8192];
-        ZCommandContext c = {s, rt, false, debug_console.stats, false};
+        ZCommandContext c = {s, rt, false, debug_console.stats, false, false, false};
         bool ok = z_command_execute(&c, debug_console.input, out, sizeof out);
         debug_console.stats = c.stats;
+        if (c.vsync_change) { debug_console.vsync_change = true; debug_console.vsync = c.vsync; }
         if (!strcmp(debug_console.input, "pause"))
             debug_console.paused = true;
         if (!strcmp(debug_console.input, "resume"))

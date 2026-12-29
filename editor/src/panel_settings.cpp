@@ -1,3 +1,4 @@
+#include "content_search.h"
 bool auxiliary_workspace_can_edit();
 // Project Settings: identity, display, physics and save options, plus a viewer for the save data.
 #include "editor.h"
@@ -8,7 +9,7 @@ bool auxiliary_workspace_can_edit();
 namespace {
 
 char setting_search[128];
-bool section(const char *label) { return (!*setting_search||std::string(label).find(setting_search)!=std::string::npos)&&ImGui::CollapsingHeader(label, ImGuiTreeNodeFlags_DefaultOpen); }
+bool section(const char *label) { return (!*setting_search||content_search_contains(label,setting_search))&&ImGui::CollapsingHeader(label, ImGuiTreeNodeFlags_DefaultOpen); }
 
 void row(const char *label) {
     ImGui::TableNextRow();

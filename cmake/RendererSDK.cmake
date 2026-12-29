@@ -62,9 +62,17 @@ file(COPY "${root}/LICENSE" "${SDK}/third_party" DESTINATION "${destination}")
 
 file(GLOB archives RELATIVE "${destination}" "${destination}/lib/*.a" "${destination}/lib/*.lib")
 list(APPEND archives player.o)
+if(EXISTS "${destination}/player-debug.o")
+  list(APPEND archives player-debug.o)
+endif()
 set(files "ZRENDERERFILES 1\n")
 foreach(path IN LISTS archives)
   file(SHA256 "${destination}/${path}" hash)
   string(APPEND files "${hash} ${path}\n")
 endforeach()
 file(WRITE "${destination}/renderer.files" "${files}")
+
+if(NOT TARGET_OS STREQUAL "switch" AND EXISTS "${BUILD}/profile_player_debug${ext}")
+  execute_process(COMMAND "${CMAKE_COMMAND}" "-DTARGET_OS=${TARGET_OS}" "-DSDK=${destination}"
+    "-DPLAYER=${BUILD}/profile_player_debug${ext}" -P "${root}/cmake/DebugPlayerPackage.cmake" COMMAND_ERROR_IS_FATAL ANY)
+endif()

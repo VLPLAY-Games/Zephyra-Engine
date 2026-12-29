@@ -34,8 +34,13 @@ int main() {
         write(p/"lib/libzephyra.a", "archive");
         write(p/"include/zephyra/scene.h", "header");
     }
+    seed(source/"debug");
+    write(source/"debug/player.manifest",std::string("ZPLAYER 1 ")+ZEPHYRA_VERSION_STRING+" "+target+" x64 Debug ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\n");
+    assert(verify_player_package(source/"debug",target,"Debug").empty());
+    assert(!verify_player_package(source/"debug",target).empty());
     assert(verify_player_package(source, target).empty());
     assert(install_player_package(source, sdk, target).empty());
+    assert(fs::exists(sdk/target/"debug"/player));
     assert(fs::exists(sdk/target/"profiles/2D/lib/libzephyra.a"));
     assert(fs::exists(sdk/target/"profiles/3D/include/zephyra/scene.h"));
     write(source/"profiles/2D"/player, "bad");

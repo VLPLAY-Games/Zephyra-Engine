@@ -9,6 +9,7 @@ struct Command {
     const char *name, *help;
 };
 const Command commands[] = {{"help", "List commands"},
+                            {"vsync", "vsync on|off|1|0 (host swap chain)"},
                             {"clear", "Clear console output, keep command history"},
                             {"stat", "stat fps|render|memory|all|off"},
                             {"stat fps", "Toggle FPS and frame time"},
@@ -34,16 +35,23 @@ bool z_command_execute(ZCommandContext *c, const char *line, char *out, size_t c
     std::istringstream in(line);
     std::string cmd, key;
     in >> cmd;
+    auto fold = [](std::string &s) { for (char &v : s) if (v >= 'A' && v <= 'Z') v += 'a' - 'A'; };
+    fold(cmd);
     std::ostringstream result;
     bool ok = true;
     auto finished = [&]() { in >> std::ws; return in.eof(); };
     c->clear_log = false;
-    if (cmd == "clear") {
+    c->vsync_change = false;
+    if (cmd == "vsync") {
+        in >> key; fold(key);
+        ok = finished() && (key == "on" || key == "off" || key == "1" || key == "0");
+        if (ok) { c->vsync_change = true; c->vsync = key == "on" || key == "1"; result << "VSync " << (c->vsync ? "on" : "off"); }
+    } else if (cmd == "clear") {
         ok = !(in >> key);
         c->clear_log = ok;
     } else if (cmd == "stat") {
         std::string extra;
-        in >> key;
+        in >> key; fold(key);
         if (in >> extra) ok = false;
         else if (key == "fps") c->stats ^= Z_STAT_FPS;
         else if (key == "render") c->stats ^= Z_STAT_RENDER;

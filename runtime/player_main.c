@@ -109,6 +109,7 @@ int main(void) {
         while (z_window_poll(win, &ev)) {
             #ifndef NDEBUG
             debug_console_event(&ev,&scene,&rt);
+            if (debug_console.vsync_change) { z_window_set_vsync(win, debug_console.vsync); debug_console.vsync_change = false; }
             if(debug_console.open&&ev.type!=Z_EVENT_CLOSE)continue;
             #endif
             if (ev.type == Z_EVENT_CLOSE) running = false;

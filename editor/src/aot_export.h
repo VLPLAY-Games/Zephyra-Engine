@@ -3,11 +3,13 @@
 #include <sstream>
 #ifdef _WIN32
 #include "windows_aot.h"
+#include "native_windows_aot.h"
 #endif
 
 // The optional AOT kit belongs to a particular host, target and player ABI.
 static std::string verify_aot(const fs::path &dir, const std::string &target) try {
 #ifdef _WIN32
+    if(target=="native" || target=="windows") return native_windows_kit_check(dir);
     return windows_kit_check(dir,target);
 #else
     const bool nx = target == "switch";
@@ -55,8 +57,9 @@ static std::string verify_aot(const fs::path &dir, const std::string &target) tr
     return e.what();
 }
 
-static bool compile_aot(const fs::path &dir, bool nx, const std::vector<std::string> &ids, LogFn log, void *user, const fs::path &renderer = {}) {
+static bool compile_aot(const fs::path &dir, bool nx, const std::vector<std::string> &ids, LogFn log, void *user, const fs::path &renderer = {}, const std::string &target = {}, bool debug = false) {
 #ifdef _WIN32
+    if(target=="native" || target=="windows") return native_windows_aot(dir,ids,debug,log,user,renderer);
     return windows_aot(dir,nx,ids,log,user,renderer);
 #else
     const auto root = dir.generic_u8string();

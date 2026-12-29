@@ -1,3 +1,4 @@
+#include "window_chrome.h"
 #include "editor.h"
 #include "imgui_internal.h"
 #include "zephyra/gl.h"
@@ -33,6 +34,7 @@ bool ensure_window() {
     window = z_window_create("Zephyra Documents", 1100, 800);
     if (!window) return false;
     z_window_set_owner(window, ed.window);
+    z_window_set_decorated(window, false);
     std::ifstream placement_file("documents-window.ini");
     ZWindowPlacement placement{};
     if (placement_file >> placement.x >> placement.y >> placement.width >> placement.height) {
@@ -140,6 +142,7 @@ void auxiliary_workspace_frame(float dt) {
         ImGui::SetDragDropPayload("ASSET_PATH",external_asset.c_str(),external_asset.size()+1);
         ImGui::EndDragDropSource();
     }
+    close = window_chrome(window, "ZEPHYRA / DOCUMENTS") || close;
     if (close) {
         close_rows.clear(); close_error.clear();
         append_actor_saves(close_rows);
@@ -218,6 +221,7 @@ void auxiliary_workspace_frame(float dt) {
             }
         }
     }
+    z_window_set_vsync(window,ed.settings.vsync);
     z_window_swap(window);
     if (!native_focus) { ImGui::GetIO().AddFocusEvent(false); actor_editor_clear_focus(); }
     ImGui::SetCurrentContext(saved);

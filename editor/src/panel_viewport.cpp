@@ -596,6 +596,9 @@ void panel_game_view() {
         ImVec2 ts = ImGui::CalcTextSize(msg);
         dl->AddText(ImVec2(origin.x + (avail.x - ts.x) * 0.5f, origin.y + (avail.y - ts.y) * 0.5f), IM_COL32(200, 200, 205, 255), msg);
     }
+    dl->PushClipRect(origin, ImVec2(origin.x+avail.x,origin.y+avail.y),true);
+    scene_stats_overlay(origin, z_scene_is_3d(&ed.scene));
+    dl->PopClipRect();
     if (ed.show_stats) {
         char s[128];
         snprintf(s, sizeof s, "%.0f FPS\nDraw calls: %d\nQuads: %d\nMesh triangles: %d\nLines: %d\nPlay time: %.1fs", ed.fps, gs.draw_calls, gs.quads, gs.triangles, gs.lines, ed.play_time);

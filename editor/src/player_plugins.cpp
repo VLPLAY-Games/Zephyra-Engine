@@ -30,7 +30,7 @@ bool local_file(const fs::path &root, const fs::path &relative) {
 }
 }
 
-std::string verify_player_package(const fs::path &folder, const std::string &target) try {
+std::string verify_player_package(const fs::path &folder, const std::string &target, const std::string &expected_profile) try {
     if (target != "windows" && target != "linux") return "Unsupported desktop target";
     if (!fs::is_directory(folder) || fs::is_symlink(folder)) return "Missing SDK folder: " + folder.u8string();
     for (auto &file : files(target))
@@ -40,11 +40,15 @@ std::string verify_player_package(const fs::path &folder, const std::string &tar
     std::string magic, schema, engine, platform, arch, profile, digest, extra;
     if (!(manifest >> magic >> schema >> engine >> platform >> arch >> profile >> digest) ||
         magic != "ZPLAYER" || schema != "1" || engine != ZEPHYRA_VERSION_STRING ||
-        platform != target || arch != "x64" || profile != "Release" ||
+        platform != target || arch != "x64" || profile != expected_profile ||
         digest.size() != 64 || manifest >> extra)
-        return "Expected a " + target + " x64 Release package for Zephyra " ZEPHYRA_VERSION_STRING;
+        return "Expected a " + target + " x64 " + expected_profile + " package for Zephyra " ZEPHYRA_VERSION_STRING;
     auto issue = sdk_check(folder/player(target), digest.c_str());
     if (!issue.empty()) return issue;
+    if (expected_profile == "Release" && fs::exists(folder/"debug")) {
+        issue = verify_player_package(folder/"debug",target,"Debug");
+        if (!issue.empty()) return "Debug: " + issue;
+    }
     if (fs::exists(folder / "profiles")) {
         if (fs::is_symlink(folder / "profiles")) return "Linked renderer profiles are not supported";
         for (auto &entry : fs::directory_iterator(folder / "profiles")) {
@@ -75,6 +79,9 @@ std::string install_player_package(const fs::path &source, const fs::path &sdk, 
     if (fs::exists(dest) && !fs::is_regular_file(dest/"player.manifest"))
         return "Existing folder is not a player package. No changes made.";
     auto package_files = files(target);
+    if (fs::exists(source/"debug"))
+        for (auto &entry : fs::recursive_directory_iterator(source/"debug"))
+            if (entry.is_regular_file()) package_files.push_back(fs::relative(entry.path(), source));
     if (fs::exists(source/"profiles"))
         for (auto &entry : fs::recursive_directory_iterator(source/"profiles"))
             if (entry.is_regular_file()) package_files.push_back(fs::relative(entry.path(), source));
@@ -155,5 +162,8 @@ void player_plugins_panel() {
     ImGui::TextUnformatted("Switch 1 .nro");
     ImGui::SameLine();
     ImGui::TextColored(ImVec4(0.95f,0.73f,0.32f,1), "Beta");
+    const bool switch_installed = fs::is_regular_file(sdk/"switch"/"player.elf") && fs::is_regular_file(sdk/"switch"/"player.manifest");
+    ImGui::Text("Status: %s", switch_installed ? "Installed" : "Not installed");
+    if (switch_installed) ImGui::TextWrapped("Installed in %s", (sdk/"switch").u8string().c_str());
     ImGui::TextWrapped("Install the Switch export plugin for this host in Zephyra Hub. The prebuilt player does not require an AOT compiler kit.");
 }

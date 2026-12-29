@@ -64,3 +64,7 @@ inline std::string content_search_fold(const std::string &text) {
     }
     return out;
 }
+
+inline bool content_search_contains(const std::string &text, const std::string &query) {
+    return content_search_fold(text).find(content_search_fold(query)) != std::string::npos;
+}

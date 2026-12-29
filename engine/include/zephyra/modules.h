@@ -5,9 +5,9 @@
 extern "C" {
 #endif
 #ifdef __MINGW32__
-#define ZEPHYRA_MODULE_ABI 3u
+#define ZEPHYRA_MODULE_ABI 5u
 #else
-#define ZEPHYRA_MODULE_ABI 2u
+#define ZEPHYRA_MODULE_ABI 4u
 #endif
 uint32_t zephyra_core_abi(void);
 uint32_t zephyra_audio_abi(void);

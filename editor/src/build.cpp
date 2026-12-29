@@ -175,6 +175,7 @@ static fs::path sdk_for(const BuildOptions &options) {
     auto root = sdk_base(options);
     if (options.renderer_mode == 1 || options.renderer_mode == 2)
         root /= options.renderer_mode == 1 ? "profiles/2D" : "profiles/3D";
+    if (options.profile == "Debug") root /= "debug";
     return root;
 }
 
@@ -192,20 +193,23 @@ static std::string verify_player(const BuildOptions &options) {
             return "Missing or incompatible renderer SDK profile. Install matching profiles through Hub or select Auto/Mixed.";
     }
     if (options.target == "native") {
+        if (options.profile == "Debug") return verify_player_package(sdk_for(options), std::string(host) == "Windows" ? "windows" : "linux", "Debug");
         if (options.renderer_mode == 1 || options.renderer_mode == 2)
             return verify_player_package(sdk_for(options), std::string(host) == "Windows" ? "windows" : "linux");
         return sdk_check(runtime_for(options), PLAYER_SHA256);
     }
     if(options.target=="switch") return switch_check(sdk_for(options));
-    return verify_player_package(sdk_for(options), options.target);
+    return verify_player_package(sdk_for(options), options.target, options.profile);
 }
 
 static std::string verify_renderer_archives(const BuildOptions &options) {
-    const auto root = sdk_for(options);
+    auto root = sdk_for(options);
+    if(options.profile=="Debug") root=root.parent_path();
     std::ifstream files(root/"renderer.files");
     std::string magic, version, hash, path;
     if (!(files >> magic >> version) || magic != "ZRENDERERFILES" || version != "1") return "Missing renderer archive manifest";
     std::set<std::string> required = {"player.o", "lib/libzephyra.a", options.renderer_mode == 1 ? "lib/libzephyra_2d.a" : "lib/libzephyra_3d.a"};
+    if(fs::exists(root/"player-debug.o")) required.insert("player-debug.o");
     int count = 0;
     while (files >> hash) {
         if (!(files >> path) || ++count > 32 || hash.size() != 64 || path.find("..") != std::string::npos || fs::path(path).is_absolute()) return "Invalid renderer archive manifest";
@@ -225,7 +229,7 @@ static std::string verify_tools(const BuildOptions &options) {
     if (ec || space.available < 32ull*1024*1024) return "Free at least 32 MiB on the project drive.";
     std::vector<fs::path> tools;
     if (options.target != "native" || fs::exists(native_sdk())) {
-        if (options.profile != "Release") return "This portable SDK only contains a Release player.";
+        if (options.profile == "Debug" && options.target == "switch") return "Switch Debug SDK is not installed. Install a matching Debug player package.";
         if (options.dependency_only) return "Portable export requires all assets. Disable dependency filtering.";
         tools = {runtime_for(options), fs::u8path(ed.exe_dir)/assets_name};
         auto issue = verify_player(options);
@@ -419,8 +423,9 @@ bool build_project(const std::string &start_override, LogFn log, void *user) {
     }
     if(portable && options.aot){
         log("[2/4] Compiling C11 and linking the target runtime",user);
-        const auto runtime = options.renderer_mode == 1 || options.renderer_mode == 2 ? sdk_for(options) : fs::path{};
-        if(!compile_aot(sdk_base(options)/"aot",nx,idents,log,user,runtime))return false;
+        auto runtime = options.renderer_mode == 1 || options.renderer_mode == 2 ? sdk_for(options) : fs::path{};
+        if(options.profile=="Debug" && !runtime.empty()) runtime=runtime.parent_path();
+        if(!compile_aot(sdk_base(options)/"aot",nx,idents,log,user,runtime,options.target,options.profile=="Debug"))return false;
     }
 
     if (cancelled)
@@ -715,6 +720,7 @@ struct PackSmoke {
     bool active = getenv("ZEPHYRA_AUTOTEST") && !strcmp(getenv("ZEPHYRA_AUTOTEST"), "buildpack");
     int frame = 0, phase = 0, builds = 0;
     ImVec2 checkbox;
+    bool interactive = false;
 } pack_smoke;
 void pack_smoke_tick() {
     auto &s = pack_smoke;
@@ -722,8 +728,9 @@ void pack_smoke_tick() {
     auto check = [](bool valid, const char *why) { if (!valid) { Z_ERROR("Build packaging regression: %s", why); exit(1); } };
     ++s.frame;
     check(s.frame < 6000, "timed out");
-    if (s.phase == 0 && s.frame > 8) s.phase = 1;
+    if (s.phase == 0 && s.frame > 8 && s.interactive) s.phase = 1;
     else if (s.phase >= 1 && s.phase <= 3) {
+        if (!s.interactive) { s.phase=0; return; }
         auto &io = ImGui::GetIO();
         io.AddFocusEvent(true);
         io.AddMousePosEvent(s.checkbox.x, s.checkbox.y);
@@ -785,8 +792,8 @@ void panel_build() {
         verification.clear();
     }
     const bool missing=cross==2?nx_missing:other_missing;
-    if(cross && ImGui::Checkbox(ed_text("Compile visual scripts to C11 (AOT kit)"),&build_options.aot))verification.clear();
-    ImGui::TextUnformatted(build_options.aot?"C11 AOT / cross compiler":cross || fs::exists(native_sdk()) ? "Release player / interpreted graphs" : "Native desktop / C11 AOT");
+    if((cross || fs::exists(native_sdk())) && ImGui::Checkbox(ed_text("Compile visual scripts to C11 (AOT kit)"),&build_options.aot))verification.clear();
+    ImGui::TextUnformatted(build_options.aot?"C11 AOT / cross compiler":cross || fs::exists(native_sdk()) ? "Portable player / interpreted graphs" : "Native desktop / C11 AOT");
     ImGui::Combo(ed_text("Renderer"), &build_options.renderer_mode, "Auto\0" "2D\0" "3D\0Mixed\0");
     ImGui::SetItemTooltip("Auto scans cooked scenes, Actors and graphs. Dynamic scene loads keep both renderers. Explicit profiles require matching SDK players.");
     if (ImGui::Button(ed_text("Verify Toolchain"))) {
@@ -837,7 +844,7 @@ void panel_build() {
     ImGui::SetItemTooltip(
         "Dynamic loads must be declared in .zimport dependencies_explicit; otherwise use all assets.");
     if (ImGui::Checkbox(ed_text("Single data.zpak"), &ed.settings.pack_assets)) ed.settings_dirty = true;
-    if (pack_smoke.active) { auto a=ImGui::GetItemRectMin(); auto b=ImGui::GetItemRectMax(); pack_smoke.checkbox = ImVec2((a.x+b.x)/2, (a.y+b.y)/2); }
+    if (pack_smoke.active) { auto a=ImGui::GetItemRectMin(); auto b=ImGui::GetItemRectMax(); pack_smoke.checkbox = ImVec2((a.x+b.x)/2, (a.y+b.y)/2); pack_smoke.interactive = ImGui::IsItemVisible() && !(ImGui::GetItemFlags() & ImGuiItemFlags_Disabled); }
     ImGui::TextDisabled("Packaging settings are saved to the project before Build.");
     if (ImGui::Button("Package obfuscation settings...")) { ed.show_settings = true; ed.focus_settings = true; }
     pack_smoke_tick();

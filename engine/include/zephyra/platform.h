@@ -93,6 +93,10 @@ void z_window_set_state(ZWindow *w, ZWindowState state);
 typedef struct ZWindowPlacement { int x, y, width, height; } ZWindowPlacement;
 bool     z_window_get_placement(ZWindow *w, ZWindowPlacement *placement);
 void     z_window_set_placement(ZWindow *w, const ZWindowPlacement *placement);
+/* Client-drawn chrome; normal runtime windows retain native decorations. */
+void z_window_set_decorated(ZWindow *w, bool decorated);
+void z_window_begin_move(ZWindow *w);
+void z_window_begin_resize(ZWindow *w);
 void     z_window_set_title(ZWindow *w, const char *title);
 void     z_window_resize(ZWindow *w,int width,int height);
 void     z_window_size(ZWindow *w, int *width, int *height);

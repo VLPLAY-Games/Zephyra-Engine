@@ -12,6 +12,7 @@ inline ConsoleSuggestions console_command_suggestions(const char *input) {
     auto first = text.find_first_not_of(" \t");
     if (first == std::string::npos) return result;
     text.erase(0, first);
+    for (char &c : text) if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
     for (int i = 0; i < z_command_count(); ++i)
         if (std::string(z_command_name(i)).rfind(text, 0) == 0) result.matches.push_back(i);
     if (!result.matches.empty()) return result;

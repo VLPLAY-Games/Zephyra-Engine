@@ -423,7 +423,7 @@ Give each scene a dedicated visual script analogous to a level Blueprint, access
 
 ### 5.8. Asset property editors and discoverable Content Browser menus — M
 
-- [ ] Create Actors, scenes, materials and other assets immediately in the current folder with a unique default filename. Focus inline rename in the new tile instead of opening a naming dialog. Test collisions, cancel and reference updates.
+- [x] Create Actors, scenes, materials and other assets immediately in the current folder with a unique default filename. Focus inline rename in the new tile instead of opening a naming dialog. Test collisions, cancel and reference updates.
 - [x] Verify the existing **Save All** toolbar action opens the shared review dialog. Hide the idle **Preview volume** toolbar row; audio controls appear after choosing an audio preview.
 - [x] Repair **Exact Type** and provide clickable **All, Actor, Scene, Material, Texture, Audio, Input, Font** and **Model** filters. Accept case-insensitive registered types and extensions, trim whitespace, and classify known extensions while metadata indexing is pending. Headless checks and all 12 scoped Content Browser creation/regression scenarios pass on Linux and under Wine.
 
@@ -569,3 +569,32 @@ Build Game's zpak checkbox now persists before export; the Windows Wine GUI
 regression clicks it on/off, checks packed/loose outputs and verifies saved settings.
 Package obfuscation is under Project Settings / Build; cryptographic encryption
 is not implemented. Physical Windows confirmation remains a manual gate.
+
+
+### Desktop UX follow-up — Hub 0.3.0 and Windows AOT
+
+The 21-item desktop follow-up is implemented. [Usage and validation](docs/WINDOWS_UX21.md). Release still follows stage 5; these packages are TEST ONLY.
+
+1. [x] Optional Windows-host/native-Windows AOT kit in Hub; Release/Debug × Mixed/2D/3D compile-and-run matrix with source graphs removed.
+2. [x] Choose, display and persist the installation library path; retain discovery of earlier installations.
+3. [x] Launch Editor without an empty project argument; test both empty and space-containing project arguments on Linux and Wine.
+4. [x] Report installed Switch exporters and their locations in Offline Plugins.
+5. [x] Branded title bars for editor, launcher, Hub and auxiliary documents, with minimize/maximize/restore/close and resizing.
+6. [x] Persistent Console text-size control.
+7. [x] Minimize Hub to the taskbar after launching the editor; keep it running and throttle the background loop.
+8. [x] Concise public repository descriptions and topics for engine and Hub.
+9. [x] Enable Move/Rename/Delete review with a Save All path for dirty documents; prevent the saved pending scene edit from becoming dirty again. Delete targets Content Browser assets.
+10. [x] Package genuine Debug desktop players for Mixed/2D/3D. Keep Release GUI and Debug console PE subsystems.
+11. [x] Render stat overlays in Game preview as well as Scene.
+12. [x] Apply project VSync to main/auxiliary swap chains and expose `vsync on/off/1/0` in editor and Debug runtime.
+13. [x] Case-insensitive Console filters/suggestions/command names and settings/Hub searches, with Unicode folding for text filters.
+14. [x] Multi-select type-filter popup and an optional selected-type panel before the folder tree.
+15. [x] Collision-free Duplicate default filename.
+16. [x] Ctrl/Shift-click, mouse marquee and Ctrl+A asset selection; reference-aware multi-delete review.
+17. [x] Per-account Windows .zproject registration during installation or from Editor Settings; accept a project file as the editor argument.
+18. [x] Complete 5.8 immediate creation and inline rename, including collision/cancel, stable-ID and scene-reference GUI checks on Linux/Wine.
+19. [x] Automatic startup release/asset refresh and update availability controls; preserve cached catalogs after failure.
+20. [x] Minimize/maximize/restore controls in the auxiliary Actor/settings workspace, with retained tabs/context.
+21. [x] Native OS file/folder pickers in Hub, with an internal fallback when unavailable.
+
+Combined automated checks pass on Linux and Wine; final package/catalog installation, archive CRC/hash checks and TEST ONLY publication accompany this checkpoint. Physical Windows/Switch checks remain separate from Wine validation.

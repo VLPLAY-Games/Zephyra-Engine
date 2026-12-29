@@ -43,6 +43,10 @@ int main() {
     assert(hints.matches.size() == 1 && !hints.arguments && !strcmp(z_command_name(hints.matches[0]), "stat fps"));
     hints = console_command_suggestions("stat fps extra");
     assert(hints.matches.size() == 1 && hints.arguments && !strcmp(z_command_name(hints.matches[0]), "stat fps"));
+    assert(console_command_suggestions("STAT F").matches == console_command_suggestions("stat f").matches);
+    assert(console_command_suggestions("RENDER.SET exposure 1").arguments);
+    assert(console_log_contains("Build FAILED", "failed"));
+    assert(content_search_contains("Ошибка Импорта", "ОШИБКА"));
     assert(console_command_suggestions("unknown args").matches.empty());
     assert(console_command_suggestions(" \t").matches.empty());
     {
@@ -219,6 +223,10 @@ int main() {
     (void)replacement;
     ZCommandContext command{&scene, &runtime, true};
     char output[8192];
+    assert(z_command_execute(&command, "VSYNC OFF", output, sizeof output) && command.vsync_change && !command.vsync);
+    assert(!z_command_execute(&command, "vsync invalid", output, sizeof output) && !command.vsync_change);
+    assert(z_command_execute(&command, "StAt FPS", output, sizeof output) && command.stats == Z_STAT_FPS);
+    command.stats = 0;
     assert(z_command_execute(&command, "help", output, sizeof output));
     assert(strstr(output, "render.set"));
     assert(z_command_execute(&command, "stat fps", output, sizeof output) && command.stats == Z_STAT_FPS);

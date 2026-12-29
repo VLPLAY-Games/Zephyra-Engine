@@ -1,7 +1,9 @@
+#include "content_search.h"
 bool auxiliary_workspace_can_edit();
 #include "editor.h"
 #include "asset_import.h"
 #include "content_browser.h"
+#include "console_log.h"
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
@@ -57,6 +59,7 @@ struct CacheLock {
 #endif
 };
 namespace fs = std::filesystem;
+#include "project_association.h"
 EditorPreferences editor_preferences;
 namespace {
 fs::path config() {
@@ -219,6 +222,7 @@ void editor_preferences_load() {
             }
         } else if (k == "preview_grid")
             f >> editor_preferences.preview_grid;
+        else if (k == "console_scale") { f >> editor_preferences.console_scale; editor_preferences.console_scale=std::clamp(editor_preferences.console_scale,.75f,2.f); }
         else if (k == "jobs")
             f >> editor_preferences.jobs;
         else if (k == "scale")
@@ -252,6 +256,7 @@ bool editor_preferences_save() {
     auto tmp = config();
     tmp += ".tmp";
     std::ofstream f(tmp);
+    f << "console_scale " << editor_preferences.console_scale << "\n";
     f << "language " << editor_preferences.language << "\n";
     f << "jobs " << editor_preferences.jobs << "\nscale " << editor_preferences.ui_scale << "\nfly "
       << editor_preferences.fly_speed << "\nautosave " << editor_preferences.autosave_seconds << "\ndark "
@@ -277,8 +282,13 @@ void panel_editor_settings() {
     ImGui::TextWrapped("Personal settings: %s. Project defaults are in Project Settings.", config().string().c_str());
     static char search[128];
     ImGui::InputTextWithHint("Search", "Search preferences", search, sizeof search);
-    auto section = [&](const char *s) { return !*search || std::string(s).find(search) != std::string::npos; };
+    auto section = [&](const char *s) { return !*search || content_search_contains(s,search); };
     auto &p = editor_preferences;
+#ifdef _WIN32
+    if (ImGui::Button("Associate .zproject files with this editor")) {
+        message = register_project_association(fs::u8path(ed.exe_dir)/"zephyra_editor.exe") ? "Project association registered for this Windows account." : "Could not register project association.";
+    }
+#endif
     ImGui::Combo(ed_text("Interface language"), &p.language, "English\0Русский\0日本語\0");
     ImGui::BeginDisabled(ed.build_running);
     if (section("Appearance navigation preview shortcuts autosave") &&

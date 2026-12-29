@@ -1,3 +1,4 @@
+#include "window_chrome.h"
 #include "project.h"
 #ifdef _WIN32
 #ifndef NOMINMAX
@@ -394,6 +395,7 @@ bool run_hub(const std::string &exe_dir, ProjectInfo &chosen) {
     ZWindow *win = z_window_create("Zephyra - Projects", 980, 600);
     if (!win) return false;
     apply_editor_icon(win, exe_dir);
+    z_window_set_decorated(win,false);
     z_window_set_vsync(win, true);
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
@@ -424,6 +426,7 @@ bool run_hub(const std::string &exe_dir, ProjectInfo &chosen) {
         ImGui_ImplOpenGL3_NewFrame();
         ImGui::NewFrame();
         imgui_platform_apply_cursor();
+        if(window_chrome(win,"ZEPHYRA / PROJECTS")) quit=true;
         draw_hub(h);
         ImGui::Render();
         int w, hh;

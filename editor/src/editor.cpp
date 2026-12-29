@@ -1,3 +1,4 @@
+#include "content_browser.h"
 bool auxiliary_workspace_editing();
 void auxiliary_focus_workspace();
 #include "starter.h"
@@ -1000,11 +1001,16 @@ bool ed_open_scene(const std::string &path) {
 bool ed_save_scene(const std::string &path) {
     level_terrain_end();
     ed_timeline_preview_end();
+    if (ed.edit_pending && any_prefab_instance()) z_scene_update_overrides(&ed.scene);
     std::error_code ec;
     fs::create_directories(fs::path(path).parent_path(), ec);
     if (!z_scene_save(&ed.scene, path.c_str())) return false;
     ed.scene_path = path;
     snprintf(ed.scene.name, sizeof ed.scene.name, "%s", fs::path(path).stem().string().c_str());
+    // Saving includes pending edits, even while the Save button/widget is active.
+    // Do not mark that same transaction dirty again when the widget releases.
+    z_scene_copy(&ed.baseline,&ed.scene);
+    ed.edit_pending = false;
     ed.dirty = false;
     Z_INFO("Saved scene %s", path.c_str());
     return true;
@@ -1899,6 +1905,7 @@ void ed_handle_shortcuts() {
     if (ctrl && ImGui::IsKeyPressed((ImGuiKey)(ImGuiKey_A+editor_preferences.shortcuts[2]), false)) g_open_scene_popup = true;
     if (ctrl && ImGui::IsKeyPressed((ImGuiKey)(ImGuiKey_A+editor_preferences.shortcuts[3]), true)) { if (shift) ed_redo(); else ed_undo(); }
     if (ctrl && ImGui::IsKeyPressed((ImGuiKey)(ImGuiKey_A+editor_preferences.shortcuts[4]), true)) ed_redo();
+    if (content_browser_owns_keyboard()) return;
     if (ctrl && ImGui::IsKeyPressed((ImGuiKey)(ImGuiKey_A+editor_preferences.shortcuts[5]), false)) ed_duplicate_selected();
     if (ctrl && ImGui::IsKeyPressed((ImGuiKey)(ImGuiKey_A+editor_preferences.shortcuts[6]), false)) ed_copy_selected();
     if (ctrl && ImGui::IsKeyPressed((ImGuiKey)(ImGuiKey_A+editor_preferences.shortcuts[7]), false)) ed_cut_selected();

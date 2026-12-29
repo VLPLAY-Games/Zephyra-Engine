@@ -13,3 +13,5 @@ bool content_browser_editing_locked();
 void content_browser_smoke_input();
 void content_browser_smoke_frame();
 void content_browser_reindex();
+
+bool content_browser_owns_keyboard();

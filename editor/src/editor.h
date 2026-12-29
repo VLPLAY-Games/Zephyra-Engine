@@ -194,7 +194,7 @@ bool ed_open_graph(const std::string &path);
 bool ed_save_graph();
 bool ed_create_graph(const std::string &path);
 // Personal settings and build backend
-struct EditorPreferences {int language=0;int jobs=0;float ui_scale=1,fly_speed=8;int autosave_seconds=120;bool dark=true;int shortcuts[11]={18,13,14,25,24,3,2,23,21,0,15};bool preview_grid=true;char library[512]="",build_cache[512]="",assimp[512]="";};
+struct EditorPreferences {int language=0;int jobs=0;float ui_scale=1,fly_speed=8,console_scale=1;int autosave_seconds=120;bool dark=true;int shortcuts[11]={18,13,14,25,24,3,2,23,21,0,15};bool preview_grid=true;char library[512]="",build_cache[512]="",assimp[512]="";};
 extern EditorPreferences editor_preferences;
 const char *ed_text(const char *english);
 void editor_preferences_load();

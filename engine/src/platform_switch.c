@@ -101,3 +101,7 @@ ZWindowState z_window_state(ZWindow *w) { (void)w; return Z_WINDOW_NORMAL; }
 void z_window_set_state(ZWindow *w, ZWindowState state) { (void)w; (void)state; }
 
 bool z_window_pointer(ZWindow *w, float *x, float *y, bool *down) { (void)w; if(x)*x=0; if(y)*y=0; if(down)*down=false; return false; }
+
+void z_window_set_decorated(ZWindow*w,bool on){(void)w;(void)on;}
+void z_window_begin_move(ZWindow*w){(void)w;}
+void z_window_begin_resize(ZWindow*w){(void)w;}

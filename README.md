@@ -6,7 +6,7 @@ Zephyra is a 2D and 3D engine with a C11 runtime, C++ middleware and a C++17 Dea
 
 ## Quick start
 
-1. Download the **TEST ONLY offline bundle** from [GitHub prereleases](https://github.com/VLPLAY-Games/Zephyra-Engine/releases), extract it and start the [Zephyra Hub](https://github.com/VLPLAY-Games/zephyra-hub) package for your OS. In **Open local catalog**, select the bundled `index.json` beside the ZIP packages and install the engine. A stable online engine update feed is not enabled.
+1. Download the latest **TEST ONLY** [Zephyra Hub package](https://github.com/VLPLAY-Games/Zephyra-Engine/releases/tag/test-desktop-ux21) for your OS, extract it and start Hub. It checks the online test catalog automatically. Choose an installation location, an engine and optional export/AOT plugins before installation. Offline bundles also support **Open local catalog** with `index.json` beside their ZIP packages.
 2. Open **Engines & Plugins** and select an engine and optional Beta build plugins. Review the download and disk sizes, then choose **Install / Update**. A patch such as 1.0.3 replaces 1.0.2 with one rollback copy. A new line such as 1.1.0 installs alongside 1.0.x. Keep projects outside the installation directory.
 3. Choose **Launch editor** to create a project or browse recent projects. Hub’s **Library** shows the same recent projects and lets you search or add an existing `.zproject`. Select an engine and double-click a project to open it. For a standalone editor installation, extract the entire package and launch `zephyra_editor` or `zephyra_editor.exe`.
 4. With the project closed, select it in Hub’s **Library**. Open **Assets** and choose **Install into project** or **Install local ZIP**. Hub checks the engine version, package size and SHA-256 before installing. For an open project use **Window → Asset Store** inside the editor. The editor includes a catalog snapshot and supports local ZIP installation. The Starter pack includes 26 files.
@@ -440,3 +440,5 @@ formats, APIs, export instructions, dependency licenses and platform limitations
 Offline asset import, platform texture profiles, Library cache and static mesh LODs: [Asset pipeline guide](docs/ASSET_PIPELINE.md).
 
 Asset search/tags/references, transactional moves/deletion, extensible creation menus and image/font/audio previews: [Content Browser guide](docs/CONTENT_BROWSER.md).
+
+Windows native AOT, Debug portable players and the Hub 0.3.0 desktop UX checkpoint are described in [the desktop test guide](docs/WINDOWS_UX21.md). These remain TEST ONLY development packages.

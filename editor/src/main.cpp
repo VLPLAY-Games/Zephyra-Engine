@@ -1,3 +1,4 @@
+#include "window_chrome.h"
 #include "save_review.h"
 void actor_editor_restore_documents();
 #include "player_plugins.h"
@@ -100,7 +101,12 @@ int main(int argc, char **argv) {
     // The working directory is the project root: <project>/Assets, imgui.ini, ...
     ProjectInfo proj;
     std::error_code ec;
-    if (argc > 1 && argv[1][0] != '-') {
+    if (argc > 1 && argv[1][0] && argv[1][0] != '-') {
+        if (fs::path(argv[1]).extension() == ".zproject") {
+            static std::string project_folder;
+            project_folder = fs::absolute(fs::u8path(argv[1])).parent_path().u8string();
+            argv[1] = project_folder.data();
+        }
         fs::create_directories(argv[1], ec);
         project_read(argv[1], proj);
     } else {
@@ -117,7 +123,8 @@ int main(int argc, char **argv) {
     ed.window = z_window_create("Zephyra Editor", 1680, 960);
     if (!ed.window) return 1;
     apply_editor_icon(ed.window, ed.exe_dir);
-    z_window_set_vsync(ed.window, true);
+    z_window_set_decorated(ed.window, false);
+    z_window_set_vsync(ed.window, ed.settings.vsync);
     if (!z_renderer_init()) return 1;
 
     IMGUI_CHECKVERSION();
@@ -425,6 +432,7 @@ int main(int argc, char **argv) {
                 ed_handle_shortcuts();
             }
             ImGui::BeginDisabled(content_locked);
+            if (window_chrome(ed.window, "ZEPHYRA / EDITOR")) ed.want_quit = true;
             ed_draw_menu_bar();
 
             const float toolbar_h = 40, status_h = 26;
@@ -532,6 +540,8 @@ int main(int argc, char **argv) {
             ed.want_quit = true;
         }
         z_prof_frame_end();
+        static int applied_vsync = -1;
+        if (applied_vsync != int(ed.settings.vsync)) { z_window_set_vsync(ed.window, ed.settings.vsync); applied_vsync = int(ed.settings.vsync); }
         z_window_swap(ed.window);
     }
 
