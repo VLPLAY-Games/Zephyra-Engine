@@ -16,11 +16,19 @@ typedef enum ZValueType {
     Z_VALUE_VEC3,
     Z_VALUE_ARRAY,
     Z_VALUE_DOUBLE,
-    Z_VALUE_INT64
+    Z_VALUE_INT64,
+    Z_VALUE_ACTOR_CLASS,
+    Z_VALUE_WIDGET,
+    Z_VALUE_STRUCT,
+    Z_VALUE_ENUM,
+    Z_VALUE_TYPE_COUNT
 } ZValueType;
 #define Z_VALUE_ELEMENTS 16
 typedef struct ZValue {
     int type, element_type, count;
+    char schema[256], identity[65];
+    uint32_t member_ids[Z_VALUE_ELEMENTS];
+    int member_types[Z_VALUE_ELEMENTS];
     double number[Z_VALUE_ELEMENTS];
     int64_t integer[Z_VALUE_ELEMENTS];
     char text[Z_VALUE_ELEMENTS][64];

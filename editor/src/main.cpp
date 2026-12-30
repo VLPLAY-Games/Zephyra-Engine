@@ -4,6 +4,7 @@ void actor_editor_restore_documents();
 #include "player_plugins.h"
 // Zephyra Editor entry point.
 #include "editor.h"
+#include "interface_smoke.h"
 #include "starter.h"
 #include "level_tools.h"
 #include "editor_history.h"
@@ -499,15 +500,16 @@ int main(int argc, char **argv) {
         }
         if (content_browser_working()) {
             ImGui::SetNextWindowSize(ImVec2(430, 145), ImGuiCond_Always);
-            ImGui::Begin("Content Browser operation", nullptr, ImGuiWindowFlags_NoCollapse);
-            ImGui::TextWrapped(content_locked ? "Applying validated file changes. Editing resumes when the operation completes."
-                                             : "Updating the asset database in the background.");
-            ImGui::Text("Working%s", int(z_time_now() * 2) % 2 ? "..." : "");
-            if (ImGui::Button("Cancel operation"))
+            ImGui::Begin(ed_label("Content Browser operation"), nullptr, ImGuiWindowFlags_NoCollapse);
+            ImGui::TextWrapped("%s",ed_text(content_locked ? "Applying validated file changes. Editing resumes when the operation completes."
+                                             : "Updating the asset database in the background."));
+            ImGui::Text(ed_text("Working%s"), int(z_time_now() * 2) % 2 ? "..." : "");
+            if (ImGui::Button(ed_label("Cancel operation")))
                 content_browser_cancel();
             ImGui::End();
         }
 
+        if(autotest&&!strcmp(autotest,"interface")){if(frame_no==1&&getenv("ZEPHYRA_EDITOR_CONFIG")){for(int lang=0;lang<3;lang++){editor_preferences.language=lang;if(!editor_preferences_save())abort();editor_preferences.language=-1;editor_preferences_load();if(editor_preferences.language!=lang)abort();}Z_INFO("Interface language persistence passed: en/ru/ja");}if(frame_no<3)z_window_focus(ed.window);editor_preferences.language=((frame_no-1)/12)%3;interface_smoke_frame(frame_no-1,editor_preferences.language);if(frame_no==36)ed.want_quit=true;}
         content_browser_smoke_frame();
         console_smoke_frame();
 
@@ -532,7 +534,7 @@ int main(int argc, char **argv) {
              !strcmp(autotest, "runtimeui") || !strcmp(autotest, "assetimport") || !strcmp(autotest, "content") ||
              !strcmp(autotest, "editing") || !strcmp(autotest, "leveltools") || !strcmp(autotest, "authoring") ||
              !strcmp(autotest, "properties") || !strcmp(autotest, "store") || !strcmp(autotest, "console") || !strcmp(autotest, "workspace") || !strcmp(autotest, "widgets") || !strcmp(autotest, "play"));
-        if ((screenshot_mode && frame_no == 90) || (autotest && !strcmp(autotest, "contentfixes") && ed.want_quit)) {
+        if ((autotest && !strcmp(autotest,"interface") && frame_no==36) || (screenshot_mode && frame_no == 90) || (autotest && !strcmp(autotest, "contentfixes") && ed.want_quit)) {
             const char *path = getenv("ZEPHYRA_SMOKE_SCREENSHOT");
             if (path) {
                 std::vector<unsigned char> pixels((size_t)w * h * 4);

@@ -147,7 +147,7 @@ bool z_actor_class_apply(const ZScene *s, ZEntity root, const char *path) {
 bool z_actor_value_override(ZScene*s,ZEntity e,const char*name,const ZValue*v){
  auto*d=s?z_entity_get(s,e):nullptr;if(!d||!name||!z_value_valid(v))return false;
  ZGraph local{},resolved{};z_graph_init(&local,"");z_graph_init(&resolved,"");bool compatible=false;
- if(z_graph_load(&local,d->script.graph)&&z_graph_resolve(&local,&resolved))for(int i=0;i<resolved.var_count;i++)if(!strcmp(name,resolved.vars[i].name)&&v->type==resolved.vars[i].value.type&&v->element_type==resolved.vars[i].value.element_type)compatible=true;
+ if(z_graph_load(&local,d->script.graph)&&z_graph_resolve(&local,&resolved))for(int i=0;i<resolved.var_count;i++)if(!strcmp(name,resolved.vars[i].name)&&v->type==resolved.vars[i].value.type&&v->element_type==resolved.vars[i].value.element_type&&!strcmp(v->identity,resolved.vars[i].value.identity))compatible=true;
  z_graph_free(&local);z_graph_free(&resolved);float legacy=(float)v->number[0];if(!isfinite(legacy))legacy=0;
  if(!compatible||!z_actor_property_set(s,e,name,legacy))return false;
  for(int i=0;i<d->script.exposed_count;i++)if(!strcmp(d->script.exposed[i].name,name)){d->script.exposed[i].typed=true;d->script.exposed[i].data=*v;return true;}

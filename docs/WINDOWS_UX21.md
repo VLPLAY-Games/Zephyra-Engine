@@ -1,6 +1,6 @@
 # Desktop UX and Windows AOT test build
 
-This is a **TEST ONLY** development build. Release remains gated by completion of stage 5 and physical platform checks. Install the complete engine package: the desktop module ABI changed to Linux 4 / MinGW Windows 5, so modules from earlier test builds must not be mixed with these files.
+This is a **TEST ONLY** development build. Release remains gated by completion of stage 5 and physical platform checks. Install the complete engine package: the desktop module ABI changed to Linux 10 / MinGW Windows 11, so modules from earlier test builds must not be mixed with these files.
 
 ## Hub 0.3.0
 

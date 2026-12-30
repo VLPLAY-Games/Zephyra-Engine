@@ -80,9 +80,9 @@ void auxiliary_workspace_frame(float dt) {
     const bool wanted = actor_open || ed.show_settings || ed.show_editor_settings || asset_properties_visible();
     if (!wanted) { if (window && visible) z_window_show(window, false); visible = false; previous_project = previous_editor = false; return; }
     if (creation_failed) {
-        if (ImGui::Begin("Documents workspace unavailable")) {
-            ImGui::TextWrapped("The native documents window could not initialize its OpenGL drawable. Documents remain in memory.");
-            if (ImGui::Button("Retry opening workspace")) creation_failed = false;
+        if (ImGui::Begin(ed_label("Documents workspace unavailable"))) {
+            ImGui::TextWrapped(ed_text("%s"),ed_text("The native documents window could not initialize its OpenGL drawable. Documents remain in memory."));
+            if (ImGui::Button(ed_label("Retry opening workspace"))) creation_failed = false;
         }
         ImGui::End();
         return;
@@ -151,22 +151,22 @@ void auxiliary_workspace_frame(float dt) {
         append_asset_property_saves(close_rows);
         if (ed.settings_dirty) close_rows.push_back({ed.settings_path, ed_save_settings});
         if (close_rows.empty()) hide_workspace();
-        else ImGui::OpenPopup("Close documents workspace?");
+        else ImGui::OpenPopup(ed_label("Close documents workspace?"));
     }
-    if (ImGui::BeginPopupModal("Close documents workspace?", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
-        ImGui::TextUnformatted("These documents contain unsaved changes:");
+    if (ImGui::BeginPopupModal(ed_label("Close documents workspace?"), nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+        ImGui::TextUnformatted(ed_text("These documents contain unsaved changes:"));
         for (auto &row : close_rows) ImGui::Checkbox(row.path.c_str(), &row.selected);
-        if (!close_error.empty()) ImGui::TextWrapped("%s", close_error.c_str());
+        if (!close_error.empty()) ImGui::TextWrapped(ed_text("%s"), close_error.c_str());
         ImGui::BeginDisabled(!auxiliary_workspace_can_edit());
-        if (ImGui::Button("Save Selected and Hide")) {
+        if (ImGui::Button(ed_label("Save Selected and Hide"))) {
             if (save_selected(close_rows, close_error)) { hide_workspace(); ImGui::CloseCurrentPopup(); }
         }
         ImGui::EndDisabled();
         ImGui::SameLine();
-        if (ImGui::Button("Hide without saving")) { hide_workspace(); ImGui::CloseCurrentPopup(); }
+        if (ImGui::Button(ed_label("Hide without saving"))) { hide_workspace(); ImGui::CloseCurrentPopup(); }
         ImGui::SameLine();
-        if (ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
-        ImGui::TextDisabled("Hidden documents remain available until the editor closes.");
+        if (ImGui::Button(ed_label("Cancel"))) ImGui::CloseCurrentPopup();
+        ImGui::TextDisabled(ed_text("%s"),ed_text("Hidden documents remain available until the editor closes."));
         ImGui::EndPopup();
     }
     ImGuiID dock = workspace_dock = ImGui::DockSpaceOverViewport(0, ImGui::GetMainViewport(), ImGuiDockNodeFlags_NoDockingSplit);

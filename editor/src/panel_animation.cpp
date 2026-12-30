@@ -6,10 +6,10 @@
 void panel_animation() {
     if (!ed.show_anim) return;
     if (ed.focus_anim_tab) { ImGui::SetNextWindowFocus(); ed.focus_anim_tab = false; }
-    if (!ImGui::Begin("Animation Clip", &ed.show_anim)) { ImGui::End(); return; }
+    if (!ImGui::Begin(ed_label("Animation Clip"), &ed.show_anim)) { ImGui::End(); return; }
     if (!ed.clip_open) {
-        ImGui::TextDisabled("No clip open. Double-click a .zanim in the Content Browser");
-        ImGui::TextDisabled("(+ Add > Animation Clip), or press Edit on an Animator component.");
+        ImGui::TextDisabled(ed_text("%s"),ed_text("No clip open. Double-click a .zanim in the Content Browser"));
+        ImGui::TextDisabled(ed_text("%s"),ed_text("(+ Add > Animation Clip), or press Edit on an Animator component."));
         ImGui::End();
         return;
     }
@@ -17,15 +17,15 @@ void panel_animation() {
     static bool playing = true;
     auto dirty = [&]() { ed.clip_dirty = true; };
 
-    ImGui::Text("%s", c.path);
+    ImGui::Text(ed_text("%s"), c.path);
     if (ed.clip_dirty) { ImGui::SameLine(); ImGui::TextColored(ImVec4(1, 0.8f, 0.3f, 1), "*"); }
     ImGui::SameLine(ImGui::GetWindowWidth() - 80);
-    if (ImGui::Button(ed_text("Save"))) ed_save_clip();
+    if (ImGui::Button(ed_label("Save"))) ed_save_clip();
     ImGui::Separator();
 
     // ---- properties
     ImGui::BeginChild("##props", ImVec2(250, 0), ImGuiChildFlags_Borders);
-    ImGui::TextDisabled("SPRITE SHEET");
+    ImGui::TextDisabled(ed_text("%s"),ed_text("SPRITE SHEET"));
     ed_rescan_assets(false);
     ImGui::SetNextItemWidth(-FLT_MIN);
     std::string cur = c.texture[0] ? c.texture : "(none)";
@@ -42,28 +42,28 @@ void panel_animation() {
         ImGui::EndDragDropTarget();
     }
     ImGui::SetNextItemWidth(-FLT_MIN);
-    if(ImGui::InputTextWithHint("##atlas","Atlas (.zatlas)",c.atlas,sizeof c.atlas))dirty();
+    if(ImGui::InputTextWithHint("##atlas",ed_text("Atlas (.zatlas)"),c.atlas,sizeof c.atlas))dirty();
     const ZSpriteAtlas *atlas=z_sprite_atlas_get(c.atlas);
     if(atlas) {
-        if(ImGui::Button("Use all named regions")) {
+        if(ImGui::Button(ed_label("Use all named regions"))) {
             c.region_count=std::min(atlas->count,Z_ANIM_MAX_FRAMES);c.frame_count=0;
             for(int i=0;i<c.region_count;i++)snprintf(c.regions[i],sizeof c.regions[i],"%s",atlas->regions[i].name);
             dirty();
         }
-        ImGui::TextDisabled("%d named regions",c.region_count);
+        ImGui::TextDisabled(ed_text("%d named regions"),c.region_count);
     }
     ImGui::SetNextItemWidth(-FLT_MIN);
     if (ImGui::DragInt("##cols", &c.cols, 0.2f, 1, 64, "Columns %d")) { c.cols = std::max(1, c.cols); dirty(); }
     ImGui::SetNextItemWidth(-FLT_MIN);
     if (ImGui::DragInt("##rows", &c.rows, 0.2f, 1, 64, "Rows %d")) { c.rows = std::max(1, c.rows); dirty(); }
     ImGui::Spacing();
-    ImGui::TextDisabled("PLAYBACK");
+    ImGui::TextDisabled(ed_text("%s"),ed_text("PLAYBACK"));
     ImGui::SetNextItemWidth(-FLT_MIN);
     if (ImGui::DragFloat("##fps", &c.fps, 0.1f, 0.1f, 120, "%.1f frames/sec")) dirty();
-    if (ImGui::Checkbox(ed_text("Loop"), &c.loop)) dirty();
+    if (ImGui::Checkbox(ed_label("Loop"), &c.loop)) dirty();
     ImGui::Spacing();
-    ImGui::TextDisabled("SEQUENCE (%d frames)", z_anim_clip_length(&c));
-    if (c.frame_count == 0) ImGui::TextWrapped("All cells, left to right. Click cells in the sheet to build a custom order.");
+    ImGui::TextDisabled(ed_text("SEQUENCE (%d frames)"), z_anim_clip_length(&c));
+    if (c.frame_count == 0) ImGui::TextWrapped(ed_text("%s"),ed_text("All cells, left to right. Click cells in the sheet to build a custom order."));
     for (int i = 0; i < c.frame_count; i++) {
         ImGui::PushID(i);
         if (ImGui::SmallButton(std::to_string(c.frames[i]).c_str())) {   // click a chip to remove it
@@ -77,7 +77,7 @@ void panel_animation() {
         if ((i + 1) % 6) ImGui::SameLine();
     }
     ImGui::NewLine();
-    if (c.frame_count && ImGui::Button("Use all cells", ImVec2(-FLT_MIN, 0))) { c.frame_count = 0; dirty(); }
+    if (c.frame_count && ImGui::Button(ed_label("Use all cells"), ImVec2(-FLT_MIN, 0))) { c.frame_count = 0; dirty(); }
     ImGui::EndChild();
     ImGui::SameLine();
 
@@ -86,7 +86,7 @@ void panel_animation() {
     if (playing) ed.clip_preview_time += ed.dt;
     const ZTexture *tex = z_texture_cache_get(z_anim_clip_texture(&c));
 
-    ImGui::TextDisabled("PREVIEW");
+    ImGui::TextDisabled(ed_text("%s"),ed_text("PREVIEW"));
     ImVec2 box(140, 140), p = ImGui::GetCursorScreenPos();
     ImDrawList *dl = ImGui::GetWindowDrawList();
     dl->AddRectFilled(p, ImVec2(p.x + box.x, p.y + box.y), IM_COL32(30, 31, 35, 255), 6);
@@ -101,17 +101,17 @@ void panel_animation() {
     ImGui::Dummy(box);
     ImGui::SameLine();
     ImGui::BeginGroup();
-    if (ImGui::Button(playing ? "Pause" : "Play", ImVec2(80, 0))) playing = !playing;
-    if (ImGui::Button("Restart", ImVec2(80, 0))) ed.clip_preview_time = 0;
-    ImGui::TextDisabled("frame cell %d", cell);
-    ImGui::TextDisabled("%.2f s long", z_anim_clip_duration(&c));
+    if (ImGui::Button(ed_label(playing ? "Pause" : "Play"), ImVec2(80, 0))) playing = !playing;
+    if (ImGui::Button(ed_label("Restart"), ImVec2(80, 0))) ed.clip_preview_time = 0;
+    ImGui::TextDisabled(ed_text("frame cell %d"), cell);
+    ImGui::TextDisabled(ed_text("%.2f s long"), z_anim_clip_duration(&c));
     ImGui::EndGroup();
     ImGui::Spacing();
 
-    ImGui::TextDisabled("SHEET - click a cell to append it to the sequence");
+    ImGui::TextDisabled(ed_text("%s"),ed_text("SHEET - click a cell to append it to the sequence"));
     ImVec2 avail = ImGui::GetContentRegionAvail();
     if (!tex) {
-        ImGui::TextDisabled("Pick a texture to see the sheet.");
+        ImGui::TextDisabled(ed_text("%s"),ed_text("Pick a texture to see the sheet."));
     } else if(c.atlas[0]) {
         for(int i=0;i<c.region_count;i++) {
             ZRect region=z_anim_cell_uv(&c,i);

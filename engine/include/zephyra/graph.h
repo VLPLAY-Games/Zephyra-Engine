@@ -15,7 +15,7 @@
 extern "C" {
 #endif
 
-typedef enum ZPinType { Z_PIN_EXEC, Z_PIN_FLOAT, Z_PIN_BOOL, Z_PIN_INT, Z_PIN_STRING, Z_PIN_CHAR, Z_PIN_ENTITY, Z_PIN_VEC3, Z_PIN_ARRAY, Z_PIN_DOUBLE, Z_PIN_INT64 } ZPinType;
+typedef enum ZPinType { Z_PIN_EXEC, Z_PIN_FLOAT, Z_PIN_BOOL, Z_PIN_INT, Z_PIN_STRING, Z_PIN_CHAR, Z_PIN_ENTITY, Z_PIN_VEC3, Z_PIN_ARRAY, Z_PIN_DOUBLE, Z_PIN_INT64, Z_PIN_ACTOR_CLASS, Z_PIN_WIDGET, Z_PIN_STRUCT, Z_PIN_ENUM } ZPinType;
 
 typedef enum ZNodeType {
     /* events */
@@ -67,6 +67,12 @@ typedef enum ZNodeType {
     ZN_ACTOR_FIND, ZN_ACTOR_COUNT, ZN_ACTOR_GET, ZN_ACTOR_SET, ZN_VALUE_TEXT_GET, ZN_VALUE_TEXT_SET, ZN_VALUE_COPY,
     ZN_VALUE_LENGTH, ZN_VALUE_RESIZE,
     ZN_ON_SCENE_END, ZN_SCENE_OBJECT, ZN_SCENE_INSTANCE, ZN_SCENE_ADDITIVE, ZN_SCENE_UNLOAD,
+    ZN_ACTOR_REFERENCE, ZN_CLASS_LITERAL, ZN_CLASS_MATCH,
+    ZN_STRUCT_GET, ZN_STRUCT_WITH, ZN_ENUM_EQUAL,
+    ZN_PURE_CALL,
+    ZN_OBJECT_VALID, ZN_WIDGET_VALID, ZN_ACTOR_IS_A, ZN_WIDGET_CREATE, ZN_WIDGET_ATTACH, ZN_WIDGET_REMOVE,
+    ZN_REFERENCE_GET, ZN_REFERENCE_SET,
+    ZN_TYPED_ARRAY_GET, ZN_TYPED_ARRAY_WITH, ZN_TYPED_ARRAY_LENGTH,
     ZN_COUNT
 } ZNodeType;
 
@@ -98,9 +104,10 @@ typedef struct ZGraphNode {
     float defaults[Z_NODE_MAX_IN];   /* values of unconnected data inputs */
 } ZGraphNode;
 
-typedef struct ZGraphLink { int from_node, from_pin, to_node, to_pin; } ZGraphLink;
+typedef struct ZGraphLink { int from_node, from_pin, to_node, to_pin; char from_parameter[32],to_parameter[32]; } ZGraphLink;
 
-typedef struct ZGraphVar { char name[32]; float def; ZValue value; } ZGraphVar;
+enum { Z_VAR_GLOBAL, Z_VAR_INPUT, Z_VAR_OUTPUT, Z_VAR_LOCAL };
+typedef struct ZGraphVar { char name[32]; float def; ZValue value; char owner[64]; int role; } ZGraphVar;
 
 typedef struct ZGraph {
     char name[64];
@@ -114,6 +121,11 @@ typedef struct ZGraph {
 
 struct ZGraph;struct ZGraphNode;
 const ZNodeDef *z_node_def(ZNodeType t);
+int z_graph_parameter_pin(const struct ZGraph*,const struct ZGraphNode*,bool output,const char *name);
+void z_graph_rebind_parameters(struct ZGraph*,const struct ZGraph *before);
+int z_graph_parameters(const struct ZGraph*,const char *function,int role,ZGraphVar *out,int capacity);
+int z_graph_pin_count(const struct ZGraph*,const struct ZGraphNode*,bool output);
+const char *z_graph_pin_name(const struct ZGraph*,const struct ZGraphNode*,bool output,int pin);
 ZPinType z_graph_pin_type(const struct ZGraph *graph,const struct ZGraphNode *node,bool output,int pin);
 bool z_node_is_event(ZNodeType t);
 
@@ -147,6 +159,7 @@ int z_graph_key_index(int code);
 char *z_graph_to_c(const ZGraph *g, const char *ident);
 char *z_graph_compile(const ZGraph *g, const char *ident, int *problem_node, char *error, size_t capacity);
 
+bool z_graph_value_schema(const ZGraph*,const ZGraphNode*,int,ZValue*);
 #ifdef __cplusplus
 }
 #endif

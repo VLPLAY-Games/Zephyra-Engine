@@ -1,4 +1,5 @@
 #include "zephyra/assets.h"
+#include "zephyra/function.h"
 #include "zephyra/ui_runtime.h"
 #include "zephyra/ai.h"
 #include "zephyra/script.h"
@@ -353,9 +354,20 @@ typedef struct Interp {
     ZGraphCtx *c;
     float loop_idx[Z_GRAPH_MAX_NODES];
     int steps;
+    ZFunctionResult function_results[Z_GRAPH_MAX_NODES];
 } Interp;
 
 static float eval_out(Interp *I, const ZGraphNode *n, int pin, int depth);
+static void run_from(Interp*,const ZGraphNode*,int,int);
+static ZFunctionResult interpret_function(Interp *I,const char *name,const float args[4],int depth) {
+    ZFunctionResult failure={{0,0},false};
+    for(int i=0;i<I->g->node_count;i++)if(I->g->nodes[i].type==ZN_FUNCTION&&!strcmp(I->g->nodes[i].text,name)) {
+        ZFunctionFrame *f=z_function_enter(I->c,I->g->vars,I->g->var_count,name,args);if(!f)return failure;
+        run_from(I,&I->g->nodes[i],0,depth+1);return z_function_leave(I->c,f);
+    }
+    return failure;
+}
+
 
 static float eval_in(Interp *I, const ZGraphNode *n, int pin, int depth) {
     const ZGraphLink *l = z_graph_link_into(I->g, n->id, pin);
@@ -363,6 +375,7 @@ static float eval_in(Interp *I, const ZGraphNode *n, int pin, int depth) {
         const ZGraphNode *src = z_graph_find_node(I->g, l->from_node);
         if (src) return eval_out(I, src, l->from_pin, depth + 1);
     }
+    if(n->type==ZN_CALL_FUNCTION||n->type==ZN_PURE_CALL){ZPinType type=z_graph_pin_type(I->g,n,false,pin);if(type==Z_PIN_ENTITY||type==Z_PIN_WIDGET||type==Z_PIN_STRING||type==Z_PIN_ARRAY||type==Z_PIN_VEC3||type==Z_PIN_DOUBLE||type==Z_PIN_INT64||type==Z_PIN_ACTOR_CLASS||type==Z_PIN_STRUCT||type==Z_PIN_ENUM)return Z_FUNCTION_DEFAULT_WIRE;}
     return n->defaults[pin];
 }
 
@@ -370,6 +383,22 @@ static float eval_out(Interp *I, const ZGraphNode *n, int pin, int depth) {
     ZGraphCtx *c = I->c;
 #define IN(i) eval_in(I, n, i, depth)
     switch (n->type) {
+    case ZN_TYPED_ARRAY_GET:return z_sapi_typed_array_get(c,IN(0),IN(1));
+    case ZN_TYPED_ARRAY_WITH:return z_sapi_typed_array_with(c,IN(0),IN(1),IN(2));
+    case ZN_TYPED_ARRAY_LENGTH:return z_sapi_typed_array_length(c,IN(0));
+    case ZN_REFERENCE_GET:return z_sapi_reference_get(c,IN(0),n->text);
+    case ZN_ACTOR_REFERENCE:return z_sapi_actor_find(c,n->text,IN(0),IN(1));
+    case ZN_CLASS_LITERAL:return z_sapi_class_literal(c,n->text);
+    case ZN_CLASS_MATCH:return z_sapi_class_match(c,IN(0),IN(1));
+    case ZN_STRUCT_GET:{char field[32];snprintf(field,sizeof field,"#%d",n->ivalue);return z_sapi_struct_get(c,IN(0),n->ivalue>0?field:n->text);}
+    case ZN_STRUCT_WITH:{char field[32];snprintf(field,sizeof field,"#%d",n->ivalue);return z_sapi_struct_with(c,IN(0),n->ivalue>0?field:n->text,IN(1));}
+    case ZN_ENUM_EQUAL:return z_sapi_enum_equal(c,IN(0),IN(1));
+    case ZN_PURE_CALL:{float args[4];for(int i=0;i<4;i++)args[i]=eval_in(I,n,i,depth);return interpret_function(I,n->text,args,depth).value[pin];}
+    case ZN_CALL_FUNCTION:return I->function_results[n-I->g->nodes].value[pin-1];
+    case ZN_OBJECT_VALID:return z_sapi_object_valid(c,IN(0),false);
+    case ZN_WIDGET_VALID:return z_sapi_object_valid(c,IN(0),true);
+    case ZN_ACTOR_IS_A:return z_sapi_actor_is_a(c,IN(0),n->text);
+    case ZN_WIDGET_CREATE:return I->loop_idx[n-I->g->nodes]-1;
     case ZN_ACTOR_FIND:return z_sapi_actor_find(c,n->text,IN(0),IN(1));
     case ZN_ACTOR_COUNT:return z_sapi_actor_count(c,n->text,IN(0));
     case ZN_ACTOR_GET:return z_sapi_actor_get(c,IN(0),n->text,IN(1));
@@ -451,16 +480,20 @@ void z_script_set_debug_hook(ZScriptDebugHook hook, void *user) { g_debug = hook
 
 static void exec_node(Interp *I, int id, int depth) {
     const ZGraphNode *n = z_graph_find_node(I->g, id);
-    if (!n || depth > 64 || ++I->steps > 200000) return;
+    if (!n || depth > Z_GRAPH_MAX_NODES || !z_function_step(I->c) || ++I->steps > 200000) return;
     if (g_debug) g_debug(g_debug_user, I->g->path, n->id);
     ZGraphCtx *c = I->c;
 #define IN(i) eval_in(I, n, i, 0)
     switch (n->type) {
+    case ZN_REFERENCE_SET:z_sapi_reference_set(c,IN(1),n->text,IN(2));break;
+    case ZN_WIDGET_CREATE:I->loop_idx[n-I->g->nodes]=z_sapi_widget_create(c,n->text,IN(1))+1;break;
+    case ZN_WIDGET_ATTACH:z_sapi_widget_attach(c,IN(1),IN(2));break;
+    case ZN_WIDGET_REMOVE:z_sapi_widget_remove(c,IN(1));break;
     case ZN_BRANCH: run_from(I, n, IN(1) != 0.0f ? 0 : 1, depth); return;
     case ZN_SEQUENCE: for (int i = 0; i < 3; i++) run_from(I, n, i, depth); return;
     case ZN_REPEAT: {
-        int count = (int)IN(1);
-        for (int i = 0; i < count && i < 100000; i++) { I->loop_idx[n - I->g->nodes] = (float)i; run_from(I, n, 0, depth); }
+        int count = z_sapi_repeat_count(IN(1));
+        for (int i = 0; i < count && i < 100000 && I->c->rt->function_steps<=200000; i++) { I->loop_idx[n - I->g->nodes] = (float)i; run_from(I, n, 0, depth); }
         run_from(I, n, 1, depth);
         return;
     }
@@ -479,13 +512,7 @@ static void exec_node(Interp *I, int id, int depth) {
     case ZN_TEXT_TO_UI: z_sapi_text_to_ui(c, n->text, n->text2); break;
     case ZN_TEXT_TO_SAVE: z_sapi_text_to_save(c, n->text, n->text2); break;
     case ZN_TEXT_FROM_SAVE: z_sapi_text_from_save(c, n->text, n->text2); break;
-    case ZN_CALL_FUNCTION: {
-        for (int i = 0; i < I->g->node_count; i++) {
-            const ZGraphNode *fn = &I->g->nodes[i];
-            if (fn->type == ZN_FUNCTION && !strcmp(fn->text, n->text)) { run_from(I, fn, 0, depth + 8); break; }
-        }
-        break;
-    }
+    case ZN_CALL_FUNCTION: {float args[4];for(int i=0;i<4;i++)args[i]=eval_in(I,n,i+1,0);I->function_results[n-I->g->nodes]=interpret_function(I,n->text,args,depth);break;}
     case ZN_ACTOR_SET:z_sapi_actor_set(c,IN(1),n->text,IN(2),IN(3));break;
     case ZN_VALUE_TEXT_GET:case ZN_VALUE_TEXT_SET:z_sapi_value_text(c,IN(1),n->text,n->text2,IN(2),n->type==ZN_VALUE_TEXT_SET);break;
     case ZN_VALUE_COPY:z_sapi_value_copy(c,IN(1),n->text,n->text2);break;
@@ -564,6 +591,7 @@ static void exec_node(Interp *I, int id, int depth) {
 typedef enum Event { EV_START, EV_UPDATE, EV_COLLISION_ENTER, EV_COLLISION_EXIT, EV_TRIGGER_ENTER, EV_KEY, EV_UI_CLICK, EV_TIMER, EV_SCENE_END } Event;
 
 static void interpret_timer(const ZGraph *g, ZGraphCtx *c, int node_id) {
+    z_function_budget_reset(c);
     const ZGraphNode *n = z_graph_find_node(g, node_id);
     if (!n) return;
     Interp *I = z_alloc(sizeof *I);
@@ -573,6 +601,7 @@ static void interpret_timer(const ZGraph *g, ZGraphCtx *c, int node_id) {
 }
 
 static void interpret(const ZGraph *g, ZGraphCtx *c, Event ev, int key) {
+    z_function_budget_reset(c);
     static const ZNodeType type_of[] = {ZN_ON_START, ZN_ON_UPDATE, ZN_ON_COLLISION_ENTER, ZN_ON_COLLISION_EXIT, ZN_ON_TRIGGER_ENTER, ZN_ON_KEY_PRESSED, ZN_ON_UI_CLICK, ZN_COUNT, ZN_ON_SCENE_END};
     Interp *I = z_alloc(sizeof *I);
     I->g = g; I->c = c;
@@ -636,6 +665,7 @@ static const ZGraph *find_graph(const char *path) {
 static void dispatch(ZRuntime *rt, ZEntity e, Event ev, ZEntity other, int key) {
     ZEntityData *d = z_entity_get(rt->scene, e);
     if (!d || !(d->mask & Z_COMP_SCRIPT) || !d->script.graph[0]) return;
+    z_script_temporaries_clear(rt);
     ZGraphCtx c = {rt, rt->scene, e, other, &d->script, rt->dt, rt->time, 0};
     const ZScriptVTable *vt = find_compiled(d->script.graph);
     if (vt) {
@@ -663,7 +693,7 @@ static void timeline_named(ZScene*s,ZEntity e,const char*name,float value,void*u
     const ZScriptVTable*vt=find_compiled(d->script.graph);if(vt&&vt->on_named){vt->on_named(&c,name);return;}
     const ZGraph*g=find_graph(d->script.graph);if(!g)return;
     Interp interpreter={0};interpreter.g=g;interpreter.c=&c;
-    for(int i=0;i<g->node_count;i++)if(g->nodes[i].type==ZN_FUNCTION&&!strcmp(g->nodes[i].text,name))run_from(&interpreter,&g->nodes[i],0,0);
+    z_function_budget_reset(&c);float args[4]={0};(void)interpret_function(&interpreter,name,args,0);
 }
 static void init_state(ZRuntime *rt, ZScript *state) {
     memset(state->values,0,sizeof state->values);
@@ -675,7 +705,7 @@ static void init_state(ZRuntime *rt, ZScript *state) {
     const ZScriptVTable *vt=find_compiled((*state).graph);
     const ZGraph *g=vt && vt->init ? NULL : find_graph((*state).graph);
     if(vt&&vt->init)vt->init(&(*state));
-    else if(g)for(int i=0;i<g->var_count;i++){char encoded[5000];ZValue v=g->vars[i].value;if(v.type==Z_VALUE_FLOAT)v.number[0]=g->vars[i].def;if(z_value_encode(&v,encoded,sizeof encoded))z_script_value_init(&(*state),i,g->vars[i].name,encoded);}
+    else if(g)for(int i=0;i<g->var_count;i++){char encoded[5000];ZValue v=g->vars[i].value;if(v.type==Z_VALUE_FLOAT)v.number[0]=g->vars[i].def;if(z_value_encode(&v,encoded,sizeof encoded))z_script_value_init(&(*state),i,g->vars[i].role?"":g->vars[i].name,encoded);}
     for(int i=0;i<(*state).exposed_count&&i<Z_SCRIPT_MAX_VARS;i++)for(int j=0;j<(*state).value_count;j++)if(!strcmp((*state).exposed[i].name,(*state).value_names[j])){if((*state).exposed[i].typed&&(*state).exposed[i].data.type==(*state).values[j].type)(*state).values[j]=(*state).exposed[i].data;else z_value_number(&(*state).values[j],(*state).exposed[i].value,0);(*state).vars[j]=(*state).values[j].type==Z_VALUE_INT64?(float)(*state).values[j].integer[0]:(float)(*state).values[j].number[0];}
     (void)rt;
 }
@@ -712,6 +742,7 @@ void z_runtime_free(ZRuntime *rt) {
     z_free(rt->destroy_list);
     z_free(rt->spawn_list);
     z_free(rt->timers);
+    z_free(rt->temporary_values);
     memset(rt, 0, sizeof *rt);
 }
 
@@ -733,6 +764,8 @@ void z_runtime_scene_changed(ZRuntime *rt) {
     scene_programs_dispose(rt);
     rt->scene_closing=false;
     memset(rt->actor_handles,0,sizeof rt->actor_handles);
+    memset(rt->actor_tokens,0,sizeof rt->actor_tokens);
+    memset(rt->actor_identities,0,sizeof rt->actor_identities);
     for(int i=0;i<rt->scene->count;i++){rt->scene->slots[i].script.started=false;rt->scene->slots[i].script.initialized=false;}
     z_ui_runtime_free(rt->ui);rt->ui=z_ui_runtime_create(rt->scene);z_ui_layout_invalidate();
     z_ai_runtime_free(rt->ai);rt->ai=z_ai_runtime_create();

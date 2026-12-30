@@ -65,17 +65,19 @@ bool resolve(const ZGraph *l, ZGraph *out, std::vector<std::string> &stack) {
     for (int i = 0; i < l->var_count; i++) {
         int v = -1;
         for (int j = 0; j < r.var_count; j++)
-            if (!strcmp(r.vars[j].name, l->vars[i].name))
+            if (!strcmp(r.vars[j].name, l->vars[i].name)&&!strcmp(r.vars[j].owner,l->vars[i].owner))
                 v = j;
+        if(v<0&&(l->vars[i].role==Z_VAR_INPUT||l->vars[i].role==Z_VAR_OUTPUT))for(int j=0;j<r.node_count;j++)if(r.nodes[j].type==ZN_FUNCTION&&!strcmp(r.nodes[j].text,l->vars[i].owner)){z_graph_free(&r);return false;}
+        if(v>=0&&r.vars[v].role!=l->vars[i].role){z_graph_free(&r);return false;}
         if (v < 0)
             v = z_graph_add_var(&r, l->vars[i].name, l->vars[i].def);
-        else {if(r.vars[v].value.type!=l->vars[i].value.type||r.vars[v].value.element_type!=l->vars[i].value.element_type){z_graph_free(&r);return false;}
+        else {if(r.vars[v].value.type!=l->vars[i].value.type||r.vars[v].value.element_type!=l->vars[i].value.element_type||strcmp(r.vars[v].value.identity,l->vars[i].value.identity)){z_graph_free(&r);return false;}
             r.vars[v].def = l->vars[i].def;}
         if (v < 0) {
             z_graph_free(&r);
             return false;
         }
-        r.vars[v].value=l->vars[i].value;
+        r.vars[v]=l->vars[i];
         vars[i] = v;
     }
     // Preserve base bodies as private functions. Child event/function definitions override their public entry.
@@ -154,7 +156,9 @@ bool resolve(const ZGraph *l, ZGraph *out, std::vector<std::string> &stack) {
     };
     for (int i = 0; i < l->link_count; i++) {
         auto &e = l->links[i];
-        if (!z_graph_connect(&r, mapped(e.from_node), e.from_pin, mapped(e.to_node), e.to_pin)) {
+        int from=e.from_parameter[0]?z_graph_parameter_pin(&r,z_graph_find_node(&r,mapped(e.from_node)),true,e.from_parameter):e.from_pin;
+        int to=e.to_parameter[0]?z_graph_parameter_pin(&r,z_graph_find_node(&r,mapped(e.to_node)),false,e.to_parameter):e.to_pin;
+        if (!z_graph_connect(&r, mapped(e.from_node), from, mapped(e.to_node), to)) {
             z_graph_free(&r);
             return false;
         }

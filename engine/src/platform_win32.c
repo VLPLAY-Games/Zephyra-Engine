@@ -456,4 +456,11 @@ void z_window_set_decorated(ZWindow *w, bool decorated) {
 void z_window_begin_move(ZWindow *w) { if(w) { ReleaseCapture(); SendMessageW(w->hwnd,WM_SYSCOMMAND,SC_MOVE|HTCAPTION,0); } }
 void z_window_begin_resize(ZWindow *w) { if(w) { ReleaseCapture(); SendMessageW(w->hwnd,WM_SYSCOMMAND,SC_SIZE|WMSZ_BOTTOMRIGHT,0); } }
 
+void z_window_ime_position(ZWindow *w,int x,int y,int line_height) {
+    if(!w)return;
+    HIMC context=ImmGetContext(w->hwnd);if(!context)return;
+    COMPOSITIONFORM composition={.dwStyle=CFS_POINT,.ptCurrentPos={x,y}};
+    CANDIDATEFORM candidate={.dwIndex=0,.dwStyle=CFS_EXCLUDE,.ptCurrentPos={x,y+line_height},.rcArea={x,y,x+1,y+line_height}};
+    ImmSetCompositionWindow(context,&composition);ImmSetCandidateWindow(context,&candidate);ImmReleaseContext(w->hwnd,context);
+}
 #endif /* _WIN32 client chrome */

@@ -213,16 +213,16 @@ NavSnapshot snapshot() {
     return out;
 }
 void nav_ui() {
-    ImGui::TextWrapped("Full bake establishes a fixed tile grid. Rebuild changed regions compares geometry with that "
+    ImGui::TextWrapped("%s",ed_text("Full bake establishes a fixed tile grid. Rebuild changed regions compares geometry with that "
                        "bake and rasterizes only overlapping tiles plus borders. Moving beyond original bounds "
-                       "requires a full bake. Loaded navmeshes need a full bake first.");
+                       "requires a full bake. Loaded navmeshes need a full bake first."));
     static ZNavBuild config = z_poly_nav_defaults();
-    ImGui::DragFloat("Cell size", &config.cell, .01f, .02f, 2);
-    ImGui::DragFloat("Agent radius", &config.radius, .01f, 0, 10);
-    ImGui::DragFloat("Agent height", &config.height, .05f, .1f, 10);
-    bool full = ImGui::Button("Full polygon bake");
+    ImGui::DragFloat(ed_label("Cell size"), &config.cell, .01f, .02f, 2);
+    ImGui::DragFloat(ed_label("Agent radius"), &config.radius, .01f, 0, 10);
+    ImGui::DragFloat(ed_label("Agent height"), &config.height, .05f, .1f, 10);
+    bool full = ImGui::Button(ed_label("Full polygon bake"));
     ImGui::SameLine();
-    bool partial = ImGui::Button("Rebuild changed regions");
+    bool partial = ImGui::Button(ed_label("Rebuild changed regions"));
     if (!full && !partial)
         return;
     if (partial && (!navigation || nav_scene != ed.scene_path)) {
@@ -277,13 +277,13 @@ void nav_ui() {
               std::to_string(z_poly_nav_rebuilt_tiles(next)) + ". " + path;
 }
 void sculpt_ui(ZEntityData *d) {
-    ImGui::TextWrapped("Select a terrain; T / Paint tool, LMB stroke. Shift lowers. Each stroke is one Undo command.");
+    ImGui::TextWrapped("%s",ed_text("Select a terrain; T / Paint tool, LMB stroke. Shift lowers. Each stroke is one Undo command."));
     ImGui::Combo("Brush mode", &terrain_mode, "Raise / Lower\0Smooth\0Flatten\0Paint layer\0");
-    ImGui::DragFloat("Radius", &ed.brush3_radius, .05f, .1f, 100);
-    ImGui::DragFloat("Strength", &ed.brush3_strength, .05f, .01f, 20);
+    ImGui::DragFloat(ed_label("Radius"), &ed.brush3_radius, .05f, .1f, 100);
+    ImGui::DragFloat(ed_label("Strength"), &ed.brush3_strength, .05f, .01f, 20);
     if (terrain_mode == 2)
-        ImGui::DragFloat("Flatten height", &flatten, .1f, 0, 1000);
-    if (ImGui::Button("Activate terrain brush"))
+        ImGui::DragFloat(ed_label("Flatten height"), &flatten, .1f, 0, 1000);
+    if (ImGui::Button(ed_label("Activate terrain brush")))
         ed.tool = Tool::Paint;
     if (!d || !(d->mask & Z_COMP_TERRAIN))
         return;
@@ -292,9 +292,9 @@ void sculpt_ui(ZEntityData *d) {
         ImGui::PushID(k);
         ImGui::RadioButton("Paint", &paint_layer, k);
         ImGui::SameLine();
-        if (ImGui::InputText("Layer texture", t.layer_textures[k], 256))
+        if (ImGui::InputText(ed_label("Layer texture"), t.layer_textures[k], 256))
             ed_mark_edited();
-        if (ImGui::DragFloat("Tiling (0 = 1)", &t.layer_tiling[k], .1f, 0, 1000))
+        if (ImGui::DragFloat(ed_label("Tiling (0 = 1)"), &t.layer_tiling[k], .1f, 0, 1000))
             ed_mark_edited();
         ImGui::PopID();
     }
@@ -364,33 +364,33 @@ void scatter_ui() {
     static int mode = 0;
     static float corridor = 1;
     ImGui::Combo("Placement", &mode, "Surface rectangle / terrain\0Along selected spline\0");
-    ImGui::InputText("Foliage mesh", mesh, sizeof mesh);
-    if (ImGui::Button("Use selected mesh as template")) {
+    ImGui::InputText(ed_label("Foliage mesh"), mesh, sizeof mesh);
+    if (ImGui::Button(ed_label("Use selected mesh as template"))) {
         auto *d = z_entity_get(&ed.scene, ed.selected);
         if (d && (d->mask & Z_COMP_MESH))
             template_id = d->persistent_id;
     }
-    ImGui::TextDisabled("Template ID: %llu", (unsigned long long)template_id);
+    ImGui::TextDisabled(ed_text("Template ID: %llu"), (unsigned long long)template_id);
     ImGui::InputScalar("Seed", ImGuiDataType_U32, &config.seed);
-    ImGui::DragInt("Attempts", &config.attempts, 1, 1, 4096);
+    ImGui::DragInt(ed_label("Attempts"), &config.attempts, 1, 1, 4096);
     config.attempts = std::clamp(config.attempts, 1, 4096);
-    ImGui::DragFloat3("Center", &config.center.x, .1f);
-    ImGui::DragFloat2("XZ extent", &config.area.x, .1f, .1f, 1000);
-    ImGui::SliderFloat("Density", &config.density, 0, 1);
-    ImGui::DragFloat("Min spacing", &config.min_spacing, .1f, 0, 100);
-    ImGui::SliderFloat("Max slope", &config.max_slope, 0, 90);
-    ImGui::DragFloat("Min height", &config.min_height, .1f);
-    ImGui::DragFloat("Max height", &config.max_height, .1f);
-    ImGui::DragFloat("Min scale", &config.min_scale, .01f, .01f, 100);
-    ImGui::DragFloat("Max scale", &config.max_scale, .01f, .01f, 100);
-    ImGui::InputText("Mask image", mask_path, sizeof mask_path);
+    ImGui::DragFloat3(ed_label("Center"), &config.center.x, .1f);
+    ImGui::DragFloat2(ed_label("XZ extent"), &config.area.x, .1f, .1f, 1000);
+    ImGui::SliderFloat(ed_label("Density"), &config.density, 0, 1);
+    ImGui::DragFloat(ed_label("Min spacing"), &config.min_spacing, .1f, 0, 100);
+    ImGui::SliderFloat(ed_label("Max slope"), &config.max_slope, 0, 90);
+    ImGui::DragFloat(ed_label("Min height"), &config.min_height, .1f);
+    ImGui::DragFloat(ed_label("Max height"), &config.max_height, .1f);
+    ImGui::DragFloat(ed_label("Min scale"), &config.min_scale, .01f, .01f, 100);
+    ImGui::DragFloat(ed_label("Max scale"), &config.max_scale, .01f, .01f, 100);
+    ImGui::InputText(ed_label("Mask image"), mask_path, sizeof mask_path);
     if (mode == 1) {
-        ImGui::DragFloat("Spline spacing", &spacing, .1f, .1f, 100);
-        ImGui::DragFloat("Corridor width", &corridor, .1f, 0, 100);
+        ImGui::DragFloat(ed_label("Spline spacing"), &spacing, .1f, .1f, 100);
+        ImGui::DragFloat(ed_label("Corridor width"), &corridor, .1f, 0, 100);
     }
-    ImGui::TextWrapped("Instances are ordinary child renderers: existing frustum/LOD/GPU instancing and texture "
-                       "streaming apply. No colliders are added to foliage.");
-    if (ImGui::Button("Generate / Replace scatter")) {
+    ImGui::TextWrapped("%s",ed_text("Instances are ordinary child renderers: existing frustum/LOD/GPU instancing and texture "
+                       "streaming apply. No colliders are added to foliage."));
+    if (ImGui::Button(ed_label("Generate / Replace scatter"))) {
         auto *d = z_entity_get(&ed.scene, ed.selected);
         auto old = z_scene_find_id(&ed.scene, root_id);
         ZEntity templ = z_scene_find_id(&ed.scene, template_id);
@@ -466,7 +466,7 @@ void scatter_ui() {
             message = "Placed " + std::to_string(count) + " instances. Save the scene.";
         }
     }
-    if (ImGui::Button("Use selected scatter group")) {
+    if (ImGui::Button(ed_label("Use selected scatter group"))) {
         auto *d = z_entity_get(&ed.scene, ed.selected);
         if (d) {
             ZScatterAsset recipe = {};
@@ -487,9 +487,9 @@ void scatter_ui() {
             }
         }
     }
-    ImGui::DragFloat3("Erase world center", &erase_center.x, .1f);
-    ImGui::DragFloat("Erase radius", &erase_radius, .1f, .1f, 100);
-    if (ImGui::Button("Erase inside sphere"))
+    ImGui::DragFloat3(ed_label("Erase world center"), &erase_center.x, .1f);
+    ImGui::DragFloat(ed_label("Erase radius"), &erase_radius, .1f, .1f, 100);
+    if (ImGui::Button(ed_label("Erase inside sphere")))
         erase_scatter(z_scene_find_id(&ed.scene, root_id), erase_center, erase_radius);
 }
 } // namespace
@@ -497,7 +497,7 @@ void panel_level_tools() {
     if (!show_level_tools)
         return;
     ImGui::SetNextWindowSize(ImVec2(460, 700), ImGuiCond_FirstUseEver);
-    if (!ImGui::Begin("Level Tools", &show_level_tools)) {
+    if (!ImGui::Begin(ed_label("Level Tools"), &show_level_tools)) {
         ImGui::End();
         return;
     }
@@ -505,10 +505,10 @@ void panel_level_tools() {
     sync();
     if (ImGui::BeginTabBar("LevelTabs")) {
         if (ImGui::BeginTabItem("Model")) {
-            if (ImGui::Button("Create editable cube"))
+            if (ImGui::Button(ed_label("Create editable cube")))
                 create_brush();
             ImGui::SameLine();
-            if (ImGui::Button("Convert selected mesh")) {
+            if (ImGui::Button(ed_label("Convert selected mesh"))) {
                 auto *d = z_entity_get(&ed.scene, ed.selected);
                 if (d && (d->mask & Z_COMP_MESH)) {
                     brush.reset(z_brush_from_mesh(z_mesh_get(d->mesh.mesh)));
@@ -520,54 +520,54 @@ void panel_level_tools() {
             }
             if (brush) {
                 int nv = z_brush_vertex_count(brush.get()), nf = z_brush_face_count(brush.get());
-                ImGui::Text("%d vertices, %d polygon faces", nv, nf);
-                ImGui::Checkbox("Pick elements in viewport", &elements);
+                ImGui::Text(ed_text("%d vertices, %d polygon faces"), nv, nf);
+                ImGui::Checkbox(ed_label("Pick elements in viewport"), &elements);
                 ImGui::Combo("Element", &element, "Vertex\0Edge\0Face\0");
-                ImGui::DragInt("Vertex", &vertex, 1, 0, nv - 1);
+                ImGui::DragInt(ed_label("Vertex"), &vertex, 1, 0, nv - 1);
                 vertex = std::clamp(vertex, 0, nv - 1);
                 ZVec3 p;
                 z_brush_vertex(brush.get(), vertex, &p);
-                if (ImGui::DragFloat3("Vertex position", &p.x, .02f)) {
+                if (ImGui::DragFloat3(ed_label("Vertex position"), &p.x, .02f)) {
                     if (z_brush_move_vertex(brush.get(), vertex, p))
                         publish_brush(ed.selected);
                     else
                         message = "Move rejected: faces must remain convex and planar";
                 }
-                ImGui::DragInt("Face", &face, 1, 0, nf - 1);
+                ImGui::DragInt(ed_label("Face"), &face, 1, 0, nf - 1);
                 face = std::clamp(face, 0, nf - 1);
-                ImGui::DragFloat("Extrude distance", &extrude, .05f);
-                if (ImGui::Button("Extrude face")) {
+                ImGui::DragFloat(ed_label("Extrude distance"), &extrude, .05f);
+                if (ImGui::Button(ed_label("Extrude face"))) {
                     if (z_brush_extrude(brush.get(), face, extrude))
                         publish_brush(ed.selected);
                     else
                         message = "Extrude rejected";
                 }
-                ImGui::SliderFloat("Inset fraction", &inset, .01f, .95f);
-                if (ImGui::Button("Inset face")) {
+                ImGui::SliderFloat(ed_label("Inset fraction"), &inset, .01f, .95f);
+                if (ImGui::Button(ed_label("Inset face"))) {
                     if (z_brush_inset(brush.get(), face, inset))
                         publish_brush(ed.selected);
                     else
                         message = "Inset rejected";
                 }
-                ImGui::InputInt("Edge A / keep", &edge_a);
-                ImGui::InputInt("Edge B / merge", &edge_b);
-                if (ImGui::Button("Split edge")) {
+                ImGui::InputInt(ed_label("Edge A / keep"), &edge_a);
+                ImGui::InputInt(ed_label("Edge B / merge"), &edge_b);
+                if (ImGui::Button(ed_label("Split edge"))) {
                     if (z_brush_split_edge(brush.get(), edge_a, edge_b))
                         publish_brush(ed.selected);
                     else
                         message = "Choose an existing edge";
                 }
                 ImGui::SameLine();
-                if (ImGui::Button("Merge B into A")) {
+                if (ImGui::Button(ed_label("Merge B into A"))) {
                     if (z_brush_merge(brush.get(), edge_a, edge_b))
                         publish_brush(ed.selected);
                     else
                         message = "Merge would produce invalid topology";
                 }
-                ImGui::DragFloat("UV per unit", &uv_scale, .05f, .01f, 100);
-                if (ImGui::Button("Rebuild normals / planar UV"))
+                ImGui::DragFloat(ed_label("UV per unit"), &uv_scale, .05f, .01f, 100);
+                if (ImGui::Button(ed_label("Rebuild normals / planar UV")))
                     publish_brush(ed.selected);
-                ImGui::Checkbox("Rebuild box collider", &collider);
+                ImGui::Checkbox(ed_label("Rebuild box collider"), &collider);
                 ImGui::TextWrapped(
                     "Convex planar faces, hard normals and per-face planar UV. Moving a vertex triangulates affected "
                     "faces when needed. Generated versions remain under Assets/Level for Undo and saved scenes.");
@@ -575,17 +575,17 @@ void panel_level_tools() {
             ImGui::EndTabItem();
         }
         if (ImGui::BeginTabItem("Spline")) {
-            if (ImGui::Button("Create spline ribbon"))
+            if (ImGui::Button(ed_label("Create spline ribbon")))
                 create_spline();
             if (spline.count >= 2) {
-                ImGui::Checkbox("Pick elements in viewport", &elements);
+                ImGui::Checkbox(ed_label("Pick elements in viewport"), &elements);
                 point = std::clamp(point, 0, spline.count - 1);
-                ImGui::SliderInt("Control point", &point, 0, spline.count - 1);
-                if (ImGui::DragFloat3("Local point", &spline.points[point].x, .05f))
+                ImGui::SliderInt(ed_label("Control point"), &point, 0, spline.count - 1);
+                if (ImGui::DragFloat3(ed_label("Local point"), &spline.points[point].x, .05f))
                     publish_spline(ed.selected);
-                if (ImGui::Checkbox("Closed", &spline.closed))
+                if (ImGui::Checkbox(ed_label("Closed"), &spline.closed))
                     publish_spline(ed.selected);
-                if (ImGui::Button("Insert after") && spline.count < Z_SPLINE_MAX_POINTS) {
+                if (ImGui::Button(ed_label("Insert after")) && spline.count < Z_SPLINE_MAX_POINTS) {
                     int next = std::min(point + 1, spline.count - 1);
                     ZVec3 p = z_v3_mul(z_v3_add(spline.points[point], spline.points[next]), .5f);
                     if (point == spline.count - 1 && !spline.closed)
@@ -598,19 +598,19 @@ void panel_level_tools() {
                     publish_spline(ed.selected);
                 }
                 ImGui::SameLine();
-                if (ImGui::Button("Remove point") && spline.count > 2) {
+                if (ImGui::Button(ed_label("Remove point")) && spline.count > 2) {
                     for (int i = point; i + 1 < spline.count; ++i)
                         spline.points[i] = spline.points[i + 1];
                     --spline.count;
                     publish_spline(ed.selected);
                 }
-                if (ImGui::DragFloat("Ribbon width", &width, .1f, .05f, 100))
+                if (ImGui::DragFloat(ed_label("Ribbon width"), &width, .1f, .05f, 100))
                     publish_spline(ed.selected);
-                if (ImGui::SliderInt("Subdivisions", &subdivisions, 2, 512))
+                if (ImGui::SliderInt(ed_label("Subdivisions"), &subdivisions, 2, 512))
                     publish_spline(ed.selected);
-                if (ImGui::DragFloat("UV per unit", &uv_scale, .05f, .01f, 100))
+                if (ImGui::DragFloat(ed_label("UV per unit"), &uv_scale, .05f, .01f, 100))
                     publish_spline(ed.selected);
-                ImGui::Checkbox("Rebuild box collider", &collider);
+                ImGui::Checkbox(ed_label("Rebuild box collider"), &collider);
             }
             ImGui::EndTabItem();
         }
@@ -629,7 +629,7 @@ void panel_level_tools() {
         ImGui::EndTabBar();
     }
     if (!message.empty())
-        ImGui::TextWrapped("%s", message.c_str());
+        ImGui::TextWrapped(ed_text("%s"), message.c_str());
     ImGui::EndDisabled();
     ImGui::End();
 }

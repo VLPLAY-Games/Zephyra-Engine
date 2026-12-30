@@ -786,6 +786,11 @@ char *z_entity_group_text(const ZEntityData *d, uint32_t bit) {
 bool z_scene_save(const ZScene *s, const char *path) {
     char post_policy[1024];
     if(!s||!z_post3d_encode(&s->render_settings.post,post_policy,sizeof post_policy)) return false;
+    for(int i=0;i<s->count;i++)if(s->slots[i].alive&&(s->slots[i].mask&Z_COMP_SCRIPT)) {
+        const ZScript *script=&s->slots[i].script;
+        for(int j=0;j<script->exposed_count&&j<Z_SCRIPT_MAX_VARS;j++)if(script->exposed[j].typed) {char encoded[5000];
+            if(!z_value_encode(&script->exposed[j].data,encoded,sizeof encoded)){Z_ERROR("Cannot save %s: invalid typed override %s",path,script->exposed[j].name);return false;}}
+    }
     FILE *f = fopen(path, "wb");
     if (!f) { Z_ERROR("Cannot write scene '%s'", path); return false; }
     fprintf(f, "ZSCENE 1\nscene \"%s\"\n", s->name);

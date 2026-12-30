@@ -3,6 +3,9 @@
 #define ZEPHYRA_H
 #include "zephyra/assets.h"
 #include "zephyra/core.h"
+#include "zephyra/function.h"
+#include "zephyra/data_type.h"
+#include "zephyra/interface_language.h"
 #include "zephyra/platform.h"
 #include "zephyra/input.h"
 #include "zephyra/renderer.h"

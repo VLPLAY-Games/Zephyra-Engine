@@ -132,7 +132,7 @@ int main() {
         v.type = type;
         v.element_type = Z_VALUE_STRING;
         v.count = 16;
-        v.number[0] = 4.125;
+        v.number[0] = type==Z_VALUE_ENTITY ? -1 : 4.125;
         v.integer[0] = INT64_MIN + 17;
         snprintf(v.text[0], 64, "hello \"мир\"\nline");
         char data[5000];

@@ -464,3 +464,5 @@ Offline asset import, platform texture profiles, Library cache and static mesh L
 Asset search/tags/references, transactional moves/deletion, extensible creation menus and image/font/audio previews: [Content Browser guide](docs/CONTENT_BROWSER.md).
 
 Windows native AOT, Debug portable players and the Hub 0.3.0 desktop UX checkpoint are described in [the desktop test guide](docs/WINDOWS_UX21.md). These remain TEST ONLY development packages.
+
+Rich script data, function frames, interface translations and Hub recovery are described in [the workflow and compatibility notes](docs/RICH_SCRIPT_DATA_AND_INTERFACE.md).

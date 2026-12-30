@@ -1,6 +1,7 @@
 #include "save_review.h"
 // Content browser: folder tree + thumbnail grid for the project's Assets folder.
 #include "editor.h"
+#include "zephyra/data_type.h"
 #include "editor_history.h"
 #include "asset_import.h"
 #include "content_browser.h"
@@ -56,14 +57,14 @@ void smoke_item(const char *label) {
     smoke.targets[label] = ImVec2((a.x + b.x) * .5f, (a.y + b.y) * .5f);
 }
 bool content_button(const char *label) {
-    bool clicked = ImGui::Button(label);
+    bool clicked = ImGui::Button(ed_label(label));
     smoke_item(label);
     if (clicked && smoke.active)
         Z_INFO("Content UI smoke: activated %s", label);
     return clicked;
 }
 bool content_create_item(const char *label) {
-    bool clicked = ImGui::MenuItem(label);
+    bool clicked = ImGui::MenuItem(ed_label(label));
     smoke_item(label);
     if (clicked && smoke.active)
         Z_INFO("Content UI smoke: activated %s", label);
@@ -211,14 +212,14 @@ struct ActionFilter {
             ImGui::SetKeyboardFocusHere();
         }
         ImGui::SetNextItemWidth(270);
-        enter = ImGui::InputTextWithHint("##actions", "Search actions...", input, sizeof input,
+        enter = ImGui::InputTextWithHint("##actions", ed_text("Search actions..."), input, sizeof input,
                                          ImGuiInputTextFlags_EnterReturnsTrue);
         query = lower(input);
         ImGui::Separator();
     }
     bool matches(const char *name, const char *category = "") const {
         std::istringstream terms(query);
-        std::string word, text = lower(std::string(category)+" "+name);
+        std::string word, text = lower(std::string(category)+" "+name+" "+ed_text(category)+" "+ed_text(name));
         while (terms >> word) if (text.find(word) == std::string::npos) return false;
         return true;
     }
@@ -235,12 +236,12 @@ struct ActionFilter {
         return clicked;
     }
     ~ActionFilter() {
-        if (!count) ImGui::TextDisabled("No matching actions");
+        if (!count) ImGui::TextDisabled(ed_text("%s"),ed_text("No matching actions"));
     }
 };
 void create_menu(ActionFilter &filter);
 void asset_menu(const std::string &gp, bool dir, ActionFilter &filter) {
-    if (filter.query.empty()) ImGui::SeparatorText("References and settings");
+    if (filter.query.empty()) ImGui::SeparatorText(ed_text("References and settings"));
     if (filter.item("Copy path"))
         ImGui::SetClipboardText(gp.c_str());
     if (auto a = asset_row(gp))
@@ -261,13 +262,13 @@ void asset_menu(const std::string &gp, bool dir, ActionFilter &filter) {
         asset_import_select(gp);
     }
     if (!dir && icon_for_path(gp, false) == Icon::Image && filter.matches("Texture sampling") &&
-        (++filter.count, ImGui::BeginMenu("Texture sampling"))) {
+        (++filter.count, ImGui::BeginMenu(ed_label("Texture sampling")))) {
         ImGui::BeginDisabled(asset_import_busy() || ed.build_running || ed.play != PlayState::Edit);
         ZTextureImport st = z_texture_import_get(gp.c_str());
         bool changed = false;
-        changed |= ImGui::Checkbox("Smooth (linear filter)", &st.linear);
-        changed |= ImGui::Checkbox("Repeat (tiling)", &st.repeat);
-        changed |= ImGui::Checkbox("Mipmaps", &st.mipmaps);
+        changed |= ImGui::Checkbox(ed_label("Smooth (linear filter)"), &st.linear);
+        changed |= ImGui::Checkbox(ed_label("Repeat (tiling)"), &st.repeat);
+        changed |= ImGui::Checkbox(ed_label("Mipmaps"), &st.mipmaps);
         if (changed) {
             sampling_path = gp;
             sampling_settings = st;
@@ -275,7 +276,7 @@ void asset_menu(const std::string &gp, bool dir, ActionFilter &filter) {
         ImGui::EndDisabled();
         ImGui::EndMenu();
     }
-    if (filter.query.empty()) ImGui::SeparatorText("File operations");
+    if (filter.query.empty()) ImGui::SeparatorText(ed_text("File operations"));
     ImGui::BeginDisabled(ed.play != PlayState::Edit || ed.build_running || command_job.valid());
     if (filter.item("Move / Rename..."))
         request_operation("move", gp);
@@ -289,8 +290,8 @@ void asset_menu(const std::string &gp, bool dir, ActionFilter &filter) {
         request_operation("tags", gp);
     ImGui::EndDisabled();
     if (!documents_clean())
-        ImGui::TextDisabled("Save all documents before moving or deleting existing assets.");
-    if (dir && (!filter.query.empty() || (++filter.count, ImGui::BeginMenu("Create in folder")))) {
+        ImGui::TextDisabled(ed_text("%s"),ed_text("Save all documents before moving or deleting existing assets."));
+    if (dir && (!filter.query.empty() || (++filter.count, ImGui::BeginMenu(ed_label("Create in folder"))))) {
         std::string old = ed.content_dir;
         ed.content_dir = gp;
         create_menu(filter);
@@ -301,36 +302,36 @@ void asset_menu(const std::string &gp, bool dir, ActionFilter &filter) {
 void operation_dialog() {
     if (operation_reopen && !save_review_active()) { operation_reopen=false; open_operation=true; }
     if (open_operation) {
-        ImGui::OpenPopup("Content operation");
+        ImGui::OpenPopup(ed_label("Content operation"));
         open_operation = false;
     }
-    if (!ImGui::BeginPopupModal("Content operation", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+    if (!ImGui::BeginPopupModal(ed_label("Content operation"), nullptr, ImGuiWindowFlags_AlwaysAutoResize))
         return;
-    ImGui::Text("%s: %s", operation.c_str(), operation_source.c_str());
+    ImGui::Text(ed_text("%s: %s"), operation.c_str(), operation_source.c_str());
     if (operation == "tags")
-        ImGui::InputText("Comma separated tags", tag_input, sizeof tag_input);
+        ImGui::InputText(ed_label("Comma separated tags"), tag_input, sizeof tag_input);
     else if (operation != "delete") {
         if (operation == "copy-in")
-            ImGui::InputText("Source file", import_source, sizeof import_source);
-        ImGui::InputText("Destination in Assets", destination, sizeof destination);
+            ImGui::InputText(ed_label("Source file"), import_source, sizeof import_source);
+        ImGui::InputText(ed_label("Destination in Assets"), destination, sizeof destination);
     } else {
-        for (auto &path : review_delete) ImGui::BulletText("%s",path.c_str());
-        ImGui::TextWrapped("Referenced assets cannot be deleted. The operation includes import sidecars.");
+        for (auto &path : review_delete) ImGui::BulletText(ed_text("%s"),path.c_str());
+        ImGui::TextWrapped(ed_text("%s"),ed_text("Referenced assets cannot be deleted. The operation includes import sidecars."));
         for (const auto &a : database)
             for (const auto &d : a.deps)
                 if (d == operation_source || d.find(operation_source + "/") == 0) {
-                    ImGui::BulletText("Used by %s", a.path.c_str());
+                    ImGui::BulletText(ed_text("Used by %s"), a.path.c_str());
                     break;
                 }
     }
     if (operation_requires_clean(operation) && !documents_clean()) {
-        ImGui::TextWrapped("Save open documents to update references safely. This operation stays open.");
-        if (ImGui::Button("Save documents...")) { request_save_review(); operation_reopen=true; ImGui::CloseCurrentPopup(); }
+        ImGui::TextWrapped(ed_text("%s"),ed_text("Save open documents to update references safely. This operation stays open."));
+        if (ImGui::Button(ed_label("Save documents..."))) { request_save_review(); operation_reopen=true; ImGui::CloseCurrentPopup(); }
     }
     else if (!operation_ready(operation))
-        ImGui::TextWrapped("Wait for the current operation/import/build to finish and stop Play.");
+        ImGui::TextWrapped(ed_text("%s"),ed_text("Wait for the current operation/import/build to finish and stop Play."));
     else
-        ImGui::TextDisabled("New assets keep all open documents and unsaved edits.");
+        ImGui::TextDisabled(ed_text("%s"),ed_text("New assets keep all open documents and unsaved edits."));
     ImGui::BeginDisabled(!operation_ready(operation));
     if (content_button(operation == "delete" ? "Delete" : "Apply")) {
         pending = {"browser", operation, operation == "copy-in" ? std::string(import_source) : operation_source};
@@ -375,7 +376,7 @@ void create_menu(ActionFilter &filter) {
         const bool grouped = filter.query.empty();
         if (grouped) {
             ++filter.count;
-            if (!ImGui::BeginMenu(category)) continue;
+            if (!ImGui::BeginMenu(ed_label(category))) continue;
         }
         if (!strcmp(category, "Files")) {
             if (filter.item("Folder", true, category) && (native_created = true)) {
@@ -428,6 +429,13 @@ void create_menu(ActionFilter &filter) {
             if (filter.item("Prefab from selected entity", ed.selected != 0, category) && (native_created = true))
                 ed_create_prefab(ed.selected);
         }
+        if(!strcmp(category,"UI and data"))for(bool enumeration:{false,true}) {
+            if(filter.item(enumeration?"Enum":"Struct",true,category)&&(native_created=true)) {
+                auto type=std::make_unique<ZDataType>();
+                if(z_data_type_create(type.get(),enumeration?"NewEnum":"NewStruct",enumeration))
+                    z_data_type_save(type.get(),unique_path(ed.content_dir+(enumeration?"/NewEnum.zenum":"/NewStruct.zstruct")).c_str());
+            }
+        }
         if (!strcmp(category, "Gameplay")) {
             if (filter.item("Input Actions", true, category) && (native_created = true)) {
                 ZInputMap map;
@@ -476,7 +484,7 @@ void create_menu(ActionFilter &filter) {
             }
         if (grouped) ImGui::EndMenu();
     }
-    if (!filter.query.empty() || (++filter.count, ImGui::BeginMenu("Project templates"))) {
+    if (!filter.query.empty() || (++filter.count, ImGui::BeginMenu(ed_label("Project templates")))) {
         std::error_code ec;
         bool any = false;
         for (fs::directory_iterator it("Editor/ContentTemplates", ec), end; !ec && it != end; it.increment(ec))
@@ -490,7 +498,7 @@ void create_menu(ActionFilter &filter) {
                 }
             }
         if (!any && filter.query.empty())
-            ImGui::TextDisabled("Place valid assets in Editor/ContentTemplates to register templates.");
+            ImGui::TextDisabled(ed_text("%s"),ed_text("Place valid assets in Editor/ContentTemplates to register templates."));
         if (filter.query.empty()) ImGui::EndMenu();
     }
     if (filter.query.empty()) ImGui::Separator();
@@ -745,7 +753,7 @@ static void draw_breadcrumbs() {
         acc /= part;
         if (!first) {
             ImGui::SameLine(0, 2);
-            ImGui::TextDisabled("/");
+            ImGui::TextDisabled(ed_text("%s"),ed_text("/"));
             ImGui::SameLine(0, 2);
         }
         first = false;
@@ -769,7 +777,7 @@ static void clipped_label(ImDrawList *dl, ImVec2 pos, float width, const std::st
 void panel_content() {
     if (!ed.show_content)
         return;
-    if (!ImGui::Begin("Content Browser", &ed.show_content)) {
+    if (!ImGui::Begin(ed_label("Content Browser"), &ed.show_content)) {
         ImGui::End();
         return;
     }
@@ -797,15 +805,15 @@ void panel_content() {
     draw_breadcrumbs();
     ImGui::SameLine(ImGui::GetWindowWidth() - 330);
     ImGui::SetNextItemWidth(150);
-    ImGui::InputTextWithHint("##filter", "Search...", g_filter, sizeof g_filter);
+    ImGui::InputTextWithHint("##filter", ed_text("Search..."), g_filter, sizeof g_filter);
     ImGui::SameLine();
     ImGui::SetNextItemWidth(120);
-    ImGui::SliderFloat("##size", &g_thumb, 56, 160, "Size %.0f");
+    ImGui::SliderFloat("##size", &g_thumb, 56, 160, ed_text("Size %.0f"));
     ImGui::Separator();
 
-    if (ImGui::Button("Type filters")) ImGui::OpenPopup("##types");
+    if (ImGui::Button(ed_label("Type filters"))) ImGui::OpenPopup("##types");
     if (ImGui::BeginPopup("##types")) {
-        if (ImGui::MenuItem("All types", nullptr, selected_types.empty())) selected_types.clear();
+        if (ImGui::MenuItem(ed_label("All types"), nullptr, selected_types.empty())) selected_types.clear();
         for (const char *type : {"Actor", "Scene", "Material", "Texture", "Audio", "Input", "Font", "Model"}) {
             bool enabled = selected_types.count(type);
             if (ImGui::Checkbox(type, &enabled)) { if (enabled) selected_types.insert(type); else selected_types.erase(type); }
@@ -814,19 +822,19 @@ void panel_content() {
     }
     ImGui::SameLine();
     ImGui::SetNextItemWidth(130);
-    ImGui::InputTextWithHint("##type", "Type or extension", type_filter, sizeof type_filter);
+    ImGui::InputTextWithHint("##type", ed_text("Type or extension"), type_filter, sizeof type_filter);
     ImGui::SameLine();
     ImGui::SetNextItemWidth(160);
-    ImGui::InputTextWithHint("##tag", "Tag filter", tag_filter, sizeof tag_filter);
+    ImGui::InputTextWithHint("##tag", ed_text("Tag filter"), tag_filter, sizeof tag_filter);
     ImGui::SameLine();
-    ImGui::Checkbox("Recursive", &recursive);
+    ImGui::Checkbox(ed_label("Recursive"), &recursive);
     smoke_item("Recursive");
     content_audio_controls();
     if (!status.empty())
-        ImGui::TextWrapped("%s", status.c_str());
+        ImGui::TextWrapped(ed_text("%s"), ed_text(status.c_str()));
     operation_dialog();
     if (show_links) {
-        ImGui::Text("%s: %s", incoming ? "Used by" : "Dependencies", g_selected.c_str());
+        ImGui::Text(ed_text("%s: %s"), incoming ? "Used by" : "Dependencies", g_selected.c_str());
         std::set<std::string> links;
         for (const auto &a : database) {
             if (incoming) {
@@ -851,18 +859,18 @@ void panel_content() {
                 }
             }
         if (!found)
-            ImGui::TextDisabled("No registered references.");
-        if (ImGui::SmallButton("Close references"))
+            ImGui::TextDisabled(ed_text("%s"),ed_text("No registered references."));
+        if (ImGui::SmallButton(ed_label("Close references")))
             show_links = false;
         ImGui::Separator();
     }
     if (!selected_types.empty()) {
         ImGui::BeginChild("##selected-types", ImVec2(125, 0), ImGuiChildFlags_ResizeX);
-        ImGui::TextUnformatted("Types");
+        ImGui::TextUnformatted(ed_text("Types"));
         std::string remove;
         for (auto &type : selected_types) if (ImGui::Selectable((type + "  x").c_str(), true)) remove = type;
         if (!remove.empty()) selected_types.erase(remove);
-        if (ImGui::Button("Clear filters")) selected_types.clear();
+        if (ImGui::Button(ed_label("Clear filters"))) selected_types.clear();
         ImGui::EndChild(); ImGui::SameLine();
     }
     // Left: folder tree.
@@ -899,7 +907,7 @@ void panel_content() {
     if (box_select && !ImGui::IsMouseDown(0)) box_select = false;
     if (box_select) g_selection = box_base;
     if (ec)
-        ImGui::TextWrapped("Cannot read folder: %s", ec.message().c_str());
+        ImGui::TextWrapped(ed_text("Cannot read folder: %s"), ec.message().c_str());
 
     float cell = g_thumb, pad = 10, label_h = ImGui::GetFontSize() + 6;
     int cols = std::max(1, (int)((ImGui::GetContentRegionAvail().x + pad) / (cell + pad)));
@@ -986,7 +994,7 @@ void panel_content() {
             } else if (icon == Icon::Timeline)
                 ed_open_timeline(gp);
             else if (icon == Icon::Audio) {asset_properties_open(gp);}
-            else if (extension==".zinput"||extension==".zpipeline"||extension==".zloc"||extension==".zaudioevent"||extension==".zbt"||extension==".zatlas"||extension==".cube"||extension==".zspline"||extension==".zscatter")asset_properties_open(gp);
+            else if (extension==".zstruct"||extension==".zenum"||extension==".zinput"||extension==".zpipeline"||extension==".zloc"||extension==".zaudioevent"||extension==".zbt"||extension==".zatlas"||extension==".cube"||extension==".zspline"||extension==".zscatter")asset_properties_open(gp);
             else if (icon == Icon::Image || extension == ".ico" || extension == ".ttf" || extension == ".otf" ||
                      extension == ".zfont")
                 content_preview_open(gp);
@@ -996,7 +1004,7 @@ void panel_content() {
             char buf[512];
             snprintf(buf, sizeof buf, "%s", gp.c_str());
             ImGui::SetDragDropPayload("ASSET_PATH", buf, strlen(buf) + 1);
-            ImGui::Text("%s", name.c_str());
+            ImGui::Text(ed_text("%s"), name.c_str());
             ImGui::EndDragDropSource();
         }
         if (ImGui::BeginPopupContextItem("##ctx")) {
@@ -1031,10 +1039,10 @@ void panel_content() {
         if (ImGui::IsItemHovered()) {
             auto a = asset_row(gp);
             if (a)
-                ImGui::SetItemTooltip("%s\nType: %s\nTags: %s\nID: %s", gp.c_str(), a->type.c_str(), a->tags.c_str(),
+                ImGui::SetItemTooltip(ed_text("%s\nType: %s\nTags: %s\nID: %s"), gp.c_str(), a->type.c_str(), a->tags.c_str(),
                                       a->id.c_str());
             else
-                ImGui::SetItemTooltip("%s", gp.c_str());
+                ImGui::SetItemTooltip(ed_text("%s"), gp.c_str());
         }
         if (inline_path == gp) {
             ImVec2 cursor = ImGui::GetCursorScreenPos();
@@ -1069,7 +1077,7 @@ void panel_content() {
         dl->AddRectFilled(a,b,IM_COL32(80,145,220,35)); dl->AddRect(a,b,IM_COL32(100,180,255,210));
     }
     if (items.empty())
-        ImGui::TextDisabled("No matching assets");
+        ImGui::TextDisabled(ed_text("%s"),ed_text("No matching assets"));
     // Dropping a hierarchy entity here turns it into a prefab.
     ImGui::NewLine();
     ImVec2 rest = ImGui::GetContentRegionAvail();
@@ -1124,7 +1132,7 @@ void content_browser_smoke_frame() {
         return;
     auto require = [](bool ok, const char *why) {
         if (!ok) {
-            Z_ERROR("Content UI smoke failed: %s (step %d, status: %s)", why, smoke.step, status.c_str());
+            Z_ERROR("Content UI smoke failed: %s (step %d, status: %s)", why, smoke.step, ed_text(status.c_str()));
             std::abort();
         }
     };

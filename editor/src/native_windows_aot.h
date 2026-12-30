@@ -15,7 +15,7 @@ static std::string native_windows_kit_check(const fs::path &dir) {
     }
     if(in.bad() || !required.empty()) return "Incomplete Windows AOT compiler kit";
     std::ifstream abi(dir/"script.abi");std::string value;
-    if(!(abi>>value)||value!="2")return "Install a rebuilt AOT kit with script ABI 2.";
+    if(!(abi>>value)||value!="3")return "Install a rebuilt AOT kit with script ABI 3.";
     return {};
 }
 static bool native_windows_aot(const fs::path &dir, const std::vector<std::string> &ids, bool debug, LogFn log, void *user, const fs::path &renderer = {}) {

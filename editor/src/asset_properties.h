@@ -6,6 +6,7 @@ void asset_properties_open(const std::string &path);
 void asset_properties_draw(ImGuiID dock);
 bool asset_properties_visible();
 bool asset_properties_clean();
+bool asset_properties_dirty(const std::string &path);
 void asset_properties_hide();
 void asset_properties_shutdown();
 void asset_properties_poll();

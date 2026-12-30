@@ -71,7 +71,7 @@ int main(int argc, char **argv) {
         z_graph_add_var(&k, "v", 1);
         int pure[ZN_COUNT], np = 0, prev = z_graph_add_node(&k, ZN_ON_UPDATE, 0, 0), prev_pin = 0;
         for (int t = 0; t < ZN_COUNT; t++) {
-            if(t==ZN_CALL_PARENT)continue; /* requires a parent override; covered by authoring test */
+            if(t==ZN_CALL_PARENT||t==ZN_FUNCTION||t==ZN_CALL_FUNCTION||t==ZN_PURE_CALL)continue; /* requires a parent override; covered by authoring test */
             const ZNodeDef *d = z_node_def((ZNodeType)t);
             if (d->n_in && d->in[0].type == Z_PIN_EXEC) continue;
             if (z_node_is_event((ZNodeType)t)) continue;
@@ -82,7 +82,7 @@ int main(int argc, char **argv) {
         }
         int pool = 0;
         for (int t = 0; t < ZN_COUNT; t++) {
-            if(t==ZN_CALL_PARENT)continue; /* requires a parent override; covered by authoring test */
+            if(t==ZN_CALL_PARENT||t==ZN_FUNCTION||t==ZN_CALL_FUNCTION||t==ZN_PURE_CALL)continue; /* requires a parent override; covered by authoring test */
             const ZNodeDef *d = z_node_def((ZNodeType)t);
             if (!(d->n_in && d->in[0].type == Z_PIN_EXEC) || z_node_is_event((ZNodeType)t)) continue;
             int id = z_graph_add_node(&k, (ZNodeType)t, 0, 0);

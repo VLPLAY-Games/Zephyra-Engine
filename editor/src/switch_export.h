@@ -10,7 +10,7 @@ static std::string switch_check(const fs::path &sdk) {
     std::ifstream package_abi(sdk/"package.abi");std::string package_version;
     if(!(package_abi>>package_version)||package_version!="3")return "Install a freshly rebuilt package ABI 3 SDK.";
     std::ifstream abi(sdk/"script.abi");std::string version_abi;
-    if(!(abi>>version_abi)||version_abi!="2")return "Install a rebuilt Switch SDK with scene-script ABI 2.";
+    if(!(abi>>version_abi)||version_abi!="3")return "Install a rebuilt Switch SDK with scene-script ABI 3.";
     std::ifstream input(sdk / "player.manifest");
     std::string schema, version, platform, profile;
     int format = 0;

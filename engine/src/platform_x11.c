@@ -630,4 +630,9 @@ static void chrome_move(ZWindow *w, long action) {
 void z_window_begin_move(ZWindow *w) { chrome_move(w,8); }
 void z_window_begin_resize(ZWindow *w) { chrome_move(w,4); }
 
+void z_window_ime_position(ZWindow *w,int x,int y,int line_height) {
+    if(!w||!w->ic)return;
+    XPoint spot={(short)x,(short)(y+line_height)};XVaNestedList attributes=XVaCreateNestedList(0,XNSpotLocation,&spot,NULL);
+    if(attributes){XSetICValues(w->ic,XNPreeditAttributes,attributes,NULL);XFree(attributes);}
+}
 #endif

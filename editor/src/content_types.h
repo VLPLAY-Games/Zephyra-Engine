@@ -7,7 +7,7 @@ inline std::string content_asset_type(const std::string &path, const std::string
     auto extension = content_search_fold(std::filesystem::u8path(path).extension().u8string());
     struct Entry { const char *extension, *type; };
     static constexpr Entry entries[] = {
-        {".zactor", "actor"}, {".zscene", "scene"}, {".zprefab", "prefab"}, {".zmat", "material"},
+        {".zstruct", "struct"}, {".zenum", "enum"}, {".zactor", "actor"}, {".zscene", "scene"}, {".zprefab", "prefab"}, {".zmat", "material"},
         {".png", "texture"}, {".jpg", "texture"}, {".jpeg", "texture"}, {".ico", "texture"},
         {".bmp", "texture"}, {".tga", "texture"}, {".psd", "texture"}, {".hdr", "texture"},
         {".ase", "texture"}, {".aseprite", "texture"}, {".wav", "audio"}, {".ogg", "audio"},

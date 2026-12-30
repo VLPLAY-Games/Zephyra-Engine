@@ -2,6 +2,9 @@
 #include "editor.h"
 #include "value_widget.h"
 #include "graph_preview.h"
+#include "asset_properties.h"
+#include "zephyra/data_type.h"
+#include "content_search.h"
 
 #include <algorithm>
 #include <map>
@@ -74,9 +77,11 @@ struct NodeBox { ImVec2 min, max; float param_h; };
 NodeBox node_box(const ImVec2 &origin, const ZGraphNode &n) {
     const ZNodeDef *d = z_node_def(n.type);
     float ph = d->params ? kParamH : 0;
-    int rows = std::max(1, std::max(d->n_in, d->n_out));
+    int rows = std::max(1, std::max(z_graph_pin_count(&ed.graph,&n,false), z_graph_pin_count(&ed.graph,&n,true)));
     ImVec2 mn(origin.x + g_pan.x + n.x, origin.y + g_pan.y + n.y);
-    return {mn, ImVec2(mn.x + kNodeW, mn.y + kTitleH + ph + rows * kRowH + 6), ph};
+    float width=std::max(kNodeW,ImGui::CalcTextSize(ed_text(d->title)).x+24);
+    for(int i=0;i<rows;i++){float a=i<z_graph_pin_count(&ed.graph,&n,false)?ImGui::CalcTextSize(ed_text(z_graph_pin_name(&ed.graph,&n,false,i))).x:0;float b=i<z_graph_pin_count(&ed.graph,&n,true)?ImGui::CalcTextSize(ed_text(z_graph_pin_name(&ed.graph,&n,true,i))).x:0;width=std::max(width,a+b+112);}
+    return {mn, ImVec2(mn.x + width, mn.y + kTitleH + ph + rows * kRowH + 6), ph};
 }
 
 ImVec2 pin_pos(const NodeBox &b, bool output, int idx) {
@@ -110,18 +115,18 @@ void create_node(ZNodeType type, ImVec2 canvas_pos) {
     ed.graph_selected = id;
     mark();
     if (g_pending.active) {
-        const ZNodeDef *nd = z_node_def(type);
+        const ZGraphNode *created=z_graph_find_node(&g,id);
         const ZGraphNode *from = z_graph_find_node(&g, g_pending.node);
         if (from) {
-            const ZNodeDef *fd = z_node_def(from->type);
+
             if (g_pending.from_output) {
-                ZPinType t = fd->out[g_pending.pin].type;
-                for (int i = 0; i < nd->n_in; i++)
-                    if ((t == Z_PIN_EXEC) == (nd->in[i].type == Z_PIN_EXEC)) { z_graph_connect(&g, g_pending.node, g_pending.pin, id, i); break; }
+                ZPinType t = z_graph_pin_type(&g,from,true,g_pending.pin);
+                for (int i = 0; i < z_graph_pin_count(&g,created,false); i++)
+                    if ((t == Z_PIN_EXEC) == (z_graph_pin_type(&g,created,false,i) == Z_PIN_EXEC)) { z_graph_connect(&g, g_pending.node, g_pending.pin, id, i); break; }
             } else {
-                ZPinType t = fd->in[g_pending.pin].type;
-                for (int i = 0; i < nd->n_out; i++)
-                    if ((t == Z_PIN_EXEC) == (nd->out[i].type == Z_PIN_EXEC)) { z_graph_connect(&g, id, i, g_pending.node, g_pending.pin); break; }
+                ZPinType t = z_graph_pin_type(&g,from,false,g_pending.pin);
+                for (int i = 0; i < z_graph_pin_count(&g,created,true); i++)
+                    if ((t == Z_PIN_EXEC) == (z_graph_pin_type(&g,created,true,i) == Z_PIN_EXEC)) { z_graph_connect(&g, id, i, g_pending.node, g_pending.pin); break; }
             }
         }
         g_pending.active = false;
@@ -130,6 +135,7 @@ void create_node(ZNodeType type, ImVec2 canvas_pos) {
 
 bool matches(const char *title, const char *filter) {
     if (!filter[0]) return true;
+    if(content_search_contains(ed_text(title),filter))return true;
     std::string a = title, b = filter;
     for (auto &c : a) c = (char)tolower((unsigned char)c);
     for (auto &c : b) c = (char)tolower((unsigned char)c);
@@ -139,21 +145,21 @@ bool matches(const char *title, const char *filter) {
 void draw_add_menu() {
     if (ImGui::IsWindowAppearing()) { g_search[0] = 0; ImGui::SetKeyboardFocusHere(); }
     ImGui::SetNextItemWidth(220);
-    ImGui::InputTextWithHint("##search", "Search nodes...", g_search, sizeof g_search);
+    ImGui::InputTextWithHint("##search", ed_text("Search nodes..."), g_search, sizeof g_search);
     ImGui::Separator();
-    static const char *cats[] = {"Events", "Flow", "Variables", "Math", "Logic", "Input", "Time", "Transform", "Physics", "Sprite", "Audio", "Animation", "UI", "Prefab", "Particles", "Tilemap", "Timeline", "Camera", "Light", "Save", "Game", "Debug"};
+    static const char *cats[] = {"Events", "Flow", "Variables", "Math", "Logic", "Input", "Time", "Transform", "Physics", "Sprite", "Audio", "Animation", "UI", "Prefab", "Particles", "Tilemap", "Timeline", "Camera", "Light", "Save", "Game", "Debug", "Objects", "Data", "Scene", "Graphics", "Files"};
     if (g_search[0]) {
         for (int t = 0; t < ZN_COUNT; t++) {
             const ZNodeDef *d = z_node_def((ZNodeType)t);
-            if (matches(d->title, g_search) && ImGui::MenuItem(d->title, d->category)) { create_node((ZNodeType)t, g_ctx_canvas_pos); ImGui::CloseCurrentPopup(); }
+            if (matches(d->title, g_search) && ImGui::MenuItem(ed_label(d->title), ed_text(d->category))) { create_node((ZNodeType)t, g_ctx_canvas_pos); ImGui::CloseCurrentPopup(); }
         }
         return;
     }
     for (const char *cat : cats) {
-        if (!ImGui::BeginMenu(cat)) continue;
+        if (!ImGui::BeginMenu(ed_label(cat))) continue;
         for (int t = 0; t < ZN_COUNT; t++) {
             const ZNodeDef *d = z_node_def((ZNodeType)t);
-            if (strcmp(d->category, cat) == 0 && ImGui::MenuItem(d->title)) create_node((ZNodeType)t, g_ctx_canvas_pos);
+            if (strcmp(d->category, cat) == 0 && ImGui::MenuItem(ed_label(d->title))) create_node((ZNodeType)t, g_ctx_canvas_pos);
         }
         ImGui::EndMenu();
     }
@@ -163,7 +169,7 @@ void draw_node_widgets(ZGraph &g, ZGraphNode &n, const NodeBox &b, const ZNodeDe
     ImGui::PushID(n.id);
     // parameter row
     if (d->params) {
-        float x = b.min.x + 8, y = b.min.y + kTitleH + 3, w = kNodeW - 16;
+        float x = b.min.x + 8, y = b.min.y + kTitleH + 3, w = b.max.x-b.min.x - 16;
         ImGui::SetCursorScreenPos(ImVec2(x, y));
         if (d->params & ZP_VAR) {
             ImGui::SetNextItemWidth(w);
@@ -198,7 +204,7 @@ void draw_node_widgets(ZGraph &g, ZGraphNode &n, const NodeBox &b, const ZNodeDe
             if (ImGui::BeginCombo("##asset", cur)) {
                 for (auto &a : list)
                     if (ImGui::Selectable(a.c_str(), a == n.text)) { snprintf(n.text, sizeof n.text, "%s", a.c_str()); mark(); }
-                if (list.empty()) ImGui::TextDisabled("No assets found in Assets/");
+                if (list.empty()) ImGui::TextDisabled(ed_text("%s"),ed_text("No assets found in Assets/"));
                 ImGui::EndCombo();
             }
             if (ImGui::BeginDragDropTarget()) {
@@ -221,7 +227,7 @@ void draw_node_widgets(ZGraph &g, ZGraphNode &n, const NodeBox &b, const ZNodeDe
                 ImGui::EndCombo();
             }
             ImGui::SetNextItemWidth(w);
-            if(ImGui::InputTextWithHint("##persistent", "Source persistent ID",n.text,sizeof n.text))mark();
+            if(ImGui::InputTextWithHint("##persistent", ed_text("Source persistent ID"),n.text,sizeof n.text))mark();
         } else if(n.type==ZN_RENDER_SET||n.type==ZN_RENDER_GET) {
             ImGui::SetNextItemWidth(w);
             if(ImGui::BeginCombo("##renderkey",n.text[0]?n.text:"Graphics setting")) {
@@ -229,6 +235,23 @@ void draw_node_widgets(ZGraph &g, ZGraphNode &n, const NodeBox &b, const ZNodeDe
                     if(ImGui::Selectable(key,!strcmp(key,n.text))){snprintf(n.text,sizeof n.text,"%s",key);mark();}}
                 ImGui::EndCombo();
             }
+        } else if(n.type==ZN_STRUCT_GET||n.type==ZN_STRUCT_WITH) {
+            const ZGraphLink *link=z_graph_link_into(&g,n.id,0);const ZGraphNode *source=link?z_graph_find_node(&g,link->from_node):nullptr;
+            auto type=std::make_unique<ZDataType>();ZValue schema{};bool loaded=source&&z_graph_value_schema(&g,source,link->from_pin,&schema)&&z_data_type_load(type.get(),schema.schema);
+            ImGui::SetNextItemWidth(w);
+            const char *current=n.text;if(loaded&&n.ivalue>0)for(int i=0;i<type->count;i++)if(type->members[i].id==(uint32_t)n.ivalue)current=type->members[i].name;
+            if(loaded&&ImGui::BeginCombo("##member",current)) {for(int i=0;i<type->count;i++)if(ImGui::Selectable(type->members[i].name,(uint32_t)n.ivalue==type->members[i].id)){n.ivalue=(int)type->members[i].id;snprintf(n.text,sizeof n.text,"%s",type->members[i].name);mark();}ImGui::EndCombo();}
+            if(!loaded&&ImGui::InputTextWithHint("##member",ed_text("Member name or #ID"),n.text,sizeof n.text)){n.ivalue=0;mark();}
+        } else if(n.type==ZN_CALL_FUNCTION||n.type==ZN_PURE_CALL) {
+            ImGui::SetNextItemWidth(w);
+            if(ImGui::BeginCombo("##function",n.text[0]?n.text:ed_text("Select function"))) {
+                ZGraph methods;z_graph_init(&methods,"");if(z_graph_resolve(&g,&methods))for(int i=0;i<methods.node_count;i++)if(methods.nodes[i].type==ZN_FUNCTION&&methods.nodes[i].text[0]!='@'&&(n.type!=ZN_PURE_CALL||methods.nodes[i].ivalue2)) {
+                    if(ImGui::Selectable(methods.nodes[i].text,!strcmp(n.text,methods.nodes[i].text))){snprintf(n.text,sizeof n.text,"%s",methods.nodes[i].text);ZGraphVar defaults[4];int count=z_graph_parameters(&g,n.text,Z_VAR_INPUT,defaults,4);for(int k=0;k<count;k++)n.defaults[k+(n.type==ZN_CALL_FUNCTION?1:0)]=(float)defaults[k].value.number[0];mark();}
+                }z_graph_free(&methods);ImGui::EndCombo();
+            }
+        } else if(n.type==ZN_FUNCTION) {
+            char old[128];snprintf(old,sizeof old,"%s",n.text);ImGui::SetNextItemWidth(w);
+            if(ImGui::InputText("##function",n.text,sizeof n.text)){for(int i=0;i<g.var_count;i++)if(!strcmp(g.vars[i].owner,old))snprintf(g.vars[i].owner,sizeof g.vars[i].owner,"%.63s",n.text);for(int i=0;i<g.node_count;i++)if((g.nodes[i].type==ZN_CALL_FUNCTION||g.nodes[i].type==ZN_PURE_CALL)&&!strcmp(g.nodes[i].text,old))snprintf(g.nodes[i].text,sizeof g.nodes[i].text,"%s",n.text);mark();}
         } else if (d->params & ZP_TEXT) {
             bool two = (d->params & ZP_TEXT2) != 0;
             float cw = two ? (w - 6) / 2 : w;
@@ -238,16 +261,16 @@ void draw_node_widgets(ZGraph &g, ZGraphNode &n, const NodeBox &b, const ZNodeDe
             if (two) {
                 ImGui::SameLine(0, 6);
                 ImGui::SetNextItemWidth(cw);
-                if (ImGui::InputTextWithHint("##text2", "text prefix", n.text2, sizeof n.text2)) mark();
+                if (ImGui::InputTextWithHint("##text2", ed_text("text prefix"), n.text2, sizeof n.text2)) mark();
             }
         }
     }
     // inline constants for unconnected data inputs
-    for (int i = 0; i < d->n_in; i++) {
-        if (d->in[i].type == Z_PIN_EXEC || z_graph_link_into(&g, n.id, i)) continue;
-        if(z_graph_pin_type(&g,&n,false,i)>=Z_PIN_STRING){ImGui::TextDisabled("Connect typed value");continue;}
+    for (int i = 0; i < z_graph_pin_count(&g,&n,false); i++) {
+        if (z_graph_pin_type(&g,&n,false,i) == Z_PIN_EXEC || z_graph_link_into(&g, n.id, i)) continue;
         ImVec2 p = pin_pos(b, false, i);
-        float lw = ImGui::CalcTextSize(d->in[i].name).x;
+        if(z_graph_pin_type(&g,&n,false,i)>=Z_PIN_STRING&&z_graph_pin_type(&g,&n,false,i)!=Z_PIN_CHAR){ImGui::SetCursorScreenPos(ImVec2(p.x+16,p.y+8));ImGui::TextDisabled(ed_text("%s"),ed_text(n.type==ZN_CALL_FUNCTION||n.type==ZN_PURE_CALL?"Declared default":"Connect typed value"));continue;}
+        float lw = ImGui::CalcTextSize(ed_text(z_graph_pin_name(&g,&n,false,i))).x;
         ImGui::SetCursorScreenPos(ImVec2(p.x + 16 + lw + 6, p.y - ImGui::GetFrameHeight() * 0.5f + 1));
         ImGui::PushID(i);
         if (z_graph_pin_type(&g,&n,false,i) == Z_PIN_BOOL) {
@@ -265,9 +288,9 @@ void draw_node_widgets(ZGraph &g, ZGraphNode &n, const NodeBox &b, const ZNodeDe
 }  // namespace
 
 static void compile_preview(ZGraph &graph) {
-    bool ok=ui->compile(graph,[](const std::string &path){return actor_editor_graph_dirty(path.c_str());});
+    bool ok=ui->compile(graph,[](const std::string &path){return actor_editor_graph_dirty(path.c_str())||asset_properties_dirty(path);});
     if(ok)Z_INFO("[Graph] Generated C11 for %s",graph.path);
-    else Z_ERROR("[Graph] %s: %s",graph.path,ui->issue.c_str());
+    else Z_ERROR("[Graph] %s: %s",graph.path,ed_text(ui->issue.c_str()));
 }
 
 bool ed_compile_open_graph() {
@@ -282,79 +305,83 @@ void panel_graph(bool embedded) {
     GraphSession session(embedded);
     if (!ed.show_graph) return;
     if (ed.focus_graph_tab) { ImGui::SetNextWindowFocus(); ed.focus_graph_tab = false; }
-    if (!embedded && !ImGui::Begin("Visual Script", &ed.show_graph, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) { ImGui::End(); return; }
+    if (!embedded && !ImGui::Begin(ed_label("Visual Script"), &ed.show_graph, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse)) { ImGui::End(); return; }
     if (!ed.graph_open) {
-        ImGui::TextDisabled("No graph open. Double-click a .zgraph in the Content Browser");
-        ImGui::TextDisabled("(+ Add > Visual Script), or press Edit on a Script component.");
+        ImGui::TextDisabled(ed_text("%s"),ed_text("No graph open. Double-click a .zgraph in the Content Browser"));
+        ImGui::TextDisabled(ed_text("%s"),ed_text("(+ Add > Visual Script), or press Edit on a Script component."));
         if(!embedded)ImGui::End();
         return;
     }
     ZGraph &g = ed.graph;
 
-    if (ImGui::CollapsingHeader("Graph / Inheritance", ImGuiTreeNodeFlags_DefaultOpen)) {
-    if(ImGui::InputText("Parent graph",g.parent,sizeof g.parent))mark();
-    if(g.parent[0] && ImGui::TreeNode("Inherited members (read only)")){
+    if (ImGui::CollapsingHeader(ed_label("Graph / Inheritance"), ImGuiTreeNodeFlags_DefaultOpen)) {
+    if(ImGui::InputText(ed_label("Parent graph"),g.parent,sizeof g.parent))mark();
+    if(g.parent[0] && ImGui::TreeNode(ed_label("Inherited members (read only)"))){
         ZGraph merged;z_graph_init(&merged,"");
         if(z_graph_resolve(&g,&merged)){
             for(int i=0;i<merged.var_count;i++){
-                ImGui::Text("%s (%s)",merged.vars[i].name,z_value_type_name(merged.vars[i].value.type));ImGui::SameLine();ImGui::PushID(i);
-                if(ImGui::SmallButton("Override default")){int v=z_graph_add_var(&g,merged.vars[i].name,merged.vars[i].def);if(v>=0)g.vars[v].value=merged.vars[i].value;mark();}ImGui::PopID();
+                ImGui::Text(ed_text("%s (%s)"),merged.vars[i].name,z_value_type_name(merged.vars[i].value.type));ImGui::SameLine();ImGui::PushID(i);
+                if(ImGui::SmallButton(ed_label("Override default"))){int v=z_graph_add_var(&g,merged.vars[i].name,merged.vars[i].def);if(v>=0)g.vars[v].value=merged.vars[i].value;mark();}ImGui::PopID();
             }
-            for(int i=0;i<merged.node_count;i++)if(merged.nodes[i].type==ZN_FUNCTION)ImGui::Text("Function: %s",merged.nodes[i].text);
-            ImGui::TextWrapped("Local events override matching parent events. Call Parent uses on_start, on_update, on_key_pressed_<key code>, or a function name.");
-        }else ImGui::TextUnformatted("Invalid parent / cycle / capacity exceeded");
+            for(int i=0;i<merged.node_count;i++)if(merged.nodes[i].type==ZN_FUNCTION)ImGui::Text(ed_text("Function: %s"),merged.nodes[i].text);
+            ImGui::TextWrapped(ed_text("%s"),ed_text("Local events override matching parent events. Call Parent uses on_start, on_update, on_key_pressed_<key code>, or a function name."));
+        }else ImGui::TextUnformatted(ed_text("Invalid parent / cycle / capacity exceeded"));
         z_graph_free(&merged);ImGui::TreePop();
     }
     }
     // Toolbar
-    ImGui::Text("%s", g.path);
+    ImGui::Text(ed_text("%s"), g.path);
     if (ed.graph_dirty) { ImGui::SameLine(); ImGui::TextColored(ImVec4(1, 0.8f, 0.3f, 1), "*"); }
     if (!embedded) {
         ImGui::SameLine();
-        if (ImGui::Button(ed_text("Save"))) ed_save_graph();
+        if (ImGui::Button(ed_label("Save"))) ed_save_graph();
     }
     ImGui::SameLine();
     ImGui::BeginDisabled(ed.play != PlayState::Edit);
-    if (ImGui::Button(ed_text("Compile"))) compile_preview(g);
+    if (ImGui::Button(ed_label("Compile"))) compile_preview(g);
     ImGui::EndDisabled();
     ImGui::SameLine();
-    if (ImGui::Button(ed_text("View C Code"))) {
+    if (ImGui::Button(ed_label("View C Code"))) {
         if (ed.play == PlayState::Edit) compile_preview(g);
         g_show_code = true;
     }
     ImGui::SameLine();
-    if (ImGui::Button(ed_text("Add Node"))) { g_ctx_canvas_pos = ImVec2(100 - g_pan.x, 100 - g_pan.y); g_open_ctx = true; g_pending.active = false; }
+    if (ImGui::Button(ed_label("Add Node"))) { g_ctx_canvas_pos = ImVec2(100 - g_pan.x, 100 - g_pan.y); g_open_ctx = true; g_pending.active = false; }
     ImGui::Separator();
 
     if (!ui->stale && z_time_now() >= ui->check_after) {
         ui->check_after = z_time_now() + 0.5;
-        ui->refresh(g,[](const std::string &path){return actor_editor_graph_dirty(path.c_str());});
+        ui->refresh(g,[](const std::string &path){return actor_editor_graph_dirty(path.c_str())||asset_properties_dirty(path);});
     }
-    if (ui->stale) ImGui::TextDisabled("%s", ed_text("Compile to validate current graph"));
+    if (ui->stale) ImGui::TextDisabled(ed_text("%s"), ed_text("Compile to validate current graph"));
     if (!ui->issue.empty()) {
-        ImGui::TextColored(ImVec4(1,.4f,.4f,1), "%s", ui->issue.c_str());
+        ImGui::TextColored(ImVec4(1,.4f,.4f,1), "%s", ed_text(ui->issue.c_str()));
         if (auto *n = z_graph_find_node(&g, ui->problem)) {
             ImGui::SameLine();
-            if (ImGui::SmallButton("Go to node")) {
+            if (ImGui::SmallButton(ed_label("Go to node"))) {
                 ed.graph_selected = n->id;
                 g_pan = ImVec2(48-n->x, 48-n->y);
             }
         }
-    } else if(!ui->stale) ImGui::TextColored(ImVec4(.42f,.9f,.62f,1), "Validated and generated C11");
+    } else if(!ui->stale) ImGui::TextColored(ImVec4(.42f,.9f,.62f,1), "%s",ed_text("Validated and generated C11"));
 
     // Variables sidebar
     ImGui::BeginChild("##vars", ImVec2(220, 0), ImGuiChildFlags_Borders);
-    if (ImGui::CollapsingHeader("Variables", ImGuiTreeNodeFlags_DefaultOpen)) {
-    ImGui::TextDisabled("VARIABLES (per entity)");
+    if (ImGui::CollapsingHeader(ed_label("Variables"), ImGuiTreeNodeFlags_DefaultOpen)) {
+    ImGui::TextDisabled(ed_text("%s"),ed_text("VARIABLES (per entity)"));
     for (int i = 0; i < g.var_count; i++) {
         ImGui::PushID(i);
+        auto before=std::make_unique<ZGraph>(g);
         ImGui::SetNextItemWidth(-FLT_MIN);
         if (ImGui::InputText("##n", g.vars[i].name, sizeof g.vars[i].name)) mark();
         ImGui::SetNextItemWidth(-FLT_MIN);
+        if(ed_combo("Scope",&g.vars[i].role,"Global\0Input\0Output\0Local\0")){if(!g.vars[i].role)g.vars[i].owner[0]=0;mark();}
+        if(g.vars[i].role&&ImGui::InputText(ed_label("Function"),g.vars[i].owner,sizeof g.vars[i].owner))mark();
         if(value_widget(g.vars[i].value)){g.vars[i].def=(float)g.vars[i].value.number[0];mark();}
+        z_graph_rebind_parameters(&g,before.get());
         ImGui::PopID();
     }
-    if (g.var_count < Z_GRAPH_MAX_VARS && ImGui::Button("+ Variable", ImVec2(-FLT_MIN, 0))) {
+    if (g.var_count < Z_GRAPH_MAX_VARS && ImGui::Button(ed_label("+ Variable"), ImVec2(-FLT_MIN, 0))) {
         char nm[32];
         snprintf(nm, sizeof nm, "var%d", g.var_count);
         z_graph_add_var(&g, nm, 0);
@@ -362,8 +389,12 @@ void panel_graph(bool embedded) {
     }
     }
     ImGui::Spacing();
-    if (ImGui::CollapsingHeader("Graph controls"))
-    ImGui::TextWrapped("Right-click: add node. Middle-drag: pan. Drag a pin to link; drop on empty space to create a connected node. Right-click a link to remove it. Del removes the selected node.");
+    if(ImGui::CollapsingHeader(ed_label("Functions")))for(int i=0;i<g.node_count;i++)if(g.nodes[i].type==ZN_FUNCTION) {
+        ImGui::PushID(g.nodes[i].id);ImGui::TextUnformatted(g.nodes[i].text);bool pure=g.nodes[i].ivalue2!=0;
+        if(ImGui::Checkbox(ed_label("Pure function"),&pure)){g.nodes[i].ivalue2=pure;mark();}ImGui::PopID();
+    }
+    if (ImGui::CollapsingHeader(ed_label("Graph controls")))
+    ImGui::TextWrapped(ed_text("%s"),ed_text("Right-click: add node. Middle-drag: pan. Drag a pin to link; drop on empty space to create a connected node. Right-click a link to remove it. Del removes the selected node."));
     ImGui::EndChild();
     ImGui::SameLine();
 
@@ -392,13 +423,12 @@ void panel_graph(bool embedded) {
     if (hovered) {
         for (int i = g.node_count - 1; i >= 0 && hover_node < 0; i--) {
             const ZGraphNode &n = g.nodes[i];
-            const ZNodeDef *d = z_node_def(n.type);
             NodeBox b = node_box(origin, n);
-            for (int k = 0; k < d->n_in && hover_pin < 0; k++) {
+            for (int k = 0; k < z_graph_pin_count(&g,&n,false) && hover_pin < 0; k++) {
                 ImVec2 p = pin_pos(b, false, k);
                 if (hypotf(mouse.x - p.x, mouse.y - p.y) < 9) { hover_node = n.id; hover_pin = k; hover_pin_out = false; }
             }
-            for (int k = 0; k < d->n_out && hover_pin < 0; k++) {
+            for (int k = 0; k < z_graph_pin_count(&g,&n,true) && hover_pin < 0; k++) {
                 ImVec2 p = pin_pos(b, true, k);
                 if (hypotf(mouse.x - p.x, mouse.y - p.y) < 9) { hover_node = n.id; hover_pin = k; hover_pin_out = true; }
             }
@@ -414,7 +444,7 @@ void panel_graph(bool embedded) {
     for (int i = 0; i < g.link_count; i++) {
         const ZGraphLink &l = g.links[i];
         const ZGraphNode *a = z_graph_find_node(&g, l.from_node), *bn = z_graph_find_node(&g, l.to_node);
-        if (!a || !bn) continue;
+        if (!a || !bn || l.from_pin<0 || l.to_pin<0 || l.from_pin>=z_graph_pin_count(&g,a,true) || l.to_pin>=z_graph_pin_count(&g,bn,false)) continue;
         ImVec2 pa = pin_pos(node_box(origin, *a), true, l.from_pin), pb = pin_pos(node_box(origin, *bn), false, l.to_pin);
         ZPinType t = z_graph_pin_type(&g,a,true,l.from_pin);
         bool over = hovered && hover_node < 0 && near_bezier(pa, pb, mouse, 6);
@@ -433,40 +463,40 @@ void panel_graph(bool embedded) {
         dl->AddRectFilled(b.min, b.max, IM_COL32(36, 38, 43, 245), 6);
         dl->AddRectFilled(b.min, ImVec2(b.max.x, b.min.y + kTitleH), category_color(d->category), 6, ImDrawFlags_RoundTop);
         dl->AddRect(b.min, b.max, sel ? IM_COL32(255, 220, 70, 255) : IM_COL32(70, 73, 80, 255), 6.0f, sel ? 2.0f : 1.0f);
-        dl->AddText(ImVec2(b.min.x + 10, b.min.y + 4), IM_COL32(245, 245, 248, 255), d->title);
+        dl->AddText(ImVec2(b.min.x + 10, b.min.y + 4), IM_COL32(245, 245, 248, 255), ed_text(d->title));
         if (ed.rt_active) {   // debugger: glow for nodes that just ran
             double ago = ed_node_last_run(g.path, n.id);
             if (ago < 0.6) dl->AddRect(ImVec2(b.min.x - 2, b.min.y - 2), ImVec2(b.max.x + 2, b.max.y + 2), IM_COL32(80, 255, 140, (int)(255 * (1.0 - ago / 0.6))), 7.0f, 3.0f);
         }
         if (ed_has_breakpoint(g.path, n.id)) dl->AddCircleFilled(ImVec2(b.min.x - 8, b.min.y + kTitleH * 0.5f), 5.5f, IM_COL32(235, 60, 60, 255));
 
-        for (int k = 0; k < d->n_in; k++) {
+        for (int k = 0; k < z_graph_pin_count(&g,&n,false); k++) {
             ImVec2 p = pin_pos(b, false, k);
             bool conn = z_graph_link_into(&g, n.id, k) != nullptr;
             ImU32 col = pin_color(z_graph_pin_type(&g,&n,false,k));
             bool hot = hover_node == n.id && hover_pin == k && !hover_pin_out;
-            if (d->in[k].type == Z_PIN_EXEC) {
+            if (z_graph_pin_type(&g,&n,false,k) == Z_PIN_EXEC) {
                 ImVec2 tri[3] = {ImVec2(p.x - 5, p.y - 6), ImVec2(p.x + 6, p.y), ImVec2(p.x - 5, p.y + 6)};
                 if (conn || hot) dl->AddTriangleFilled(tri[0], tri[1], tri[2], hot ? IM_COL32(255, 220, 70, 255) : col);
                 else dl->AddTriangle(tri[0], tri[1], tri[2], col, 1.5f);
             } else if (conn || hot) dl->AddCircleFilled(p, kPinR, hot ? IM_COL32(255, 220, 70, 255) : col);
             else dl->AddCircle(p, kPinR, col, 0, 1.5f);
-            if (d->in[k].name[0]) dl->AddText(ImVec2(p.x + 14, p.y - ImGui::GetFontSize() * 0.5f), IM_COL32(215, 217, 222, 255), d->in[k].name);
+            if (ed_text(z_graph_pin_name(&g,&n,false,k))[0]) dl->AddText(ImVec2(p.x + 14, p.y - ImGui::GetFontSize() * 0.5f), IM_COL32(215, 217, 222, 255), ed_text(z_graph_pin_name(&g,&n,false,k)));
         }
-        for (int k = 0; k < d->n_out; k++) {
+        for (int k = 0; k < z_graph_pin_count(&g,&n,true); k++) {
             ImVec2 p = pin_pos(b, true, k);
             bool conn = z_graph_link_from(&g, n.id, k) != nullptr;
             ImU32 col = pin_color(z_graph_pin_type(&g,&n,true,k));
             bool hot = hover_node == n.id && hover_pin == k && hover_pin_out;
-            if (d->out[k].type == Z_PIN_EXEC) {
+            if (z_graph_pin_type(&g,&n,true,k) == Z_PIN_EXEC) {
                 ImVec2 tri[3] = {ImVec2(p.x - 5, p.y - 6), ImVec2(p.x + 6, p.y), ImVec2(p.x - 5, p.y + 6)};
                 if (conn || hot) dl->AddTriangleFilled(tri[0], tri[1], tri[2], hot ? IM_COL32(255, 220, 70, 255) : col);
                 else dl->AddTriangle(tri[0], tri[1], tri[2], col, 1.5f);
             } else if (conn || hot) dl->AddCircleFilled(p, kPinR, hot ? IM_COL32(255, 220, 70, 255) : col);
             else dl->AddCircle(p, kPinR, col, 0, 1.5f);
-            if (d->out[k].name[0]) {
-                ImVec2 ts = ImGui::CalcTextSize(d->out[k].name);
-                dl->AddText(ImVec2(p.x - 14 - ts.x, p.y - ts.y * 0.5f), IM_COL32(215, 217, 222, 255), d->out[k].name);
+            if (ed_text(z_graph_pin_name(&g,&n,true,k))[0]) {
+                ImVec2 ts = ImGui::CalcTextSize(ed_text(z_graph_pin_name(&g,&n,true,k)));
+                dl->AddText(ImVec2(p.x - 14 - ts.x, p.y - ts.y * 0.5f), IM_COL32(215, 217, 222, 255), ed_text(z_graph_pin_name(&g,&n,true,k)));
             }
         }
         draw_node_widgets(g, n, b, d);
@@ -557,12 +587,12 @@ void panel_graph(bool embedded) {
 
     if (g_show_code) {
         ImGui::SetNextWindowSize(ImVec2(720, 520), ImGuiCond_Appearing);
-        if (ImGui::Begin("Generated C", &g_show_code)) {
-            if (ui->generated.empty()) ImGui::TextWrapped("No successful compilation yet.");
+        if (ImGui::Begin(ed_label("Generated C"), &g_show_code)) {
+            if (ui->generated.empty()) ImGui::TextWrapped(ed_text("%s"),ed_text("No successful compilation yet."));
             else {
-                if (ImGui::Button(ed_text("Copy"))) ImGui::SetClipboardText(ui->generated.c_str());
+                if (ImGui::Button(ed_label("Copy"))) ImGui::SetClipboardText(ui->generated.c_str());
                 ImGui::SameLine();
-                ImGui::TextDisabled(ui->stale || !ui->issue.empty() ? "Last successful output (out of date)" : "Generated C11");
+                ImGui::TextDisabled(ed_text("%s"),ed_text(ui->stale || !ui->issue.empty() ? "Last successful output (out of date)" : "Generated C11"));
                 ImGui::InputTextMultiline("##code", ui->generated.data(), ui->generated.size()+1,
                                           ImVec2(-FLT_MIN,-FLT_MIN), ImGuiInputTextFlags_ReadOnly);
             }

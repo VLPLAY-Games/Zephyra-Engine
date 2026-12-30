@@ -89,7 +89,7 @@ static string asset(string n){
     return s;
 }
 static map<string,string> types={
-{".png","texture"},{".jpg","texture"},{".jpeg","texture"},{".bmp","texture"},{".tga","texture"},{".psd","texture"},{".hdr","texture"},{".ase","texture"},{".aseprite","texture"},{".obj","model"},{".gltf","model"},{".glb","model"},{".fbx","model"},{".usd","model"},{".usda","model"},{".usdc","model"},{".usdz","model"},{".wav","audio"},{".ogg","audio"},{".mp3","audio"},{".flac","audio"},{".zscene","scene"},{".zscenes","scene_set"},{".zactor","actor"},{".zprefab","prefab"},{".zmat","material"},{".zshader","shader"},{".zshadergraph","shader"},{".glsl","shader"},{".vert","shader"},{".frag","shader"},{".zgraph","script"},{".zanim","animation"},{".zanim3d","animation"},{".zctrl","animation"},{".ttf","font"},{".otf","font"},{".zfont","font"},{".zloc","localization"},{".zatlas","atlas"},{".zskel2d","skeleton"},{".ztimeline","timeline"},{".zaudioevent","audio_event"},{".zbt","behavior"},{".znav","navigation"},{".zinput","input"},{".zbrush","level"},{".zspline","level"},{".zscatter","level"},{".zheight","level"},{".zpipeline","pipeline"},{".cube","lut"},};
+{".png","texture"},{".jpg","texture"},{".jpeg","texture"},{".bmp","texture"},{".tga","texture"},{".psd","texture"},{".hdr","texture"},{".ase","texture"},{".aseprite","texture"},{".obj","model"},{".gltf","model"},{".glb","model"},{".fbx","model"},{".usd","model"},{".usda","model"},{".usdc","model"},{".usdz","model"},{".wav","audio"},{".ogg","audio"},{".mp3","audio"},{".flac","audio"},{".zscene","scene"},{".zscenes","scene_set"},{".zactor","actor"},{".zprefab","prefab"},{".zmat","material"},{".zshader","shader"},{".zshadergraph","shader"},{".glsl","shader"},{".vert","shader"},{".frag","shader"},{".zstruct","struct"},{".zenum","enum"},{".zgraph","script"},{".zanim","animation"},{".zanim3d","animation"},{".zctrl","animation"},{".ttf","font"},{".otf","font"},{".zfont","font"},{".zloc","localization"},{".zatlas","atlas"},{".zskel2d","skeleton"},{".ztimeline","timeline"},{".zaudioevent","audio_event"},{".zbt","behavior"},{".znav","navigation"},{".zinput","input"},{".zbrush","level"},{".zspline","level"},{".zscatter","level"},{".zheight","level"},{".zpipeline","pipeline"},{".cube","lut"},};
 static J fresh(string n){
     return {{"version",1},{"id",uuid()},{"type",types.count(ext(n))?types.at(ext(n)):"data"},{"profiles",J::object()},{"settings",J::object()}};
 }
@@ -113,7 +113,38 @@ static string references(string n,string dest,const map<string,string>&moves){
     if(e==".zloc"||e==".zheight"||!(e.rfind(".z",0)==0||e==".glsl"||e==".frag"||e==".vert"||e==".obj"||e==".mtl"))return text;
     static const regex token(R"rx("([^"\r\n]*)"|([^\s"]+))rx");
     static const set<string> skip={"entity","name","tag","scene","uiinput","uistyle","camrig","camrig3","exposed","joint","meshanim","var"};
-    static const set<string> nodes={"play_sound","play_music","play_animation","spawn_prefab","load_scene","scene_additive","lut_set"};
+    static const set<string> nodes={"play_sound","play_music","play_animation","spawn_prefab","load_scene","scene_additive","lut_set","widget_create","class_literal","actor_is_a","reference_get","reference_set"};
+    // TREE records contain bounded CBOR values, including nested type paths.
+    if(e==".zgraph"||e==".zactor"||e==".zscene"||e==".zprefab"||e==".zstruct") {
+        static const regex trees(R"tree((?:\b(?:value|override_value)\s+[0-9]+\s+TREE\s+|"default"\s*:\s*"TREE\s+)([0-9a-f]+))tree");
+        string rewritten;size_t offset=0;
+        for(sregex_iterator it(text.begin(),text.end(),trees),end;it!=end;++it) {
+            auto hex=(*it)[1].str();require(hex.size()%2==0&&hex.size()<=2048,"Invalid composite value in "+n);vector<uint8_t> data;
+            for(size_t i=0;i<hex.size();i+=2)data.push_back((uint8_t)stoul(hex.substr(i,2),nullptr,16));
+            auto value=J::from_cbor(data,true,false);require(!value.is_discarded(),"Invalid composite encoding in "+n);bool changed=false;
+            auto visit=[&](auto &&self,J &part)->void {if(part.is_string()){string path=part.get<string>();if(path.rfind("Assets/",0)!=0&&path.rfind("asset:",0)!=0)return;string ref=resolve(path);deps[n].insert(ref);if(path.rfind("asset:",0)!=0&&moves.count(ref)){part=moves.at(ref)+path.substr(ref.size());changed=true;}}else if(part.is_object()||part.is_array())for(auto &child:part)self(self,child);};visit(visit,value);
+            if(!changed)continue;
+            auto bytes=J::to_cbor(value);require(bytes.size()<=1024,"Move exceeds composite storage budget in "+n);string encoded;static const char digits[]="0123456789abcdef";
+            for(auto b:bytes){encoded+=digits[b>>4];encoded+=digits[b&15];}size_t at=(size_t)std::distance(text.cbegin(),(*it)[1].first);rewritten+=text.substr(offset,at-offset)+encoded;offset=at+hex.size();
+        }
+        if(offset)text=rewritten+text.substr(offset);
+    }
+    // Typed defaults encode UTF-8 paths as hexadecimal. Keep these references
+    // in the same move/dependency transaction as ordinary quoted asset paths.
+    if(e==".zgraph"||e==".zactor"||e==".zscene"||e==".zprefab"||e==".zstruct") {
+        static const regex encoded("[0-9a-f]{16,}");string rewritten;size_t offset=0;
+        for(sregex_iterator it(text.begin(),text.end(),encoded),end;it!=end;++it) {
+            string hex=it->str(),decoded;if(hex.size()%2)continue;
+            for(size_t i=0;i<hex.size();i+=2)decoded+=(char)stoul(hex.substr(i,2),nullptr,16);
+            if(decoded.rfind("Assets/",0)!=0||decoded.find(char(0))!=string::npos)continue;
+            string ref=resolve(decoded);deps[n].insert(ref);
+            if(!moves.count(ref))continue;
+            string target=moves.at(ref),out;static const char digits[]="0123456789abcdef";
+            for(unsigned char c:target){out+=digits[c>>4];out+=digits[c&15];}
+            rewritten+=text.substr(offset,it->position()-offset)+out;offset=it->position()+it->length();
+        }
+        if(offset)text=rewritten+text.substr(offset);
+    }
     string result,line;istringstream input(text);
     bool embedded_graph = false;
     while(getline(input,line)){
@@ -315,6 +346,7 @@ static void browser(string op,string source,string dest,string tags){
             require(ext(n)==ext(d)&&!fs::exists(d)&&!fs::exists(d+".zmeta"),"Invalid destination");
             auto m=meta.at(n);if(op=="duplicate")m["id"]=uuid();
             changes[d]=references(n,d,op=="move"?moves:map<string,string>{});
+            if(op=="duplicate"&&(ext(n)==".zstruct"||ext(n)==".zenum")) {auto definition=J::parse(*changes[d]);definition["id"]=uuid();changes[d]=definition.dump(2);}
             changes[d+".zmeta"]=m.dump();
             if(fs::exists(n+".zimport"))changes[d+".zimport"]=readFile(n+".zimport");
             if(fs::exists(n+".zaudio"))changes[d+".zaudio"]=readFile(n+".zaudio");

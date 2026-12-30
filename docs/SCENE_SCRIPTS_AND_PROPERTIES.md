@@ -60,7 +60,7 @@ module layout versions were advanced as well. This changes binary SDK
 compatibility, not project asset compatibility.
 
 The later console/Compile/package checkpoint adds package ABI 3 and desktop
-module ABI Linux 8 / Windows 9. See [current workflows and validation](CONSOLE_GRAPH_AND_PACKAGE_WORKFLOWS.md).
+module ABI Linux 10 / Windows 11. See [current workflows and validation](CONSOLE_GRAPH_AND_PACKAGE_WORKFLOWS.md).
 
 ## Property documents
 

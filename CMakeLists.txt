@@ -440,3 +440,12 @@ foreach(test_target scene_programs_test asset_properties_test stage591012_test d
     target_compile_options(${test_target} PRIVATE -UNDEBUG)
   endif()
 endforeach()
+
+add_executable(rich_data_test tests/rich_data_test.cpp)
+target_link_libraries(rich_data_test PRIVATE zephyra)
+if(MSVC)
+  target_compile_options(rich_data_test PRIVATE /UNDEBUG)
+else()
+  target_compile_options(rich_data_test PRIVATE -UNDEBUG)
+endif()
+add_test(NAME rich_data COMMAND rich_data_test)

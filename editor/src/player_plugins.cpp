@@ -47,7 +47,7 @@ std::string verify_player_package(const fs::path &folder, const std::string &tar
     if(!(package_abi>>package_version)||package_version!="3")return "Incompatible package ABI; install a freshly rebuilt runtime SDK.";
     std::ifstream script_abi(folder/"script.abi");
     std::string script_version,script_extra;
-    if(!(script_abi>>script_version)||script_version!="2"||script_abi>>script_extra)return "Incompatible script ABI; install a freshly rebuilt runtime SDK.";
+    if(!(script_abi>>script_version)||script_version!="3"||script_abi>>script_extra)return "Incompatible script ABI; install a freshly rebuilt runtime SDK.";
     auto issue = sdk_check(folder/player(target), digest.c_str());
     if (!issue.empty()) return issue;
     if (expected_profile == "Release" && fs::exists(folder/"debug")) {
@@ -127,29 +127,29 @@ void player_plugins_panel() {
     auto sdk = fs::u8path(ed.exe_dir)/"sdk";
     static char path[1024]{};
     static std::string status;
-    ImGui::Text("Cross-%s x64", target == "linux" ? "Linux" : "Windows");
+    ImGui::Text(ed_text("Cross-%s x64"), target == "linux" ? "Linux" : "Windows");
     ImGui::SameLine();
     ImGui::TextColored(ImVec4(0.95f,0.73f,0.32f,1), "Beta");
-    ImGui::TextWrapped("Release player with interpreted graphs. Select an extracted package from a trusted source.");
-    ImGui::TextDisabled("Engine " ZEPHYRA_VERSION_STRING " / Release");
+    ImGui::TextWrapped(ed_text("%s"),ed_text("Release player with interpreted graphs. Select an extracted package from a trusted source."));
+    ImGui::TextDisabled(ed_text("%s%s / Release"),ed_text("Engine "),ZEPHYRA_VERSION_STRING);
     std::error_code ec;
     bool installed = fs::exists(sdk/target/"player.manifest", ec);
     ImGui::SetNextItemWidth(-1);
-    ImGui::InputTextWithHint("##plugin", "Folder containing player.manifest", path, sizeof path);
+    ImGui::InputTextWithHint("##plugin", ed_text("Folder containing player.manifest"), path, sizeof path);
     ImGui::BeginDisabled(!*path || ed.build_running);
-    if (ImGui::Button(installed ? "Reinstall" : "Install")) {
+    if (ImGui::Button(ed_label(installed ? "Reinstall" : "Install"))) {
         status = install_player_package(fs::u8path(path), sdk, target);
         if (status.empty()) status = "Installed and verified";
     }
     ImGui::EndDisabled();
     ImGui::SameLine();
-    if (ImGui::Button("Verify installed files")) {
+    if (ImGui::Button(ed_label("Verify installed files"))) {
         status = verify_player_package(sdk/target, target);
         if (status.empty()) status = "Installed files verified";
     }
     if (installed) {
-        ImGui::TextWrapped("Installed in %s", (sdk/target).u8string().c_str());
-        if (ImGui::TreeNode("Restore previous version")) {
+        ImGui::TextWrapped(ed_text("Installed in %s"), (sdk/target).u8string().c_str());
+        if (ImGui::TreeNode(ed_label("Restore previous version"))) {
             for (fs::directory_iterator it(sdk,ec), end; !ec && it != end; it.increment(ec)) {
                 auto name = it->path().filename().string();
                 if (name.find(target+".previous-") != 0) continue;
@@ -162,13 +162,13 @@ void player_plugins_panel() {
             ImGui::TreePop();
         }
     }
-    ImGui::TextWrapped("%s", status.c_str());
+    ImGui::TextWrapped(ed_text("%s"), ed_text(status.c_str()));
     ImGui::Separator();
-    ImGui::TextUnformatted("Switch 1 .nro");
+    ImGui::TextUnformatted(ed_text("Switch 1 .nro"));
     ImGui::SameLine();
     ImGui::TextColored(ImVec4(0.95f,0.73f,0.32f,1), "Beta");
     const bool switch_installed = fs::is_regular_file(sdk/"switch"/"player.elf") && fs::is_regular_file(sdk/"switch"/"player.manifest");
-    ImGui::Text("Status: %s", switch_installed ? "Installed" : "Not installed");
-    if (switch_installed) ImGui::TextWrapped("Installed in %s", (sdk/"switch").u8string().c_str());
-    ImGui::TextWrapped("Install the Switch export plugin for this host in Zephyra Hub. The prebuilt player does not require an AOT compiler kit.");
+    ImGui::Text(ed_text("Status: %s"), ed_text(switch_installed ? "Installed" : "Not installed"));
+    if (switch_installed) ImGui::TextWrapped(ed_text("Installed in %s"), (sdk/"switch").u8string().c_str());
+    ImGui::TextWrapped(ed_text("%s"),ed_text("Install the Switch export plugin for this host in Zephyra Hub. The prebuilt player does not require an AOT compiler kit."));
 }

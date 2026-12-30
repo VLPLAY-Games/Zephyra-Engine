@@ -96,14 +96,14 @@ void draw_save_review() {
         confirm = false;
         collect();
         if (exiting && rows.empty()) { ed.want_quit = true; ed.relaunch = switching; return; }
-        ImGui::OpenPopup("Save All");
+        ImGui::OpenPopup(ed_label("Save All"));
     }
     ImGui::SetNextWindowSize(ImVec2(610,390), ImGuiCond_Appearing);
-    visible = ImGui::BeginPopupModal("Save All", nullptr);
+    visible = ImGui::BeginPopupModal(ed_label("Save All"), nullptr);
     if (!visible) return;
     if (confirm) {
         ImGui::Text(ed_text("Discard remaining changes to %d documents and leave?"), (int)rows.size());
-        if (ImGui::Button(ed_text("Discard and leave"))) {
+        if (ImGui::Button(ed_label("Discard and leave"))) {
             ed.want_quit = true; ed.relaunch = switching; ImGui::CloseCurrentPopup();
         }
         ImGui::SameLine();
@@ -111,11 +111,11 @@ void draw_save_review() {
         ImGui::EndPopup();
         return;
     }
-    if (rows.empty()) ImGui::TextDisabled("%s", ed_text("No unsaved documents."));
+    if (rows.empty()) ImGui::TextDisabled(ed_text("%s"), ed_text("No unsaved documents."));
     else {
-        if (ImGui::Button(ed_text("Select all"))) for (auto &row : rows) row.selected = true;
+        if (ImGui::Button(ed_label("Select all"))) for (auto &row : rows) row.selected = true;
         ImGui::SameLine();
-        if (ImGui::Button(ed_text("Select none"))) for (auto &row : rows) row.selected = false;
+        if (ImGui::Button(ed_label("Select none"))) for (auto &row : rows) row.selected = false;
     }
     int selected = 0;
     ImGui::BeginChild("##save-files", ImVec2(0,-88), ImGuiChildFlags_Borders);
@@ -125,12 +125,12 @@ void draw_save_review() {
         ImGui::Checkbox("##selected", &row.selected);
         ImGui::SameLine();
         ImGui::TextUnformatted(row.path.c_str());
-        if (!row.companion.empty()) ImGui::TextDisabled("    Includes %s", row.companion.c_str());
+        if (!row.companion.empty()) ImGui::TextDisabled(ed_text("    Includes %s"), row.companion.c_str());
         ImGui::PopID();
         selected += row.selected;
     }
     ImGui::EndChild();
-    ImGui::TextWrapped("%s", error.empty() ? ed_text(exiting ? "Review changes before leaving." : "Unchecked documents stay open with unsaved changes.") : error.c_str());
+    ImGui::TextWrapped(ed_text("%s"), error.empty() ? ed_text(exiting ? "Review changes before leaving." : "Unchecked documents stay open with unsaved changes.") : error.c_str());
     ImGui::BeginDisabled(ed.play != PlayState::Edit || ed.build_running ||
                          asset_import_busy() || content_browser_working());
     ImGui::BeginDisabled(!selected);

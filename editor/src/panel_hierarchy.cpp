@@ -35,26 +35,26 @@ static void create_folder(ZEntity parent) {
 }
 
 static void context_menu(ZEntity e) {
-    if (ImGui::MenuItem("New Folder")) create_folder(e);
-    if (ImGui::BeginMenu(ed_text("Create Child"))) { ed_draw_create_menu(e); ImGui::EndMenu(); }
+    if (ImGui::MenuItem(ed_label("New Folder"))) create_folder(e);
+    if (ImGui::BeginMenu(ed_label("Create Child"))) { ed_draw_create_menu(e); ImGui::EndMenu(); }
     ImGui::Separator();
     if (z_prefab_root_of(&ed.scene, e)) {
-        if (ImGui::MenuItem("Prefab: Apply to Prefab")) ed_apply_prefab(e);
-        if (ImGui::MenuItem("Prefab: Revert All Overrides")) ed_revert_prefab(e);
-        if (ImGui::MenuItem("Prefab: Unpack")) ed_unpack_prefab(e);
+        if (ImGui::MenuItem(ed_label("Prefab: Apply to Prefab"))) ed_apply_prefab(e);
+        if (ImGui::MenuItem(ed_label("Prefab: Revert All Overrides"))) ed_revert_prefab(e);
+        if (ImGui::MenuItem(ed_label("Prefab: Unpack"))) ed_unpack_prefab(e);
         ImGui::Separator();
     }
-    if (z_entity_get(&ed.scene,e)->prefab[0] && ImGui::MenuItem("Create Prefab Variant")) {
+    if (z_entity_get(&ed.scene,e)->prefab[0] && ImGui::MenuItem(ed_label("Create Prefab Variant"))) {
         std::filesystem::create_directories("Assets/Prefabs");
         std::string path="Assets/Prefabs/Variant.zprefab";
         for(int i=1;std::filesystem::exists(path);++i)path="Assets/Prefabs/Variant_"+std::to_string(i)+".zprefab";
         if(z_prefab_variant_save(&ed.scene,e,path.c_str())) { ed_rescan_assets(true); Z_INFO("Created variant %s",path.c_str()); }
     }
-    if (ImGui::MenuItem("Create Prefab")) ed_create_prefab(e);
+    if (ImGui::MenuItem(ed_label("Create Prefab"))) ed_create_prefab(e);
     ImGui::Separator();
-    if (ImGui::MenuItem(ed_text("Rename"), "F2")) ed_begin_rename(e);
-    if (ImGui::MenuItem(ed_text("Duplicate"), "Ctrl+D")) { ed_select(e); ed_duplicate_selected(); }
-    if (ImGui::MenuItem(ed_text("Delete"), "Del")) { ed_select(e); ed_delete_selected(); }
+    if (ImGui::MenuItem(ed_label("Rename"), "F2")) ed_begin_rename(e);
+    if (ImGui::MenuItem(ed_label("Duplicate"), "Ctrl+D")) { ed_select(e); ed_duplicate_selected(); }
+    if (ImGui::MenuItem(ed_label("Delete"), "Del")) { ed_select(e); ed_delete_selected(); }
 }
 
 static bool matches_filter(const ZEntityData *d) {
@@ -155,13 +155,13 @@ static void draw_node(ZEntity e, bool flat) {
 
 void panel_hierarchy() {
     if (!ed.show_hierarchy) return;
-    if (!ImGui::Begin("Hierarchy", &ed.show_hierarchy)) { ImGui::End(); return; }
+    if (!ImGui::Begin(ed_label("Hierarchy"), &ed.show_hierarchy)) { ImGui::End(); return; }
 
-    if (ImGui::Button("+ Create")) ImGui::OpenPopup("##create");
-    if (ImGui::BeginPopup("##create")) { if (ImGui::MenuItem("New Folder")) create_folder(Z_NULL_ENTITY); ed_draw_create_menu(Z_NULL_ENTITY); ImGui::EndPopup(); }
+    if (ImGui::Button(ed_label("+ Create"))) ImGui::OpenPopup("##create");
+    if (ImGui::BeginPopup("##create")) { if (ImGui::MenuItem(ed_label("New Folder"))) create_folder(Z_NULL_ENTITY); ed_draw_create_menu(Z_NULL_ENTITY); ImGui::EndPopup(); }
     ImGui::SameLine();
     ImGui::SetNextItemWidth(-FLT_MIN);
-    ImGui::InputTextWithHint("##filter", "Search...", g_filter, sizeof g_filter);
+    ImGui::InputTextWithHint("##filter", ed_text("Search..."), g_filter, sizeof g_filter);
     ImGui::Separator();
 
     g_move.valid = false;
@@ -200,7 +200,7 @@ void panel_hierarchy() {
         accept_entity_drop(Z_NULL_ENTITY, Z_NULL_ENTITY);
         ImGui::EndDragDropTarget();
     }
-    if (ImGui::BeginPopupContextItem("##emptyctx")) { if (ImGui::MenuItem("New Folder")) create_folder(Z_NULL_ENTITY); ed_draw_create_menu(Z_NULL_ENTITY); ImGui::EndPopup(); }
+    if (ImGui::BeginPopupContextItem("##emptyctx")) { if (ImGui::MenuItem(ed_label("New Folder"))) create_folder(Z_NULL_ENTITY); ed_draw_create_menu(Z_NULL_ENTITY); ImGui::EndPopup(); }
 
     ImGui::PopStyleVar(2);
     ImGui::EndChild();

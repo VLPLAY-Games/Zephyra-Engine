@@ -1,4 +1,5 @@
 #include "asset_document.h"
+#include "zephyra/data_type.h"
 #include "content_search.h"
 #include "zephyra/audio.h"
 #include "zephyra/input.h"
@@ -18,6 +19,7 @@
 #include <atomic>
 namespace fs=std::filesystem;
 static constexpr AssetCapability capabilities[]={
+ {".zstruct","Struct","Stable typed fields and defaults",true},{".zenum","Enum","Stable enumerator identities and values",true},
  {".wav","Wave audio","Audio defaults / preview / import",true},{".ogg","Vorbis audio","Audio defaults / preview / import",true},{".mp3","MP3 audio","Audio defaults / preview / import",true},{".flac","FLAC audio","Audio defaults / preview / import",true},
  {".zinput","Input actions","Actions, contexts, bindings, dead zones + validated source",true},
  {".zpipeline","Render pipeline","Quality properties + validated source",true},
@@ -91,6 +93,7 @@ bool asset_validate_document(const std::string &path,std::string &error) {
         auto text=read(path);
         if(text.find('\0')!=std::string::npos)throw std::runtime_error("Text source contains a NUL byte.");
         if(ext==".zaudio") {ZAudioAssetSettings s;ok=z_audio_asset_settings_decode(&s,text.c_str());}
+        else if(ext==".zstruct"||ext==".zenum") {auto type=std::make_unique<ZDataType>();ok=z_data_type_load(type.get(),path.c_str())&&type->enumeration==(ext==".zenum");}
         else if(ext==".zinput") {auto v=std::make_unique<ZInputMap>();z_input_map_init(v.get(),nullptr);ok=z_input_map_load(v.get(),path.c_str());z_input_map_free(v.get());}
         else if(ext==".zpipeline") {ZRenderPipelineSettings v;ok=z_render_pipeline_load(&v,path.c_str());}
         else if(ext==".zaudioevent") {auto v=std::make_unique<ZAudioEvent>();ok=z_audio_event_load(v.get(),path.c_str());}

@@ -165,7 +165,7 @@ bool icon_button(const char *id, Icon icon, bool active, ImVec2 size, ImU32 acti
     if (bg) dl->AddRectFilled(p, ImVec2(p.x + size.x, p.y + size.y), bg, 4);
     ImU32 fg = active ? IM_COL32(255, 255, 255, 255) : ImGui::GetColorU32(hovered ? ImGuiCol_Text : ImGuiCol_Text, hovered ? 1.0f : 0.8f);
     draw_icon(dl, icon, ImVec2(p.x + size.x * 0.5f, p.y + size.y * 0.5f), fminf(size.x, size.y) * 0.5f, fg);
-    if (tooltip && hovered) ImGui::SetTooltip("%s", tooltip);
+    if (tooltip && hovered) ImGui::SetTooltip(ed_text("%s"), tooltip);
     return pressed;
 }
 

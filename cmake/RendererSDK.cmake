@@ -77,5 +77,5 @@ if(NOT TARGET_OS STREQUAL "switch" AND EXISTS "${BUILD}/profile_player_debug${ex
     "-DPLAYER=${BUILD}/profile_player_debug${ext}" -P "${root}/cmake/DebugPlayerPackage.cmake" COMMAND_ERROR_IS_FATAL ANY)
 endif()
 
-file(WRITE "${destination}/script.abi" "2\n")
+file(WRITE "${destination}/script.abi" "3\n")
 file(WRITE "${destination}/package.abi" "3\n")

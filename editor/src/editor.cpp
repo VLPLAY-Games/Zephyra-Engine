@@ -1560,8 +1560,8 @@ void ed_generate_default_assets() {
 /* ---------------------------------------------------------- menus & shell */
 
 static void create_menu_items(ZEntity parent) {
-    if (ImGui::MenuItem("Empty Entity")) { ed.selected = ed_create_empty(parent); ed_mark_edited(); }
-    if (ImGui::BeginMenu("3D Object")) {
+    if (ImGui::MenuItem(ed_label("Empty Entity"))) { ed.selected = ed_create_empty(parent); ed_mark_edited(); }
+    if (ImGui::BeginMenu(ed_label("3D Object"))) {
         for (int i = 0; i < z_mesh_primitive_count(); i++) {
             std::string nm = z_mesh_primitive_name(i);
             if (nm == "quad") continue;
@@ -1569,20 +1569,20 @@ static void create_menu_items(ZEntity parent) {
             if (ImGui::MenuItem(nm.c_str())) { ed.selected = ed_create_mesh(z_mesh_primitive_name(i), parent); ed_mark_edited(); }
         }
         ImGui::Separator();
-        if (ImGui::MenuItem("Terrain")) { ed.selected = ed_create_terrain(parent); ed_mark_edited(); }
-        if (ImGui::MenuItem("Navigation Mesh")) {
+        if (ImGui::MenuItem(ed_label("Terrain"))) { ed.selected = ed_create_terrain(parent); ed_mark_edited(); }
+        if (ImGui::MenuItem(ed_label("Navigation Mesh"))) {
             ed.selected = z_entity_create(&ed.scene, "Navigation Mesh", parent);
             z_entity_add_navmesh(z_entity_get(&ed.scene, ed.selected));
             ed_mark_edited();
         }
-        if (ImGui::MenuItem("Particle System (3D)")) { ed.selected = ed_create_particles3d(parent); ed_mark_edited(); }
-        if (ImGui::BeginMenu("Physics Object")) {
+        if (ImGui::MenuItem(ed_label("Particle System (3D)"))) { ed.selected = ed_create_particles3d(parent); ed_mark_edited(); }
+        if (ImGui::BeginMenu(ed_label("Physics Object"))) {
             for (const char *pn : {"cube", "sphere", "capsule", "cylinder"}) {
                 std::string label = std::string("Dynamic ") + pn;
                 if (ImGui::MenuItem(label.c_str())) { ed.selected = ed_create_physics3d(pn, true, parent); ed_mark_edited(); }
             }
-            if (ImGui::MenuItem("Static cube")) { ed.selected = ed_create_physics3d("cube", false, parent); ed_mark_edited(); }
-            if (ImGui::MenuItem("Character (capsule)")) {
+            if (ImGui::MenuItem(ed_label("Static cube"))) { ed.selected = ed_create_physics3d("cube", false, parent); ed_mark_edited(); }
+            if (ImGui::MenuItem(ed_label("Character (capsule)"))) {
                 ed.selected = ed_create_physics3d("capsule", true, parent);
                 ZEntityData *cd = z_entity_get(&ed.scene, ed.selected);
                 cd->body3d.freeze_rot[0] = cd->body3d.freeze_rot[1] = cd->body3d.freeze_rot[2] = true;
@@ -1592,48 +1592,48 @@ static void create_menu_items(ZEntity parent) {
             ImGui::EndMenu();
         }
         ImGui::Separator();
-        if (ImGui::MenuItem("Directional Light")) { ed.selected = ed_create_light3d(Z_LIGHT_DIRECTIONAL, parent); ed_mark_edited(); }
-        if (ImGui::MenuItem("Point Light (3D)")) { ed.selected = ed_create_light3d(Z_LIGHT_POINT, parent); ed_mark_edited(); }
-        if (ImGui::MenuItem("Spot Light (3D)")) { ed.selected = ed_create_light3d(Z_LIGHT_SPOT, parent); ed_mark_edited(); }
-        if (ImGui::MenuItem("Ambient Light (3D)")) { ed.selected = ed_create_light3d(Z_LIGHT_GLOBAL, parent); ed_mark_edited(); }
-        if (ImGui::MenuItem("Camera (3D)")) { ed.selected = ed_create_camera3d(parent); ed_mark_edited(); }
+        if (ImGui::MenuItem(ed_label("Directional Light"))) { ed.selected = ed_create_light3d(Z_LIGHT_DIRECTIONAL, parent); ed_mark_edited(); }
+        if (ImGui::MenuItem(ed_label("Point Light (3D)"))) { ed.selected = ed_create_light3d(Z_LIGHT_POINT, parent); ed_mark_edited(); }
+        if (ImGui::MenuItem(ed_label("Spot Light (3D)"))) { ed.selected = ed_create_light3d(Z_LIGHT_SPOT, parent); ed_mark_edited(); }
+        if (ImGui::MenuItem(ed_label("Ambient Light (3D)"))) { ed.selected = ed_create_light3d(Z_LIGHT_GLOBAL, parent); ed_mark_edited(); }
+        if (ImGui::MenuItem(ed_label("Camera (3D)"))) { ed.selected = ed_create_camera3d(parent); ed_mark_edited(); }
         ImGui::EndMenu();
     }
-    if (ImGui::MenuItem("Sprite")) { ed.selected = ed_create_sprite("Sprite", "Assets/Sprites/square.png", parent); ed_mark_edited(); }
-    if (ImGui::MenuItem("Circle")) { ed.selected = ed_create_sprite("Circle", "Assets/Sprites/circle.png", parent); ed_mark_edited(); }
-    if (ImGui::MenuItem("Camera")) { ed.selected = ed_create_camera(parent); ed_mark_edited(); }
-    if (ImGui::MenuItem("Animated Sprite")) { ed.selected = ed_create_animated_sprite(parent); ed_mark_edited(); }
-    if (ImGui::MenuItem("Audio Source")) { ed.selected = ed_create_audio_source(parent); ed_mark_edited(); }
-    if (ImGui::MenuItem("Tilemap")) { ed.selected = ed_create_tilemap(parent); ed.tool = Tool::Paint; ed_mark_edited(); }
-    if (ImGui::BeginMenu("Light")) {
-        if (ImGui::MenuItem("Global Light (ambient)")) { ed.selected = ed_create_light(Z_LIGHT_GLOBAL, parent); ed_mark_edited(); }
-        if (ImGui::MenuItem("Point Light")) { ed.selected = ed_create_light(Z_LIGHT_POINT, parent); ed_mark_edited(); }
-        if (ImGui::MenuItem("Spot Light")) { ed.selected = ed_create_light(Z_LIGHT_SPOT, parent); ed_mark_edited(); }
+    if (ImGui::MenuItem(ed_label("Sprite"))) { ed.selected = ed_create_sprite("Sprite", "Assets/Sprites/square.png", parent); ed_mark_edited(); }
+    if (ImGui::MenuItem(ed_label("Circle"))) { ed.selected = ed_create_sprite("Circle", "Assets/Sprites/circle.png", parent); ed_mark_edited(); }
+    if (ImGui::MenuItem(ed_label("Camera"))) { ed.selected = ed_create_camera(parent); ed_mark_edited(); }
+    if (ImGui::MenuItem(ed_label("Animated Sprite"))) { ed.selected = ed_create_animated_sprite(parent); ed_mark_edited(); }
+    if (ImGui::MenuItem(ed_label("Audio Source"))) { ed.selected = ed_create_audio_source(parent); ed_mark_edited(); }
+    if (ImGui::MenuItem(ed_label("Tilemap"))) { ed.selected = ed_create_tilemap(parent); ed.tool = Tool::Paint; ed_mark_edited(); }
+    if (ImGui::BeginMenu(ed_label("Light"))) {
+        if (ImGui::MenuItem(ed_label("Global Light (ambient)"))) { ed.selected = ed_create_light(Z_LIGHT_GLOBAL, parent); ed_mark_edited(); }
+        if (ImGui::MenuItem(ed_label("Point Light"))) { ed.selected = ed_create_light(Z_LIGHT_POINT, parent); ed_mark_edited(); }
+        if (ImGui::MenuItem(ed_label("Spot Light"))) { ed.selected = ed_create_light(Z_LIGHT_SPOT, parent); ed_mark_edited(); }
         ImGui::EndMenu();
     }
-    if (ImGui::MenuItem("Timeline Player")) {
+    if (ImGui::MenuItem(ed_label("Timeline Player"))) {
         ed.selected = z_entity_create(&ed.scene, "Director", parent);
         z_entity_add_timeline(z_entity_get(&ed.scene, ed.selected));
         ed_mark_edited();
     }
-    if (ImGui::BeginMenu("Particle System")) {
+    if (ImGui::BeginMenu(ed_label("Particle System"))) {
         for (int i = 0; i < Z_PARTICLES_PRESET_COUNT; i++)
             if (ImGui::MenuItem(z_particles_preset_name((ZParticlePreset)i))) { ed.selected = ed_create_particles((ZParticlePreset)i, parent); ed_mark_edited(); }
         ImGui::EndMenu();
     }
-    if (ImGui::BeginMenu("UI")) {
-        if (ImGui::MenuItem("Panel")) { ed.selected = ed_create_ui(Z_UI_PANEL, parent); ed_mark_edited(); }
-        if (ImGui::MenuItem("Text")) { ed.selected = ed_create_ui(Z_UI_TEXT, parent); ed_mark_edited(); }
-        if (ImGui::MenuItem("Button")) { ed.selected = ed_create_ui(Z_UI_BUTTON, parent); ed_mark_edited(); }
-        if (ImGui::MenuItem("Image")) { ed.selected = ed_create_ui(Z_UI_IMAGE, parent); ed_mark_edited(); }
-        if (ImGui::MenuItem("Slider")) { ed.selected = ed_create_ui(Z_UI_SLIDER, parent); ed_mark_edited(); }
-        if (ImGui::MenuItem("Toggle")) { ed.selected = ed_create_ui(Z_UI_TOGGLE, parent); ed_mark_edited(); }
-        if (ImGui::MenuItem("Text Input")) { ed.selected = ed_create_ui(Z_UI_INPUT, parent); ed_mark_edited(); }
-        if (ImGui::MenuItem("Progress Bar")) { ed.selected = ed_create_ui(Z_UI_PROGRESS, parent); ed_mark_edited(); }
-        if (ImGui::MenuItem("Scroll View")) { ed.selected = ed_create_ui(Z_UI_SCROLL, parent); ed_mark_edited(); }
+    if (ImGui::BeginMenu(ed_label("UI"))) {
+        if (ImGui::MenuItem(ed_label("Panel"))) { ed.selected = ed_create_ui(Z_UI_PANEL, parent); ed_mark_edited(); }
+        if (ImGui::MenuItem(ed_label("Text"))) { ed.selected = ed_create_ui(Z_UI_TEXT, parent); ed_mark_edited(); }
+        if (ImGui::MenuItem(ed_label("Button"))) { ed.selected = ed_create_ui(Z_UI_BUTTON, parent); ed_mark_edited(); }
+        if (ImGui::MenuItem(ed_label("Image"))) { ed.selected = ed_create_ui(Z_UI_IMAGE, parent); ed_mark_edited(); }
+        if (ImGui::MenuItem(ed_label("Slider"))) { ed.selected = ed_create_ui(Z_UI_SLIDER, parent); ed_mark_edited(); }
+        if (ImGui::MenuItem(ed_label("Toggle"))) { ed.selected = ed_create_ui(Z_UI_TOGGLE, parent); ed_mark_edited(); }
+        if (ImGui::MenuItem(ed_label("Text Input"))) { ed.selected = ed_create_ui(Z_UI_INPUT, parent); ed_mark_edited(); }
+        if (ImGui::MenuItem(ed_label("Progress Bar"))) { ed.selected = ed_create_ui(Z_UI_PROGRESS, parent); ed_mark_edited(); }
+        if (ImGui::MenuItem(ed_label("Scroll View"))) { ed.selected = ed_create_ui(Z_UI_SCROLL, parent); ed_mark_edited(); }
         ImGui::EndMenu();
     }
-    if (ImGui::BeginMenu("Prefab", !ed.prefab_assets.empty())) {
+    if (ImGui::BeginMenu(ed_label("Prefab"), !ed.prefab_assets.empty())) {
         for (auto &pf : ed.prefab_assets)
             if (ImGui::MenuItem(std::filesystem::path(pf).stem().string().c_str())) {
                 ZEntity n = ed_instantiate_prefab(pf, parent, nullptr);
@@ -1642,48 +1642,48 @@ static void create_menu_items(ZEntity parent) {
         ImGui::EndMenu();
     }
     ImGui::Separator();
-    if (ImGui::MenuItem("Box Body (dynamic)")) { ed.selected = ed_create_physics_box("Box Body", Z_BODY_DYNAMIC); ed_mark_edited(); }
-    if (ImGui::MenuItem("Circle Body (dynamic)")) { ed.selected = ed_create_physics_box("Circle Body", Z_BODY_DYNAMIC); ed_mark_edited(); }
-    if (ImGui::MenuItem("Static Box")) { ed.selected = ed_create_physics_box("Static Box", Z_BODY_STATIC); ed_mark_edited(); }
+    if (ImGui::MenuItem(ed_label("Box Body (dynamic)"))) { ed.selected = ed_create_physics_box("Box Body", Z_BODY_DYNAMIC); ed_mark_edited(); }
+    if (ImGui::MenuItem(ed_label("Circle Body (dynamic)"))) { ed.selected = ed_create_physics_box("Circle Body", Z_BODY_DYNAMIC); ed_mark_edited(); }
+    if (ImGui::MenuItem(ed_label("Static Box"))) { ed.selected = ed_create_physics_box("Static Box", Z_BODY_STATIC); ed_mark_edited(); }
 }
 
 void ed_draw_create_menu(ZEntity parent) { create_menu_items(parent); }
 
 void ed_draw_menu_bar() {
     if (ImGui::BeginMainMenuBar()) {
-        if (ImGui::BeginMenu(ed_text("File"))) {
-            if (ImGui::MenuItem(ed_text("New Scene"), "Ctrl+N")) { ed_stop(); ed_new_scene(); }
-            if (ImGui::MenuItem(ed_text("Open Scene..."), "Ctrl+O")) g_open_scene_popup = true;
+        if (ImGui::BeginMenu(ed_label("File"))) {
+            if (ImGui::MenuItem(ed_label("New Scene"), "Ctrl+N")) { ed_stop(); ed_new_scene(); }
+            if (ImGui::MenuItem(ed_label("Open Scene..."), "Ctrl+O")) g_open_scene_popup = true;
             ImGui::Separator();
-            if (ImGui::MenuItem(ed_text("Save"), "Ctrl+S")) ed_save_scene(ed.scene_path);
-            if (ImGui::MenuItem(ed_text("Save All..."), "Ctrl+Alt+S", false, ed.play == PlayState::Edit)) request_save_review();
-            if (ImGui::MenuItem(ed_text("Save As..."), "Ctrl+Shift+S")) {
+            if (ImGui::MenuItem(ed_label("Save"), "Ctrl+S")) ed_save_scene(ed.scene_path);
+            if (ImGui::MenuItem(ed_label("Save All..."), "Ctrl+Alt+S", false, ed.play == PlayState::Edit)) request_save_review();
+            if (ImGui::MenuItem(ed_label("Save As..."), "Ctrl+Shift+S")) {
                 snprintf(g_save_as_buf, sizeof g_save_as_buf, "%s", ed.scene_path.c_str());
                 g_save_as_popup = true;
             }
             ImGui::Separator();
-            if (ImGui::MenuItem(ed_text("Switch Project..."))) {
+            if (ImGui::MenuItem(ed_label("Switch Project..."))) {
                 ed_stop();
                 ed.relaunch = true;
                 ed.want_quit = true;
             }
-            if (ImGui::MenuItem(ed_text("Exit"), "Alt+F4")) ed.want_quit = true;
+            if (ImGui::MenuItem(ed_label("Exit"), "Alt+F4")) ed.want_quit = true;
             ImGui::EndMenu();
         }
-        if (ImGui::BeginMenu(ed_text("Edit"))) {
-            if (ImGui::MenuItem(ed_text("Undo"), "Ctrl+Z", false, ed_history_can_undo())) ed_undo();
-            if (ImGui::MenuItem(ed_text("Redo"), "Ctrl+Y", false, ed_history_can_redo())) ed_redo();
+        if (ImGui::BeginMenu(ed_label("Edit"))) {
+            if (ImGui::MenuItem(ed_label("Undo"), "Ctrl+Z", false, ed_history_can_undo())) ed_undo();
+            if (ImGui::MenuItem(ed_label("Redo"), "Ctrl+Y", false, ed_history_can_redo())) ed_redo();
             ImGui::Separator();
             bool has = z_entity_valid(&ed.scene, ed.selected);
-            if (ImGui::MenuItem(ed_text("Cut"), "Ctrl+X", false, has)) ed_cut_selected();
-            if (ImGui::MenuItem(ed_text("Copy"), "Ctrl+C", false, has)) ed_copy_selected();
-            if (ImGui::MenuItem(ed_text("Paste"), "Ctrl+V", false, ed.clipboard.root_first != Z_NULL_ENTITY)) ed_paste();
-            if (ImGui::MenuItem(ed_text("Select All"), "Ctrl+A")) ed_select_all();
-            if (ImGui::MenuItem(ed_text("Duplicate"), "Ctrl+D", false, has)) ed_duplicate_selected();
-            if (ImGui::MenuItem(ed_text("Delete"), "Del", false, has)) ed_delete_selected();
-            if (ImGui::MenuItem(ed_text("Rename"), "F2", false, has)) ed_begin_rename(ed.selected);
-            if (ImGui::MenuItem(ed_text("Create Prefab from Selection"), nullptr, false, has)) ed_create_prefab(ed.selected);
-            if (ImGui::MenuItem(ed_text("Refresh All Prefab Instances"))) {
+            if (ImGui::MenuItem(ed_label("Cut"), "Ctrl+X", false, has)) ed_cut_selected();
+            if (ImGui::MenuItem(ed_label("Copy"), "Ctrl+C", false, has)) ed_copy_selected();
+            if (ImGui::MenuItem(ed_label("Paste"), "Ctrl+V", false, ed.clipboard.root_first != Z_NULL_ENTITY)) ed_paste();
+            if (ImGui::MenuItem(ed_label("Select All"), "Ctrl+A")) ed_select_all();
+            if (ImGui::MenuItem(ed_label("Duplicate"), "Ctrl+D", false, has)) ed_duplicate_selected();
+            if (ImGui::MenuItem(ed_label("Delete"), "Del", false, has)) ed_delete_selected();
+            if (ImGui::MenuItem(ed_label("Rename"), "F2", false, has)) ed_begin_rename(ed.selected);
+            if (ImGui::MenuItem(ed_label("Create Prefab from Selection"), nullptr, false, has)) ed_create_prefab(ed.selected);
+            if (ImGui::MenuItem(ed_label("Refresh All Prefab Instances"))) {
                 z_prefab_cache_clear();
                 int n = z_scene_refresh_prefabs(&ed.scene);
                 Z_INFO("Refreshed %d prefab instance%s", n, n == 1 ? "" : "s");
@@ -1691,55 +1691,55 @@ void ed_draw_menu_bar() {
                 ed_mark_edited();
             }
             ImGui::Separator();
-            if (ImGui::MenuItem(ed_text("Deselect All"))) { ed.selected = Z_NULL_ENTITY; ed.multi.clear(); }
+            if (ImGui::MenuItem(ed_label("Deselect All"))) { ed.selected = Z_NULL_ENTITY; ed.multi.clear(); }
             ImGui::EndMenu();
         }
-        if (ImGui::BeginMenu(ed_text("Entity"))) {
+        if (ImGui::BeginMenu(ed_label("Entity"))) {
             create_menu_items(Z_NULL_ENTITY);
             ImGui::Separator();
             bool has = z_entity_valid(&ed.scene, ed.selected);
-            if (ImGui::BeginMenu(ed_text("Create Child"), has)) { create_menu_items(ed.selected); ImGui::EndMenu(); }
+            if (ImGui::BeginMenu(ed_label("Create Child"), has)) { create_menu_items(ed.selected); ImGui::EndMenu(); }
             ImGui::EndMenu();
         }
-        if (ImGui::BeginMenu(ed_text("Build"))) {
-            if(ImGui::MenuItem(ed_text("Build Window...")))ed.show_build=true;
-            if(ImGui::MenuItem(ed_text("Editor Settings..."))){ed.show_editor_settings=true;auxiliary_focus_workspace();}
-            if (ImGui::MenuItem(ed_text("Build Game (generate C + compile)"), nullptr, false, !ed.build_running)) ed_start_build(false);
-            if (ImGui::MenuItem(ed_text("Build and Run"), nullptr, false, !ed.build_running)) ed_start_build(true);
+        if (ImGui::BeginMenu(ed_label("Build"))) {
+            if(ImGui::MenuItem(ed_label("Build Window...")))ed.show_build=true;
+            if(ImGui::MenuItem(ed_label("Editor Settings..."))){ed.show_editor_settings=true;auxiliary_focus_workspace();}
+            if (ImGui::MenuItem(ed_label("Build Game (generate C + compile)"), nullptr, false, !ed.build_running)) ed_start_build(false);
+            if (ImGui::MenuItem(ed_label("Build and Run"), nullptr, false, !ed.build_running)) ed_start_build(true);
             ImGui::Separator();
-            if (ImGui::MenuItem(ed_text("Project Settings..."))) { ed.show_settings = true; ed.focus_settings = true; }
-            ImGui::TextDisabled("Output: Build/%s", ed_game_exe_name().c_str());
+            if (ImGui::MenuItem(ed_label("Project Settings..."))) { ed.show_settings = true; ed.focus_settings = true; }
+            ImGui::TextDisabled(ed_text("Output: Build/%s"), ed_game_exe_name().c_str());
             ImGui::EndMenu();
         }
-        if (ImGui::BeginMenu(ed_text("Window"))) {
-            ImGui::MenuItem(ed_text("Hierarchy"), nullptr, &ed.show_hierarchy);
-            ImGui::MenuItem(ed_text("Scenes"), nullptr, &ed.show_scenes);
-            ImGui::MenuItem(ed_text("Level Tools"), nullptr, &show_level_tools);
-            if(ImGui::MenuItem(ed_text("Animation Tools / Actor Classes")))panel_authoring_show();
-            ImGui::MenuItem(ed_text("Inspector"), nullptr, &ed.show_inspector);
-            ImGui::MenuItem(ed_text("Scene"), nullptr, &ed.show_scene);
-            ImGui::MenuItem(ed_text("Game"), nullptr, &ed.show_game);
-            ImGui::MenuItem(ed_text("Content Browser"), nullptr, &ed.show_content);
-            ImGui::MenuItem(ed_text("Asset Import"), nullptr, &show_asset_import);
-            ImGui::MenuItem(ed_text("Asset Store"), nullptr, &show_store);
-            ImGui::MenuItem(ed_text("Console"), nullptr, &ed.show_console);
-            ImGui::MenuItem(ed_text("Visual Script"), nullptr, &ed.show_graph);
-            ImGui::MenuItem(ed_text("Material / Shader Graph"), nullptr, &ed.show_material);
-            ImGui::MenuItem(ed_text("Animation Clip"), nullptr, &ed.show_anim);
-            if (ImGui::MenuItem(ed_text("Animator Controller"), nullptr, &ed.show_ctrl)) ed.focus_ctrl = ed.show_ctrl;
-            ImGui::MenuItem(ed_text("Timeline"), nullptr, &ed.show_timeline);
-            ImGui::MenuItem(ed_text("Profiler"), nullptr, &ed.show_profiler);
-            if(ImGui::MenuItem(ed_text("Editor Settings"),nullptr,&ed.show_editor_settings)&&ed.show_editor_settings)auxiliary_focus_workspace();
-            ImGui::MenuItem(ed_text("Build Window"),nullptr,&ed.show_build);
-            if (ImGui::MenuItem(ed_text("Project Settings"), nullptr, &ed.show_settings)) ed.focus_settings = ed.show_settings;
-            ImGui::MenuItem(ed_text("Statistics"), nullptr, &ed.show_stats);
+        if (ImGui::BeginMenu(ed_label("Window"))) {
+            ImGui::MenuItem(ed_label("Hierarchy"), nullptr, &ed.show_hierarchy);
+            ImGui::MenuItem(ed_label("Scenes"), nullptr, &ed.show_scenes);
+            ImGui::MenuItem(ed_label("Level Tools"), nullptr, &show_level_tools);
+            if(ImGui::MenuItem(ed_label("Animation Tools / Actor Classes")))panel_authoring_show();
+            ImGui::MenuItem(ed_label("Inspector"), nullptr, &ed.show_inspector);
+            ImGui::MenuItem(ed_label("Scene"), nullptr, &ed.show_scene);
+            ImGui::MenuItem(ed_label("Game"), nullptr, &ed.show_game);
+            ImGui::MenuItem(ed_label("Content Browser"), nullptr, &ed.show_content);
+            ImGui::MenuItem(ed_label("Asset Import"), nullptr, &show_asset_import);
+            ImGui::MenuItem(ed_label("Asset Store"), nullptr, &show_store);
+            ImGui::MenuItem(ed_label("Console"), nullptr, &ed.show_console);
+            ImGui::MenuItem(ed_label("Visual Script"), nullptr, &ed.show_graph);
+            ImGui::MenuItem(ed_label("Material / Shader Graph"), nullptr, &ed.show_material);
+            ImGui::MenuItem(ed_label("Animation Clip"), nullptr, &ed.show_anim);
+            if (ImGui::MenuItem(ed_label("Animator Controller"), nullptr, &ed.show_ctrl)) ed.focus_ctrl = ed.show_ctrl;
+            ImGui::MenuItem(ed_label("Timeline"), nullptr, &ed.show_timeline);
+            ImGui::MenuItem(ed_label("Profiler"), nullptr, &ed.show_profiler);
+            if(ImGui::MenuItem(ed_label("Editor Settings"),nullptr,&ed.show_editor_settings)&&ed.show_editor_settings)auxiliary_focus_workspace();
+            ImGui::MenuItem(ed_label("Build Window"),nullptr,&ed.show_build);
+            if (ImGui::MenuItem(ed_label("Project Settings"), nullptr, &ed.show_settings)) ed.focus_settings = ed.show_settings;
+            ImGui::MenuItem(ed_label("Statistics"), nullptr, &ed.show_stats);
             ImGui::Separator();
-            if (ImGui::MenuItem(ed_text("Reset Layout"))) ed.reset_layout = true;
-            ImGui::MenuItem("ImGui Demo", nullptr, &ed.show_demo);
+            if (ImGui::MenuItem(ed_label("Reset Layout"))) ed.reset_layout = true;
+            ImGui::MenuItem(ed_label("ImGui Demo"), nullptr, &ed.show_demo);
             ImGui::EndMenu();
         }
-        if (ImGui::BeginMenu(ed_text("Help"))) {
-            if (ImGui::MenuItem("About Zephyra")) g_about_popup = true;
+        if (ImGui::BeginMenu(ed_label("Help"))) {
+            if (ImGui::MenuItem(ed_label("About Zephyra"))) g_about_popup = true;
             ImGui::EndMenu();
         }
         // centered scene title
@@ -1747,18 +1747,18 @@ void ed_draw_menu_bar() {
         if (ed.dirty) title += " *";
         float w = ImGui::CalcTextSize(title.c_str()).x;
         ImGui::SetCursorPosX((ImGui::GetWindowWidth() - w) * 0.5f);
-        ImGui::TextDisabled("%s", title.c_str());
+        ImGui::TextDisabled(ed_text("%s"), title.c_str());
         ImGui::EndMainMenuBar();
     }
 
-    if (g_open_scene_popup) { ImGui::OpenPopup("Open Scene"); g_open_scene_popup = false; }
-    if (g_save_as_popup) { ImGui::OpenPopup("Save Scene As"); g_save_as_popup = false; }
-    if (g_about_popup) { ImGui::OpenPopup("About Zephyra"); g_about_popup = false; }
+    if (g_open_scene_popup) { ImGui::OpenPopup(ed_label("Open Scene")); g_open_scene_popup = false; }
+    if (g_save_as_popup) { ImGui::OpenPopup(ed_label("Save Scene As")); g_save_as_popup = false; }
+    if (g_about_popup) { ImGui::OpenPopup(ed_label("About Zephyra")); g_about_popup = false; }
 
     ImVec2 center = ImGui::GetMainViewport()->GetCenter();
     ImGui::SetNextWindowPos(center, ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
     ImGui::SetNextWindowSize(ImVec2(420, 320), ImGuiCond_Appearing);
-    if (ImGui::BeginPopupModal("Open Scene", nullptr, ImGuiWindowFlags_NoSavedSettings)) {
+    if (ImGui::BeginPopupModal(ed_label("Open Scene"), nullptr, ImGuiWindowFlags_NoSavedSettings)) {
         ImGui::BeginChild("##scenes", ImVec2(0, -ImGui::GetFrameHeightWithSpacing()), ImGuiChildFlags_Borders);
         std::error_code ec;
         bool any = false;
@@ -1772,32 +1772,32 @@ void ed_draw_menu_bar() {
                 ImGui::CloseCurrentPopup();
             }
         }
-        if (!any) ImGui::TextDisabled("No scenes found in Assets/");
+        if (!any) ImGui::TextDisabled(ed_text("%s"),ed_text("No scenes found in Assets/"));
         ImGui::EndChild();
-        if (ImGui::Button(ed_text("Cancel"))) ImGui::CloseCurrentPopup();
+        if (ImGui::Button(ed_label("Cancel"))) ImGui::CloseCurrentPopup();
         ImGui::EndPopup();
     }
     ImGui::SetNextWindowPos(center, ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
-    if (ImGui::BeginPopupModal("Save Scene As", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings)) {
+    if (ImGui::BeginPopupModal(ed_label("Save Scene As"), nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings)) {
         ImGui::SetNextItemWidth(360);
         if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
         bool enter = ImGui::InputText("##path", g_save_as_buf, sizeof g_save_as_buf, ImGuiInputTextFlags_EnterReturnsTrue);
-        if ((ImGui::Button(ed_text("Save")) || enter) && g_save_as_buf[0]) {
+        if ((ImGui::Button(ed_label("Save")) || enter) && g_save_as_buf[0]) {
             std::string p = g_save_as_buf;
             if (fs::path(p).extension() != ".zscene") p += ".zscene";
             ed_save_scene(p);
             ImGui::CloseCurrentPopup();
         }
         ImGui::SameLine();
-        if (ImGui::Button(ed_text("Cancel"))) ImGui::CloseCurrentPopup();
+        if (ImGui::Button(ed_label("Cancel"))) ImGui::CloseCurrentPopup();
         ImGui::EndPopup();
     }
     ImGui::SetNextWindowPos(center, ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
-    if (ImGui::BeginPopupModal("About Zephyra", nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings)) {
-        ImGui::Text("Zephyra Engine %s", ZEPHYRA_VERSION_STRING);
-        ImGui::TextDisabled("2D game engine - C11 core, OpenGL 3.3, ImGui editor");
+    if (ImGui::BeginPopupModal(ed_label("About Zephyra"), nullptr, ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings)) {
+        ImGui::Text(ed_text("Zephyra Engine %s"), ZEPHYRA_VERSION_STRING);
+        ImGui::TextDisabled(ed_text("%s"),ed_text("2D game engine - C11 core, OpenGL 3.3, ImGui editor"));
         ImGui::Spacing();
-        if (ImGui::Button(ed_text("Close"), ImVec2(120, 0))) ImGui::CloseCurrentPopup();
+        if (ImGui::Button(ed_label("Close"), ImVec2(120, 0))) ImGui::CloseCurrentPopup();
         ImGui::EndPopup();
     }
 }
@@ -1828,8 +1828,8 @@ void ed_draw_toolbar(float height) {
         }
 
         ImGui::SameLine(0, 10);
-        if (ImGui::Button(ed.view3d ? "3D" : "2D", ImVec2(34, 28))) { ed.view3d = !ed.view3d; if (ed.view3d && ed.tool == Tool::Hand) ed.tool = Tool::Move; }
-        ImGui::SetItemTooltip("Scene view mode (2D / 3D)");
+        if (ImGui::Button(ed_label(ed.view3d ? "3D" : "2D"), ImVec2(34, 28))) { ed.view3d = !ed.view3d; if (ed.view3d && ed.tool == Tool::Hand) ed.tool = Tool::Move; }
+        ImGui::SetItemTooltip(ed_text("%s"),ed_text("Scene view mode (2D / 3D)"));
 
         // Play controls, centred.
         float group_w = 3 * 34 + 2 * 4;
@@ -1860,7 +1860,7 @@ void ed_draw_toolbar(float height) {
         ImGui::SameLine(0, 10);
         ImGui::SetNextItemWidth(120);
         float zoom_pct = ed.cam_zoom / 64.0f * 100.0f;
-        if (ImGui::SliderFloat("##zoom", &zoom_pct, 5.0f, 800.0f, "Zoom %.0f%%", ImGuiSliderFlags_Logarithmic))
+        if (ImGui::SliderFloat("##zoom", &zoom_pct, 5.0f, 800.0f, ed_text("Zoom %.0f%%"), ImGuiSliderFlags_Logarithmic))
             ed.cam_zoom = zoom_pct / 100.0f * 64.0f;
     }
     ImGui::End();
@@ -1886,9 +1886,9 @@ void ed_draw_status_bar(float height) {
             ImGui::TextColored(col, "%s", l.text.c_str());
         }
         char right[96];
-        snprintf(right, sizeof right, "%d entities   %d draw calls   %.0f FPS", ed.scene.count - ed.scene.free_count, ed.scene_stats.draw_calls, ed.fps);
+        snprintf(right, sizeof right, ed_text("%d entities   %d draw calls   %.0f FPS"), ed.scene.count - ed.scene.free_count, ed.scene_stats.draw_calls, ed.fps);
         ImGui::SameLine(ImGui::GetWindowWidth() - ImGui::CalcTextSize(right).x - 12);
-        ImGui::TextDisabled("%s", right);
+        ImGui::TextDisabled(ed_text("%s"), right);
     }
     ImGui::End();
     ImGui::PopStyleColor();

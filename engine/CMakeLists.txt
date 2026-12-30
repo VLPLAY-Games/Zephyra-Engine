@@ -15,9 +15,13 @@ if(DEFINED ZEPHYRA_GAME_RENDERERS)
   set(render_sources "")
 endif()
 add_library(zephyra STATIC
+  src/interface_language.c
   src/core.c
   src/package_protection.c
   ../third_party/monocypher/monocypher.c
+  src/function.c
+  src/composite.cpp
+  src/data_type.cpp
   src/value.c
   src/diagnostics.cpp
   src/commands.cpp
@@ -156,3 +160,5 @@ if(DEFINED ZEPHYRA_GAME_RENDERERS)
     endif()
   endforeach()
 endif()
+
+target_include_directories(zephyra PRIVATE ../third_party)

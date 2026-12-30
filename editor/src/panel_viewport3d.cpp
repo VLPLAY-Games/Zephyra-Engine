@@ -408,18 +408,18 @@ ZEntity pick(const Cam &c, ImVec2 m) {
 void panel_scene_view_3d() {
     if (ed.focus_scene_tab) { ImGui::SetNextWindowFocus(); ed.focus_scene_tab = false; }
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
-    bool open = ImGui::Begin("Scene", &ed.show_scene, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+    bool open = ImGui::Begin(ed_label("Scene"), &ed.show_scene, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
     ImGui::PopStyleVar();
     if (!open) { ImGui::End(); return; }
-    ImGui::SetNextItemWidth(110); ImGui::Combo("##viewmode",&ed.viewport_mode,"Lit\0Wireframe\0Unlit\0Normals\0Triangles\0");
+    ImGui::SetNextItemWidth(110); ed_combo("##viewmode",&ed.viewport_mode,"Lit\0Wireframe\0Unlit\0Normals\0Triangles\0");
     auto next_control=[&](float width){if(ImGui::GetItemRectMax().x+width+ImGui::GetStyle().ItemSpacing.x<ImGui::GetWindowPos().x+ImGui::GetWindowSize().x-12)ImGui::SameLine();};
     next_control(ImGui::CalcTextSize("Graphics / Quality").x+20);
-    if(ImGui::Button("Graphics / Quality")){ed.show_settings=true;ed.focus_settings=true;}
-    next_control(110); ImGui::SetNextItemWidth(110); ImGui::Combo("##quality",&ed.viewport_quality,"Low\0Medium\0Full\0");
-    next_control(110); ImGui::Checkbox("Surface snap",&ed.surface_snap);
-    if(ed.viewport_mode==4)ImGui::TextWrapped("Triangles per visible mesh after LOD: green <1k, amber 1k-10k, red >=10k. Geometry cost per instance, not overdraw or GPU time.");
-    else if(ed.viewport_mode==3)ImGui::TextWrapped("Surface world normals: red = X, green = Y, blue = Z (mapped from -1..1 to 0..1).");
-    else if(ed.viewport_mode==2)ImGui::TextWrapped("Unlit: surface colour and emission; realtime lighting is bypassed.");
+    if(ImGui::Button(ed_label("Graphics / Quality"))){ed.show_settings=true;ed.focus_settings=true;}
+    next_control(110); ImGui::SetNextItemWidth(110); ed_combo("##quality",&ed.viewport_quality,"Low\0Medium\0Full\0");
+    next_control(110); ImGui::Checkbox(ed_label("Surface snap"),&ed.surface_snap);
+    if(ed.viewport_mode==4)ImGui::TextWrapped(ed_text("%s"),ed_text("Triangles per visible mesh after LOD: green <1k, amber 1k-10k, red >=10k. Geometry cost per instance, not overdraw or GPU time."));
+    else if(ed.viewport_mode==3)ImGui::TextWrapped(ed_text("%s"),ed_text("Surface world normals: red = X, green = Y, blue = Z (mapped from -1..1 to 0..1)."));
+    else if(ed.viewport_mode==2)ImGui::TextWrapped(ed_text("%s"),ed_text("Unlit: surface colour and emission; realtime lighting is bypassed."));
     ImVec2 avail = ImGui::GetContentRegionAvail();
     int w = (int)avail.x, h = (int)avail.y;
     if (w < 8 || h < 8) { ImGui::End(); return; }

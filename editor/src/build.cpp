@@ -507,6 +507,7 @@ bool build_project(const std::string &start_override, LogFn log, void *user) {
     }
     const std::pair<const char *, const char *> runtime_notices[] = {
         {"third_party/monocypher/LICENCE.md", "Monocypher.txt"},
+        {"third_party/nlohmann/COPYING", "JSON.txt"},
         {"LICENSE", "Zephyra.txt"},
         {"third_party/recast/License.txt", "Recast.txt"},
         {"third_party/harfbuzz/COPYING", "HarfBuzz.txt"},
@@ -778,13 +779,13 @@ void panel_build() {
         return;
     if (pack_smoke.active) ImGui::SetNextWindowFocus();
     ImGui::SetNextWindowSize(ImVec2(720, 560), ImGuiCond_FirstUseEver);
-    if (!ImGui::Begin("Build Game", &ed.show_build)) {
+    if (!ImGui::Begin(ed_label("Build Game"), &ed.show_build)) {
         ImGui::End();
         return;
     }
     ImGui::BeginDisabled(ed.build_running || asset_import_busy() || content_browser_working());
     int profile = build_options.profile == "Debug";
-    if (ImGui::Combo(ed_text("Profile"), &profile, "Release\0Debug\0"))
+    if (ed_combo("Profile", &profile, "Release\0Debug\0"))
         build_options.profile = profile ? "Debug" : "Release";
     int cross = build_options.target=="switch"?2:build_options.target != "native";
 #ifdef _WIN32
@@ -804,31 +805,31 @@ void panel_build() {
     bool nx_missing=!fs::is_regular_file(runtime_for(other_options),file_error)||
                     !fs::is_regular_file(sdk_for(other_options)/"player.manifest",file_error);
     const char *choices[] = {native_label, label.c_str(),nx_missing?"Switch 1 .nro (Beta) [Not Installed]":"Switch 1 .nro (Beta)"};
-    if (ImGui::Combo(ed_text("Target"), &cross, choices, 3)) {
+    if (ed_combo("Target", &cross, choices, 3)) {
         build_options.aot=false;
         build_options.target = cross==2?"switch":cross ? other : "native";
         verification.clear();
     }
     const bool missing=cross==2?nx_missing:other_missing;
-    if((cross || fs::exists(native_sdk())) && ImGui::Checkbox(ed_text("Compile visual scripts to C11 (AOT kit)"),&build_options.aot))verification.clear();
-    ImGui::TextUnformatted(build_options.aot?"C11 AOT / cross compiler":cross || fs::exists(native_sdk()) ? "Portable player / interpreted graphs" : "Native desktop / C11 AOT");
-    ImGui::Combo(ed_text("Renderer"), &build_options.renderer_mode, "Auto\0" "2D\0" "3D\0Mixed\0");
-    ImGui::SetItemTooltip("Auto scans cooked scenes, Actors and graphs. Dynamic scene loads keep both renderers. Explicit profiles require matching SDK players.");
-    if (ImGui::Button(ed_text("Verify Toolchain"))) {
+    if((cross || fs::exists(native_sdk())) && ImGui::Checkbox(ed_label("Compile visual scripts to C11 (AOT kit)"),&build_options.aot))verification.clear();
+    ImGui::TextUnformatted(ed_text(build_options.aot?"C11 AOT / cross compiler":cross || fs::exists(native_sdk()) ? "Portable player / interpreted graphs" : "Native desktop / C11 AOT"));
+    ed_combo("Renderer", &build_options.renderer_mode, "Auto\0" "2D\0" "3D\0Mixed\0");
+    ImGui::SetItemTooltip(ed_text("%s"),ed_text("Auto scans cooked scenes, Actors and graphs. Dynamic scene loads keep both renderers. Explicit profiles require matching SDK players."));
+    if (ImGui::Button(ed_label("Verify Toolchain"))) {
         verification = verify_tools(build_options);
         report = verification.empty() ? "" : diagnostic(build_options, verification, {});
         if (verification.empty()) Z_INFO("Build components verified");
         else Z_WARN("%s", verification.c_str());
     }
-    if (!verification.empty()) ImGui::TextWrapped("%s", verification.c_str());
-    if (!ed.build_running && !report.empty() && ImGui::Button(ed_text("Copy Diagnostic Report")))
+    if (!verification.empty()) ImGui::TextWrapped(ed_text("%s"), verification.c_str());
+    if (!ed.build_running && !report.empty() && ImGui::Button(ed_label("Copy Diagnostic Report")))
         ImGui::SetClipboardText(report.c_str());
     static bool waiting = false;
     if (waiting && !missing && cross) {
         waiting = false;
         verification = verify_tools(build_options);
     }
-    if (cross && (missing || !verification.empty()) && ImGui::Button(ed_text("Install in Zephyra Hub"))) {
+    if (cross && (missing || !verification.empty()) && ImGui::Button(ed_label("Install in Zephyra Hub"))) {
         const char *path = getenv("ZEPHYRA_HUB");
         if (!path || !*path) verification = "Launch this editor from Zephyra Hub or use an offline package.";
         else {
@@ -851,46 +852,46 @@ void panel_build() {
             if (!waiting) verification = "Could not launch Zephyra Hub.";
         }
     }
-    if (ImGui::Button(ed_text("Offline plugins"))) ImGui::OpenPopup("Build plugins");
+    if (ImGui::Button(ed_label("Offline plugins"))) ImGui::OpenPopup(ed_label("Build plugins"));
     ImGui::SetNextWindowSize(ImVec2(530, 390), ImGuiCond_Appearing);
-    if (ImGui::BeginPopupModal("Build plugins")) {
+    if (ImGui::BeginPopupModal(ed_label("Build plugins"))) {
         player_plugins_panel();
-        if (ImGui::Button(ed_text("Close"))) ImGui::CloseCurrentPopup();
+        if (ImGui::Button(ed_label("Close"))) ImGui::CloseCurrentPopup();
         ImGui::EndPopup();
     }
-    ImGui::Checkbox(ed_text("Include start-scene dependencies only"), &build_options.dependency_only);
+    ImGui::Checkbox(ed_label("Include start-scene dependencies only"), &build_options.dependency_only);
     ImGui::SetItemTooltip(
         "Dynamic loads must be declared in .zimport dependencies_explicit; otherwise use all assets.");
-    if (ImGui::Checkbox(ed_text("Single data.zpak"), &ed.settings.pack_assets)) ed.settings_dirty = true;
+    if (ImGui::Checkbox(ed_label("Single data.zpak"), &ed.settings.pack_assets)) ed.settings_dirty = true;
     if (pack_smoke.active) { auto a=ImGui::GetItemRectMin(); auto b=ImGui::GetItemRectMax(); pack_smoke.checkbox = ImVec2((a.x+b.x)/2, (a.y+b.y)/2); pack_smoke.interactive = ImGui::IsItemVisible() && !(ImGui::GetItemFlags() & ImGuiItemFlags_Disabled); }
-    ImGui::TextDisabled("Packaging settings are saved to the project before Build.");
-    if (ImGui::Button("Package obfuscation settings...")) { ed.show_settings = true; ed.focus_settings = true; }
+    ImGui::TextDisabled(ed_text("%s"),ed_text("Packaging settings are saved to the project before Build."));
+    if (ImGui::Button(ed_label("Package obfuscation settings..."))) { ed.show_settings = true; ed.focus_settings = true; }
     pack_smoke_tick();
-    ImGui::Text("Product: %s | %s | %s", ed.settings.product, ed.settings.version, ed.settings.company);
-    if (ImGui::Button(ed_text("Project metadata...")))
+    ImGui::Text(ed_text("Product: %s | %s | %s"), ed.settings.product, ed.settings.version, ed.settings.company);
+    if (ImGui::Button(ed_label("Project metadata...")))
         ed.show_settings = true;
     ImGui::BeginDisabled(cross && missing);
-    if (ImGui::Button(ed_text("Build")))
+    if (ImGui::Button(ed_label("Build")))
         ed_start_build(false);
     ImGui::SameLine();
     ImGui::BeginDisabled(cross);
-    if (ImGui::Button(ed_text("Build and Run")))
+    if (ImGui::Button(ed_label("Build and Run")))
         ed_start_build(true);
     ImGui::EndDisabled();
     ImGui::EndDisabled();
     ImGui::SameLine();
-    if (ImGui::Button(ed_text("Editor build/cache settings")))
+    if (ImGui::Button(ed_label("Editor build/cache settings")))
         ed.show_editor_settings = true;
     ImGui::EndDisabled();
     if (ed.build_running) {
         ImGui::ProgressBar(progress / 100.0f);
-        if (ImGui::Button(ed_text("Cancel build")))
+        if (ImGui::Button(ed_label("Cancel build")))
             build_cancel();
     }
     ImGui::Separator();
-    ImGui::TextWrapped("Output: Build/. Size report: Build/size-report.txt. Dependency mode includes declared roots "
-                       "and transitive references; dynamic loads require explicit dependencies.");
-    ImGui::BeginChild("Build log", ImVec2(0, 0), ImGuiChildFlags_Borders, ImGuiWindowFlags_HorizontalScrollbar);
+    ImGui::TextWrapped(ed_text("%s"),ed_text("Output: Build/. Size report: Build/size-report.txt. Dependency mode includes declared roots "
+                       "and transitive references; dynamic loads require explicit dependencies."));
+    ImGui::BeginChild(ed_label("Build log"), ImVec2(0, 0), ImGuiChildFlags_Borders, ImGuiWindowFlags_HorizontalScrollbar);
     for (const auto &l : ed.log)
         ImGui::TextUnformatted(l.text.c_str());
     ImGui::EndChild();

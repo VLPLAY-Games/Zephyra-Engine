@@ -2,7 +2,7 @@
  * registry and the API both of them call into. */
 #ifndef ZEPHYRA_SCRIPT_H
 #define ZEPHYRA_SCRIPT_H
-#define ZEPHYRA_SCRIPT_ABI 2
+#define ZEPHYRA_SCRIPT_ABI 3
 
 #include "zephyra/graph.h"
 #include "zephyra/input.h"
@@ -26,7 +26,11 @@ typedef struct ZRuntime {
     double time;
     float dt;
     uint32_t rng;
+    ZValue *temporary_values;
+    int temporary_count,temporary_capacity,function_depth,function_steps;
     ZEntity actor_handles[4096];
+    uint32_t actor_tokens[4096];
+    uint64_t actor_identities[4096];
     ZEntity *destroy_list;
     int destroy_count, destroy_cap;
     struct ZSpawnRequest *spawn_list;
@@ -89,6 +93,17 @@ void z_script_value_init(ZScript*,int,const char*,const char*);
 float z_sapi_var_get(ZGraphCtx*,int);
 void z_sapi_var_set(ZGraphCtx*,int,float);
 /* Opaque scene-lifetime Actor token: 0 Self, negative not found. Generation checked on access. */
+/* Explicit references use -1 for null; legacy token 0 remains Self. Tokens never
+ * repeat within a process and are invalid after scene changes or destruction. */
+float z_script_actor_token(ZGraphCtx*, ZEntity);
+ZEntity z_script_actor_resolve(ZGraphCtx*, float);
+float z_sapi_reference_get(ZGraphCtx*,float,const char*);
+void z_sapi_reference_set(ZGraphCtx*,float,const char*,float);
+float z_sapi_object_valid(ZGraphCtx*,float,bool widget);
+float z_sapi_actor_is_a(ZGraphCtx*,float,const char*);
+float z_sapi_widget_create(ZGraphCtx*,const char*,float parent);
+void z_sapi_widget_attach(ZGraphCtx*,float widget,float parent);
+void z_sapi_widget_remove(ZGraphCtx*,float widget);
 float z_sapi_actor_find(ZGraphCtx*,const char *selector,float index,float by_class);
 float z_sapi_actor_count(ZGraphCtx*,const char *selector,float by_class);
 float z_sapi_actor_get(ZGraphCtx*,float actor,const char *name,float index);
@@ -98,6 +113,7 @@ float z_sapi_value_length(ZGraphCtx*,float actor,const char*name);
 void z_sapi_value_resize(ZGraphCtx*,float actor,const char*name,float length);
 void z_sapi_value_copy(ZGraphCtx*,float actor,const char *target,const char *source);
 float z_sapi_integer(float value);
+int z_sapi_repeat_count(float value);
 float z_sapi_array_get(ZGraphCtx *c,float array,float index);
 void z_sapi_array_set(ZGraphCtx *c,float array,float index,float value);
 void z_sapi_array_clear(ZGraphCtx *c,float array);

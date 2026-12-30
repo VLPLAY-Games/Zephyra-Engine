@@ -120,7 +120,7 @@ void canvas() {
     if(hovered&&ImGui::IsMouseClicked(1)) { popup_position=ImVec2((mouse.x-origin.x-pan.x)/zoom,(mouse.y-origin.y-pan.y)/zoom); ImGui::OpenPopup("##addmaterialnode"); }
     draw->PopClipRect();
     if(ImGui::BeginPopup("##addmaterialnode")) {
-        static char search[48]={0}; ImGui::InputText("Search",search,sizeof search);
+        static char search[48]={0}; ImGui::InputText(ed_label("Search"),search,sizeof search);
         for(int i=0;i<ZMN_COUNT;i++) { auto *d=z_material_node_def((ZMaterialNodeType)i); if(search[0]&&!strstr(d->name,search)) continue;
             if(ImGui::Selectable(d->name)) { snapshot(); selected=z_material_graph_add(&graph,(ZMaterialNodeType)i,popup_position.x,popup_position.y); }
         }
@@ -130,18 +130,18 @@ void canvas() {
     ImGui::EndChild();
 }
 void node_properties() {
-    ZMaterialNode *n=z_material_graph_node(&graph,selected); if(!n) { ImGui::TextWrapped("Drag an output pin to an input. Alt-click an input to disconnect. MMB pans; wheel zooms. Delete removes a node."); return; }
+    ZMaterialNode *n=z_material_graph_node(&graph,selected); if(!n) { ImGui::TextWrapped(ed_text("%s"),ed_text("Drag an output pin to an input. Alt-click an input to disconnect. MMB pans; wheel zooms. Delete removes a node.")); return; }
     ImGui::SeparatorText(z_material_node_def(n->type)->name);  bool changed=false;
     if(n->type==ZMN_CONSTANT||n->type==ZMN_PARAMETER) changed|=ImGui::DragFloat4("RGBA",n->value,0.01f);
-    if(n->type==ZMN_PARAMETER) { changed|=ImGui::InputText("Label",n->name,sizeof n->name); changed|=ImGui::SliderInt("Slot",&n->slot,0,15); }
-    if(n->type==ZMN_TEXTURE) { changed|=ImGui::SliderInt("Texture Slot",&n->slot,0,3); changed|=ImGui::Checkbox("Decode sRGB",&n->srgb); }
-    if(n->type==ZMN_CHANNEL) changed|=ImGui::SliderInt("Channel (RGBA)",&n->slot,0,3);
+    if(n->type==ZMN_PARAMETER) { changed|=ImGui::InputText(ed_label("Label"),n->name,sizeof n->name); changed|=ImGui::SliderInt(ed_label("Slot"),&n->slot,0,15); }
+    if(n->type==ZMN_TEXTURE) { changed|=ImGui::SliderInt(ed_label("Texture Slot"),&n->slot,0,3); changed|=ImGui::Checkbox(ed_label("Decode sRGB"),&n->srgb); }
+    if(n->type==ZMN_CHANNEL) changed|=ImGui::SliderInt(ed_label("Channel (RGBA)"),&n->slot,0,3);
     auto *d=z_material_node_def(n->type);
     for(int k=0;k<d->inputs;k++) {
         const ZMaterialNode *from=z_material_graph_node(&graph,n->input[k]); std::string label=from?std::string(z_material_node_def(from->type)->name)+" #"+std::to_string(from->id):"Default";
         ImGui::PushID(k);
         if(ImGui::BeginCombo(d->pins[k],label.c_str())) {
-            if(ImGui::Selectable("Default")) { snapshot(); n->input[k]=-1; }
+            if(ImGui::Selectable(ed_label("Default"))) { snapshot(); n->input[k]=-1; }
             for(int i=0;i<graph.count;i++) if(graph.nodes[i].id!=n->id&&graph.nodes[i].type!=ZMN_OUTPUT) {
                 std::string name=std::string(z_material_node_def(graph.nodes[i].type)->name)+" #"+std::to_string(graph.nodes[i].id);
                 if(ImGui::Selectable(name.c_str())) { snapshot(); char error[Z_MATERIAL_ERROR]={0}; if(!z_material_graph_connect(&graph,graph.nodes[i].id,n->id,k,error)) message=error; }
@@ -153,28 +153,28 @@ void node_properties() {
     if(changed) { dirty=true; }
 }
 void properties() {
-    bool changed=false; changed|=ImGui::InputText("Name",material.name,sizeof material.name);
+    bool changed=false; changed|=ImGui::InputText(ed_label("Name"),material.name,sizeof material.name);
     const char *kinds[]={"Built-in PBR","Shader Graph","GLSL Hooks"}; int kind=material.shader_kind;
-    if(ImGui::Combo("Shader",&kind,kinds,3)) { material.shader_kind=(ZMaterialShader)kind; changed=true; }
+    if(ed_combo("Shader",&kind,kinds,3)) { material.shader_kind=(ZMaterialShader)kind; changed=true; }
     const char *modes[]={"Opaque","Alpha Clip","Transparent"}; int mode=material.mode;
-    if(ImGui::Combo("Surface",&mode,modes,3)) { material.mode=(ZMaterialMode)mode; changed=true; }
-    changed|=ImGui::ColorEdit4("Base Color",&material.color.r,ImGuiColorEditFlags_HDR|ImGuiColorEditFlags_Float);
-    changed|=ImGui::ColorEdit3("Emission",&material.emission.r,ImGuiColorEditFlags_HDR|ImGuiColorEditFlags_Float);
-    changed|=ImGui::DragFloat("Emission Strength",&material.emission.a,0.02f,0,100);
-    changed|=ImGui::SliderFloat("Metallic",&material.metallic,0,1); changed|=ImGui::SliderFloat("Roughness",&material.roughness,0,1);
-    if(material.mode==Z_MATERIAL_MASKED) changed|=ImGui::SliderFloat("Alpha Cutoff",&material.alpha_cutoff,0,1);
-    changed|=ImGui::Checkbox("Double Sided",&material.double_sided); changed|=ImGui::Checkbox("Unlit",&material.unlit); changed|=ImGui::Checkbox(ed_text("GPU Instancing"),&material.instancing);
-    changed|=ImGui::DragFloat("Bounds Padding",&material.bounds_padding,0.05f,0,10000);
-    changed|=ImGui::InputText("Albedo",material.albedo,256); changed|=ImGui::InputText("Normal Map",material.normal_map,256);
-    if(ImGui::CollapsingHeader("Textures")) for(int i=0;i<4;i++) {
-        ImGui::PushID(i); changed|=ImGui::InputText("Slot",material.textures[i],256);
+    if(ed_combo("Surface",&mode,modes,3)) { material.mode=(ZMaterialMode)mode; changed=true; }
+    changed|=ImGui::ColorEdit4(ed_label("Base Color"),&material.color.r,ImGuiColorEditFlags_HDR|ImGuiColorEditFlags_Float);
+    changed|=ImGui::ColorEdit3(ed_label("Emission"),&material.emission.r,ImGuiColorEditFlags_HDR|ImGuiColorEditFlags_Float);
+    changed|=ImGui::DragFloat(ed_label("Emission Strength"),&material.emission.a,0.02f,0,100);
+    changed|=ImGui::SliderFloat(ed_label("Metallic"),&material.metallic,0,1); changed|=ImGui::SliderFloat(ed_label("Roughness"),&material.roughness,0,1);
+    if(material.mode==Z_MATERIAL_MASKED) changed|=ImGui::SliderFloat(ed_label("Alpha Cutoff"),&material.alpha_cutoff,0,1);
+    changed|=ImGui::Checkbox(ed_label("Double Sided"),&material.double_sided); changed|=ImGui::Checkbox(ed_label("Unlit"),&material.unlit); changed|=ImGui::Checkbox(ed_label("GPU Instancing"),&material.instancing);
+    changed|=ImGui::DragFloat(ed_label("Bounds Padding"),&material.bounds_padding,0.05f,0,10000);
+    changed|=ImGui::InputText(ed_label("Albedo"),material.albedo,256); changed|=ImGui::InputText(ed_label("Normal Map"),material.normal_map,256);
+    if(ImGui::CollapsingHeader(ed_label("Textures"))) for(int i=0;i<4;i++) {
+        ImGui::PushID(i); changed|=ImGui::InputText(ed_label("Slot"),material.textures[i],256);
         if(ImGui::BeginDragDropTarget()) { if(const ImGuiPayload *pl=ImGui::AcceptDragDropPayload("ASSET_PATH")) { snprintf(material.textures[i],256,"%s",(const char *)pl->Data); changed=true; } ImGui::EndDragDropTarget(); } ImGui::PopID();
     }
-    if(ImGui::CollapsingHeader("Parameters")) for(int i=0;i<16;i++) {
+    if(ImGui::CollapsingHeader(ed_label("Parameters"))) for(int i=0;i<16;i++) {
         ImGui::PushID(i); bool override=(material.parameter_overrides&(1u<<i))!=0;
         std::string label=source.names[i][0]?source.names[i]:"Parameter "+std::to_string(i);
         if(ImGui::Checkbox(label.c_str(),&override)) { if(override) { material.parameter_overrides|=1u<<i; memcpy(material.parameters[i],source.defaults[i],sizeof material.parameters[i]); } else material.parameter_overrides&=~(1u<<i); changed=true; }
-        if(override) changed|=ImGui::DragFloat4("Value",material.parameters[i],0.01f); else ImGui::TextDisabled("%.3g, %.3g, %.3g, %.3g",source.defaults[i][0],source.defaults[i][1],source.defaults[i][2],source.defaults[i][3]);
+        if(override) changed|=ImGui::DragFloat4("Value",material.parameters[i],0.01f); else ImGui::TextDisabled(ed_text("%.3g, %.3g, %.3g, %.3g"),source.defaults[i][0],source.defaults[i][1],source.defaults[i][2],source.defaults[i][3]);
         ImGui::PopID();
     }
     if(changed) dirty=true;
@@ -186,10 +186,10 @@ void preview_image() {
         uint64_t hash=z_material_hash(glsl,strlen(glsl));
         if(!source.glsl||source.hash!=hash) { z_material_source_free(&source); source.glsl=(char *)z_alloc(strlen(glsl)+1); strcpy(source.glsl,glsl); source.hash=hash; }
     } else { ZMaterial builtin; z_material_defaults(&builtin); ok=z_material_source_load(&builtin,&source,error); }
-    if(!ok) ImGui::TextWrapped("%s",error);
+    if(!ok) ImGui::TextWrapped(ed_text("%s"),error);
     if(source.glsl) {
         std::error_code ec; std::filesystem::create_directories(".cache",ec);
-        if(ec) { ImGui::TextWrapped("Cannot create preview cache: %s",ec.message().c_str()); return; }
+        if(ec) { ImGui::TextWrapped(ed_text("Cannot create preview cache: %s"),ec.message().c_str()); return; }
         static uint64_t pending_hash=0; static double edited_at=0;
         if(pending_hash!=source.hash) { pending_hash=source.hash; edited_at=z_time_now(); }
         if(preview_source_hash!=source.hash && (preview_source_hash==0 || z_time_now()-edited_at>0.25)) { if(!z_write_file(".cache/material_preview.glsl",source.glsl,strlen(source.glsl))) return; preview_source_hash=source.hash; }
@@ -204,10 +204,10 @@ void preview_image() {
         static double epoch=z_time_now(); view.time=animate?(float)(z_time_now()-epoch):0;
         z_render3d_scene(&preview,&view,256,256); glBindFramebuffer(GL_FRAMEBUFFER,(GLuint)fbo); glViewport(viewport[0],viewport[1],viewport[2],viewport[3]);
         float size=std::min(256.0f,ImGui::GetContentRegionAvail().x); ImGui::Image(tex_id(target.color),ImVec2(size,size),ImVec2(0,1),ImVec2(1,0));
-        const char *diagnostic=z_render3d_material_error(".cache/material_preview.zmat"); if(diagnostic[0]) ImGui::TextWrapped("%s",diagnostic);
+        const char *diagnostic=z_render3d_material_error(".cache/material_preview.zmat"); if(diagnostic[0]) ImGui::TextWrapped(ed_text("%s"),diagnostic);
     }
-    ImGui::Checkbox("Animate Time",&animate);
-    if(ImGui::Button("Assign to Selected Mesh")) {
+    ImGui::Checkbox(ed_label("Animate Time"),&animate);
+    if(ImGui::Button(ed_label("Assign to Selected Mesh"))) {
         if(save_all()) { ZEntityData *d=z_entity_get(&ed.scene,ed.selected); if(d&&(d->mask&Z_COMP_MESH)) { snprintf(d->mesh.material,256,"%s",asset_path); ed_mark_edited(); } else message="Select an entity with a Mesh Renderer."; }
     }
     node_properties();
@@ -237,29 +237,29 @@ void panel_material() {
     initialize(); ImGui::SetNextWindowSize(ImVec2(1120,740),ImGuiCond_FirstUseEver);
     const char *smoke=getenv("ZEPHYRA_AUTOTEST");
     if(smoke&&!strcmp(smoke,"materials")) { ImGui::SetNextWindowPos(ImVec2(15,55),ImGuiCond_Always); ImGui::SetNextWindowSize(ImVec2(1650,880),ImGuiCond_Always); }
-    if(!ImGui::Begin("Material / Shader Graph",&ed.show_material,ImGuiWindowFlags_NoScrollbar)) { ImGui::End(); return; }
-    if(ImGui::Button("New")&&(!dirty||save_all())) { z_material_defaults(&material); material.shader_kind=Z_MATERIAL_GRAPH; z_material_graph_init(&graph,"Shader");  selected=-1; dirty=true; message.clear(); fit_graph=true;
+    if(!ImGui::Begin(ed_label("Material / Shader Graph"),&ed.show_material,ImGuiWindowFlags_NoScrollbar)) { ImGui::End(); return; }
+    if(ImGui::Button(ed_label("New"))&&(!dirty||save_all())) { z_material_defaults(&material); material.shader_kind=Z_MATERIAL_GRAPH; z_material_graph_init(&graph,"Shader");  selected=-1; dirty=true; message.clear(); fit_graph=true;
         unique_paths(); }
-    ImGui::SameLine(); if(ImGui::Button(ed_text("Save All"))) save_all(); ImGui::SameLine(); if(ImGui::Button("Open Material")) ed_open_material(asset_path);
-    ImGui::SameLine(); if(ImGui::Button("Open Graph")) ed_open_material(graph_path); ImGui::SameLine(); if(ImGui::Button(ed_text("Undo"))) undo(); ImGui::SameLine(); if(ImGui::Button(ed_text("Redo"))) redo(); ImGui::SameLine(); if(ImGui::Button("Frame All")) fit_graph=true;
+    ImGui::SameLine(); if(ImGui::Button(ed_label("Save All"))) save_all(); ImGui::SameLine(); if(ImGui::Button(ed_label("Open Material"))) ed_open_material(asset_path);
+    ImGui::SameLine(); if(ImGui::Button(ed_label("Open Graph"))) ed_open_material(graph_path); ImGui::SameLine(); if(ImGui::Button(ed_label("Undo"))) undo(); ImGui::SameLine(); if(ImGui::Button(ed_label("Redo"))) redo(); ImGui::SameLine(); if(ImGui::Button(ed_label("Frame All"))) fit_graph=true;
     if(ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows)&&ImGui::GetIO().KeyCtrl&&!ImGui::GetIO().WantTextInput) { if(ImGui::IsKeyPressed(ImGuiKey_S)) save_all(); }
     if(dirty) { ImGui::SameLine(); ImGui::TextColored(ImVec4(1,0.8f,0.25f,1),"Unsaved"); }
-    ImGui::InputText("Material Asset",asset_path,sizeof asset_path);
-    if(material.shader_kind==Z_MATERIAL_GRAPH) ImGui::InputText("Graph Asset",graph_path,sizeof graph_path);
-    if(material.shader_kind==Z_MATERIAL_GLSL) ImGui::InputText("GLSL Asset",glsl_path,sizeof glsl_path);
-    if(!message.empty()) ImGui::TextWrapped("%s",message.c_str());
+    ImGui::InputText(ed_label("Material Asset"),asset_path,sizeof asset_path);
+    if(material.shader_kind==Z_MATERIAL_GRAPH) ImGui::InputText(ed_label("Graph Asset"),graph_path,sizeof graph_path);
+    if(material.shader_kind==Z_MATERIAL_GLSL) ImGui::InputText(ed_label("GLSL Asset"),glsl_path,sizeof glsl_path);
+    if(!message.empty()) ImGui::TextWrapped(ed_text("%s"),message.c_str());
     if(ImGui::BeginTable("##materialcolumns",3,ImGuiTableFlags_Resizable|ImGuiTableFlags_BordersInnerV)) {
         ImGui::TableSetupColumn("Properties",ImGuiTableColumnFlags_WidthFixed,245); ImGui::TableSetupColumn("Graph",ImGuiTableColumnFlags_WidthStretch); ImGui::TableSetupColumn("Preview",ImGuiTableColumnFlags_WidthFixed,265);
         ImGui::TableNextRow(); ImGui::TableSetColumnIndex(0); ImGui::BeginChild("##materialproperties"); properties(); ImGui::EndChild();
         ImGui::TableSetColumnIndex(1);
         if(material.shader_kind==Z_MATERIAL_GLSL) {
-            if(ImGui::Button("Load GLSL")) load_glsl(glsl_path);
-            ImGui::TextWrapped("Define zMaterialVertex and zMaterialSurface; omit #version. Inputs, parameters and four texture samplers are supplied by the engine.");
+            if(ImGui::Button(ed_label("Load GLSL"))) load_glsl(glsl_path);
+            ImGui::TextWrapped(ed_text("%s"),ed_text("Define zMaterialVertex and zMaterialSurface; omit #version. Inputs, parameters and four texture samplers are supplied by the engine."));
             if(ImGui::InputTextMultiline("##glsl",glsl,sizeof glsl,ImVec2(-FLT_MIN,-FLT_MIN),ImGuiInputTextFlags_AllowTabInput)) dirty=true;
         } else {
             if(ImGui::BeginTabBar("##shadergraphmode")) {
-                if(ImGui::BeginTabItem("Graph")) { canvas(); ImGui::EndTabItem(); }
-                if(ImGui::BeginTabItem("Generated GLSL")) { ImGui::BeginChild("##generated",ImVec2(0,0),0,ImGuiWindowFlags_HorizontalScrollbar); ImGui::TextUnformatted(source.glsl?source.glsl:"Compile a graph first."); ImGui::EndChild(); ImGui::EndTabItem(); }
+                if(ImGui::BeginTabItem(ed_label("Graph"))) { canvas(); ImGui::EndTabItem(); }
+                if(ImGui::BeginTabItem(ed_label("Generated GLSL"))) { ImGui::BeginChild("##generated",ImVec2(0,0),0,ImGuiWindowFlags_HorizontalScrollbar); ImGui::TextUnformatted(source.glsl?source.glsl:"Compile a graph first."); ImGui::EndChild(); ImGui::EndTabItem(); }
                 ImGui::EndTabBar();
             }
         }

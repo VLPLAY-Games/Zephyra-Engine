@@ -20,7 +20,7 @@ void clip_picker(const char *id, char *clip) {
         ImGui::EndDragDropTarget();
     }
     if (ImGui::BeginPopup(id)) {
-        if (ImGui::Selectable("None")) { clip[0] = 0; dirty(); }
+        if (ImGui::Selectable(ed_label("None"))) { clip[0] = 0; dirty(); }
         for (auto &a : ed.anim_assets)
             if (ImGui::Selectable(a.c_str(), a == clip)) { snprintf(clip, 256, "%s", a.c_str()); dirty(); }
         ImGui::EndPopup();
@@ -35,7 +35,7 @@ std::string state_label(const ZAnimController &c, int i) {
 void state_combo(const char *id, const ZAnimController &c, int *v, bool allow_any) {
     ImGui::SetNextItemWidth(110);
     if (ImGui::BeginCombo(id, state_label(c, *v).c_str())) {
-        if (allow_any && ImGui::Selectable("Any State", *v == -1)) { *v = -1; dirty(); }
+        if (allow_any && ImGui::Selectable(ed_label("Any State"), *v == -1)) { *v = -1; dirty(); }
         for (int i = 0; i < c.state_count; i++)
             if (ImGui::Selectable(c.states[i].name, *v == i)) { *v = i; dirty(); }
         ImGui::EndCombo();
@@ -93,24 +93,24 @@ void panel_controller() {
     if (!ed.show_ctrl) return;
     if (ed.focus_ctrl) { ImGui::SetNextWindowFocus(); ed.focus_ctrl = false; }
     ImGui::SetNextWindowSize(ImVec2(560, 620), ImGuiCond_FirstUseEver);
-    if (!ImGui::Begin("Animator Controller", &ed.show_ctrl)) { ImGui::End(); return; }
+    if (!ImGui::Begin(ed_label("Animator Controller"), &ed.show_ctrl)) { ImGui::End(); return; }
     if (!ed.ctrl_open) {
-        ImGui::TextDisabled("No controller open. Double-click a .zctrl in the Content Browser");
-        ImGui::TextDisabled("(+ Add > Animator Controller), or press Edit on an Animator component.");
+        ImGui::TextDisabled(ed_text("%s"),ed_text("No controller open. Double-click a .zctrl in the Content Browser"));
+        ImGui::TextDisabled(ed_text("%s"),ed_text("(+ Add > Animator Controller), or press Edit on an Animator component."));
         ImGui::End();
         return;
     }
     ZAnimController &c = ed.ctrl;
     ed_rescan_assets(false);
-    ImGui::Text("%s", c.path);
+    ImGui::Text(ed_text("%s"), c.path);
     if (ed.ctrl_dirty) { ImGui::SameLine(); ImGui::TextColored(ImVec4(1, 0.8f, 0.3f, 1), "*"); }
     ImGui::SameLine(ImGui::GetWindowWidth() - 80);
-    if (ImGui::Button(ed_text("Save"))) ed_save_ctrl();
+    if (ImGui::Button(ed_label("Save"))) ed_save_ctrl();
     ImGui::Separator();
 
     diagram(c, 190);
 
-    if (ImGui::CollapsingHeader("Parameters", ImGuiTreeNodeFlags_DefaultOpen)) {
+    if (ImGui::CollapsingHeader(ed_label("Parameters"), ImGuiTreeNodeFlags_DefaultOpen)) {
         int del = -1;
         for (int i = 0; i < c.param_count; i++) {
             ImGui::PushID(i);
@@ -120,7 +120,7 @@ void panel_controller() {
             ImGui::SetNextItemWidth(90);
             if (ImGui::DragFloat("##pd", &c.param_defaults[i], 0.05f)) dirty();
             ImGui::SameLine();
-            if (ImGui::SmallButton("x")) del = i;
+            if (ImGui::SmallButton(ed_label("x"))) del = i;
             ImGui::PopID();
         }
         if (del >= 0) {   // remove and fix indexes used by conditions
@@ -132,14 +132,14 @@ void panel_controller() {
             }
             dirty();
         }
-        if (c.param_count < Z_CTRL_MAX_PARAMS && ImGui::SmallButton("+ Parameter")) {
+        if (c.param_count < Z_CTRL_MAX_PARAMS && ImGui::SmallButton(ed_label("+ Parameter"))) {
             snprintf(c.param_names[c.param_count], 32, "param%d", c.param_count + 1);
             c.param_defaults[c.param_count++] = 0;
             dirty();
         }
-        ImGui::TextDisabled("Scripts set them with the Set Animator Parameter node. Bool = 0 / 1.");
+        ImGui::TextDisabled(ed_text("%s"),ed_text("Scripts set them with the Set Animator Parameter node. Bool = 0 / 1."));
     }
-    if (ImGui::CollapsingHeader("States", ImGuiTreeNodeFlags_DefaultOpen)) {
+    if (ImGui::CollapsingHeader(ed_label("States"), ImGuiTreeNodeFlags_DefaultOpen)) {
         int del = -1;
         for (int i = 0; i < c.state_count; i++) {
             ImGui::PushID(1000 + i);
@@ -153,9 +153,9 @@ void panel_controller() {
             if (ImGui::DragFloat("##ss", &c.states[i].speed, 0.02f, 0.1f, 8, "x%.2f")) dirty();
             ImGui::SameLine();
             if (ImGui::RadioButton("##def", c.default_state == i)) { c.default_state = i; dirty(); }
-            ImGui::SetItemTooltip("Default state");
+            ImGui::SetItemTooltip(ed_text("%s"),ed_text("Default state"));
             ImGui::SameLine();
-            if (ImGui::SmallButton("x")) del = i;
+            if (ImGui::SmallButton(ed_label("x"))) del = i;
             ImGui::PopID();
         }
         if (del >= 0) {
@@ -173,7 +173,7 @@ void panel_controller() {
             if (c.default_state >= c.state_count) c.default_state = 0;
             dirty();
         }
-        if (c.state_count < Z_CTRL_MAX_STATES && ImGui::SmallButton("+ State")) {
+        if (c.state_count < Z_CTRL_MAX_STATES && ImGui::SmallButton(ed_label("+ State"))) {
             ZAnimState &st = c.states[c.state_count++];
             memset(&st, 0, sizeof st);
             snprintf(st.name, sizeof st.name, "State%d", c.state_count);
@@ -181,7 +181,7 @@ void panel_controller() {
             dirty();
         }
     }
-    if (ImGui::CollapsingHeader("Transitions", ImGuiTreeNodeFlags_DefaultOpen)) {
+    if (ImGui::CollapsingHeader(ed_label("Transitions"), ImGuiTreeNodeFlags_DefaultOpen)) {
         static const char *ops[] = {">", "<", "==", "!="};
         int del = -1;
         for (int i = 0; i < c.transition_count; i++) {
@@ -189,17 +189,17 @@ void panel_controller() {
             ImGui::PushID(2000 + i);
             ImGui::Separator();
             state_combo("##from", c, &t.from, true);
-            ImGui::SameLine(); ImGui::TextUnformatted("->"); ImGui::SameLine();
+            ImGui::SameLine(); ImGui::TextUnformatted(ed_text("->")); ImGui::SameLine();
             state_combo("##to", c, &t.to, false);
             ImGui::SameLine();
-            if (ImGui::Checkbox("Exit time", &t.has_exit_time)) dirty();
+            if (ImGui::Checkbox(ed_label("Exit time"), &t.has_exit_time)) dirty();
             if (t.has_exit_time) {
                 ImGui::SameLine();
                 ImGui::SetNextItemWidth(70);
                 if (ImGui::DragFloat("##et", &t.exit_time, 0.01f, 0, 4, "%.2f")) dirty();
             }
             ImGui::SameLine();
-            if (ImGui::SmallButton("x")) del = i;
+            if (ImGui::SmallButton(ed_label("x"))) del = i;
             int delc = -1;
             for (int k = 0; k < t.cond_count; k++) {
                 ImGui::PushID(k);
@@ -212,26 +212,26 @@ void panel_controller() {
                 }
                 ImGui::SameLine();
                 ImGui::SetNextItemWidth(50);
-                if (ImGui::Combo("##co", &cd.op, ops, 4)) dirty();
+                if (ed_combo("##co", &cd.op, ops, 4)) dirty();
                 ImGui::SameLine();
                 ImGui::SetNextItemWidth(70);
                 if (ImGui::DragFloat("##cv", &cd.value, 0.05f)) dirty();
                 ImGui::SameLine();
-                if (ImGui::SmallButton("-")) delc = k;
+                if (ImGui::SmallButton(ed_label("-"))) delc = k;
                 ImGui::Unindent(16);
                 ImGui::PopID();
             }
             if (delc >= 0) { for (int k = delc; k + 1 < t.cond_count; k++) t.conds[k] = t.conds[k + 1]; t.cond_count--; dirty(); }
             if (t.cond_count < Z_CTRL_MAX_CONDS && c.param_count > 0) {
                 ImGui::Indent(16);
-                if (ImGui::SmallButton("+ Condition")) { t.conds[t.cond_count++] = ZAnimCond{0, Z_COND_GREATER, 0.5f}; dirty(); }
+                if (ImGui::SmallButton(ed_label("+ Condition"))) { t.conds[t.cond_count++] = ZAnimCond{0, Z_COND_GREATER, 0.5f}; dirty(); }
                 ImGui::Unindent(16);
             }
             ImGui::PopID();
         }
         if (del >= 0) { for (int i = del; i + 1 < c.transition_count; i++) c.transitions[i] = c.transitions[i + 1]; c.transition_count--; dirty(); }
         ImGui::Separator();
-        if (c.transition_count < Z_CTRL_MAX_TRANSITIONS && c.state_count > 1 && ImGui::SmallButton("+ Transition")) {
+        if (c.transition_count < Z_CTRL_MAX_TRANSITIONS && c.state_count > 1 && ImGui::SmallButton(ed_label("+ Transition"))) {
             ZAnimTransition &t = c.transitions[c.transition_count++];
             t = ZAnimTransition{};
             t.from = 0; t.to = 1;

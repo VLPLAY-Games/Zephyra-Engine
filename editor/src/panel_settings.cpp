@@ -18,7 +18,7 @@ void row(const char *label) {
     ImGui::TableNextRow();
     ImGui::TableSetColumnIndex(0);
     ImGui::AlignTextToFramePadding();
-    ImGui::TextUnformatted(label);
+    ImGui::TextUnformatted(ed_text(label));
     ImGui::TableSetColumnIndex(1);
     ImGui::SetNextItemWidth(-FLT_MIN);
 }
@@ -38,7 +38,7 @@ void panel_settings() {
     if (!ed.show_settings) return;
     if (ed.focus_settings) { ImGui::SetNextWindowFocus(); ed.focus_settings = false; }
     ImGui::SetNextWindowSize(ImVec2(520, 640), ImGuiCond_FirstUseEver);
-    if (!ImGui::Begin("Project Settings", &ed.show_settings)) { ImGui::End(); return; }
+    if (!ImGui::Begin(ed_label("Project Settings"), &ed.show_settings)) { ImGui::End(); return; }
     if (auxiliary_workspace_can_edit() && ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && ImGui::GetIO().KeyCtrl && !ImGui::GetIO().WantTextInput) {
         if (ImGui::IsKeyPressed((ImGuiKey)(ImGuiKey_A+editor_preferences.shortcuts[0]), false)) ed_save_settings();
         const bool undo_key = ImGui::IsKeyPressed((ImGuiKey)(ImGuiKey_A+editor_preferences.shortcuts[3]), false);
@@ -46,17 +46,17 @@ void panel_settings() {
         if (ImGui::IsKeyPressed((ImGuiKey)(ImGuiKey_A+editor_preferences.shortcuts[4]), false) || (undo_key && ImGui::GetIO().KeyShift)) ed_redo();
     }
     ZProjectSettings &st = ed.settings;
-    ImGui::TextDisabled("Shared project defaults (version controlled). Scene rendering options save with the scene.");
-    ImGui::InputTextWithHint("Search settings","Section name",setting_search,sizeof setting_search);
-    if(ImGui::Button("Reset project defaults")){z_project_settings_default(&st);changed();}
+    ImGui::TextDisabled(ed_text("%s"),ed_text("Shared project defaults (version controlled). Scene rendering options save with the scene."));
+    ImGui::InputTextWithHint(ed_label("Search settings"),ed_text("Section name"),setting_search,sizeof setting_search);
+    if(ImGui::Button(ed_label("Reset project defaults"))){z_project_settings_default(&st);changed();}
 
 
-    ImGui::TextDisabled("%s", ed.settings_path.c_str());
+    ImGui::TextDisabled(ed_text("%s"), ed.settings_path.c_str());
     if (ed.settings_dirty) { ImGui::SameLine(); ImGui::TextColored(ImVec4(1, 0.8f, 0.3f, 1), "*"); }
     ImGui::SameLine(ImGui::GetWindowWidth() - 150);
-    if (ImGui::Button(ed_text("Save"))) ed_save_settings();
+    if (ImGui::Button(ed_label("Save"))) ed_save_settings();
     ImGui::SameLine();
-    if (ImGui::Button("Revert")) ed_load_settings();
+    if (ImGui::Button(ed_label("Revert"))) ed_load_settings();
     ImGui::Separator();
 
     if(section(ed_text("Render Pipeline (SRP)"))&&begin_table("##renderpipeline")) {
@@ -65,12 +65,12 @@ void panel_settings() {
         if(loaded_path!=ed.scene.render_pipeline) { loaded_path=ed.scene.render_pipeline; asset_policy=ed.scene.render_settings; if(!loaded_path.empty()) { z_render_pipeline_load(&asset_policy,loaded_path.c_str()); snprintf(path,256,"%s",loaded_path.c_str()); } }
         ZRenderPipelineSettings &p=ed.scene.render_pipeline[0]?asset_policy:ed.scene.render_settings;
         row(ed_text("Pipeline Asset")); ImGui::InputText("##pipelinepath",path,256);
-        if(ImGui::Button("Use Asset")) { ZRenderPipelineSettings fresh; if(z_render_pipeline_load(&fresh,path)) { asset_policy=fresh; snprintf(ed.scene.render_pipeline,256,"%s",path); loaded_path=path; ed_mark_edited(); result.clear(); } else result="Cannot load pipeline asset."; }
-        ImGui::SameLine(); if(ImGui::Button("Use Scene Policy")) { ed.scene.render_settings=p; ed.scene.render_pipeline[0]=0; loaded_path.clear(); ed_mark_edited(); }
+        if(ImGui::Button(ed_label("Use Asset"))) { ZRenderPipelineSettings fresh; if(z_render_pipeline_load(&fresh,path)) { asset_policy=fresh; snprintf(ed.scene.render_pipeline,256,"%s",path); loaded_path=path; ed_mark_edited(); result.clear(); } else result="Cannot load pipeline asset."; }
+        ImGui::SameLine(); if(ImGui::Button(ed_label("Use Scene Policy"))) { ed.scene.render_settings=p; ed.scene.render_pipeline[0]=0; loaded_path.clear(); ed_mark_edited(); }
         bool edited=false;
         row(ed_text("Shadows")); edited|=ImGui::Checkbox("##pipeshadows",&p.shadows);
         row(ed_text("Depth Prepass")); edited|=ImGui::Checkbox("##pipedepth",&p.depth_prepass);
-        row("SSAO"); edited|=ImGui::Checkbox("##pipeao",&p.ssao);
+        row(ed_text("SSAO")); edited|=ImGui::Checkbox("##pipeao",&p.ssao);
         row(ed_text("Sky")); edited|=ImGui::Checkbox("##pipesky",&p.sky);
         row(ed_text("Transparent / Particles")); edited|=ImGui::Checkbox("##pipetrans",&p.transparent);
         row(ed_text("Bloom")); edited|=ImGui::Checkbox("##pipebloom",&p.bloom);
@@ -78,12 +78,12 @@ void panel_settings() {
         row(ed_text("Static Batching")); edited|=ImGui::Checkbox("##pipebatches",&p.static_batching);
         row(ed_text("Batch Limit")); edited|=ImGui::SliderInt("##pipelimit",&p.batch_limit,2,4096);
         row(ed_text("Tone Mapping")); const char *curves[]={"ACES","Reinhard","Linear"}; int tone=p.tone_mapping;
-        if(ImGui::Combo("##pipetone",&tone,curves,3)) { p.tone_mapping=(ZToneMapping)tone; edited=true; }
+        if(ed_combo("##pipetone",&tone,curves,3)) { p.tone_mapping=(ZToneMapping)tone; edited=true; }
         row(ed_text("Exposure Multiplier")); edited|=ImGui::DragFloat("##pipeexposure",&p.exposure,0.02f,0.001f,1000);
         ZPost3D &fx=p.post;
         row(ed_text("Anti-aliasing")); const char *aa_names[]={"None","FXAA","TAA","MSAA"}; int aa=fx.aa;
-        if(ImGui::Combo("##postaa",&aa,aa_names,4)) {fx.aa=(ZAntiAliasing)aa;edited=true;}
-        if(fx.aa==Z_AA_MSAA) { row(ed_text("MSAA Samples")); const char *names[]={"2x","4x","8x"}; int n=fx.msaa_samples==8?2:fx.msaa_samples==2?0:1; if(ImGui::Combo("##postsamples",&n,names,3)) {fx.msaa_samples=2<<n;edited=true;} }
+        if(ed_combo("##postaa",&aa,aa_names,4)) {fx.aa=(ZAntiAliasing)aa;edited=true;}
+        if(fx.aa==Z_AA_MSAA) { row(ed_text("MSAA Samples")); const char *names[]={"2x","4x","8x"}; int n=fx.msaa_samples==8?2:fx.msaa_samples==2?0:1; if(ed_combo("##postsamples",&n,names,3)) {fx.msaa_samples=2<<n;edited=true;} }
         if(fx.aa==Z_AA_TAA) {row(ed_text("TAA History Weight"));edited|=ImGui::SliderFloat("##posttaa",&fx.taa_weight,0,.98f);}
         row(ed_text("Motion Blur"));edited|=ImGui::Checkbox("##postmotion",&fx.motion_blur);
         if(fx.motion_blur) {
@@ -113,18 +113,18 @@ void panel_settings() {
         }
         row(ed_text("Color LUT (.cube)"));edited|=ImGui::InputText("##postlut",fx.lut,sizeof fx.lut);
         row(ed_text("LUT Strength"));edited|=ImGui::SliderFloat("##postlutstrength",&fx.lut_strength,0,1);
-        row(ed_text("Postprocessing Cache"));if(ImGui::Button("Reload LUT / Reset History")) z_render3d_reload_postfx();
+        row(ed_text("Postprocessing Cache"));if(ImGui::Button(ed_label("Reload LUT / Reset History"))) z_render3d_reload_postfx();
         if(edited&&!ed.scene.render_pipeline[0]) ed_mark_edited();
         row(ed_text("Save Pipeline"));
-        if(ImGui::Button("Save Policy to Asset")) {
+        if(ImGui::Button(ed_label("Save Policy to Asset"))) {
             std::error_code error; auto parent=std::filesystem::path(path).parent_path(); if(!parent.empty()) std::filesystem::create_directories(parent,error);
             if(!error&&z_render_pipeline_save(&p,path)) { snprintf(ed.scene.render_pipeline,256,"%s",path); asset_policy=p; loaded_path=path; ed_mark_edited(); result="Pipeline saved."; } else result="Cannot save pipeline.";
         }
         ImGui::EndTable();
-        if(ed.scene.render_pipeline[0]) ImGui::TextWrapped("Asset edits take effect after Save Policy to Asset.");
-        if(!p.depth_prepass&&p.ssao) ImGui::TextWrapped("SSAO is disabled while Depth Prepass is off.");
-        if(!result.empty()) ImGui::TextWrapped("%s",result.c_str());
-        auto stats=z_render3d_stats(); ImGui::TextDisabled("Mesh draws %d; instanced draws %d (%d instances); static batches %d (%d meshes)",stats.mesh_draw_calls,stats.instance_draw_calls,stats.instances,stats.batch_draw_calls,stats.batched_meshes);
+        if(ed.scene.render_pipeline[0]) ImGui::TextWrapped(ed_text("%s"),ed_text("Asset edits take effect after Save Policy to Asset."));
+        if(!p.depth_prepass&&p.ssao) ImGui::TextWrapped(ed_text("%s"),ed_text("SSAO is disabled while Depth Prepass is off."));
+        if(!result.empty()) ImGui::TextWrapped(ed_text("%s"),result.c_str());
+        auto stats=z_render3d_stats(); ImGui::TextDisabled(ed_text("Mesh draws %d; instanced draws %d (%d instances); static batches %d (%d meshes)"),stats.mesh_draw_calls,stats.instance_draw_calls,stats.instances,stats.batch_draw_calls,stats.batched_meshes);
     }
 
     if (section(ed_text("Scene Lighting 3D")) && begin_table("##lighting3d")) {
@@ -139,38 +139,38 @@ void panel_settings() {
         }
         row(ed_text("Environment Intensity")); if (ImGui::DragFloat("##leint", &l.environment_intensity, 0.02f, 0, 100)) ed_mark_edited();
         float distance=z_runtime_render_get(&ed.scene,"draw_distance",-1);
-        row("Camera Draw Distance");ImGui::BeginDisabled(distance<0);
+        row(ed_text("Camera Draw Distance"));ImGui::BeginDisabled(distance<0);
         if(ImGui::DragFloat("##drawdistance",&distance,1,.1f,100000) && z_runtime_render_set(&ed.scene,"draw_distance",distance))ed_mark_edited();
-        ImGui::EndDisabled();ImGui::SetItemTooltip("Updates all scene cameras and the Scene preview. Runtime nodes use the draw_distance key.");
+        ImGui::EndDisabled();ImGui::SetItemTooltip(ed_text("%s"),ed_text("Updates all scene cameras and the Scene preview. Runtime nodes use the draw_distance key."));
         row(ed_text("Environment Rotation")); if (ImGui::DragFloat("##lerot", &l.environment_rotation, 0.5f, -360, 360)) ed_mark_edited();
         row(ed_text("Environment Sky")); if (ImGui::Checkbox("##lesky", &l.environment_sky)) ed_mark_edited();
         row(ed_text("Shadow Resolution"));
         const char *sizes[] = {"256", "512", "1024", "2048"}; int resolution = l.shadow_resolution >= 2048 ? 3 : l.shadow_resolution >= 1024 ? 2 : l.shadow_resolution >= 512 ? 1 : 0;
-        if (ImGui::Combo("##lsres", &resolution, sizes, 4)) { l.shadow_resolution = 256 << resolution; ed_mark_edited(); }
+        if (ed_combo("##lsres", &resolution, sizes, 4)) { l.shadow_resolution = 256 << resolution; ed_mark_edited(); }
         row(ed_text("Shadow Distance")); if (ImGui::DragFloat("##lsdist", &l.shadow_distance, 0.5f, 1, 2000)) ed_mark_edited();
         row(ed_text("Cascade Split Lambda")); if (ImGui::SliderFloat("##lscsm", &l.cascade_lambda, 0, 1)) ed_mark_edited();
         row(ed_text("Shadow Bias")); if (ImGui::DragFloat("##lsbias", &l.shadow_bias, 0.00005f, 0, 0.02f, "%.5f")) ed_mark_edited();
         row(ed_text("Slope Bias")); if (ImGui::DragFloat("##lsnbias", &l.shadow_normal_bias, 0.0001f, 0, 0.05f, "%.5f")) ed_mark_edited();
-        row("SSAO"); if (ImGui::Checkbox("##lao", &l.ssao)) ed_mark_edited();
+        row(ed_text("SSAO")); if (ImGui::Checkbox("##lao", &l.ssao)) ed_mark_edited();
         row(ed_text("SSAO Radius")); if (ImGui::DragFloat("##laor", &l.ssao_radius, 0.02f, 0.01f, 10)) ed_mark_edited();
         row(ed_text("SSAO Bias")); if (ImGui::DragFloat("##laob", &l.ssao_bias, 0.001f, 0, 0.5f)) ed_mark_edited();
         row(ed_text("SSAO Strength")); if (ImGui::SliderFloat("##laos", &l.ssao_strength, 0, 3)) ed_mark_edited();
         row(ed_text("Light Probes"));
         static int samples = 128; static std::string result;
-        ImGui::InputInt("Bake Samples", &samples); samples = std::clamp(samples, 16, 4096);
-        if (ImGui::Button("Bake All Probes")) {
+        ImGui::InputInt(ed_label("Bake Samples"), &samples); samples = std::clamp(samples, 16, 4096);
+        if (ImGui::Button(ed_label("Bake All Probes"))) {
             ZLightingBakeOptions options; z_lighting_bake_defaults(&options); options.samples = samples;
             if (z_lighting_bake_probes(&ed.scene, &options)) { result = "Probes baked. Save the scene to keep them."; ed_mark_edited(); z_render3d_invalidate_lighting(); }
             else result = "Bake failed. Check the environment path and engine log.";
         }
-        row(ed_text("Asset Cache")); if (ImGui::Button("Reload Environment / Lightmaps")) z_render3d_invalidate_lighting();
+        row(ed_text("Asset Cache")); if (ImGui::Button(ed_label("Reload Environment / Lightmaps"))) z_render3d_invalidate_lighting();
         ImGui::EndTable();
-        ImGui::TextDisabled("Lighting settings and probes are saved with the scene.");
-        if (!result.empty()) ImGui::TextWrapped("%s", result.c_str());
+        ImGui::TextDisabled(ed_text("%s"),ed_text("Lighting settings and probes are saved with the scene."));
+        if (!result.empty()) ImGui::TextWrapped(ed_text("%s"), result.c_str());
         ZRender3DStats stats = z_render3d_stats();
-        ImGui::TextDisabled("Shadows: %d lights / %d maps; probes: %d; lightmaps: %d", stats.shadow_lights, stats.shadow_maps, stats.probes, stats.lightmapped_meshes);
+        ImGui::TextDisabled(ed_text("Shadows: %d lights / %d maps; probes: %d; lightmaps: %d"), stats.shadow_lights, stats.shadow_maps, stats.probes, stats.lightmapped_meshes);
         if (stats.dropped_shadow_lights || stats.dropped_probes || stats.dropped_lightmaps)
-            ImGui::TextWrapped("Capacity exceeded: %d shadow lights, %d probes, %d lightmaps omitted.", stats.dropped_shadow_lights, stats.dropped_probes, stats.dropped_lightmaps);
+            ImGui::TextWrapped(ed_text("Capacity exceeded: %d shadow lights, %d probes, %d lightmaps omitted."), stats.dropped_shadow_lights, stats.dropped_probes, stats.dropped_lightmaps);
     }
 
     if (section(ed_text("General")) && begin_table("##general")) {
@@ -195,7 +195,7 @@ void panel_settings() {
                 ImGui::EndDragDropTarget();
             }
             if (ImGui::BeginPopup("##icon")) {
-                if (ImGui::Selectable("None")) { st.icon[0] = 0; changed(); }
+                if (ImGui::Selectable(ed_label("None"))) { st.icon[0] = 0; changed(); }
                 for (auto &a : ed.image_assets) if (ImGui::Selectable(a.c_str(), a == st.icon)) { snprintf(st.icon, sizeof st.icon, "%s", a.c_str()); changed(); }
                 ImGui::EndPopup();
             }
@@ -245,7 +245,7 @@ void panel_settings() {
             if (ImGui::DragFloat("##hz", &hz, 1.0f, 10, 480, "%.0f Hz")) { st.physics_step = 1.0f / std::max(10.0f, hz); changed(); }
         }
         ImGui::EndTable();
-        ImGui::TextDisabled("Applied in Play mode and in built games.");
+        ImGui::TextDisabled(ed_text("%s"),ed_text("Applied in Play mode and in built games."));
     }
 
     if (section(ed_text("Saves")) && begin_table("##saves")) {
@@ -256,11 +256,11 @@ void panel_settings() {
         ImGui::EndTable();
         char dir[512] = "";
         z_user_data_dir(st.product, dir, sizeof dir);
-        ImGui::TextDisabled("Built game saves to: %s", dir);
-        ImGui::TextDisabled("Editor play sessions save to: <project>/Saves");
+        ImGui::TextDisabled(ed_text("Built game saves to: %s"), dir);
+        ImGui::TextDisabled(ed_text("%s"),ed_text("Editor play sessions save to: <project>/Saves"));
 
         ImGui::Spacing();
-        ImGui::TextUnformatted("Save data (current play / editor session)");
+        ImGui::TextUnformatted(ed_text("Save data (current play / editor session)"));
         for (int slot = 1; slot <= 5; slot++) {
             char label[16];
             snprintf(label, sizeof label, "Slot %d", slot);
@@ -271,7 +271,7 @@ void panel_settings() {
             if (slot < 5) ImGui::SameLine();
         }
         if (z_save_current_slot() != ed.saves_view_slot && ed.play == PlayState::Edit) z_save_select_slot(ed.saves_view_slot);
-        if (z_save_count() == 0) ImGui::TextDisabled(z_save_slot_exists(z_save_current_slot()) ? "Slot is empty." : "No save file for this slot yet.");
+        if (z_save_count() == 0) ImGui::TextDisabled("%s",ed_text(z_save_slot_exists(z_save_current_slot()) ? "Slot is empty." : "No save file for this slot yet."));
         if (ImGui::BeginTable("##kv", 2, ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg | ImGuiTableFlags_SizingStretchProp)) {
             ImGui::TableSetupColumn("Key");
             ImGui::TableSetupColumn("Value");
@@ -281,48 +281,48 @@ void panel_settings() {
                 ImGui::TableSetColumnIndex(0);
                 ImGui::TextUnformatted(z_save_key_at(i));
                 ImGui::TableSetColumnIndex(1);
-                if (z_save_is_string_at(i)) ImGui::Text("\"%s\"", z_save_string_at(i)); else ImGui::Text("%g", z_save_float_at(i));
+                if (z_save_is_string_at(i)) ImGui::Text(ed_text("\"%s\""), z_save_string_at(i)); else ImGui::Text(ed_text("%g"), z_save_float_at(i));
             }
             ImGui::EndTable();
         }
-        if (ImGui::Button("Delete This Slot")) z_save_delete_slot(z_save_current_slot());
+        if (ImGui::Button(ed_label("Delete This Slot"))) z_save_delete_slot(z_save_current_slot());
         ImGui::SameLine();
-        if (ImGui::Button("Write To Disk")) z_save_flush();
+        if (ImGui::Button(ed_label("Write To Disk"))) z_save_flush();
     }
     if (section(ed_text("Build")) && begin_table("##build")) {
         row(ed_text("Pack Assets"));
         if (ImGui::Checkbox("##pack", &st.pack_assets)) changed();
-        ImGui::SetItemTooltip("Writes Assets into a single data.zpak next to the game instead of copying the folder");
+        ImGui::SetItemTooltip(ed_text("%s"),ed_text("Writes Assets into a single data.zpak next to the game instead of copying the folder"));
         row(ed_text("Obfuscation key"));
         if (ImGui::InputScalar("##package_seed", ImGuiDataType_U32, &st.package_seed)) changed();
-        ImGui::SetItemTooltip("0 disables obfuscation. Requires packed assets and a compatible player. "
-                              "Audio and streamed scenes stay readable. This is not encryption.");
-        row("Encrypt package (ZPKE 1)");
+        ImGui::SetItemTooltip(ed_text("%s"),ed_text("0 disables obfuscation. Requires packed assets and a compatible player. "
+                              "Audio and streamed scenes stay readable. This is not encryption."));
+        row(ed_text("Encrypt package (ZPKE 1)"));
         if(ImGui::Checkbox("##encryptpackage",&st.encrypt_package))changed();
         if(st.encrypt_package) {
-            row("Ship offline key");if(ImGui::Checkbox("##shipkey",&st.ship_package_key))changed();
-            ImGui::SetItemTooltip("Copies data.zpak.key beside the game. A client-distributed key can be extracted. Leave off when the host supplies ZEPHYRA_PACKAGE_KEY.");
-            row("Local package key");
+            row(ed_text("Ship offline key"));if(ImGui::Checkbox("##shipkey",&st.ship_package_key))changed();
+            ImGui::SetItemTooltip(ed_text("%s"),ed_text("Copies data.zpak.key beside the game. A client-distributed key can be extracted. Leave off when the host supplies ZEPHYRA_PACKAGE_KEY."));
+            row(ed_text("Local package key"));
             static char key_text[65];static std::string key_status;
-            ImGui::InputTextWithHint("##keyhex","64 hexadecimal digits",key_text,sizeof key_text,ImGuiInputTextFlags_Password);
-            if(ImGui::Button("Store key")) {
+            ImGui::InputTextWithHint("##keyhex",ed_text("64 hexadecimal digits"),key_text,sizeof key_text,ImGuiInputTextFlags_Password);
+            if(ImGui::Button(ed_label("Store key"))) {
                 uint8_t key[32]={0};
                 bool ok=z_package_key_parse(key,key_text)&&ensure_package_key_ignore(std::filesystem::path("."))&&z_package_key_save(key,".zephyra-package.key");
                 z_package_key_clear(key);memset(key_text,0,sizeof key_text);
                 key_status=ok?"Local key stored outside project settings.":"Use 64 hex digits and writable project .gitignore/key paths.";
             }
             ImGui::SameLine();
-            if(ImGui::Button("Generate / rotate key"))ImGui::OpenPopup("Rotate package key?");
-            if(ImGui::BeginPopupModal("Rotate package key?",nullptr,ImGuiWindowFlags_AlwaysAutoResize)) {
-                ImGui::TextUnformatted("Keep a private backup of the old key if old packages must remain usable.");
-                if(ImGui::Button("Generate and replace")) {
+            if(ImGui::Button(ed_label("Generate / rotate key")))ImGui::OpenPopup(ed_label("Rotate package key?"));
+            if(ImGui::BeginPopupModal(ed_label("Rotate package key?"),nullptr,ImGuiWindowFlags_AlwaysAutoResize)) {
+                ImGui::TextUnformatted(ed_text("Keep a private backup of the old key if old packages must remain usable."));
+                if(ImGui::Button(ed_label("Generate and replace"))) {
                     uint8_t key[32]={0};bool ok=z_package_key_generate(key)&&ensure_package_key_ignore(std::filesystem::path("."))&&z_package_key_save(key,".zephyra-package.key");
                     z_package_key_clear(key);key_status=ok?"Random local key stored. Rebuild the package and redeploy its key together.":"Cannot generate/store key or update project ignore rules.";ImGui::CloseCurrentPopup();
                 }
-                ImGui::SameLine();if(ImGui::Button("Cancel"))ImGui::CloseCurrentPopup();ImGui::EndPopup();
+                ImGui::SameLine();if(ImGui::Button(ed_label("Cancel")))ImGui::CloseCurrentPopup();ImGui::EndPopup();
             }
-            ImGui::TextWrapped("%s",key_status.c_str());
-            ImGui::TextWrapped("Requires Pack Assets and a current package ABI 3 player. Uses a private temporary plaintext archive during play; temporary storage must fit the archive. Key: .zephyra-package.key or ZEPHYRA_PACKAGE_KEY. Source assets and native/generated code are not encrypted.");
+            ImGui::TextWrapped(ed_text("%s"),ed_text(key_status.c_str()));
+            ImGui::TextWrapped(ed_text("%s"),ed_text("Requires Pack Assets and a current package ABI 3 player. Uses a private temporary plaintext archive during play; temporary storage must fit the archive. Key: .zephyra-package.key or ZEPHYRA_PACKAGE_KEY. Source assets and native/generated code are not encrypted."));
         }
         ImGui::EndTable();
     }
@@ -332,7 +332,7 @@ void panel_settings() {
         row(ed_text("Start Language"));
         if (ImGui::InputText("##lang", st.language, sizeof st.language)) changed();
         ImGui::EndTable();
-        ImGui::TextDisabled("UI text starting with # is a key: #menu.start. Graphs switch language with Set Language.");
+        ImGui::TextDisabled(ed_text("%s"),ed_text("UI text starting with # is a key: #menu.start. Graphs switch language with Set Language."));
     }
     if (section(ed_text("Input Actions"))) {
         static int listen = -1;
@@ -384,7 +384,7 @@ void panel_settings() {
                 ImGui::SameLine();
                 ImGui::PushID(k);
                 if (ImGui::SmallButton(label)) remove_bind = k;
-                ImGui::SetItemTooltip("Click to remove");
+                ImGui::SetItemTooltip(ed_text("%s"),ed_text("Click to remove"));
                 ImGui::PopID();
             }
             if (remove_bind >= 0) {
@@ -394,16 +394,16 @@ void panel_settings() {
             }
             ImGui::SameLine();
             if (listen == i) ImGui::TextColored(ImVec4(1, 0.8f, 0.3f, 1), "press a key or pad input...");
-            else if (ImGui::SmallButton("+ Bind")) listen = i;
+            else if (ImGui::SmallButton(ed_label("+ Bind"))) listen = i;
             ImGui::SameLine();
-            if (ImGui::SmallButton("x")) remove_action = i;
+            if (ImGui::SmallButton(ed_label("x"))) remove_action = i;
             ImGui::PopID();
         }
         if (remove_action >= 0) {
             for (int i = remove_action; i + 1 < m.count; i++) m.actions[i] = m.actions[i + 1];
             m.count--; listen = -1; ed.actions_dirty = true;
         }
-        if (ImGui::Button("Add Action")) {
+        if (ImGui::Button(ed_label("Add Action"))) {
             char nm[32];
             snprintf(nm, sizeof nm, "Action%d", m.count + 1);
             z_input_action_add(&m, nm);
@@ -411,12 +411,12 @@ void panel_settings() {
         }
         ImGui::SameLine();
         ImGui::SetNextItemWidth(120);
-        if (ImGui::SliderFloat("Stick dead zone", &m.deadzone, 0.0f, 0.9f, "%.2f")) ed.actions_dirty = true;
+        if (ImGui::SliderFloat(ed_label("Stick dead zone"), &m.deadzone, 0.0f, 0.9f, "%.2f")) ed.actions_dirty = true;
         if (ed.actions_dirty) {
             ImGui::SameLine();
-            if (ImGui::Button("Save Actions")) ed_save_actions();
+            if (ImGui::Button(ed_label("Save Actions"))) ed_save_actions();
         }
-        ImGui::TextDisabled("Graphs read actions with Action Value / Down / Pressed / Axis nodes. File: Assets/input.zinput");
+        ImGui::TextDisabled(ed_text("%s"),ed_text("Graphs read actions with Action Value / Down / Pressed / Axis nodes. File: Assets/input.zinput"));
     }
     ImGui::End();
 }

@@ -5,6 +5,7 @@
 #include <fstream>
 #include <random>
 Editor ed;
+EditorPreferences editor_preferences;
 namespace fs = std::filesystem;
 static void write(const fs::path &p, const std::string &s) { fs::create_directories(p.parent_path()); std::ofstream(p, std::ios::binary) << s; }
 static void seed(const fs::path &p) {
@@ -14,7 +15,7 @@ static void seed(const fs::path &p) {
     const char *target = "linux", *player = "zephyra_player";
 #endif
     write(p/player, "abc");
-    write(p/"script.abi","2\n");write(p/"package.abi","3\n");
+    write(p/"script.abi","3\n");write(p/"package.abi","3\n");
     write(p/"player.manifest", std::string("ZPLAYER 1 ") + ZEPHYRA_VERSION_STRING + " " + target + " x64 Release ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\n");
     for (auto file : {"LICENSE", "third_party/monocypher/LICENCE.md", "third_party/recast/License.txt", "third_party/harfbuzz/COPYING", "third_party/sheenbidi/LICENSE", "third_party/unibreak/LICENCE"}) write(p/file, "license");
 }

@@ -96,6 +96,8 @@ void     z_window_set_placement(ZWindow *w, const ZWindowPlacement *placement);
 /* Client-drawn chrome; normal runtime windows retain native decorations. */
 void z_window_set_decorated(ZWindow *w, bool decorated);
 void z_window_begin_move(ZWindow *w);
+/* IME candidate/composition anchor in client coordinates. */
+void z_window_ime_position(ZWindow *w,int x,int y,int line_height);
 void z_window_begin_resize(ZWindow *w);
 void     z_window_set_title(ZWindow *w, const char *title);
 void     z_window_resize(ZWindow *w,int width,int height);

@@ -38,7 +38,7 @@ This document distinguishes completed work from future requirements. S/M/L indic
 - [ ] 4.3. Switch 1 through the open stack
 - [ ] 4.4. Cross-build plugins
 - [ ] 4.5. Catalog repository and starter assets
-- [ ] 4.6. HTTPS downloader and installation management
+- [x] 4.6. HTTPS downloader and installation management
 - [ ] 4.7. Zephyra Hub
 - [ ] 4.8. Full CI/CD matrix
 - [ ] 4.9. Repository and distribution readiness
@@ -52,9 +52,9 @@ This document distinguishes completed work from future requirements. S/M/L indic
 - [x] 5.8. Asset property editors and discoverable Content Browser menus
 - [x] 5.9. Console, logs and Scene diagnostic view modes
 - [x] 5.10. In-editor visual-script compilation and selective Save All
-- [ ] 5.11. Object references, widgets and richer visual-script data
+- [x] 5.11. Object references, widgets and richer visual-script data (implementation; hardware gates in 5.18)
 - [x] 5.12. Optional packaged-content protection
-- [ ] 5.13. Built-in Russian and Japanese localization
+- [x] 5.13. Built-in Russian and Japanese localization (implementation; native IME/hardware gates in 5.18)
 - [ ] 5.14. OpenXR backend and VR lifecycle
 - [ ] 5.15. XR rig, actions and interaction
 - [ ] 5.16. Stereo render graph and VR quality
@@ -253,6 +253,9 @@ Linux Release and MinGW x64 editor/player builds launched with GL and audio on L
 
 ### 4.3. Switch 1 through the open stack — M, high platform risk
 
+- [x] Open-stack compilation, NRO metadata/RomFS validation and emulator smoke (see checkpoint below).
+- [ ] Physical Switch rendering, controllers, hot-plug, HD Rumble and performance acceptance.
+
 Isolate toolchain/libnx, window/display/EGL and available GL backend, Joy-Con/Pro/HD Rumble, filesystem/audio/threading, memory/render/asset constraints and elf2nro metadata/icon packaging. Produce an example `.nro`; verify actual capabilities/effects rather than assuming matching GL version numbers imply support. Performance/hot-plug/HD Rumble require real hardware. This is a homebrew target without proprietary SDKs, protection bypass or unauthorized components.
 
 Built the ARM64 demo with libnx, EGL, audout, RomFS and NACP. The NRO layout and embedded assets passed verification. Eden 0.2.1 with Lavapipe displayed the blue marker at 1280×720. Guest logs confirmed a 48 kHz audio device and 60 swap calls. Eden logged Maxwell decoder assertions. Investigate these on another backend and verify on hardware. The Linux suite passed 60/60. See [build instructions and remaining checks](docs/RELEASE_CANDIDATE.md).
@@ -292,11 +295,15 @@ Create `VLPLAY-Games/zephyra-assets`: stable IDs/versions/engine-host-target req
 - [x] Starter 0.1.0 offline installation via Hub and CLI. Verified extracted contents and license, rejection of a modified archive and preservation of an existing destination.
 - [x] Online Starter installation via libcurl and WinHTTP under Wine, including HTTPS redirects and archive verification.
 - [x] Native Hub offline recovery on Linux and Wine. Test interrupted directory swaps, live installer exclusion, module recovery and toolchain rollback. Verify local catalogs on both hosts.
-- [ ] General package updates, offline recovery and rollback across both hosts.
+- [x] General package updates, offline recovery and rollback across Linux and Windows/Wine. The native lifecycle fixture covers patch replacement, parallel minor lines, corrupted/missing archives, cancellation and retry; recovery also covers nested native AOT kits. Catalog/lifecycle/recovery tests pass 3/3 on each host. Live Hub activation and physical hardware acceptance remain separate 4.7/5.18 gates.
 
 Use libcurl on Linux and WinHTTP on Windows behind one interface: progress/cancel/timeouts/retries/HTTP errors/TLS verification/checksums/trusted manifests. Temporary downloads, safe extraction/path checks, atomic install/rollback/version conflicts and a separate updater when replacing a running application. Test redirects and offline failures.
 
 ### 4.7. Zephyra Hub — M
+
+- [x] Independent Apache-2.0 C++ Hub repository, local engine/plugin installation and version slots.
+- [x] Patch replacement, rollback, parallel minor-version installations and versioned self-update implementation.
+- [ ] Complete online self-update/recovery acceptance and native Windows hardware validation.
 
 Native Hub 0.2 preview uses C++17 and Dear ImGui. Local Linux and MinGW builds include version slots, projects, asset installation, optional toolchains, modular updates and rollback. Hub reviews dependencies and disk requirements before installation and retries remaining packages. Qt remains available for regression comparison. Verify live update recovery, all interaction paths and physical Windows before closing this gate.
 
@@ -310,6 +317,8 @@ Mark cross-build plugins (**Cross-Windows/Linux** and **Switch 1 .nro**) with a 
 
 ### 4.8. Full CI/CD matrix — M
 
+- [x] Current local checkpoint: Linux 73/73 CPU/OpenGL, Windows/Wine 61/61 CPU plus the executed render-pipeline GL regression. Hosted results for the new commits remain pending.
+
 - [x] Run all available native CPU/OpenGL tests in Native Release, reject skipped tests and preserve validation logs on failure. Port interpreted/generated-C comparison to a CMake harness with emulator support. Local Linux Release passes 60/60 native tests and complete packaging/export/preflight checks. Windows under Wine passes all 63 tests after correcting the deterministic input fixture. Hosted results for this package remain pending.
 - [x] Cover missing, modified and non-executable player/helper files in native preflight tests. Linux package validation passes these cases before successful repeated export.
 
@@ -318,6 +327,8 @@ Mark cross-build plugins (**Cross-Windows/Linux** and **Switch 1 .nro**) with a 
 Run CPU, genuinely executed headless OpenGL 3.3, ASAN/UBSAN/available thread checks, Linux/Windows Release, Switch compilation, export/pack/unpack/migration smoke, plugin builds and index validation on each push where runners exist. Preserve artifacts/logs/notices/reproducible toolchain versions. Skipped GL tests do not count as coverage. Real Switch/GPU gates use explicit hardware runners; compilation does not replace them.
 
 ### 4.9. Repository and distribution readiness — M
+
+- [x] Repository bug/feature issue templates and PR template are present. README documents architecture, platform status, Hub quick start and Apache-2.0 licensing.
 
 - [x] [Linux player frame and RSS measurements](docs/RELEASE_CANDIDATE.md#linux-frame-measurements) for empty cameras, sprites and the instanced forest. The virtual GPU has no dedicated VRAM counter.
 - [x] Per-user Linux application menu entries for the unpacked editor and Hub. Both entries passed desktop-file-validate in an isolated installation.
@@ -419,7 +430,7 @@ The final combined results are recorded in the workspace documentation.
 
 ### 5.7. Scene-owned scripts — M
 
-Implemented native scene-owned state, Begin/Update/End events, per-instance persistent-ID object references, Actor communication, asynchronous additive activation/unload and scoped timer/spawn cleanup. Editor Play runs the composed world and restores its authoring backup on Stop; scene assignment serializes as an optional compatible field. Interpreter/generated C11 tests execute the same reference/variable/lifecycle scenario, and runtime tests cover duplicate scene instances, generation invalidation, unload ordering and reset. SDK script ABI 2 rejects stale packages. See [scene execution and reference lifetime](docs/SCENE_SCRIPTS_AND_PROPERTIES.md#scene-owned-visual-scripts).
+Implemented native scene-owned state, Begin/Update/End events, per-instance persistent-ID object references, Actor communication, asynchronous additive activation/unload and scoped timer/spawn cleanup. Editor Play runs the composed world and restores its authoring backup on Stop; scene assignment serializes as an optional compatible field. Interpreter/generated C11 tests execute the same reference/variable/lifecycle scenario, and runtime tests cover duplicate scene instances, generation invalidation, unload ordering and reset. SDK script ABI 3 now rejects stale packages. See [scene execution and reference lifetime](docs/SCENE_SCRIPTS_AND_PROPERTIES.md#scene-owned-visual-scripts).
 
 Give each scene a dedicated visual script analogous to a level Blueprint, accessible directly from scene tools. Define scene begin/update/end events, scene-object references and communication with Actors. Connect scene save/load, additive scene-instance ownership, streaming activation/unload, Play resets and generated builds to one execution model. Do not simulate scene ownership with an unexplained hidden Actor. Preserve scenes without scripts and specify reference lifetime across unload.
 
@@ -478,6 +489,12 @@ Shared 5.9 / 5.10 / 5.12 checkpoint: Linux Release **72/72** and Debug **67/67**
 
 ### 5.11. Object references, widgets and richer visual-script data — L
 
+- [x] Explicit Actor Class / Actor Reference / UI Widget Reference types, typed pins/defaults and process-monotonic, generation/persistent-identity checked runtime tokens.
+- [x] Widget creation, attachment, removal, additive ownership and invalidation. Shared helper tests cover cycles/removal; C11/interpreter parity includes actual widget creation and typed variables.
+- [x] Typed Functions / Pure Functions: four inputs, two outputs, scoped slots, 16 call frames, shared 200,000-node event budget, expression/cycle validation and C11/interpreter parity for strings, int64 and typed arrays.
+- [x] Struct/Enum assets and property editors, stable identities/member IDs, explicit migrations, schema validation, typed member/array access and encoded-reference transactions.
+- [x] Nested Struct fields, array-valued fields and arrays of Structs within explicit inline budgets; recursive-schema rejection, transactional migration, recursive property authoring, named function ports, dependency validation and reference-preserving moves. See [limits and acceptance](docs/RICH_SCRIPT_DATA_AND_INTERFACE.md).
+
 Extend the current limited Actor tokens into explicit **Actor Class**, **Actor Reference** and **UI Widget Reference** types with compatible pins/pickers/defaults, null/type validation and clear runtime/persistent ownership. Add widget creation/spawn/attachment/removal and reference access analogous to Blueprint workflows. Validate object destruction, scene unload, class inheritance, garbage/lifetime behavior and generated/interpreted parity; never reuse stale references as different objects.
 
 Implement user-defined **Functions and Pure Functions** with typed input/output parameters and local variables. Define call frames, scoped lifetime, multi-output wiring, recursion/cycle/budget policy and pure-node evaluation without hidden execution side effects. Support editor authoring, inheritance/overrides where defined, validation/debug diagnostics, serialization and export; preserve old function/event graphs through explicit migration.
@@ -498,7 +515,13 @@ Use established cryptographic libraries and supported formats for encryption; de
 
 ### 5.13. Built-in Russian and Japanese localization — M
 
-The editor and native Hub include persistent language selectors, initial English, Russian and Japanese labels and a compact Japanese font subset. Project settings, Actor controls, build controls and project browsing now have additional translations. Remaining panels, messages and accessibility checks are open.
+- [x] Persistent language selectors and initial English/Russian/Japanese interface tables.
+- [x] Translate package-key controls and their result messages; retain language-independent stored status text so switching language updates the displayed result.
+- [x] Shared built-in catalog with 1,399 stable-key English/Russian/Japanese rows, translated static captions/node titles/combos, stable ImGui IDs, placeholder checks and complete catalog glyph coverage in the licensed compact font subset.
+- [x] Shared static and rendered diagnostic/caption coverage, safe substitution of filenames/values, language-independent stored results and defined English fallback for external/unregistered messages.
+- [x] Bundled catalog glyphs, expanding captions, Cyrillic/Japanese composition/commit bridge and language persistence checks across editor and native Hub. Native OS IME and hardware visual acceptance remain in 5.18.
+
+The editor and native Hub now share the built-in interface catalog and retain persistent language selectors. Static editor/Actor/asset controls, node titles and common combo values are translated. Rendered diagnostics, composition/commit support and language persistence use the same catalog and platform bridge; physical input-method acceptance is tracked separately in 5.18. See [implementation, limits and checks](docs/RICH_SCRIPT_DATA_AND_INTERFACE.md).
 
 Ship Russian and Japanese interface translations with the engine, alongside English, without requiring a separate language-pack download. Cover the editor, Zephyra Hub, settings, Actor/asset editors, menus, tooltips, dialogs, build/install progress and user-facing diagnostics. Provide a persistent language selector in Editor Settings and Hub, a defined English fallback for missing entries and stable translation keys independent of project asset names or serialized identifiers. Keep engine interface localization separate from each game's localization data and preserve the 5.2 project compatibility contract.
 

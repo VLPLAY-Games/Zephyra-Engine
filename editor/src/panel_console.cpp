@@ -64,13 +64,13 @@ void panel_console() {
     }
     if (smoke.active && smoke.frame < 15) ImGui::SetNextWindowFocus();
     // Keep the docked window alive so maximizing never destroys its dock node.
-    bool visible = ImGui::Begin("Console", &ed.show_console);
+    bool visible = ImGui::Begin(ed_label("Console"), &ed.show_console);
     if (full) {
         ImGui::End();
         auto *viewport = ImGui::GetMainViewport();
         ImGui::SetNextWindowPos(viewport->WorkPos);
         ImGui::SetNextWindowSize(viewport->WorkSize);
-        visible = ImGui::Begin("Console fullscreen", &ed.show_console,
+        visible = ImGui::Begin(ed_label("Console fullscreen"), &ed.show_console,
             ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoSavedSettings |
             ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse);
     }
@@ -78,7 +78,7 @@ void panel_console() {
         ImGui::End();
         return;
     }
-    if (ImGui::Button(full ? "Restore" : "Fullscreen")) {
+    if (ImGui::Button(ed_label(full ? "Restore" : "Fullscreen"))) {
         full = !full;
     }
     if (smoke.active) {
@@ -88,20 +88,20 @@ void panel_console() {
     static bool info = true, warn = true, error = true, trace=true, scroll = true;
     static char filter[128];
     ImGui::SameLine();
-    if (ImGui::Button("Clear")) {
+    if (ImGui::Button(ed_label("Clear"))) {
         clear_log();
     }
     ImGui::SameLine();
-    ImGui::Checkbox("Info", &info);
+    ImGui::Checkbox(ed_label("Info"), &info);
     ImGui::SameLine();
-    ImGui::Checkbox("Warn", &warn);
+    ImGui::Checkbox(ed_label("Warn"), &warn);
     ImGui::SameLine();
-    ImGui::Checkbox("Error", &error);
-    ImGui::SameLine();ImGui::Checkbox("Debug",&trace);
+    ImGui::Checkbox(ed_label("Error"), &error);
+    ImGui::SameLine();ImGui::Checkbox(ed_label("Debug"),&trace);
     ImGui::SameLine();
-    ImGui::Checkbox("Auto-scroll", &scroll);
+    ImGui::Checkbox(ed_label("Auto-scroll"), &scroll);
     ImGui::SameLine();
-    if (ImGui::Button("Copy visible")) {
+    if (ImGui::Button(ed_label("Copy visible"))) {
         std::string all;
         for (auto &l : ed.log)
             if ((!*filter || content_search_contains(l.text, filter)) &&
@@ -110,10 +110,10 @@ void panel_console() {
                 all += l.text + "\n";
         ImGui::SetClipboardText(all.c_str());
     }
-    ImGui::InputTextWithHint("##filter", "Filter logs", filter, sizeof filter);
+    ImGui::InputTextWithHint("##filter", ed_text("Filter logs"), filter, sizeof filter);
     float &log_scale = editor_preferences.console_scale;
     ImGui::SetNextItemWidth(160);
-    if (ImGui::SliderFloat("Log text size", &log_scale, 0.75f, 2.0f, "%.2fx")) editor_preferences_save();
+    if (ImGui::SliderFloat(ed_label("Log text size"), &log_scale, 0.75f, 2.0f, "%.2fx")) editor_preferences_save();
     auto suggested = console_command_suggestions(command);
     const auto &matches = suggested.matches;
     int rows = *command ? std::clamp((int)matches.size(), 1, 5) : 0;
@@ -143,16 +143,16 @@ void panel_console() {
         ImGui::SetScrollHereY(1);
     ImGui::PopFont();
     ImGui::EndChild();
-    ImGui::TextDisabled("Context: %s. Tab completes; Up/Down suggestions or history. Type help.",
+    ImGui::TextDisabled(ed_text("Context: %s. Tab completes; Up/Down suggestions or history. Type help."),
                         ed.rt_active ? "Play runtime" : "Editor scene");
-    if (rows && matches.empty()) ImGui::TextDisabled("No matching command");
+    if (rows && matches.empty()) ImGui::TextDisabled(ed_text("%s"),ed_text("No matching command"));
     if (!matches.empty()) {
         choice = std::clamp(choice, 0, (int)matches.size()-1);
         int first = std::clamp(choice-2, 0, (int)matches.size()-rows);
         for (int i = first; i < first+rows; ++i) {
             auto index = matches[i];
             std::string label = std::string(z_command_name(index))+"    "+z_command_help(index);
-            if (suggested.arguments) ImGui::TextDisabled("%s", label.c_str());
+            if (suggested.arguments) ImGui::TextDisabled(ed_text("%s"), label.c_str());
             else if (ImGui::Selectable(label.c_str(), choice == i)) {
                 snprintf(command, sizeof command, "%s", z_command_name(index));
                 choice = 0;
@@ -160,7 +160,7 @@ void panel_console() {
             }
         }
     }
-    if (ImGui::InputText("Command", command, sizeof command,
+    if (ImGui::InputText(ed_label("Command"), command, sizeof command,
                          ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_CallbackHistory |
                              ImGuiInputTextFlags_CallbackCompletion | ImGuiInputTextFlags_CallbackEdit,
                          completion) &&

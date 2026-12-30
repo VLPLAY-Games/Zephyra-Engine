@@ -105,3 +105,4 @@ bool z_window_pointer(ZWindow *w, float *x, float *y, bool *down) { (void)w; if(
 void z_window_set_decorated(ZWindow*w,bool on){(void)w;(void)on;}
 void z_window_begin_move(ZWindow*w){(void)w;}
 void z_window_begin_resize(ZWindow*w){(void)w;}
+void z_window_ime_position(ZWindow *w,int x,int y,int line_height){(void)w;(void)x;(void)y;(void)line_height;}

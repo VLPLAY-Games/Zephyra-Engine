@@ -122,7 +122,7 @@ else()
   target_link_libraries(store_install_test PRIVATE CURL::libcurl)
 endif()
 
-add_executable(player_profiles_test ../tests/player_profiles_test.cpp src/player_plugins.cpp)
+add_executable(player_profiles_test ../tests/player_profiles_test.cpp src/player_plugins.cpp src/interface_language.cpp)
 target_include_directories(player_profiles_test PRIVATE src)
 target_link_libraries(player_profiles_test PRIVATE zephyra imgui)
 if(WIN32)

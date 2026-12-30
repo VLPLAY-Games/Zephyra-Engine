@@ -2,6 +2,8 @@
 #include "editor.h"
 
 static ZWindow *g_win;
+static std::string g_composition;
+static ImVec2 g_ime_position;
 
 static ImGuiKey translate_key(int k) {
     if (k >= Z_KEY_A && k <= Z_KEY_A + 25) return (ImGuiKey)(ImGuiKey_A + (k - Z_KEY_A));
@@ -51,6 +53,7 @@ static ImGuiKey translate_key(int k) {
 void imgui_platform_init(ZWindow *w) {
     g_win = w;
     ImGuiPlatformIO &pio = ImGui::GetPlatformIO();
+    pio.Platform_SetImeDataFn=[](ImGuiContext*,ImGuiViewport *viewport,ImGuiPlatformImeData *data){g_ime_position=data->InputPos;z_window_ime_position(g_win,int(data->InputPos.x-viewport->Pos.x),int(data->InputPos.y-viewport->Pos.y),int(data->InputLineHeight));if(!data->WantVisible)g_composition.clear();};
     pio.Platform_GetClipboardTextFn = [](ImGuiContext *) -> const char * { return z_clipboard_get(g_win); };
     pio.Platform_SetClipboardTextFn = [](ImGuiContext *, const char *text) { z_clipboard_set(g_win, text); };
 }
@@ -63,6 +66,7 @@ void imgui_platform_event(const ZEvent &e) {
         if (k != ImGuiKey_None) io.AddKeyEvent(k, e.down);
         break;
     }
+    case Z_EVENT_COMPOSITION: g_composition=e.down?e.text:"";break;
     case Z_EVENT_CHAR: io.AddInputCharacter(e.codepoint); break;
     case Z_EVENT_MOUSE_MOVE: io.AddMousePosEvent(e.x, e.y); break;
     case Z_EVENT_MOUSE_BUTTON:
@@ -93,6 +97,8 @@ void imgui_platform_new_frame(ZWindow *w, float dt) {
 }
 
 void imgui_platform_apply_cursor() {
+    if(!g_composition.empty()){auto *draw=ImGui::GetForegroundDrawList();ImVec2 size=ImGui::CalcTextSize(g_composition.c_str());draw->AddRectFilled(g_ime_position,ImVec2(g_ime_position.x+size.x+8,g_ime_position.y+size.y+4),IM_COL32(30,30,35,255));draw->AddText(g_ime_position,IM_COL32_WHITE,g_composition.c_str());draw->AddLine(ImVec2(g_ime_position.x,g_ime_position.y+size.y),ImVec2(g_ime_position.x+size.x,g_ime_position.y+size.y),IM_COL32(240,190,50,255));}
+
     ImGuiMouseCursor c = ImGui::GetMouseCursor();
     ZCursor zc = Z_CURSOR_ARROW;
     switch (c) {

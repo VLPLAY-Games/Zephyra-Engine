@@ -15,7 +15,7 @@ static std::string verify_aot(const fs::path &dir, const std::string &target) tr
     return windows_kit_check(dir,target);
 #else
     std::ifstream abi(dir/"script.abi");std::string script_abi;
-    if(!(abi>>script_abi)||script_abi!="2")return "Install a rebuilt AOT kit with script ABI 2.";
+    if(!(abi>>script_abi)||script_abi!="3")return "Install a rebuilt AOT kit with script ABI 3.";
     const bool nx = target == "switch";
     if (!nx && target != "windows")
         return "Select a cross target or use the native development build.";

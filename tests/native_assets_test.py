@@ -160,3 +160,34 @@ with TemporaryDirectory() as folder:
     assert stale.returncode != 0 and b'Import again' in stale.stderr
     audio_run('browser','delete','Assets/duplicate.wav')
     assert not (root/'Assets/duplicate.wav.zaudio').exists()
+
+# Nested inline values participate in the same reference transaction as ordinary
+# graph defaults. CBOR here is a tiny deterministic fixture encoder, not a runtime.
+with TemporaryDirectory() as folder:
+    root = Path(folder)
+    (root / 'Assets/Moved').mkdir(parents=True)
+    (root / 'Assets/item.txt').write_text('nested dependency')
+    def cbor(value):
+        def head(major, n):
+            return bytes([(major << 5) | n]) if n < 24 else bytes([(major << 5) | 24, n])
+        if isinstance(value, int):
+            return head(0, value)
+        if isinstance(value, str):
+            raw = value.encode()
+            return head(3, len(raw)) + raw
+        if isinstance(value, list):
+            return head(4, len(value)) + b''.join(map(cbor, value))
+        return head(5, len(value)) + b''.join(cbor(k) + cbor(v) for k, v in value.items())
+    payload = cbor({'t': 7, 'e': 4, 's': '', 'i': '', 'v': [{'t': 4, 'v': 'Assets/item.txt'}]})
+    graph = root / 'Assets/Nested.zgraph'
+    graph.write_text('ZGRAPH 2\nname "Nested"\nvar "items" 0\nvalue 0 TREE ' + payload.hex() + '\n')
+    def nested_run(*args):
+        result = subprocess.run([tool, *args], cwd=root, env=dict(os.environ, PATH=''), capture_output=True)
+        assert result.returncode == 0, result.stderr
+    nested_run('scan')
+    nested_run('browser', 'list')
+    index = (root / 'Library/content-index.txt').read_text()
+    assert '"Assets/item.txt"' in next(line for line in index.splitlines() if line.startswith('"Assets/Nested.zgraph"'))
+    nested_run('browser', 'move', 'Assets/item.txt', '--destination', 'Assets/Moved/item.txt')
+    rewritten = bytes.fromhex(graph.read_text().split('TREE ')[1].strip())
+    assert b'Assets/Moved/item.txt' in rewritten and b'Assets/item.txt' not in rewritten

@@ -125,18 +125,18 @@ void panel_store() {
         reload(std::string(std::istreambuf_iterator<char>(f), {}));
     }
     ImGui::SetNextWindowSize({760, 650}, ImGuiCond_FirstUseEver);
-    if (!ImGui::Begin("Asset Store", &show_store)) {
+    if (!ImGui::Begin(ed_label("Asset Store"), &show_store)) {
         ImGui::End();
         return;
     }
     static char search[160]{}, offline[1024]{};
     static int type = 0;
-    ImGui::TextWrapped("Project: %s", fs::current_path().u8string().c_str());
+    ImGui::TextWrapped(ed_text("Project: %s"), fs::current_path().u8string().c_str());
     ImGui::SetNextItemWidth(245);
-    ImGui::InputTextWithHint("##search", "Search assets and plugins", search, sizeof search);
+    ImGui::InputTextWithHint("##search", ed_text("Search assets and plugins"), search, sizeof search);
     ImGui::SameLine();
     ImGui::SetNextItemWidth(130);
-    ImGui::Combo("##kind", &type, "All types\0Assets\0Plugins\0");
+    ed_combo("##kind", &type, "All types\0Assets\0Plugins\0");
     ImGui::SameLine();
     ImGui::SetNextItemWidth(132);
     if (ImGui::BeginCombo("##category", category.c_str())) {
@@ -150,7 +150,7 @@ void panel_store() {
     }
     ImGui::SameLine();
     ImGui::BeginDisabled(result.valid());
-    if (ImGui::Button(ed_text("Refresh online"))) {
+    if (ImGui::Button(ed_label("Refresh online"))) {
         loading = true;
         job.cancel = false;
         job.received = 0;
@@ -159,7 +159,7 @@ void panel_store() {
     }
     ImGui::EndDisabled();
     ImGui::SetNextItemWidth(160);
-    if (ImGui::BeginCombo("Target", target.c_str())) {
+    if (ImGui::BeginCombo(ed_label("Target"), target.c_str())) {
         std::set<std::string> choices{"All"};
         for (auto &entry : entries) choices.insert(entry.targets.begin(), entry.targets.end());
         for (auto &choice : choices)
@@ -168,17 +168,17 @@ void panel_store() {
     }
     static bool compatibleOnly = false;
     ImGui::SameLine();
-    ImGui::Checkbox("Compatible only", &compatibleOnly);
-    ImGui::InputTextWithHint("##offline", "Optional offline ZIP path", offline, sizeof offline);
+    ImGui::Checkbox(ed_label("Compatible only"), &compatibleOnly);
+    ImGui::InputTextWithHint("##offline", ed_text("Optional offline ZIP path"), offline, sizeof offline);
     if (result.valid()) {
         if (!loading)
             ImGui::ProgressBar(float(job.received) / job.package.bytes);
-        ImGui::TextUnformatted(loading ? "Loading catalog..." : "Installing...");
+        ImGui::TextUnformatted(ed_text(loading ? "Loading catalog..." : "Installing..."));
         ImGui::SameLine();
-        if (ImGui::Button(ed_text("Cancel")))
+        if (ImGui::Button(ed_label("Cancel")))
             job.cancel = true;
     }
-    ImGui::TextWrapped("%s", message.c_str());
+    ImGui::TextWrapped(ed_text("%s"), ed_text(message.c_str()));
     ImGui::Separator();
     int found = 0;
     const auto query = content_search_fold(search);
@@ -218,18 +218,18 @@ void panel_store() {
             }
             auto &preview = previews.at(e.id);
             if (preview.id) ImGui::Image((ImTextureID)(intptr_t)preview.id, {128, 128});
-            ImGui::Text("%s  /  %s  /  %.1f KiB  /  Engine %s", e.version.c_str(), e.license.c_str(),
+            ImGui::Text(ed_text("%s  /  %s  /  %.1f KiB  /  Engine %s"), e.version.c_str(), e.license.c_str(),
                         e.package.bytes / 1024.f, e.engine.c_str());
-            ImGui::TextWrapped("%s", e.description.c_str());
-            for (const auto &line : e.contents) ImGui::BulletText("%s", line.c_str());
+            ImGui::TextWrapped(ed_text("%s"), e.description.c_str());
+            for (const auto &line : e.contents) ImGui::BulletText(ed_text("%s"), line.c_str());
             const auto dest = e.package.destination();
-            ImGui::TextDisabled("%s", dest.generic_u8string().c_str());
+            ImGui::TextDisabled(ed_text("%s"), dest.generic_u8string().c_str());
             if (e.occupied)
                 reason = e.installed ? "Installed in this project" : "Destination already exists";
-            if (!reason.empty()) ImGui::TextDisabled("%s", reason.c_str());
+            if (!reason.empty()) ImGui::TextDisabled(ed_text("%s"), reason.c_str());
             ImGui::BeginDisabled(!reason.empty() || result.valid() || asset_import_busy() ||
                                  content_browser_working() || ed.build_running || ed.play != PlayState::Edit);
-            if (ImGui::Button("Install into Project")) {
+            if (ImGui::Button(ed_label("Install into Project"))) {
                 job.cancel = false;
                 job.received = 0;
                 job.package = e.package;
@@ -244,7 +244,7 @@ void panel_store() {
         ImGui::PopID();
     }
     if (!found)
-        ImGui::TextDisabled("No matching packages");
+        ImGui::TextDisabled(ed_text("%s"),ed_text("No matching packages"));
     ImGui::End();
 }
 void store_shutdown() {

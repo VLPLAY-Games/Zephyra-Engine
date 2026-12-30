@@ -3,7 +3,7 @@
 // Explicit sysroots keep target C headers and libraries independent of the host.
 static std::string windows_kit_check(const fs::path &dir, const std::string &target) {
     std::ifstream abi(dir/"script.abi");std::string script_abi;
-    if(!(abi>>script_abi)||script_abi!="2")return "Install a rebuilt Windows AOT kit with script ABI 2.";
+    if(!(abi>>script_abi)||script_abi!="3")return "Install a rebuilt Windows AOT kit with script ABI 3.";
     bool nx = target == "switch";
     if (!nx && target != "linux")
         return "Select Linux or Switch for cross compilation.";

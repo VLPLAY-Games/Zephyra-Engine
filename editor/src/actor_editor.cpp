@@ -117,11 +117,11 @@ void graph(Document &d) {
     bool inherited =
         !d.inherited_graph.empty() && d.inherited_graph==r->script.graph;
     if (!(r->mask & Z_COMP_SCRIPT) || !r->script.graph[0] || inherited) {
-        ImGui::TextWrapped("Actor owns a graph with named typed variables and functions. A child overrides its "
-                           "parent's graph explicitly.");
+        ImGui::TextWrapped(ed_text("%s"),ed_text("Actor owns a graph with named typed variables and functions. A child overrides its "
+                           "parent's graph explicitly."));
         if (inherited)
-            ImGui::Text("Inherited graph: %s", r->script.graph);
-        if (ImGui::Button(inherited ? "Create child graph (inherit parent)" : "Create Actor visual script")) {
+            ImGui::Text(ed_text("Inherited graph: %s"), r->script.graph);
+        if (ImGui::Button(ed_label(inherited ? "Create child graph (inherit parent)" : "Create Actor visual script"))) {
             d.checkpoint();
             std::string path = d.path;
             ZGraph g{};
@@ -146,14 +146,14 @@ void graph(Document &d) {
             return;
         d.graph_open = true;
     }
-    if (ImGui::Button(ed_text("Undo Graph")) && !d.graph_undo.empty()) {
+    if (ImGui::Button(ed_label("Undo Graph")) && !d.graph_undo.empty()) {
         d.graph_redo.emplace_back(d.graph);
         d.graph_undo.back().restore(d.graph);
         d.graph_undo.pop_back();
         d.dirty = true;
     }
     ImGui::SameLine();
-    if (ImGui::Button(ed_text("Redo Graph")) && !d.graph_redo.empty()) {
+    if (ImGui::Button(ed_label("Redo Graph")) && !d.graph_redo.empty()) {
         d.graph_undo.emplace_back(d.graph);
         d.graph_redo.back().restore(d.graph);
         d.graph_redo.pop_back();
@@ -261,13 +261,13 @@ static void draw_actor_document(int index) {
     if (ImGui::IsMouseClicked(0) || ImGui::IsKeyPressed(ImGuiKey_Tab))
         z_scene_copy(&d.before, &d.scene);
     ImGui::BeginDisabled(ed.play != PlayState::Edit);
-    if (ImGui::Button(ed_text("Save Class + Graph")) ||
+    if (ImGui::Button(ed_label("Save Class + Graph")) ||
         (document_focused && auxiliary_workspace_can_edit() && ImGui::GetIO().KeyCtrl && !ImGui::GetIO().KeyAlt && !ImGui::GetIO().WantTextInput &&
          ImGui::IsKeyPressed((ImGuiKey)(ImGuiKey_A + editor_preferences.shortcuts[0]), false))) {
         save_actor(d);
     }
     ImGui::SameLine();
-    if (ImGui::Button(ed_text("Undo")) && !d.undo.empty()) {
+    if (ImGui::Button(ed_label("Undo")) && !d.undo.empty()) {
         ZScene s{};
         z_scene_copy(&s, &d.scene);
         d.redo.push_back(s);
@@ -278,7 +278,7 @@ static void draw_actor_document(int index) {
         d.dirty = true;
     }
     ImGui::SameLine();
-    if (ImGui::Button(ed_text("Redo")) && !d.redo.empty()) {
+    if (ImGui::Button(ed_label("Redo")) && !d.redo.empty()) {
         ZScene s{};
         z_scene_copy(&s, &d.scene);
         d.undo.push_back(s);
@@ -289,10 +289,10 @@ static void draw_actor_document(int index) {
         d.dirty = true;
     }
     ImGui::SameLine();
-    if (ImGui::Button(ed_text("Close")) || d.close_requested) {
+    if (ImGui::Button(ed_label("Close")) || d.close_requested) {
         d.close_requested = false;
         if (d.dirty)
-            ImGui::OpenPopup("Unsaved Actor");
+            ImGui::OpenPopup(ed_label("Unsaved Actor"));
         else {
             docs.erase(docs.begin() + active);
             active = 0;
@@ -302,14 +302,14 @@ static void draw_actor_document(int index) {
         }
     }
     bool discard = false;
-    if (ImGui::BeginPopupModal("Unsaved Actor", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
-        ImGui::TextUnformatted("Save before closing, or discard this document?");
-        if (ImGui::Button("Save and Close") && save_actor(d)) { discard = true; ImGui::CloseCurrentPopup(); }
+    if (ImGui::BeginPopupModal(ed_label("Unsaved Actor"), nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+        ImGui::TextUnformatted(ed_text("Save before closing, or discard this document?"));
+        if (ImGui::Button(ed_label("Save and Close")) && save_actor(d)) { discard = true; ImGui::CloseCurrentPopup(); }
         ImGui::SameLine();
-        if (ImGui::Button(ed_text("Keep editing")))
+        if (ImGui::Button(ed_label("Keep editing")))
             ImGui::CloseCurrentPopup();
         ImGui::SameLine();
-        if (ImGui::Button(ed_text("Discard"))) {
+        if (ImGui::Button(ed_label("Discard"))) {
             discard = true;
             ImGui::CloseCurrentPopup();
         }
@@ -323,9 +323,9 @@ static void draw_actor_document(int index) {
         return;
     }
     static char child_path[256] = "Assets/Actors/Child.zactor";
-    ImGui::InputText("Child class path", child_path, sizeof child_path);
+    ImGui::InputText(ed_label("Child class path"), child_path, sizeof child_path);
     ImGui::SameLine();
-    if (ImGui::Button(ed_text("Create Child Class"))) {
+    if (ImGui::Button(ed_label("Create Child Class"))) {
         std::error_code ec;
         std::filesystem::create_directories(std::filesystem::path(child_path).parent_path(), ec);
         if (!d.dirty && !std::filesystem::exists(child_path) &&
@@ -334,15 +334,15 @@ static void draw_actor_document(int index) {
         else
             Z_WARN("Save the parent first; child path must be new");
     }
-    ImGui::TextDisabled("Class document. Level is unchanged. Parent: %s", d.parent.empty() ? "none" : d.parent.c_str());
-    if (ImGui::BeginTabBar("Workspace")) {
-        if (ImGui::BeginTabItem(ed_text("Viewport"))) {
+    ImGui::TextDisabled(ed_text("Class document. Level is unchanged. Parent: %s"), d.parent.empty() ? "none" : d.parent.c_str());
+    if (ImGui::BeginTabBar(ed_label("Workspace"))) {
+        if (ImGui::BeginTabItem(ed_label("Viewport"))) {
             d.workspace_tab = 0;
-            ImGui::BeginChild("Components", ImVec2(290, 0), ImGuiChildFlags_Borders);
+            ImGui::BeginChild(ed_label("Components"), ImVec2(290, 0), ImGuiChildFlags_Borders);
             tree(d, d.root);
             static int kind = 0;
-            ImGui::Combo("Add", &kind, "Transform\0Static Mesh\0Skeletal Mesh\0Box Collider\0Audio\0Light\0Camera\0");
-            if (ImGui::Button(ed_text("Add Component"))) {
+            ed_combo("Add", &kind, "Transform\0Static Mesh\0Skeletal Mesh\0Box Collider\0Audio\0Light\0Camera\0");
+            if (ImGui::Button(ed_label("Add Component"))) {
                 d.checkpoint();
                 auto e = z_entity_create(&d.scene, "Component", d.selected);
                 auto *c = z_entity_get(&d.scene, e);
@@ -364,18 +364,18 @@ static void draw_actor_document(int index) {
                     if (ImGui::IsItemActivated())
                         d.checkpoint();
                 };
-                ImGui::InputText("Name", c->name, 64);
+                ImGui::InputText(ed_label("Name"), c->name, 64);
                 before();
-                if (ImGui::CollapsingHeader("Transform", ImGuiTreeNodeFlags_DefaultOpen)) {
+                if (ImGui::CollapsingHeader(ed_label("Transform"), ImGuiTreeNodeFlags_DefaultOpen)) {
                 float p[3] = {c->transform.position.x, c->transform.position.y, c->transform.z};
-                if (ImGui::DragFloat3("Position", p, .05f)) {
+                if (ImGui::DragFloat3(ed_label("Position"), p, .05f)) {
                     c->transform.position = {p[0], p[1]};
                     c->transform.z = p[2];
                     d.dirty = true;
                 }
                 before();
                 float r[3] = {c->transform.rot_x, c->transform.rot_y, c->transform.rotation};
-                if (ImGui::DragFloat3("Rotation", r, .5f)) {
+                if (ImGui::DragFloat3(ed_label("Rotation"), r, .5f)) {
                     c->transform.rot_x = r[0];
                     c->transform.rot_y = r[1];
                     c->transform.rotation = r[2];
@@ -383,15 +383,15 @@ static void draw_actor_document(int index) {
                 }
                 before();
                 float sc[3] = {c->transform.scale.x, c->transform.scale.y, c->transform.scale_z};
-                if (ImGui::DragFloat3("Scale", sc, .02f)) {
+                if (ImGui::DragFloat3(ed_label("Scale"), sc, .02f)) {
                     c->transform.scale = {sc[0], sc[1]};
                     c->transform.scale_z = sc[2];
                     d.dirty = true;
                 }
                 before();
                 }
-                if ((c->mask & Z_COMP_MESH) && ImGui::CollapsingHeader("Static / Skeletal Mesh", ImGuiTreeNodeFlags_DefaultOpen)) {
-                    ImGui::InputText("Mesh", c->mesh.mesh, 256);
+                if ((c->mask & Z_COMP_MESH) && ImGui::CollapsingHeader(ed_label("Static / Skeletal Mesh"), ImGuiTreeNodeFlags_DefaultOpen)) {
+                    ImGui::InputText(ed_label("Mesh"), c->mesh.mesh, 256);
                     mesh_drop_center = ImVec2((ImGui::GetItemRectMin().x+ImGui::GetItemRectMax().x)*.5f, (ImGui::GetItemRectMin().y+ImGui::GetItemRectMax().y)*.5f);
                     mesh_drop_visible = true;
                     before();
@@ -404,37 +404,37 @@ static void draw_actor_document(int index) {
                         ImGui::EndDragDropTarget();
                     }
                 }
-                if ((c->mask & Z_COMP_LIGHT) && ImGui::CollapsingHeader("Light", ImGuiTreeNodeFlags_DefaultOpen)) {
-                    ImGui::ColorEdit3("Light color", &c->light.color.r);
+                if ((c->mask & Z_COMP_LIGHT) && ImGui::CollapsingHeader(ed_label("Light"), ImGuiTreeNodeFlags_DefaultOpen)) {
+                    ImGui::ColorEdit3(ed_label("Light color"), &c->light.color.r);
                     before();
-                    ImGui::DragFloat("Intensity", &c->light.intensity, .05f, 0, 1000);
+                    ImGui::DragFloat(ed_label("Intensity"), &c->light.intensity, .05f, 0, 1000);
                     before();
-                    ImGui::DragFloat("Radius", &c->light.radius, .1f, .01f, 1000);
-                    before();
-                }
-                if ((c->mask & Z_COMP_AUDIO) && ImGui::CollapsingHeader("Audio", ImGuiTreeNodeFlags_DefaultOpen)) {
-                    ImGui::InputText("Sound", c->audio.clip, 256);
-                    before();
-                    ImGui::SliderFloat("Volume", &c->audio.volume, 0, 1);
-                    before();
-                    ImGui::Checkbox(ed_text("Loop"), &c->audio.loop);
+                    ImGui::DragFloat(ed_label("Radius"), &c->light.radius, .1f, .01f, 1000);
                     before();
                 }
-                if ((c->mask & Z_COMP_COLLIDER3D) && ImGui::CollapsingHeader("Collision", ImGuiTreeNodeFlags_DefaultOpen)) {
-                    ImGui::DragFloat3("Collider size", &c->collider3d.size.x, .05f, .01f, 1000);
+                if ((c->mask & Z_COMP_AUDIO) && ImGui::CollapsingHeader(ed_label("Audio"), ImGuiTreeNodeFlags_DefaultOpen)) {
+                    ImGui::InputText(ed_label("Sound"), c->audio.clip, 256);
                     before();
-                    ImGui::Checkbox(ed_text("Trigger"), &c->collider3d.is_trigger);
+                    ImGui::SliderFloat(ed_label("Volume"), &c->audio.volume, 0, 1);
+                    before();
+                    ImGui::Checkbox(ed_label("Loop"), &c->audio.loop);
                     before();
                 }
-                if ((c->mask & Z_COMP_CAMERA) && ImGui::CollapsingHeader("Camera", ImGuiTreeNodeFlags_DefaultOpen)) {
-                    ImGui::SliderFloat("FOV", &c->camera.fov, 10, 150);
+                if ((c->mask & Z_COMP_COLLIDER3D) && ImGui::CollapsingHeader(ed_label("Collision"), ImGuiTreeNodeFlags_DefaultOpen)) {
+                    ImGui::DragFloat3(ed_label("Collider size"), &c->collider3d.size.x, .05f, .01f, 1000);
+                    before();
+                    ImGui::Checkbox(ed_label("Trigger"), &c->collider3d.is_trigger);
+                    before();
+                }
+                if ((c->mask & Z_COMP_CAMERA) && ImGui::CollapsingHeader(ed_label("Camera"), ImGuiTreeNodeFlags_DefaultOpen)) {
+                    ImGui::SliderFloat(ed_label("FOV"), &c->camera.fov, 10, 150);
                     before();
                 }
                 if (c->mask & Z_COMP_MESH) {
-                    ImGui::ColorEdit4("Tint", &c->mesh.color.r);
+                    ImGui::ColorEdit4(ed_label("Tint"), &c->mesh.color.r);
                     before();
                 }
-                if (d.selected != d.root && ImGui::Button(ed_text("Remove component"))) {
+                if (d.selected != d.root && ImGui::Button(ed_label("Remove component"))) {
                     if (z_actor_inherited(&d.scene, d.selected, 0))
                         Z_WARN("Remove inherited component in parent class");
                     else {
@@ -446,11 +446,11 @@ static void draw_actor_document(int index) {
             }
             ImGui::EndChild();
             ImGui::SameLine();
-            ImGui::BeginChild("Preview", ImVec2(0, 0), ImGuiChildFlags_Borders);
+            ImGui::BeginChild(ed_label("Preview"), ImVec2(0, 0), ImGuiChildFlags_Borders);
             static float yaw = .6f, pitch = .35f, dist = 5;
-            ImGui::SliderFloat("Orbit", &yaw, -3.14f, 3.14f);
-            ImGui::SliderFloat("Elevation", &pitch, -1.4f, 1.4f);
-            ImGui::SliderFloat("Distance", &dist, .2f, 100);
+            ImGui::SliderFloat(ed_label("Orbit"), &yaw, -3.14f, 3.14f);
+            ImGui::SliderFloat(ed_label("Elevation"), &pitch, -1.4f, 1.4f);
+            ImGui::SliderFloat(ed_label("Distance"), &dist, .2f, 100);
             ImVec2 size = ImGui::GetContentRegionAvail();
             int w = (int)size.x, h = (int)size.y;
             if (w > 8 && h > 8) {
@@ -498,7 +498,7 @@ static void draw_actor_document(int index) {
             ImGui::EndChild();
             ImGui::EndTabItem();
         }
-        if (ImGui::BeginTabItem(ed_text("Event Graph"), nullptr, d.select_graph ? ImGuiTabItemFlags_SetSelected : 0)) {
+        if (ImGui::BeginTabItem(ed_label("Event Graph"), nullptr, d.select_graph ? ImGuiTabItemFlags_SetSelected : 0)) {
             d.select_graph = false;
             d.workspace_tab = 1;
             graph(d);

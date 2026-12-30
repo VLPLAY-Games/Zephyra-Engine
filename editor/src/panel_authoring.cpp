@@ -61,22 +61,22 @@ void diagram() {
     }
 }
 void animator() {
-    ImGui::InputText("Controller", path, sizeof path);
-    if (ImGui::Button("New controller")) {
+    ImGui::InputText(ed_label("Controller"), path, sizeof path);
+    if (ImGui::Button(ed_label("New controller"))) {
         default_controller();
         changed();
     }
     ImGui::SameLine();
-    if (ImGui::Button("Load controller")) {
+    if (ImGui::Button(ed_label("Load controller"))) {
         message = z_anim3d_asset_load(&controller, path) ? "Controller loaded" : "Invalid controller";
     }
     ImGui::SameLine();
-    if (ImGui::Button("Save controller")) {
+    if (ImGui::Button(ed_label("Save controller"))) {
         folders(path);
         message = z_anim3d_asset_save(&controller, path) ? "Controller saved" : "Validation/save failed";
     }
     diagram();
-    if (controller.node_count && ImGui::CollapsingHeader("Blend tree diagram")) {
+    if (controller.node_count && ImGui::CollapsingHeader(ed_label("Blend tree diagram"))) {
         ImVec2 p = ImGui::GetCursorScreenPos(),
                size(ImGui::GetContentRegionAvail().x, 80 * ((controller.node_count + 3) / 4));
         ImGui::InvisibleButton("Blend graph", size);
@@ -100,19 +100,19 @@ void animator() {
             draw->AddText(ImVec2(c.x - 50, c.y - 8), ~0u, label);
         }
     }
-    if (ImGui::CollapsingHeader("Parameters")) {
-        if (controller.parameter_count < Z_ANIM3D_PARAMS && ImGui::Button("Add parameter")) {
+    if (ImGui::CollapsingHeader(ed_label("Parameters"))) {
+        if (controller.parameter_count < Z_ANIM3D_PARAMS && ImGui::Button(ed_label("Add parameter"))) {
             int i = controller.parameter_count++;
             snprintf(controller.parameters[i], 32, "parameter%d", i);
             changed();
         }
         for (int i = 0; i < controller.parameter_count; i++) {
             ImGui::PushID(i);
-            if (ImGui::InputText("Name", controller.parameters[i], 32) |
-                ImGui::DragFloat("Default", &controller.defaults[i], .01f))
+            if (ImGui::InputText(ed_label("Name"), controller.parameters[i], 32) |
+                ImGui::DragFloat(ed_label("Default"), &controller.defaults[i], .01f))
                 changed();
             bool trigger = (controller.triggers & (1u << i)) != 0;
-            if (ImGui::Checkbox(ed_text("Trigger"), &trigger)) {
+            if (ImGui::Checkbox(ed_label("Trigger"), &trigger)) {
                 controller.triggers ^= 1u << i;
                 changed();
             }
@@ -120,8 +120,8 @@ void animator() {
             ImGui::PopID();
         }
     }
-    if (ImGui::CollapsingHeader("Blend tree nodes")) {
-        if (controller.node_count < Z_ANIM3D_NODES && ImGui::Button("Add clip / blend node")) {
+    if (ImGui::CollapsingHeader(ed_label("Blend tree nodes"))) {
+        if (controller.node_count < Z_ANIM3D_NODES && ImGui::Button(ed_label("Add clip / blend node"))) {
             auto &n = controller.nodes[controller.node_count++];
             memset(&n, 0, sizeof n);
             n.speed = 1;
@@ -131,21 +131,21 @@ void animator() {
         for (int i = 0; i < controller.node_count; i++) {
             ImGui::PushID(i + 1000);
             auto &n = controller.nodes[i];
-            if (ImGui::TreeNode("Node", "Node %d", i)) {
-                if (ImGui::Combo("Type", &n.type, "Clip\0Blend 1D\0Blend 2D\0") |
-                    ImGui::InputText("Clip", n.clip, sizeof n.clip) |
-                    ImGui::InputText("Source model", n.source, sizeof n.source) |
-                    ImGui::InputText("Retarget map", n.retarget, sizeof n.retarget) |
-                    ImGui::DragFloat("Speed", &n.speed, .01f) | ImGui::Checkbox(ed_text("Loop"), &n.loop) |
-                    ImGui::InputInt("Parameter X", &n.param_x) | ImGui::InputInt("Parameter Y", &n.param_y))
+            if (ImGui::TreeNode(ed_label("Node"), "Node %d", i)) {
+                if (ed_combo("Type", &n.type, "Clip\0Blend 1D\0Blend 2D\0") |
+                    ImGui::InputText(ed_label("Clip"), n.clip, sizeof n.clip) |
+                    ImGui::InputText(ed_label("Source model"), n.source, sizeof n.source) |
+                    ImGui::InputText(ed_label("Retarget map"), n.retarget, sizeof n.retarget) |
+                    ImGui::DragFloat(ed_label("Speed"), &n.speed, .01f) | ImGui::Checkbox(ed_label("Loop"), &n.loop) |
+                    ImGui::InputInt(ed_label("Parameter X"), &n.param_x) | ImGui::InputInt(ed_label("Parameter Y"), &n.param_y))
                     changed();
                 if (n.type) {
-                    if (ImGui::SliderInt("Children", &n.count, 1, 8))
+                    if (ImGui::SliderInt(ed_label("Children"), &n.count, 1, 8))
                         changed();
                     for (int j = 0; j < n.count; j++) {
                         ImGui::PushID(j);
-                        if (ImGui::InputInt("Child node", &n.children[j]) |
-                            ImGui::DragFloat2("Blend coordinates", &n.points[j].x, .01f))
+                        if (ImGui::InputInt(ed_label("Child node"), &n.children[j]) |
+                            ImGui::DragFloat2(ed_label("Blend coordinates"), &n.points[j].x, .01f))
                             changed();
                         ImGui::PopID();
                     }
@@ -155,25 +155,25 @@ void animator() {
             ImGui::PopID();
         }
     }
-    if (ImGui::CollapsingHeader("States and transitions")) {
-        if (controller.state_count < Z_ANIM3D_STATES && ImGui::Button("Add state")) {
+    if (ImGui::CollapsingHeader(ed_label("States and transitions"))) {
+        if (controller.state_count < Z_ANIM3D_STATES && ImGui::Button(ed_label("Add state"))) {
             int i = controller.state_count++;
             snprintf(controller.states[i].name, 48, "State%d", i);
             controller.states[i].node = 0;
             changed();
         }
-        if (ImGui::InputInt("Initial state", &controller.initial_state) |
-            ImGui::InputInt("Root bone", &controller.root_node))
+        if (ImGui::InputInt(ed_label("Initial state"), &controller.initial_state) |
+            ImGui::InputInt(ed_label("Root bone"), &controller.root_node))
             changed();
         for (int i = 0; i < controller.state_count; i++) {
             ImGui::PushID(i + 2000);
             auto &s = controller.states[i];
-            if (ImGui::InputText("State", s.name, sizeof s.name) | ImGui::InputInt("Node", &s.node) |
-                ImGui::Checkbox("Synchronize", &s.sync))
+            if (ImGui::InputText(ed_label("State"), s.name, sizeof s.name) | ImGui::InputInt(ed_label("Node"), &s.node) |
+                ImGui::Checkbox(ed_label("Synchronize"), &s.sync))
                 changed();
             ImGui::PopID();
         }
-        if (controller.transition_count < Z_ANIM3D_TRANSITIONS && ImGui::Button("Add transition")) {
+        if (controller.transition_count < Z_ANIM3D_TRANSITIONS && ImGui::Button(ed_label("Add transition"))) {
             auto &t = controller.transitions[controller.transition_count++];
             memset(&t, 0, sizeof t);
             t.duration = .2f;
@@ -183,17 +183,17 @@ void animator() {
         for (int i = 0; i < controller.transition_count; i++) {
             ImGui::PushID(i + 3000);
             auto &t = controller.transitions[i];
-            if (ImGui::TreeNode("Transition", "Transition %d", i)) {
-                if (ImGui::InputInt("From (-1 any)", &t.from) | ImGui::InputInt("To", &t.to) |
-                    ImGui::DragFloat("Duration", &t.duration, .01f, 0, 10) |
-                    ImGui::DragFloat("Exit time", &t.exit_time, .01f) | ImGui::Checkbox("Interrupt", &t.interrupt) |
-                    ImGui::SliderInt("Conditions", &t.count, 0, 4))
+            if (ImGui::TreeNode(ed_label("Transition"), "Transition %d", i)) {
+                if (ImGui::InputInt(ed_label("From (-1 any)"), &t.from) | ImGui::InputInt(ed_label("To"), &t.to) |
+                    ImGui::DragFloat(ed_label("Duration"), &t.duration, .01f, 0, 10) |
+                    ImGui::DragFloat(ed_label("Exit time"), &t.exit_time, .01f) | ImGui::Checkbox(ed_label("Interrupt"), &t.interrupt) |
+                    ImGui::SliderInt(ed_label("Conditions"), &t.count, 0, 4))
                     changed();
                 for (int j = 0; j < t.count; j++) {
                     ImGui::PushID(j);
-                    if (ImGui::InputInt("Parameter", &t.conditions[j].param) |
-                        ImGui::Combo("Operation", &t.conditions[j].op, ">\0<\0>=\0<=\0==\0!=\0") |
-                        ImGui::DragFloat("Threshold", &t.conditions[j].value, .01f))
+                    if (ImGui::InputInt(ed_label("Parameter"), &t.conditions[j].param) |
+                        ed_combo("Operation", &t.conditions[j].op, ">\0<\0>=\0<=\0==\0!=\0") |
+                        ImGui::DragFloat(ed_label("Threshold"), &t.conditions[j].value, .01f))
                         changed();
                     ImGui::PopID();
                 }
@@ -202,8 +202,8 @@ void animator() {
             ImGui::PopID();
         }
     }
-    if (ImGui::CollapsingHeader("Animation events")) {
-        if (controller.event_count < Z_ANIM3D_EVENTS && ImGui::Button("Add event")) {
+    if (ImGui::CollapsingHeader(ed_label("Animation events"))) {
+        if (controller.event_count < Z_ANIM3D_EVENTS && ImGui::Button(ed_label("Add event"))) {
             auto &e = controller.events[controller.event_count++];
             memset(&e, 0, sizeof e);
             snprintf(e.name, 48, "event");
@@ -212,14 +212,14 @@ void animator() {
         for (int i = 0; i < controller.event_count; i++) {
             ImGui::PushID(i + 4000);
             auto &e = controller.events[i];
-            if (ImGui::InputText("Clip", e.clip, 48) | ImGui::InputText("Event", e.name, 48) |
-                ImGui::DragFloat("Time", &e.time, .01f, 0, 3600) | ImGui::DragFloat("Value", &e.value, .01f))
+            if (ImGui::InputText(ed_label("Clip"), e.clip, 48) | ImGui::InputText(ed_label("Event"), e.name, 48) |
+                ImGui::DragFloat(ed_label("Time"), &e.time, .01f, 0, 3600) | ImGui::DragFloat(ed_label("Value"), &e.value, .01f))
                 changed();
             ImGui::PopID();
         }
     }
-    if (ImGui::CollapsingHeader("Layers and IK")) {
-        if (controller.layer_count < Z_ANIM3D_LAYERS && ImGui::Button("Add layer")) {
+    if (ImGui::CollapsingHeader(ed_label("Layers and IK"))) {
+        if (controller.layer_count < Z_ANIM3D_LAYERS && ImGui::Button(ed_label("Add layer"))) {
             auto &l = controller.layers[controller.layer_count++];
             memset(&l, 0, sizeof l);
             l.weight = 1;
@@ -230,8 +230,8 @@ void animator() {
         for (int i = 0; i < controller.layer_count; i++) {
             ImGui::PushID(i + 5000);
             auto &l = controller.layers[i];
-            if (ImGui::InputInt("Layer node", &l.node) | ImGui::SliderFloat("Weight", &l.weight, 0, 1) |
-                ImGui::InputInt("Weight parameter", &l.weight_param) | ImGui::Checkbox("Additive", &l.additive))
+            if (ImGui::InputInt(ed_label("Layer node"), &l.node) | ImGui::SliderFloat(ed_label("Weight"), &l.weight, 0, 1) |
+                ImGui::InputInt(ed_label("Weight parameter"), &l.weight_param) | ImGui::Checkbox(ed_label("Additive"), &l.additive))
                 changed();
             int n = model ? model->node_count : 1;
             for (int j = 0; j < n; j++) {
@@ -242,7 +242,7 @@ void animator() {
             }
             ImGui::PopID();
         }
-        if (controller.ik_count < Z_ANIM3D_IK && ImGui::Button("Add IK chain")) {
+        if (controller.ik_count < Z_ANIM3D_IK && ImGui::Button(ed_label("Add IK chain"))) {
             auto &k = controller.ik[controller.ik_count++];
             memset(&k, 0, sizeof k);
             k.count = 3;
@@ -255,22 +255,22 @@ void animator() {
         for (int i = 0; i < controller.ik_count; i++) {
             ImGui::PushID(i + 6000);
             auto &k = controller.ik[i];
-            if (ImGui::Combo("Solver", &k.type, "Two bone\0FABRIK\0") |
-                ImGui::SliderInt("Chain length", &k.count, 3, 32) |
-                ImGui::SliderInt("Iterations", &k.iterations, 1, 64) |
-                ImGui::DragFloat("Tolerance", &k.tolerance, .0001f, .00001f, 1))
+            if (ed_combo("Solver", &k.type, "Two bone\0FABRIK\0") |
+                ImGui::SliderInt(ed_label("Chain length"), &k.count, 3, 32) |
+                ImGui::SliderInt(ed_label("Iterations"), &k.iterations, 1, 64) |
+                ImGui::DragFloat(ed_label("Tolerance"), &k.tolerance, .0001f, .00001f, 1))
                 changed();
             for (int j = 0; j < k.count; j++) {
                 ImGui::PushID(j);
-                if (ImGui::InputInt("Bone", &k.chain[j]) | ImGui::SliderFloat("Swing limit", &k.max_swing[j], 0, 180) |
-                    ImGui::SliderFloat("Twist limit", &k.max_twist[j], 0, 180))
+                if (ImGui::InputInt(ed_label("Bone"), &k.chain[j]) | ImGui::SliderFloat(ed_label("Swing limit"), &k.max_swing[j], 0, 180) |
+                    ImGui::SliderFloat(ed_label("Twist limit"), &k.max_twist[j], 0, 180))
                     changed();
                 ImGui::PopID();
             }
             ImGui::PopID();
         }
     }
-    if (ImGui::Button("Assign saved controller to selected mesh")) {
+    if (ImGui::Button(ed_label("Assign saved controller to selected mesh"))) {
         if (auto *d = z_entity_get(&ed.scene, ed.selected); d && (d->mask & Z_COMP_MESH)) {
             snprintf(d->mesh.animator3d.controller, 256, "%s", path);
             ed_mark_edited();
@@ -288,7 +288,7 @@ void preview(bool two) {
     dl->AddRectFilled(p, ImVec2(p.x + sz.x, p.y + sz.y), IM_COL32(22, 25, 30, 255));
     static float zoom = 70, yaw = 0, pitch = 0;
     ImGui::SetNextItemWidth(140);
-    ImGui::SliderFloat("Preview zoom", &zoom, 5, 300);
+    ImGui::SliderFloat(ed_label("Preview zoom"), &zoom, 5, 300);
     if (!two) {
         ImGui::SliderAngle("Orbit yaw", &yaw, -180, 180);
         ImGui::SliderAngle("Orbit pitch", &pitch, -85, 85);
@@ -371,9 +371,9 @@ void preview(bool two) {
     }
     static bool paint = false;
     static float radius = 25, strength = .04f;
-    ImGui::Checkbox("Paint selected bone (Shift erases)", &paint);
-    ImGui::SliderFloat("Brush pixels", &radius, 3, 100);
-    ImGui::SliderFloat("Strength", &strength, .001f, .25f);
+    ImGui::Checkbox(ed_label("Paint selected bone (Shift erases)"), &paint);
+    ImGui::SliderFloat(ed_label("Brush pixels"), &radius, 3, 100);
+    ImGui::SliderFloat(ed_label("Strength"), &strength, .001f, .25f);
     auto mouse = ImGui::GetIO().MousePos;
     if (paint && ImGui::IsMouseDown(0) && mouse.x >= p.x && mouse.x <= p.x + sz.x && mouse.y >= p.y &&
         mouse.y <= p.y + sz.y) {
@@ -408,7 +408,7 @@ void preview(bool two) {
     }
 }
 void skeleton3() {
-    if (ImGui::Button("New skinned 3D rig")) {
+    if (ImGui::Button(ed_label("New skinned 3D rig"))) {
         z_model_free(model);
         model = z_model_authoring_new();
         loaded_model_path = "@new";
@@ -416,8 +416,8 @@ void skeleton3() {
         clip = -1;
         changed();
     }
-    ImGui::InputText("Model", model_path, sizeof model_path);
-    if (ImGui::Button("Load model (CPU authoring copy)")) {
+    ImGui::InputText(ed_label("Model"), model_path, sizeof model_path);
+    if (ImGui::Button(ed_label("Load model (CPU authoring copy)"))) {
         auto *m = z_model_load_cpu(model_path);
         if (m && m->node_count <= Z_ANIM3D_BONES) {
             z_model_free(model);
@@ -430,8 +430,8 @@ void skeleton3() {
             message = "Invalid model / too many nodes";
         }
     }
-    ImGui::InputText("Export glTF", output, sizeof output);
-    if (ImGui::Button("Export rig + weights + animation")) {
+    ImGui::InputText(ed_label("Export glTF"), output, sizeof output);
+    if (ImGui::Button(ed_label("Export rig + weights + animation"))) {
         folders(output);
         message = z_model_export_gltf(model, output) ? "glTF exported; import through Library" : "Export failed";
     }
@@ -439,9 +439,9 @@ void skeleton3() {
         return;
     bone = std::max(0, std::min(bone, model->node_count - 1));
     preview(false);
-    if (ImGui::InputInt("Preview clip (-1 bind)", &clip))
+    if (ImGui::InputInt(ed_label("Preview clip (-1 bind)"), &clip))
         clip = std::max(-1, std::min(model->anim_count - 1, clip));
-    ImGui::SliderInt("Mesh part", &part, 0, std::max(0, model->part_count - 1));
+    ImGui::SliderInt(ed_label("Mesh part"), &part, 0, std::max(0, model->part_count - 1));
     for (int i = 0; i < model->node_count; i++) {
         ImGui::PushID(i);
         if (ImGui::Selectable(model->nodes[i].name, i == bone))
@@ -450,8 +450,8 @@ void skeleton3() {
     }
     if (bone >= 0 && bone < model->node_count) {
         auto &b = model->nodes[bone];
-        if (ImGui::InputText("Bone name", b.name, 48) | ImGui::DragFloat3("Bind translation", &b.t.x, .01f) |
-            ImGui::DragFloat4("Bind quaternion", b.r, .005f) | ImGui::DragFloat3("Bind scale", &b.s.x, .01f)) {
+        if (ImGui::InputText(ed_label("Bone name"), b.name, 48) | ImGui::DragFloat3(ed_label("Bind translation"), &b.t.x, .01f) |
+            ImGui::DragFloat4("Bind quaternion", b.r, .005f) | ImGui::DragFloat3(ed_label("Bind scale"), &b.s.x, .01f)) {
             float len = 0;
             for (float q : b.r)
                 len += q * q;
@@ -461,7 +461,7 @@ void skeleton3() {
             changed();
         }
     }
-    if (model->node_count < Z_ANIM3D_BONES && ImGui::Button("Add child bone")) {
+    if (model->node_count < Z_ANIM3D_BONES && ImGui::Button(ed_label("Add child bone"))) {
         int i = model->node_count++;
         model->nodes = (ZModelNode *)z_realloc(model->nodes, model->node_count * sizeof(ZModelNode));
         auto &n = model->nodes[i];
@@ -478,11 +478,11 @@ void skeleton3() {
         bone = i;
         changed();
     }
-    if (ImGui::Button("Recalculate inverse bind matrices")) {
+    if (ImGui::Button(ed_label("Recalculate inverse bind matrices"))) {
         message = z_model_rebind(model) ? "Bind pose updated" : "Invalid hierarchy / singular bind";
         changed();
     }
-    if (ImGui::Button("Add 3D animation clip")) {
+    if (ImGui::Button(ed_label("Add 3D animation clip"))) {
         int i = model->anim_count++;
         model->anims = (ZModelAnim *)z_realloc(model->anims, model->anim_count * sizeof(ZModelAnim));
         memset(&model->anims[i], 0, sizeof(ZModelAnim));
@@ -500,11 +500,11 @@ void skeleton3() {
             memcpy(pose.r, model->nodes[bone].r, sizeof pose.r);
             previous_bone = bone;
         }
-        ImGui::InputText("Animation name", model->anims[clip].name, 48);
-        ImGui::DragFloat3("Key translation", &pose.t.x, .01f);
+        ImGui::InputText(ed_label("Animation name"), model->anims[clip].name, 48);
+        ImGui::DragFloat3(ed_label("Key translation"), &pose.t.x, .01f);
         ImGui::DragFloat4("Key quaternion", pose.r, .005f);
-        ImGui::DragFloat3("Key scale", &pose.s.x, .01f);
-        if (ImGui::Button("Record TRS key at cursor")) {
+        ImGui::DragFloat3(ed_label("Key scale"), &pose.s.x, .01f);
+        if (ImGui::Button(ed_label("Record TRS key at cursor"))) {
             float norm = 0;
             for (float q : pose.r)
                 norm += q * q;
@@ -518,8 +518,8 @@ void skeleton3() {
         }
     }
     ImGui::Separator();
-    ImGui::InputText("Retarget source", source_path, sizeof source_path);
-    if (ImGui::Button("Load source / map by names")) {
+    ImGui::InputText(ed_label("Retarget source"), source_path, sizeof source_path);
+    if (ImGui::Button(ed_label("Load source / map by names"))) {
         auto *m = z_model_load_cpu(source_path);
         if (m) {
             z_model_free(source);
@@ -528,46 +528,46 @@ void skeleton3() {
             changed();
         }
     }
-    ImGui::Checkbox("Preview mapped source animation", &retarget_preview);
-    ImGui::InputText("Retarget asset", map_path, sizeof map_path);
+    ImGui::Checkbox(ed_label("Preview mapped source animation"), &retarget_preview);
+    ImGui::InputText(ed_label("Retarget asset"), map_path, sizeof map_path);
     if (source) {
-        if (ImGui::Button("Load mapping"))
+        if (ImGui::Button(ed_label("Load mapping")))
             message = z_retarget3d_load(&mapping, map_path, source, model) ? "Mapping loaded" : "Mapping invalid";
         ImGui::SameLine();
-        if (ImGui::Button("Save mapping")) {
+        if (ImGui::Button(ed_label("Save mapping"))) {
             folders(map_path);
             message = z_retarget3d_save(&mapping, map_path, source, model) ? "Mapping saved" : "Mapping invalid";
         }
-        if (ImGui::DragFloat("Root scale", &mapping.root_scale, .01f, .001f, 100))
+        if (ImGui::DragFloat(ed_label("Root scale"), &mapping.root_scale, .01f, .001f, 100))
             changed();
-        if (mapping.count < Z_ANIM3D_BONES && ImGui::Button("Add mapping")) {
+        if (mapping.count < Z_ANIM3D_BONES && ImGui::Button(ed_label("Add mapping"))) {
             mapping.source[mapping.count] = 0;
             mapping.target[mapping.count++] = 0;
             changed();
         }
         for (int i = 0; i < mapping.count; i++) {
             ImGui::PushID(i + 7000);
-            if (ImGui::SliderInt("Source bone", &mapping.source[i], 0, source->node_count - 1) |
-                ImGui::SliderInt("Target bone", &mapping.target[i], 0, model->node_count - 1))
+            if (ImGui::SliderInt(ed_label("Source bone"), &mapping.source[i], 0, source->node_count - 1) |
+                ImGui::SliderInt(ed_label("Target bone"), &mapping.target[i], 0, model->node_count - 1))
                 changed();
             ImGui::PopID();
         }
     }
 }
 void skeleton2() {
-    ImGui::InputText("2D rig", rig_path, sizeof rig_path);
-    if (ImGui::Button("Load 2D rig")) {
+    ImGui::InputText(ed_label("2D rig"), rig_path, sizeof rig_path);
+    if (ImGui::Button(ed_label("Load 2D rig"))) {
         message = z_skeleton2d_load(rig.get(), rig_path) ? "2D rig loaded" : "Invalid 2D rig";
         bone = 0;
         clip = -1;
     }
     ImGui::SameLine();
-    if (ImGui::Button("Save 2D rig")) {
+    if (ImGui::Button(ed_label("Save 2D rig"))) {
         folders(rig_path);
         message = z_skeleton2d_save(rig.get(), rig_path) ? "2D rig saved" : "Invalid rig / save failed";
     }
-    ImGui::InputText("Texture", rig->texture, sizeof rig->texture);
-    if (ImGui::Button("New quad rig")) {
+    ImGui::InputText(ed_label("Texture"), rig->texture, sizeof rig->texture);
+    if (ImGui::Button(ed_label("New quad rig"))) {
         *rig = ZSkeleton2D{};
         snprintf(rig->texture, 256, "Assets/Textures/White.png");
         rig->bone_count = 1;
@@ -604,11 +604,11 @@ void skeleton2() {
     }
     if (bone >= 0 && bone < rig->bone_count) {
         auto &b = rig->bones[bone];
-        if (ImGui::InputText("Bone", b.name, 64) | ImGui::DragFloat2("Bind position", &b.position.x, .01f) |
-            ImGui::DragFloat("Bind radians", &b.rotation, .01f) | ImGui::DragFloat2("Bind scale", &b.scale.x, .01f))
+        if (ImGui::InputText(ed_label("Bone"), b.name, 64) | ImGui::DragFloat2(ed_label("Bind position"), &b.position.x, .01f) |
+            ImGui::DragFloat(ed_label("Bind radians"), &b.rotation, .01f) | ImGui::DragFloat2(ed_label("Bind scale"), &b.scale.x, .01f))
             changed();
     }
-    if (rig->bone_count < Z_SKEL2D_BONES && ImGui::Button("Add 2D child")) {
+    if (rig->bone_count < Z_SKEL2D_BONES && ImGui::Button(ed_label("Add 2D child"))) {
         int i = rig->bone_count++;
         auto &b = rig->bones[i];
         snprintf(b.name, 64, "Bone%d", i);
@@ -626,9 +626,9 @@ void skeleton2() {
             world[i] = z_mat4_mul(world[b.parent], world[i]);
         rig->inverse_bind[i] = z_mat4_inverse_affine(world[i]);
     }
-    if (ImGui::InputInt("2D preview clip", &clip))
+    if (ImGui::InputInt(ed_label("2D preview clip"), &clip))
         clip = std::max(-1, std::min(rig->clip_count - 1, clip));
-    if (rig->clip_count < Z_SKEL2D_CLIPS && ImGui::Button("Add 2D clip")) {
+    if (rig->clip_count < Z_SKEL2D_CLIPS && ImGui::Button(ed_label("Add 2D clip"))) {
         int i = rig->clip_count++;
         snprintf(rig->clips[i].name, 64, "Clip%d", i);
         rig->clips[i].duration = 2;
@@ -637,7 +637,7 @@ void skeleton2() {
         changed();
     }
     if (clip >= 0 && clip < rig->clip_count && rig->key_count < Z_SKEL2D_KEYS &&
-        ImGui::Button("Key selected bone at cursor")) {
+        ImGui::Button(ed_label("Key selected bone at cursor"))) {
         int at = -1;
         for (int i = 0; i < rig->key_count; i++)
             if (rig->keys[i].clip == clip && rig->keys[i].bone == bone &&
@@ -652,12 +652,12 @@ void skeleton2() {
     }
 }
 void actors() {
- ImGui::InputText("Actor class",actor_class_path,sizeof actor_class_path);
- if(ImGui::Button("Open Actor Editor"))actor_editor_open(actor_class_path);
- ImGui::TextWrapped("Classes are edited in an isolated Actor Editor. Double-click opens the class; drag it from Content Browser to Scene to place an instance.");
- ImGui::InputText("Parent (for Save selected tree)",actor_parent_path,sizeof actor_parent_path);
- if(ImGui::Button("Save selected level tree as Actor class")&&ed.selected){folders(actor_class_path);message=z_actor_class_save(&ed.scene,ed.selected,actor_class_path,actor_parent_path)?"Saved Actor class":"Cannot save class";}
- if(ImGui::Button("Refresh placed instances")){z_prefab_cache_clear();z_scene_refresh_prefabs(&ed.scene);ed_mark_edited();}
+ ImGui::InputText(ed_label("Actor class"),actor_class_path,sizeof actor_class_path);
+ if(ImGui::Button(ed_label("Open Actor Editor")))actor_editor_open(actor_class_path);
+ ImGui::TextWrapped(ed_text("%s"),ed_text("Classes are edited in an isolated Actor Editor. Double-click opens the class; drag it from Content Browser to Scene to place an instance."));
+ ImGui::InputText(ed_label("Parent (for Save selected tree)"),actor_parent_path,sizeof actor_parent_path);
+ if(ImGui::Button(ed_label("Save selected level tree as Actor class"))&&ed.selected){folders(actor_class_path);message=z_actor_class_save(&ed.scene,ed.selected,actor_class_path,actor_parent_path)?"Saved Actor class":"Cannot save class";}
+ if(ImGui::Button(ed_label("Refresh placed instances"))){z_prefab_cache_clear();z_scene_refresh_prefabs(&ed.scene);ed_mark_edited();}
 }
 
 } // namespace
@@ -666,41 +666,41 @@ void panel_authoring() {
     if (!show)
         return;
     ImGui::SetNextWindowSize(ImVec2(620, 720), ImGuiCond_Appearing);
-    if (!ImGui::Begin("Animation Tools / Actor Classes", &show)) {
+    if (!ImGui::Begin(ed_label("Animation Tools / Actor Classes"), &show)) {
         ImGui::End();
         return;
     }
     if (ed.play != PlayState::Edit) {
-        ImGui::TextUnformatted("Stop Play to edit assets");
+        ImGui::TextUnformatted(ed_text("Stop Play to edit assets"));
         ImGui::End();
         return;
     }
-    ImGui::TextUnformatted(dirty ? "Modified authoring document" : "Animation authoring");
-    ImGui::Checkbox("Play pose preview", &playing);
+    ImGui::TextUnformatted(ed_text(dirty ? "Modified authoring document" : "Animation authoring"));
+    ImGui::Checkbox(ed_label("Play pose preview"), &playing);
     ImGui::SameLine();
-    ImGui::DragFloat("Time", &clock_time, .01f, 0, 3600);
+    ImGui::DragFloat(ed_label("Time"), &clock_time, .01f, 0, 3600);
     if (playing)
         clock_time += ImGui::GetIO().DeltaTime;
-    if (ImGui::BeginTabBar("Authoring")) {
-        if (ImGui::BeginTabItem("Actor Classes")) {
+    if (ImGui::BeginTabBar(ed_label("Authoring"))) {
+        if (ImGui::BeginTabItem(ed_label("Actor Classes"))) {
             actors();
             ImGui::EndTabItem();
         }
-        if (ImGui::BeginTabItem("Animator 3D")) {
+        if (ImGui::BeginTabItem(ed_label("Animator 3D"))) {
             animator();
             ImGui::EndTabItem();
         }
-        if (ImGui::BeginTabItem("Skeleton 3D")) {
+        if (ImGui::BeginTabItem(ed_label("Skeleton 3D"))) {
             skeleton3();
             ImGui::EndTabItem();
         }
-        if (ImGui::BeginTabItem("Skeleton 2D")) {
+        if (ImGui::BeginTabItem(ed_label("Skeleton 2D"))) {
             skeleton2();
             ImGui::EndTabItem();
         }
         ImGui::EndTabBar();
     }
-    ImGui::TextWrapped("%s", message.c_str());
+    ImGui::TextWrapped(ed_text("%s"), message.c_str());
     ImGui::End();
 }
 void panel_authoring_show() { show = true; }

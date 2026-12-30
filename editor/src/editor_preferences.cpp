@@ -273,33 +273,33 @@ void panel_editor_settings() {
     if (!ed.show_editor_settings)
         return;
     ImGui::SetNextWindowSize(ImVec2(620, 620), ImGuiCond_FirstUseEver);
-    if (!ImGui::Begin("Editor Settings", &ed.show_editor_settings)) {
+    if (!ImGui::Begin(ed_label("Editor Settings"), &ed.show_editor_settings)) {
         ImGui::End();
         return;
     }
     if (auxiliary_workspace_can_edit() && ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && ImGui::GetIO().KeyCtrl && !ImGui::GetIO().WantTextInput &&
         ImGui::IsKeyPressed((ImGuiKey)(ImGuiKey_A+editor_preferences.shortcuts[0]), false)) editor_preferences_save();
-    ImGui::TextWrapped("Personal settings: %s. Project defaults are in Project Settings.", config().string().c_str());
+    ImGui::TextWrapped(ed_text("Personal settings: %s. Project defaults are in Project Settings."), config().string().c_str());
     static char search[128];
-    ImGui::InputTextWithHint("Search", "Search preferences", search, sizeof search);
+    ImGui::InputTextWithHint(ed_label("Search"), ed_text("Search preferences"), search, sizeof search);
     auto section = [&](const char *s) { return !*search || content_search_contains(s,search); };
     auto &p = editor_preferences;
 #ifdef _WIN32
-    if (ImGui::Button("Associate .zproject files with this editor")) {
+    if (ImGui::Button(ed_label("Associate .zproject files with this editor"))) {
         message = register_project_association(fs::u8path(ed.exe_dir)/"zephyra_editor.exe") ? "Project association registered for this Windows account." : "Could not register project association.";
     }
 #endif
-    ImGui::Combo(ed_text("Interface language"), &p.language, "English\0Русский\0日本語\0");
+    ed_combo("Interface language", &p.language, "English\0Русский\0日本語\0");
     ImGui::BeginDisabled(ed.build_running);
     if (section("Appearance navigation preview shortcuts autosave") &&
-        ImGui::CollapsingHeader(ed_text("Appearance / Navigation"), ImGuiTreeNodeFlags_DefaultOpen)) {
-        ImGui::Checkbox(ed_text("Dark theme"), &p.dark);
-        ImGui::SliderFloat(ed_text("UI scale"), &p.ui_scale, .5, 2);
-        ImGui::TextDisabled("Scale and theme apply now; font atlas is unchanged.");
-        ImGui::SliderFloat(ed_text("Viewport fly speed"), &p.fly_speed, 1, 100);
-        ImGui::SliderInt(ed_text("Autosave seconds (0 off)"), &p.autosave_seconds, 0, 3600);
-        ImGui::TextWrapped("Autosave writes Library/autosave.zscene while idle; original scene is preserved.");
-        ImGui::Checkbox(ed_text("Actor preview grid"), &p.preview_grid);
+        ImGui::CollapsingHeader(ed_label("Appearance / Navigation"), ImGuiTreeNodeFlags_DefaultOpen)) {
+        ImGui::Checkbox(ed_label("Dark theme"), &p.dark);
+        ImGui::SliderFloat(ed_label("UI scale"), &p.ui_scale, .5, 2);
+        ImGui::TextDisabled(ed_text("%s"),ed_text("Scale and theme apply now; font atlas is unchanged."));
+        ImGui::SliderFloat(ed_label("Viewport fly speed"), &p.fly_speed, 1, 100);
+        ImGui::SliderInt(ed_label("Autosave seconds (0 off)"), &p.autosave_seconds, 0, 3600);
+        ImGui::TextWrapped(ed_text("%s"),ed_text("Autosave writes Library/autosave.zscene while idle; original scene is preserved."));
+        ImGui::Checkbox(ed_label("Actor preview grid"), &p.preview_grid);
         const char *names[] = {"Save", "New scene", "Open scene", "Undo",       "Redo",       "Duplicate",
                                "Copy", "Cut",       "Paste",      "Select all", "Play / Stop"};
         for (int action = 0; action < 11; action++) {
@@ -323,28 +323,28 @@ void panel_editor_settings() {
             }
             ImGui::PopID();
         }
-        ImGui::TextDisabled("Shortcuts use Ctrl + selected letter; Shift+Save = Save As.");
-        ImGui::TextWrapped("Shortcuts: Ctrl+S save, Ctrl+Z / Ctrl+Y undo/redo, F focus, RMB+WASDQE fly. Actor document "
-                           "has its own Undo/Redo.");
+        ImGui::TextDisabled(ed_text("%s"),ed_text("Shortcuts use Ctrl + selected letter; Shift+Save = Save As."));
+        ImGui::TextWrapped(ed_text("%s"),ed_text("Shortcuts: Ctrl+S save, Ctrl+Z / Ctrl+Y undo/redo, F focus, RMB+WASDQE fly. Actor document "
+                           "has its own Undo/Redo."));
     }
     if (section("Cache Build jobs tools Library") &&
-        ImGui::CollapsingHeader(ed_text("Cache and Build"), ImGuiTreeNodeFlags_DefaultOpen)) {
-        ImGui::Text("Logical processors: %u; effective compile jobs: %d", std::thread::hardware_concurrency(),
+        ImGui::CollapsingHeader(ed_label("Cache and Build"), ImGuiTreeNodeFlags_DefaultOpen)) {
+        ImGui::Text(ed_text("Logical processors: %u; effective compile jobs: %d"), std::thread::hardware_concurrency(),
                     editor_build_jobs());
-        ImGui::SliderInt(ed_text("Compile jobs (0 Auto)"), &p.jobs, 0, (int)std::max(1u, std::thread::hardware_concurrency()));
-        ImGui::InputText(ed_text("Build cache root"), p.build_cache, 512);
-        ImGui::InputText(ed_text("Assimp CLI executable"), p.assimp, 512);
-        ImGui::TextDisabled("Build cache / tool paths apply to the next job. Separate project subdirectory is used.");
-        ImGui::InputText(ed_text("This project's Library destination"), p.library, 512);
+        ImGui::SliderInt(ed_label("Compile jobs (0 Auto)"), &p.jobs, 0, (int)std::max(1u, std::thread::hardware_concurrency()));
+        ImGui::InputText(ed_label("Build cache root"), p.build_cache, 512);
+        ImGui::InputText(ed_label("Assimp CLI executable"), p.assimp, 512);
+        ImGui::TextDisabled(ed_text("%s"),ed_text("Build cache / tool paths apply to the next job. Separate project subdirectory is used."));
+        ImGui::InputText(ed_label("This project's Library destination"), p.library, 512);
         ImGui::BeginDisabled(!idle());
-        if (ImGui::Button(ed_text("Move Library safely")) && *p.library)
+        if (ImGui::Button(ed_label("Move Library safely")) && *p.library)
             relocate(p.library);
         ImGui::SameLine();
-        if (ImGui::Button(ed_text("Measure cache")))
+        if (ImGui::Button(ed_label("Measure cache")))
             message = "Library: " + std::to_string(bytes("Library") / 1048576) + " MiB";
         static bool confirm = false;
-        ImGui::Checkbox("Confirm remove cooked artifacts (sources preserved)", &confirm);
-        if (confirm && ImGui::Button(ed_text("Clear cooked artifacts"))) {
+        ImGui::Checkbox(ed_label("Confirm remove cooked artifacts (sources preserved)"), &confirm);
+        if (confirm && ImGui::Button(ed_label("Clear cooked artifacts"))) {
             CacheLock lock;
             if (!lock.valid()) {
                 message = "Another process is using the cache";
@@ -360,16 +360,16 @@ void panel_editor_settings() {
             confirm = false;
         }
         ImGui::EndDisabled();
-        ImGui::TextWrapped("Move/clear blocked during jobs. Use a distinct empty destination per project. "
-                           "Directory-link privilege required on Windows. Old Library is retained.");
+        ImGui::TextWrapped(ed_text("%s"),ed_text("Move/clear blocked during jobs. Use a distinct empty destination per project. "
+                           "Directory-link privilege required on Windows. Old Library is retained."));
     }
-    if (ImGui::Button(ed_text("Save Personal Settings")))
+    if (ImGui::Button(ed_label("Save Personal Settings")))
         message = editor_preferences_save() ? "Saved" : "Cannot save";
     ImGui::SameLine();
-    if (ImGui::Button(ed_text("Reset defaults"))) {
+    if (ImGui::Button(ed_label("Reset defaults"))) {
         p = EditorPreferences{};
     }
-    ImGui::TextWrapped("%s", message.c_str());
+    ImGui::TextWrapped(ed_text("%s"), message.c_str());
     ImGui::EndDisabled();
     ImGui::End();
 }

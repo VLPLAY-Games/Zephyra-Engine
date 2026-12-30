@@ -135,22 +135,22 @@ void panel_scenes() {
     if(ed.play==PlayState::Edit)z_scene_set_update(scenes, 1);
     if (!ed.show_scenes)
         return;
-    if (!ImGui::Begin("Scenes", &ed.show_scenes)) {
+    if (!ImGui::Begin(ed_label("Scenes"), &ed.show_scenes)) {
         ImGui::End();
         return;
     }
     ImGui::BeginDisabled(ed.play != PlayState::Edit || ed.timeline_preview);
-    if(ImGui::CollapsingHeader("Scene visual script",ImGuiTreeNodeFlags_DefaultOpen)) {
-        if(ImGui::InputText("Graph asset",ed.scene.scene_script,sizeof ed.scene.scene_script))ed_mark_edited();
+    if(ImGui::CollapsingHeader(ed_label("Scene visual script"),ImGuiTreeNodeFlags_DefaultOpen)) {
+        if(ImGui::InputText(ed_label("Graph asset"),ed.scene.scene_script,sizeof ed.scene.scene_script))ed_mark_edited();
         ImGui::BeginDisabled(!ed.scene.scene_script[0] || ed.play!=PlayState::Edit);
-        if(ImGui::Button("Compile Scene Script")) {
+        if(ImGui::Button(ed_label("Compile Scene Script"))) {
             ed_open_graph(ed.scene.scene_script);
             if(ed.graph_open && !strcmp(ed.graph.path,ed.scene.scene_script))ed_compile_open_graph();
         }
         ImGui::EndDisabled();
         bool can_create=ed.scene.scene_script[0] || (ed.scene_path.rfind("Assets/",0)==0);
         ImGui::BeginDisabled(!can_create);
-        if(ImGui::Button("Create / Open Scene Script")) {
+        if(ImGui::Button(ed_label("Create / Open Scene Script"))) {
             if(!ed.scene.scene_script[0]) {
                 auto script=std::filesystem::path(ed.scene_path).replace_extension(".scene.zgraph").generic_string();
                 if(!std::filesystem::exists(script)) {
@@ -163,32 +163,32 @@ void panel_scenes() {
             if(ed.scene.scene_script[0])ed_open_graph(ed.scene.scene_script);
         }
         ImGui::EndDisabled();
-        if(!can_create)ImGui::TextDisabled("Save the scene under Assets/ before creating its script.");
-        ImGui::TextWrapped("On Start = Scene Begin; On Update = Scene Update; On Scene End runs before unload/Stop. Scene Object references an object in its own scene instance; references expire on unload.");
+        if(!can_create)ImGui::TextDisabled(ed_text("%s"),ed_text("Save the scene under Assets/ before creating its script."));
+        ImGui::TextWrapped(ed_text("%s"),ed_text("On Start = Scene Begin; On Update = Scene Update; On Scene End runs before unload/Stop. Scene Object references an object in its own scene instance; references expire on unload."));
     }
-    ImGui::InputText("Scene path", path, sizeof path);
-    ImGui::InputInt("Priority", &priority);
-    if (ImGui::Button("Load additive")) {
+    ImGui::InputText(ed_label("Scene path"), path, sizeof path);
+    ImGui::InputInt(ed_label("Priority"), &priority);
+    if (ImGui::Button(ed_label("Load additive"))) {
         auto id = z_scene_set_request(scenes, path, priority, 0);
         if (id)
             documents[id] = {path, false};
     }
-    ImGui::TextDisabled("CPU scenes: %.1f MiB / 256 MiB", z_scene_set_memory(scenes) / (1024.0 * 1024.0));
-    if (ImGui::Selectable("Primary scene", active == 0))
+    ImGui::TextDisabled(ed_text("CPU scenes: %.1f MiB / 256 MiB"), z_scene_set_memory(scenes) / (1024.0 * 1024.0));
+    if (ImGui::Selectable(ed_label("Primary scene"), active == 0))
         activate(0);
     const char *states[] = {"Queued", "Preparing", "Ready", "Active", "Failed", "Cancelled", "Unloaded"};
     for (auto &entry : documents) {
         auto id = entry.first;
         auto state = z_scene_set_state(scenes, id);
         ImGui::PushID((int)id);
-        ImGui::Text("%llu: %s [%s]", (unsigned long long)id, entry.second.path.c_str(), states[state]);
+        ImGui::Text(ed_text("%llu: %s [%s]"), (unsigned long long)id, entry.second.path.c_str(), states[state]);
         if (state == Z_SCENE_ACTIVE) {
             if (ImGui::SmallButton(active == id ? "Editing" : "Edit"))
                 activate(id);
             ImGui::SameLine();
             bool dirty = active == id ? ed.dirty : entry.second.dirty;
             ImGui::BeginDisabled(dirty);
-            if (ImGui::SmallButton("Unload")) {
+            if (ImGui::SmallButton(ed_label("Unload"))) {
                 if (active == id)
                     activate(0);
                 z_scene_set_unload(scenes, id);
@@ -197,12 +197,12 @@ void panel_scenes() {
             }
             ImGui::EndDisabled();
         } else if (state == Z_SCENE_QUEUED || state == Z_SCENE_PREPARING || state == Z_SCENE_READY) {
-            if (ImGui::SmallButton(ed_text("Cancel")))
+            if (ImGui::SmallButton(ed_label("Cancel")))
                 z_scene_set_cancel(scenes, id);
         }
         ImGui::PopID();
     }
-    if (ImGui::Button("Save scene set")) {
+    if (ImGui::Button(ed_label("Save scene set"))) {
         std::filesystem::create_directories("Assets/Scenes");
         if (!z_scene_set_save(scenes, "Assets/Scenes/Workspace.zscenes"))
             Z_WARN("Cannot save scene set");
@@ -212,7 +212,7 @@ void panel_scenes() {
     for (auto &entry : documents)
         unsaved |= entry.second.dirty;
     ImGui::BeginDisabled(unsaved);
-    if (ImGui::Button("Load scene set")) {
+    if (ImGui::Button(ed_label("Load scene set"))) {
         auto *fresh = z_scene_set_create(256u * 1024 * 1024, nullptr, nullptr);
         if (z_scene_set_load(fresh, "Assets/Scenes/Workspace.zscenes")) {
             if (active)
@@ -235,7 +235,7 @@ void panel_scenes() {
         }
     }
     ImGui::EndDisabled();
-    ImGui::TextDisabled("Scene-set files preserve instance namespaces; save edited scenes with Ctrl+S.");
+    ImGui::TextDisabled(ed_text("%s"),ed_text("Scene-set files preserve instance namespaces; save edited scenes with Ctrl+S."));
     ImGui::EndDisabled();
     ImGui::End();
 }

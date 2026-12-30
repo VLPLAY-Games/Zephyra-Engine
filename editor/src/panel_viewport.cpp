@@ -367,7 +367,7 @@ void panel_scene_view() {
     if (ed.view3d) { panel_scene_view_3d(); return; }
     if (ed.focus_scene_tab) { ImGui::SetNextWindowFocus(); ed.focus_scene_tab = false; }
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
-    bool open = ImGui::Begin("Scene", &ed.show_scene, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+    bool open = ImGui::Begin(ed_label("Scene"), &ed.show_scene, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
     ImGui::PopStyleVar();
     if (!open) { ImGui::End(); return; }
 
@@ -506,8 +506,8 @@ void panel_scene_view() {
             ImGui::SameLine();
         }
         ImGui::PopStyleVar();
-        if (ed.tile_tool == TileTool::Terrain) ImGui::Text("terrain %d (shift = erase)", ed.terrain_selected);
-        else ImGui::Text("tile %d (shift = erase)", ed.tile_selected);
+        if (ed.tile_tool == TileTool::Terrain) ImGui::Text(ed_text("terrain %d (shift = erase)"), ed.terrain_selected);
+        else ImGui::Text(ed_text("tile %d (shift = erase)"), ed.tile_selected);
     }
 
     if (has_sel && ed.show_gizmos && gizmo_tool) {
@@ -539,7 +539,7 @@ void panel_game_view() {
     if (!ed.show_game) return;
     if (ed.focus_game_tab) { ImGui::SetNextWindowFocus(); ed.focus_game_tab = false; }
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
-    bool open = ImGui::Begin("Game", &ed.show_game, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoNav);
+    bool open = ImGui::Begin(ed_label("Game"), &ed.show_game, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoNav);
     ed.game_input_enabled = open && ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
     ImGui::PopStyleVar();
     if (!open) { ImGui::End(); return; }

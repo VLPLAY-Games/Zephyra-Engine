@@ -150,7 +150,7 @@ void mesh_preview(const std::string &path) {
             indices += model->parts[i].mesh->index_count;
             vertices += model->parts[i].mesh->vertex_count;
         }
-    ImGui::Text("Triangles / polygons: %d (triangulated); vertices: %d", indices / 3, vertices);
+    ImGui::Text(ed_text("Triangles / polygons: %d (triangulated); vertices: %d"), indices / 3, vertices);
     ZVec3 lo = model ? model->bounds_min : mesh->bounds_min, hi = model ? model->bounds_max : mesh->bounds_max;
     ZRenderTarget &target = preview_target;
     ZScene &scene = preview_scene;
@@ -269,27 +269,27 @@ void panel_asset_import() {
         return;
     ImGui::SetNextWindowSize(ImVec2(950, 850),
                              getenv("ZEPHYRA_IMPORT_PREVIEW") ? ImGuiCond_Always : ImGuiCond_FirstUseEver);
-    if (!ImGui::Begin("Asset Import (3.1)", &show_asset_import)) {
+    if (!ImGui::Begin(ed_label("Asset Import (3.1)"), &show_asset_import)) {
         ImGui::End();
         return;
     }
-    ImGui::TextWrapped("Select sources for batch settings. Originals stay in Assets; processed copies are published to "
-                       "Library. Import All validates dependencies and cooks the chosen platform profile.");
+    ImGui::TextWrapped(ed_text("%s"),ed_text("Select sources for batch settings. Originals stay in Assets; processed copies are published to "
+                       "Library. Import All validates dependencies and cooks the chosen platform profile."));
     if (busy) {
-        ImGui::TextUnformatted("Import running in background...");
-        if (ImGui::Button("Cancel import")) {
+        ImGui::TextUnformatted(ed_text("Import running in background..."));
+        if (ImGui::Button(ed_label("Cancel import"))) {
             std::ofstream f("Library/.cancel-import");
             f << "cancel";
         }
     }
     ImGui::BeginDisabled(busy || ed.build_running);
-    if (ImGui::Combo("Target profile", &profile, profiles, 3) && selection.size() == 1)
+    if (ed_combo("Target profile", &profile, profiles, 3) && selection.size() == 1)
         start({"inspect", *selection.begin(), "--profile", profiles[profile]});
-    ImGui::InputInt("Import jobs", &job_count);
+    ImGui::InputInt(ed_label("Import jobs"), &job_count);
     job_count = std::clamp(job_count, 1, 64);
-    ImGui::InputText("Assimp CLI (optional FBX/USD)", assimp, sizeof assimp);
-    ImGui::Checkbox("Force reimport", &force);
-    if (ImGui::Button("Import All")) {
+    ImGui::InputText(ed_label("Assimp CLI (optional FBX/USD)"), assimp, sizeof assimp);
+    ImGui::Checkbox(ed_label("Force reimport"), &force);
+    if (ImGui::Button(ed_label("Import All"))) {
         std::vector<std::string> args = {"import",
                                          "--profile",
                                          profiles[profile],
@@ -304,9 +304,9 @@ void panel_asset_import() {
         start(args);
     }
     ImGui::SameLine();
-    if (ImGui::Button("Scan / migrate legacy paths to registry"))
+    if (ImGui::Button(ed_label("Scan / migrate legacy paths to registry")))
         start({"scan"});
-    ImGui::BeginChild("sources", ImVec2(360, 250), ImGuiChildFlags_Borders);
+    ImGui::BeginChild(ed_label("sources"), ImVec2(360, 250), ImGuiChildFlags_Borders);
     std::error_code ec;
     for (fs::recursive_directory_iterator it("Assets", ec), end; !ec && it != end; it.increment(ec)) {
         if (!it->is_regular_file() || it->path().filename().string()[0] == '.' || it->path().extension() == ".zmeta" ||
@@ -330,24 +330,24 @@ void panel_asset_import() {
     ImGui::SameLine();
     ImGui::BeginGroup();
     ImGui::PushItemWidth(230);
-    ImGui::Text("Batch override for %zu selected source(s)", selection.size());
-    ImGui::InputInt("Max In-Game Resolution", &max_resolution);
+    ImGui::Text(ed_text("Batch override for %zu selected source(s)"), selection.size());
+    ImGui::InputInt(ed_label("Max In-Game Resolution"), &max_resolution);
     max_resolution = std::clamp(max_resolution, 1, 8192);
-    ImGui::Checkbox("Linear data (otherwise sRGB)", &linear);
-    ImGui::Checkbox("Normal map (renormalize)", &normal_map);
-    ImGui::Checkbox("Mipmaps", &mips);
-    ImGui::TextDisabled("Disk: PNG for LDR / RGBE for HDR; no BC/ASTC");
-    ImGui::SliderFloat("Triangle reduction (%)", &reduction, 0, 99);
-    ImGui::Checkbox("Lock mesh border / preserve UV + normal seams", &border);
-    ImGui::SliderFloat("Relative simplification error", &error, 0, 1, "%.4f");
-    ImGui::SliderInt("LOD levels", &lod_count, 0, 3);
+    ImGui::Checkbox(ed_label("Linear data (otherwise sRGB)"), &linear);
+    ImGui::Checkbox(ed_label("Normal map (renormalize)"), &normal_map);
+    ImGui::Checkbox(ed_label("Mipmaps"), &mips);
+    ImGui::TextDisabled(ed_text("%s"),ed_text("Disk: PNG for LDR / RGBE for HDR; no BC/ASTC"));
+    ImGui::SliderFloat(ed_label("Triangle reduction (%)"), &reduction, 0, 99);
+    ImGui::Checkbox(ed_label("Lock mesh border / preserve UV + normal seams"), &border);
+    ImGui::SliderFloat(ed_label("Relative simplification error"), &error, 0, 1, "%.4f");
+    ImGui::SliderInt(ed_label("LOD levels"), &lod_count, 0, 3);
     for (int i = 0; i < lod_count; i++) {
         ImGui::PushID(i);
-        ImGui::SliderFloat("Reduction %", &lod_reduction[i], 0, 99);
-        ImGui::InputFloat("Distance", &lod_distance[i]);
+        ImGui::SliderFloat(ed_label("Reduction %"), &lod_reduction[i], 0, 99);
+        ImGui::InputFloat(ed_label("Distance"), &lod_distance[i]);
         ImGui::PopID();
     }
-    if (ImGui::Button("Apply overrides to selected (this profile)") && !selection.empty()) {
+    if (ImGui::Button(ed_label("Apply overrides to selected (this profile)")) && !selection.empty()) {
         // The helper validates the full batch before writing any metadata.
         std::string json = "{\"max_resolution\":" + std::to_string(max_resolution) + ",\"color_space\":\"" +
                            (linear ? "linear" : "srgb") + "\",\"normal_map\":" + (normal_map ? "true" : "false") +
@@ -370,7 +370,7 @@ void panel_asset_import() {
     ImGui::EndDisabled();
     if (!busy && !preview_source.empty()) {
         if (fs::path(preview_source).extension() == ".png") {
-            if (ImGui::Button("Preview original PNG reduction (does not modify source)"))
+            if (ImGui::Button(ed_label("Preview original PNG reduction (does not modify source)")))
                 start({"preview-source", preview_source, "--max-resolution",
                        std::to_string(max_resolution), "--mode", normal_map ? "normal" : (linear ? "linear" : "srgb")});
             char source_id[39];
@@ -381,17 +381,17 @@ void panel_asset_import() {
                         z_texture_cache_get((fs::path(receipt).parent_path() / "preview.png").string().c_str());
                     if (image)
                         ImGui::Image((ImTextureID)(intptr_t)image->id, ImVec2(128, 128));
-                    if (ImGui::Button("Replace original from preview + keep backup"))
+                    if (ImGui::Button(ed_label("Replace original from preview + keep backup")))
                         start({"apply-source", receipt});
                 }
             }
         }
         ImGui::Separator();
-        ImGui::Text("Stored metadata: %s.zmeta", preview_source.c_str());
+        ImGui::Text(ed_text("Stored metadata: %s.zmeta"), preview_source.c_str());
         std::ifstream f(preview_source + ".zmeta");
         std::string meta((std::istreambuf_iterator<char>(f)), {});
-        if (ImGui::CollapsingHeader("Stored metadata")) {
-            ImGui::BeginChild("metadata", ImVec2(0, 100), ImGuiChildFlags_Borders);
+        if (ImGui::CollapsingHeader(ed_label("Stored metadata"))) {
+            ImGui::BeginChild(ed_label("metadata"), ImVec2(0, 100), ImGuiChildFlags_Borders);
             ImGui::TextUnformatted(meta.c_str());
             ImGui::EndChild();
         }
@@ -406,10 +406,10 @@ void panel_asset_import() {
             static bool original = false;
             if (fs::path(preview_source).extension() == ".obj" || fs::path(preview_source).extension() == ".gltf" ||
                 fs::path(preview_source).extension() == ".glb")
-                ImGui::Checkbox("Preview original geometry", &original);
+                ImGui::Checkbox(ed_label("Preview original geometry"), &original);
             else
                 original = false;
-            ImGui::SliderInt("Preview LOD (0 = imported base)", &preview_lod, 0, 3);
+            ImGui::SliderInt(ed_label("Preview LOD (0 = imported base)"), &preview_lod, 0, 3);
             ZSceneOptimization levels{};
             std::string path = cooked;
             if (preview_lod && z_asset_lods(preview_source.c_str(), &levels) && levels.lod_mesh[preview_lod - 1][0])
@@ -423,15 +423,15 @@ void panel_asset_import() {
                                            : (z_model_is_path(path.c_str()) ? "model.json" : "mesh.json"));
             std::ifstream r(report);
             std::string stats((std::istreambuf_iterator<char>(r)), {});
-            ImGui::TextWrapped("%s", stats.c_str());
+            ImGui::TextWrapped(ed_text("%s"), stats.c_str());
         }
     }
     ImGui::Separator();
-    ImGui::BeginChild("diagnostics", ImVec2(0, 160), ImGuiChildFlags_Borders);
+    ImGui::BeginChild(ed_label("diagnostics"), ImVec2(0, 160), ImGuiChildFlags_Borders);
     {
         std::lock_guard<std::mutex> l(messages_mutex);
         for (const auto &m : messages)
-            ImGui::TextWrapped("%s", m.c_str());
+            ImGui::TextWrapped(ed_text("%s"), m.c_str());
     }
     ImGui::EndChild();
     ImGui::End();

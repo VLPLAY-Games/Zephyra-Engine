@@ -10,7 +10,7 @@ static bool begin_row(const char *label) {
     ImGui::TableNextRow();
     ImGui::TableSetColumnIndex(0);
     ImGui::AlignTextToFramePadding();
-    ImGui::TextUnformatted(label);
+    ImGui::TextUnformatted(ed_text(label));
     ImGui::TableSetColumnIndex(1);
     ImGui::SetNextItemWidth(-FLT_MIN);
     return true;
@@ -56,17 +56,17 @@ static bool component_header(const char *label, bool *removed, Icon icon, uint32
     ImDrawList *dl = ImGui::GetWindowDrawList();
     float cy = (mn.y + mx.y) * 0.5f;
     draw_icon(dl, icon, ImVec2(mn.x + 34, cy), 13, IM_COL32(150, 190, 255, 255));
-    dl->AddText(ImVec2(mn.x + 48, cy - ImGui::GetFontSize() * 0.5f), ImGui::GetColorU32(ImGuiCol_Text), label);
+    dl->AddText(ImVec2(mn.x + 48, cy - ImGui::GetFontSize() * 0.5f), ImGui::GetColorU32(ImGuiCol_Text), ed_text(label));
     bool ovr = g_insp && ovr_bit && (g_insp->override_mask & ovr_bit);
     if (ovr) {   // orange bar: this part differs from the prefab
         dl->AddRectFilled(ImVec2(mn.x, mn.y), ImVec2(mn.x + 3, mx.y), IM_COL32(255, 170, 60, 255));
-        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Overridden: differs from the prefab (right-click to revert)");
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s",ed_text("Overridden: differs from the prefab (right-click to revert)"));
     }
     if (removed || ovr) {
         if (ImGui::BeginPopupContextItem("##ctx")) {
-            if (ovr && ImGui::MenuItem("Revert to Prefab")) { if (z_prefab_revert_part(&ed.scene, ed.selected, ovr_bit)) ed_mark_edited(); }
+            if (ovr && ImGui::MenuItem(ed_label("Revert to Prefab"))) { if (z_prefab_revert_part(&ed.scene, ed.selected, ovr_bit)) ed_mark_edited(); }
             bool inherited=z_actor_inherited(&ed.scene,ed.selected,ovr_bit);
-            if (removed && ImGui::MenuItem(inherited?"Inherited: remove in base class":"Remove Component",nullptr,false,!inherited)) *removed = true;
+            if (removed && ImGui::MenuItem(ed_label(inherited?"Inherited: remove in base class":"Remove Component"),nullptr,false,!inherited)) *removed = true;
             ImGui::EndPopup();
         }
     }
@@ -121,11 +121,11 @@ static void texture_picker(ZSprite *sp) {
     ImGui::BeginGroup();
     std::string name = sp->texture[0] ? std::filesystem::path(sp->texture).filename().string() : "None (white)";
     ImGui::TextUnformatted(name.c_str());
-    if (t) ImGui::TextDisabled("%d x %d", t->width, t->height);
+    if (t) ImGui::TextDisabled(ed_text("%d x %d"), t->width, t->height);
     else if (sp->texture[0]) ImGui::TextColored(ImVec4(1, 0.5f, 0.4f, 1), "Missing file");
-    if (ImGui::SmallButton("Select")) ImGui::OpenPopup("##pick");
+    if (ImGui::SmallButton(ed_label("Select"))) ImGui::OpenPopup("##pick");
     ImGui::SameLine();
-    if (ImGui::SmallButton("Clear")) { sp->texture[0] = 0; ed_mark_edited(); }
+    if (ImGui::SmallButton(ed_label("Clear"))) { sp->texture[0] = 0; ed_mark_edited(); }
     ImGui::EndGroup();
 
     ed_rescan_assets(false);
@@ -144,7 +144,7 @@ static void texture_picker(ZSprite *sp) {
             ImGui::GetWindowDrawList()->AddText(ImVec2(mn.x + 42, mn.y + 9), ImGui::GetColorU32(ImGuiCol_Text), a.c_str());
             ImGui::PopID();
         }
-        if (ed.image_assets.empty()) ImGui::TextDisabled("No images in Assets/");
+        if (ed.image_assets.empty()) ImGui::TextDisabled(ed_text("%s"),ed_text("No images in Assets/"));
         ImGui::EndPopup();
     }
     ImGui::Dummy(ImVec2(0, 2));
@@ -156,7 +156,7 @@ static bool multi_inspector() {
     std::vector<ZEntityData *> values;
     for (auto e : entities) if (auto *d = z_entity_get(&ed.scene,e); d && !(d->mask & Z_COMP_FOLDER)) values.push_back(d);
     if (values.size() < 2) return false;
-    ImGui::Text("%zu selected objects", values.size());
+    ImGui::Text(ed_text("%zu selected objects"), values.size());
     auto field = [&](const char *label, auto address, float step) {
         float value = *address(values[0]); bool mixed=false;
         for (auto *d : values) mixed |= *address(d) != value;
@@ -165,15 +165,15 @@ static bool multi_inspector() {
             for (auto *d : values) *address(d)=value;
             ed_mark_edited();
         }
-        if (mixed && ImGui::IsItemHovered()) ImGui::SetTooltip("Mixed values");
+        if (mixed && ImGui::IsItemHovered()) ImGui::SetTooltip("%s",ed_text("Mixed values"));
         if (mixed) ImGui::PopItemFlag();
     };
     bool active=values[0]->active,mixed=false;
     for(auto *d:values) mixed|=d->active!=active;
     if(mixed) ImGui::PushItemFlag(ImGuiItemFlags_MixedValue,true);
-    if(ImGui::Checkbox("Active",&active)) { for(auto *d:values)d->active=active; ed_mark_edited(); }
+    if(ImGui::Checkbox(ed_label("Active"),&active)) { for(auto *d:values)d->active=active; ed_mark_edited(); }
     if(mixed)ImGui::PopItemFlag();
-    if(ImGui::CollapsingHeader("Transform",ImGuiTreeNodeFlags_DefaultOpen)) {
+    if(ImGui::CollapsingHeader(ed_label("Transform"),ImGuiTreeNodeFlags_DefaultOpen)) {
         field("Position X",[](ZEntityData*d){return &d->transform.position.x;},.02f);
         field("Position Y",[](ZEntityData*d){return &d->transform.position.y;},.02f);
         field("Position Z",[](ZEntityData*d){return &d->transform.z;},.02f);
@@ -189,21 +189,21 @@ static bool multi_inspector() {
         field("Metallic",[](ZEntityData*d){return &d->mesh.metallic;},.01f);
         field("Roughness",[](ZEntityData*d){return &d->mesh.roughness;},.01f);
     }
-    ImGui::TextDisabled("Shared components: 0x%08x",common);
+    ImGui::TextDisabled(ed_text("Shared components: 0x%08x"),common);
     return true;
 }
 
 void panel_inspector() {
     if (!ed.show_inspector) return;
-    if (!ImGui::Begin("Inspector", &ed.show_inspector)) { ImGui::End(); return; }
+    if (!ImGui::Begin(ed_label("Inspector"), &ed.show_inspector)) { ImGui::End(); return; }
 
     if (multi_inspector()) { ImGui::End(); return; }
     ZEntityData *d = z_entity_get(&ed.scene, ed.selected);
     if (!d) {
         ImVec2 sz = ImGui::GetContentRegionAvail();
-        const char *msg = "Select an entity to inspect it";
+        const char *msg = ed_text("Select an entity to inspect it");
         ImGui::SetCursorPos(ImVec2((ImGui::GetWindowWidth() - ImGui::CalcTextSize(msg).x) * 0.5f, sz.y * 0.4f));
-        ImGui::TextDisabled("%s", msg);
+        ImGui::TextDisabled(ed_text("%s"), msg);
         ImGui::End();
         return;
     }
@@ -215,9 +215,9 @@ void panel_inspector() {
     ImGui::SetNextItemWidth(-FLT_MIN);
     ImGui::InputText("##name", d->name, sizeof d->name);
     if (ImGui::IsItemEdited()) ed_mark_edited();
-    ImGui::TextDisabled("ID %llu", (unsigned long long)d->persistent_id);
+    ImGui::TextDisabled(ed_text("ID %llu"), (unsigned long long)d->persistent_id);
     if (d->mask & Z_COMP_FOLDER) {
-        ImGui::TextWrapped("Hierarchy folder. Drag objects or folders here to organize the scene. Moving items preserves their world transforms.");
+        ImGui::TextWrapped(ed_text("%s"),ed_text("Hierarchy folder. Drag objects or folders here to organize the scene. Moving items preserves their world transforms."));
         ImGui::End();
         return;
     }
@@ -226,17 +226,17 @@ void panel_inspector() {
     if (inst_root) {
         const ZEntityData *rd = z_entity_get_const(&ed.scene, inst_root);
         ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.45f, 0.7f, 1.0f, 1));
-        ImGui::Text("%s: %s", inst_root == ed.selected ? "Prefab" : "Part of prefab", std::filesystem::path(rd->prefab).filename().string().c_str());
+        ImGui::Text(ed_text("%s: %s"), inst_root == ed.selected ? "Prefab" : "Part of prefab", std::filesystem::path(rd->prefab).filename().string().c_str());
         ImGui::PopStyleColor();
         if (d->override_mask & ~(uint32_t)Z_OVR_TRANSFORM) { ImGui::SameLine(); ImGui::TextColored(ImVec4(1, 0.67f, 0.24f, 1), "(overridden)"); }
-        if (ImGui::SmallButton(ed_text("Apply"))) ed_apply_prefab(ed.selected);
+        if (ImGui::SmallButton(ed_label("Apply"))) ed_apply_prefab(ed.selected);
         ImGui::SameLine();
-        if (ImGui::SmallButton("Revert")) { ed_revert_prefab(ed.selected); ImGui::End(); return; }
+        if (ImGui::SmallButton(ed_label("Revert"))) { ed_revert_prefab(ed.selected); ImGui::End(); return; }
         ImGui::SameLine();
-        if (ImGui::SmallButton("Unpack")) ed_unpack_prefab(ed.selected);
+        if (ImGui::SmallButton(ed_label("Unpack"))) ed_unpack_prefab(ed.selected);
         ImGui::SameLine();
-        if (ImGui::SmallButton("Select Asset")) { ed.content_dir = std::filesystem::path(d->prefab).parent_path().generic_string(); }
-        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Apply writes this object to the prefab and updates all other instances in the scene.\nRevert reloads it from the prefab file.");
+        if (ImGui::SmallButton(ed_label("Select Asset"))) { ed.content_dir = std::filesystem::path(d->prefab).parent_path().generic_string(); }
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s",ed_text("Apply writes this object to the prefab and updates all other instances in the scene.\nRevert reloads it from the prefab file."));
     }
     ImGui::Spacing();
 
@@ -268,7 +268,7 @@ void panel_inspector() {
             begin_row("Material Asset");
             ed_rescan_assets(false);
             if(ImGui::BeginCombo("##materialasset",m.material[0]?m.material:"Inline PBR")) {
-                if(ImGui::Selectable("Inline PBR",!m.material[0])) { m.material[0]=0; ed_mark_edited(); }
+                if(ImGui::Selectable(ed_label("Inline PBR"),!m.material[0])) { m.material[0]=0; ed_mark_edited(); }
                 for(const auto &path:ed.material_assets) if(ImGui::Selectable(path.c_str(),path==m.material)) { snprintf(m.material,256,"%s",path.c_str()); ed_mark_edited(); }
                 ImGui::EndCombo();
             }
@@ -279,9 +279,9 @@ void panel_inspector() {
                 ImGui::EndDragDropTarget();
             }
             if(m.material[0]) {
-                begin_row("Edit Material"); if(ImGui::Button("Open Material / Shader Graph")) ed_open_material(m.material);
-                const char *error=z_render3d_material_error(m.material); if(error[0]) ImGui::TextWrapped("%s",error);
-                if(ImGui::TreeNode("Per-Renderer Parameters")) {
+                begin_row("Edit Material"); if(ImGui::Button(ed_label("Open Material / Shader Graph"))) ed_open_material(m.material);
+                const char *error=z_render3d_material_error(m.material); if(error[0]) ImGui::TextWrapped(ed_text("%s"),error);
+                if(ImGui::TreeNode(ed_label("Per-Renderer Parameters"))) {
                     ZMaterial asset; ZMaterialSource source={}; char diagnostic[Z_MATERIAL_ERROR]={0};
                     if(z_material_load(&asset,m.material,diagnostic)&&z_material_source_load(&asset,&source,diagnostic)) for(int i=0;i<16;i++) {
                         ImGui::PushID(i); bool enabled=(m.material_overrides&(1u<<i))!=0;
@@ -290,41 +290,41 @@ void panel_inspector() {
                         if(enabled&&ImGui::DragFloat4("##value",m.material_parameters[i],0.01f)) ed_mark_edited();
                         ImGui::PopID();
                     }
-                    if(diagnostic[0]) ImGui::TextWrapped("%s",diagnostic);
+                    if(diagnostic[0]) ImGui::TextWrapped(ed_text("%s"),diagnostic);
                     z_material_source_free(&source); ImGui::TreePop();
                 }
             }
             begin_row(ed_text("Static Batching")); if(ImGui::Checkbox("##staticbatch",&m.static_batch)) ed_mark_edited();
             begin_row("Scene Optimization");
-            if(ImGui::TreeNode("Culling / LOD / Vegetation")) {
+            if(ImGui::TreeNode(ed_label("Culling / LOD / Vegetation"))) {
                 ZSceneOptimization &o=m.optimization;
-                if(ImGui::Checkbox("Disable Frustum Culling",&o.disable_frustum))ed_mark_edited();
-                if(ImGui::Checkbox("GPU Occlusion Queries",&o.occlusion))ed_mark_edited();
-                ImGui::TextDisabled("Occlusion requires the depth prepass.");
-                if(ImGui::DragFloat("Max Distance (0 = unlimited)",&o.max_distance,1,0,100000))ed_mark_edited();
+                if(ImGui::Checkbox(ed_label("Disable Frustum Culling"),&o.disable_frustum))ed_mark_edited();
+                if(ImGui::Checkbox(ed_label("GPU Occlusion Queries"),&o.occlusion))ed_mark_edited();
+                ImGui::TextDisabled(ed_text("%s"),ed_text("Occlusion requires the depth prepass."));
+                if(ImGui::DragFloat(ed_label("Max Distance (0 = unlimited)"),&o.max_distance,1,0,100000))ed_mark_edited();
                 for(int l=0;l<Z_SCENE_LODS;l++) {
-                    ImGui::PushID(l);ImGui::Text("LOD %d (OBJ / primitive)",l+1);
-                    if(ImGui::InputText("Mesh",o.lod_mesh[l],256))ed_mark_edited();
-                    if(ImGui::DragFloat("Distance",&o.lod_distance[l],1,0,100000))ed_mark_edited();
+                    ImGui::PushID(l);ImGui::Text(ed_text("LOD %d (OBJ / primitive)"),l+1);
+                    if(ImGui::InputText(ed_label("Mesh"),o.lod_mesh[l],256))ed_mark_edited();
+                    if(ImGui::DragFloat(ed_label("Distance"),&o.lod_distance[l],1,0,100000))ed_mark_edited();
                     ImGui::PopID();
                 }
-                if(ImGui::InputText("Impostor RGBA",o.impostor,256))ed_mark_edited();
-                if(ImGui::DragFloat("Impostor Distance",&o.impostor_distance,1,0,100000))ed_mark_edited();
-                if(ImGui::DragFloat("Impostor Width (0 = auto)",&o.impostor_width,.1f,0,10000))ed_mark_edited();
-                if(ImGui::DragFloat("Impostor Height (0 = auto)",&o.impostor_height,.1f,0,10000))ed_mark_edited();
-                ImGui::TextDisabled("Upright baked image; distant impostors cast no shadows.");
-                if(ImGui::DragInt("Vegetation Instances",&o.vegetation_count,1,0,Z_VEGETATION_MAX))ed_mark_edited();
-                if(ImGui::InputScalar("Placement Seed",ImGuiDataType_U32,&o.vegetation_seed))ed_mark_edited();
-                if(ImGui::DragFloat2("Local XZ Area",&o.vegetation_area.x,.5f,0,100000))ed_mark_edited();
-                if(ImGui::DragFloat("Scale Min (0 = 1)",&o.vegetation_scale_min,.01f,0,100))ed_mark_edited();
-                if(ImGui::DragFloat("Scale Max (0 = min)",&o.vegetation_scale_max,.01f,0,100))ed_mark_edited();
-                ImGui::TextDisabled("Rigid OBJ / primitives; enable SRP Instancing.");
-                if(ImGui::Checkbox("Stream External Textures",&o.stream_textures))ed_mark_edited();
+                if(ImGui::InputText(ed_label("Impostor RGBA"),o.impostor,256))ed_mark_edited();
+                if(ImGui::DragFloat(ed_label("Impostor Distance"),&o.impostor_distance,1,0,100000))ed_mark_edited();
+                if(ImGui::DragFloat(ed_label("Impostor Width (0 = auto)"),&o.impostor_width,.1f,0,10000))ed_mark_edited();
+                if(ImGui::DragFloat(ed_label("Impostor Height (0 = auto)"),&o.impostor_height,.1f,0,10000))ed_mark_edited();
+                ImGui::TextDisabled(ed_text("%s"),ed_text("Upright baked image; distant impostors cast no shadows."));
+                if(ImGui::DragInt(ed_label("Vegetation Instances"),&o.vegetation_count,1,0,Z_VEGETATION_MAX))ed_mark_edited();
+                if(ImGui::InputScalar(ed_label("Placement Seed"),ImGuiDataType_U32,&o.vegetation_seed))ed_mark_edited();
+                if(ImGui::DragFloat2(ed_label("Local XZ Area"),&o.vegetation_area.x,.5f,0,100000))ed_mark_edited();
+                if(ImGui::DragFloat(ed_label("Scale Min (0 = 1)"),&o.vegetation_scale_min,.01f,0,100))ed_mark_edited();
+                if(ImGui::DragFloat(ed_label("Scale Max (0 = min)"),&o.vegetation_scale_max,.01f,0,100))ed_mark_edited();
+                ImGui::TextDisabled(ed_text("%s"),ed_text("Rigid OBJ / primitives; enable SRP Instancing."));
+                if(ImGui::Checkbox(ed_label("Stream External Textures"),&o.stream_textures))ed_mark_edited();
                 ZTextureStreamStats ts=z_texture_stream_stats();
-                ImGui::Text("Streaming: %.1f / %.1f MiB, %d pending",ts.resident_bytes/1048576.0,ts.budget_bytes/1048576.0,ts.pending);
+                ImGui::Text(ed_text("Streaming: %.1f / %.1f MiB, %d pending"),ts.resident_bytes/1048576.0,ts.budget_bytes/1048576.0,ts.pending);
                 int budget_mib=(int)(ts.budget_bytes/1048576);
-                if(ImGui::DragInt("Runtime Texture Budget (MiB)",&budget_mib,16,32,4096))z_texture_stream_budget((size_t)std::max(32,budget_mib)*1048576);
-                if(ImGui::Button("Reload Streamed Textures"))z_texture_stream_clear();
+                if(ImGui::DragInt(ed_label("Runtime Texture Budget (MiB)"),&budget_mib,16,32,4096))z_texture_stream_budget((size_t)std::max(32,budget_mib)*1048576);
+                if(ImGui::Button(ed_label("Reload Streamed Textures")))z_texture_stream_clear();
                 ImGui::TreePop();
             }
 
@@ -357,7 +357,7 @@ void panel_inspector() {
                     ImGui::EndDragDropTarget();
                 }
                 if (ImGui::BeginPopup(id)) {
-                    if (ImGui::Selectable("None")) { buf[0] = 0; ed_mark_edited(); }
+                    if (ImGui::Selectable(ed_label("None"))) { buf[0] = 0; ed_mark_edited(); }
                     for (auto &a : ed.image_assets) if (ImGui::Selectable(a.c_str(), a == buf)) { snprintf(buf, 256, "%s", a.c_str()); ed_mark_edited(); }
                     ImGui::EndPopup();
                 }
@@ -382,7 +382,7 @@ void panel_inspector() {
                     if (ImGui::Checkbox("##a3pause", &m.animator3d.paused))
                         ed_mark_edited();
                     begin_row("Root motion");
-                    if (ImGui::Combo("##a3root", &m.animator3d.root_mode,
+                    if (ed_combo("##a3root", &m.animator3d.root_mode,
                                      "In place\0Extract for controller\0Apply to entity\0"))
                         ed_mark_edited();
                     const ZAnim3DAsset *a = z_anim3d_asset_get(m.animator3d.controller);
@@ -417,7 +417,7 @@ void panel_inspector() {
                 }
                 begin_row("Animation");
                 if (ImGui::BeginCombo("##manim", m.anim[0] ? m.anim : "(bind pose)")) {
-                    if (ImGui::Selectable("(bind pose)", !m.anim[0])) { m.anim[0] = 0; ed_mark_edited(); }
+                    if (ImGui::Selectable(ed_label("(bind pose)"), !m.anim[0])) { m.anim[0] = 0; ed_mark_edited(); }
                     for (int i = 0; md && i < md->anim_count; i++) if (ImGui::Selectable(md->anims[i].name, !strcmp(md->anims[i].name, m.anim))) { snprintf(m.anim, sizeof m.anim, "%s", md->anims[i].name); m.anim_time = 0; ed_mark_edited(); }
                     ImGui::EndCombo();
                 }
@@ -458,12 +458,12 @@ void panel_inspector() {
             if (ImGui::InputText("##mlmap", m.lightmap, sizeof m.lightmap)) { ed_mark_edited(); z_render3d_invalidate_lighting(); }
             begin_row("Bake Quality");
             static int lightmap_size = 256, lightmap_samples = 128;
-            ImGui::InputInt("Atlas Size", &lightmap_size); ImGui::InputInt("Samples", &lightmap_samples);
+            ImGui::InputInt(ed_label("Atlas Size"), &lightmap_size); ImGui::InputInt(ed_label("Samples"), &lightmap_samples);
             lightmap_samples = std::clamp(lightmap_samples, 16, 4096);
             const bool can_bake = !m.anim[0] && !m.anim_playing && m.color.a >= 0.99f && (!(d->mask & Z_COMP_BODY3D) || d->body3d.type == Z_BODY_STATIC);
             ImGui::BeginDisabled(!can_bake);
             static std::string bake_result;
-            if (ImGui::Button("Bake Lightmap", ImVec2(-FLT_MIN, 0))) {
+            if (ImGui::Button(ed_label("Bake Lightmap"), ImVec2(-FLT_MIN, 0))) {
                 ZLightingBakeOptions options; z_lighting_bake_defaults(&options); options.atlas_size = lightmap_size; options.samples = lightmap_samples;
                 std::string path = m.lightmap[0] ? m.lightmap : "Assets/Lighting/mesh_" + std::to_string(ed.selected) + ".zlm";
                 std::error_code error; auto parent = std::filesystem::path(path).parent_path();
@@ -473,7 +473,7 @@ void panel_inspector() {
                 } else bake_result = "Bake failed. Use a power-of-two atlas (32..2048); increase its size for dense meshes. Check the log.";
             }
             ImGui::EndDisabled();
-            if (!bake_result.empty()) ImGui::TextWrapped("%s", bake_result.c_str());
+            if (!bake_result.empty()) ImGui::TextWrapped(ed_text("%s"), bake_result.c_str());
             ImGui::EndTable();
         }
     }
@@ -502,7 +502,7 @@ void panel_inspector() {
                 }
                 ed_rescan_assets(false);
                 if (ImGui::BeginPopup("##nmap")) {
-                    if (ImGui::Selectable("None")) { sp.normal_map[0] = 0; ed_mark_edited(); }
+                    if (ImGui::Selectable(ed_label("None"))) { sp.normal_map[0] = 0; ed_mark_edited(); }
                     for (auto &a : ed.image_assets) if (ImGui::Selectable(a.c_str(), a == sp.normal_map)) { snprintf(sp.normal_map, sizeof sp.normal_map, "%s", a.c_str()); ed_mark_edited(); }
                     ImGui::EndPopup();
                 }
@@ -525,7 +525,7 @@ void panel_inspector() {
                 const ZSkeleton2D *rig=z_skeleton2d_get(a.skeleton);
                 begin_row(ed_text("Animation Clip"));
                 if(rig&&ImGui::BeginCombo("##rigclip",a.clip[0]?a.clip:"Bind pose")) {
-                    if(ImGui::Selectable("Bind pose",!a.clip[0])){z_sprite2d_play(&a,"",.2f);ed_mark_edited();}
+                    if(ImGui::Selectable(ed_label("Bind pose"),!a.clip[0])){z_sprite2d_play(&a,"",.2f);ed_mark_edited();}
                     for(int i=0;i<rig->clip_count;i++)if(ImGui::Selectable(rig->clips[i].name,!strcmp(a.clip,rig->clips[i].name))){z_sprite2d_play(&a,rig->clips[i].name,.2f);ed_mark_edited();}
                     ImGui::EndCombo();
                 }
@@ -534,7 +534,7 @@ void panel_inspector() {
                 begin_row("Playback Speed");float speed=a.speed!=0?a.speed:1;
                 if(ImGui::DragFloat("##rigspeed",&speed,.01f,-10,10)){a.speed=speed;ed_mark_edited();}
                 begin_row("Paused");if(ImGui::Checkbox("##rigpaused",&a.paused))ed_mark_edited();
-                begin_row("Rig Info");if(rig)ImGui::Text("%d bones / %d meshes",rig->bone_count,rig->mesh_count);else ImGui::TextUnformatted("Invalid / missing asset");
+                begin_row("Rig Info");if(rig)ImGui::Text(ed_text("%d bones / %d meshes"),rig->bone_count,rig->mesh_count);else ImGui::TextUnformatted(ed_text("Invalid / missing asset"));
             }
             if(sprite_asset_row("Effect (.spriteglsl)",a.effect.shader,sizeof a.effect.shader))ed_mark_edited();
             if(a.effect.shader[0]) {
@@ -542,7 +542,7 @@ void panel_inspector() {
                 begin_row("Effect Time");if(ImGui::DragFloat("##effecttime",&a.effect.time,.02f))ed_mark_edited();
             }
             if(a.atlas[0]||a.skeleton[0]||a.effect.shader[0]) {
-                begin_row("Reload 2D Assets");if(ImGui::Button("Reload")){z_sprite2d_cache_clear();if(a.effect.shader[0])z_sprite_effect_reload(a.effect.shader);}
+                begin_row("Reload 2D Assets");if(ImGui::Button(ed_label("Reload"))){z_sprite2d_cache_clear();if(a.effect.shader[0])z_sprite_effect_reload(a.effect.shader);}
             }
             begin_row("Pixels / Unit");
             if (ImGui::DragFloat("##ppu", &sp.pixels_per_unit, 0.5f, 1, 4096, "%.1f")) ed_mark_edited();
@@ -551,9 +551,9 @@ void panel_inspector() {
             begin_row("Unlit (glows)");
             if (ImGui::Checkbox("##unlit", &sp.unlit)) ed_mark_edited();
             begin_row("Flip");
-            if (ImGui::Checkbox("X##fx", &sp.flip_x)) ed_mark_edited();
+            if (ImGui::Checkbox(ed_label("X##fx"), &sp.flip_x)) ed_mark_edited();
             ImGui::SameLine();
-            if (ImGui::Checkbox("Y##fy", &sp.flip_y)) ed_mark_edited();
+            if (ImGui::Checkbox(ed_label("Y##fy"), &sp.flip_y)) ed_mark_edited();
             ImGui::EndTable();
         }
     }
@@ -561,10 +561,10 @@ void panel_inspector() {
         if (component_header("Camera", &remove_camera, Icon::Camera, Z_COMP_CAMERA) && begin_props("##camera")) {
             ZCamera &c = d->camera;
             if(c.perspective){
-                if(ImGui::InputText("Look at target",c.look_at,sizeof c.look_at)|ImGui::DragFloat("Follow Z offset",&c.follow_z,.05f)|ImGui::DragFloat("Look damping",&c.look_speed,.05f,0,50)|ImGui::DragFloat("Collision clearance",&c.collision_radius,.01f,0,5))ed_mark_edited();
+                if(ImGui::InputText(ed_label("Look at target"),c.look_at,sizeof c.look_at)|ImGui::DragFloat(ed_label("Follow Z offset"),&c.follow_z,.05f)|ImGui::DragFloat(ed_label("Look damping"),&c.look_speed,.05f,0,50)|ImGui::DragFloat(ed_label("Collision clearance"),&c.collision_radius,.01f,0,5))ed_mark_edited();
             }
             begin_row("Projection");
-            { const char *pr[] = {"Orthographic (2D)", "Perspective (3D)"}; int pi = c.perspective; if (ImGui::Combo("##proj", &pi, pr, 2)) { c.perspective = pi == 1; ed_mark_edited(); } }
+            { const char *pr[] = {"Orthographic (2D)", "Perspective (3D)"}; int pi = c.perspective; if (ed_combo("##proj", &pi, pr, 2)) { c.perspective = pi == 1; ed_mark_edited(); } }
             if (c.perspective) {
                 begin_row("Field Of View");
                 if (ImGui::SliderFloat("##fov", &c.fov, 10, 140, "%.0f deg")) ed_mark_edited();
@@ -587,7 +587,7 @@ void panel_inspector() {
             begin_row("Follow");
             {
                 if (ImGui::BeginCombo("##follow", c.follow[0] ? c.follow : "(none)")) {
-                    if (ImGui::Selectable("(none)")) { c.follow[0] = 0; ed_mark_edited(); }
+                    if (ImGui::Selectable(ed_label("(none)"))) { c.follow[0] = 0; ed_mark_edited(); }
                     Z_SCENE_FOREACH(&ed.scene, fe)
                         if (fe != ed.selected && ImGui::Selectable(z_entity_get(&ed.scene, fe)->name, !strcmp(c.follow, z_entity_get(&ed.scene, fe)->name))) {
                             snprintf(c.follow, sizeof c.follow, "%s", z_entity_get(&ed.scene, fe)->name);
@@ -617,10 +617,10 @@ void panel_inspector() {
             begin_row("Shake Decay");
             if (ImGui::DragFloat("##sd", &c.shake_decay, 0.02f, 0.05f, 20, "%.2f /s")) ed_mark_edited();
             begin_row("Test Shake");
-            if (ImGui::Button("Shake", ImVec2(-FLT_MIN, 0))) z_camera_shake(&ed.scene, ed.selected, 0.8f);
+            if (ImGui::Button(ed_label("Shake"), ImVec2(-FLT_MIN, 0))) z_camera_shake(&ed.scene, ed.selected, 0.8f);
             begin_row("Extra View");
             if (ImGui::Checkbox("##cvon", &c.viewport_enabled)) { if (c.viewport.w <= 0) c.viewport = {0.7f, 0.7f, 0.28f, 0.28f}; ed_mark_edited(); }
-            ImGui::SetItemTooltip("Draw this camera into a part of the screen (minimap, split-screen)");
+            ImGui::SetItemTooltip(ed_text("%s"),ed_text("Draw this camera into a part of the screen (minimap, split-screen)"));
             if (c.viewport_enabled) {
                 begin_row("  Position");
                 if (ImGui::SliderFloat2("##cvp", &c.viewport.x, 0, 1)) ed_mark_edited();
@@ -675,7 +675,7 @@ void panel_inspector() {
             begin_row("Body Type");
             const char *types[] = {"Static", "Dynamic", "Kinematic"};
             int t = (int)b.type;
-            if (ImGui::Combo("##type", &t, types, 3)) { b.type = (ZBodyType)t; ed_mark_edited(); }
+            if (ed_combo("##type", &t, types, 3)) { b.type = (ZBodyType)t; ed_mark_edited(); }
             if (b.type == Z_BODY_DYNAMIC) {
                 begin_row("Mass");
                 if (ImGui::DragFloat("##mass", &b.mass, 0.05f, 0.001f, 10000.0f, "%.3f")) ed_mark_edited();
@@ -694,7 +694,7 @@ void panel_inspector() {
             }
             if (ed.play != PlayState::Edit) {
                 begin_row("Velocity");
-                ImGui::TextDisabled("%.2f, %.2f", b.velocity.x, b.velocity.y);
+                ImGui::TextDisabled(ed_text("%.2f, %.2f"), b.velocity.x, b.velocity.y);
             }
             ImGui::EndTable();
         }
@@ -705,7 +705,7 @@ void panel_inspector() {
             begin_row("Shape");
             const char *shapes[] = {"Box", "Circle"};
             int sh = (int)c.shape;
-            if (ImGui::Combo("##shape", &sh, shapes, 2)) { c.shape = (ZShapeType)sh; ed_mark_edited(); }
+            if (ed_combo("##shape", &sh, shapes, 2)) { c.shape = (ZShapeType)sh; ed_mark_edited(); }
             if (c.shape == Z_SHAPE_BOX) {
                 if (vec2_row("Size", &c.size.x, 0.02f, 1)) ed_mark_edited();
             } else {
@@ -729,7 +729,7 @@ void panel_inspector() {
             ZUI &u = d->ui;
             begin_row("Type");
             int t = (int)u.type;
-            if (ImGui::Combo("##uitype", &t, ui_names, IM_ARRAYSIZE(ui_names))) { u.type = (ZUIType)t; ed_mark_edited(); }
+            if (ed_combo("##uitype", &t, ui_names, IM_ARRAYSIZE(ui_names))) { u.type = (ZUIType)t; ed_mark_edited(); }
             bool laid_out = false;
             for (ZEntity pe = d->parent; pe && !laid_out; pe = z_entity_get(&ed.scene, pe)->parent) {
                 const ZEntityData *pd = z_entity_get_const(&ed.scene, pe);
@@ -737,7 +737,7 @@ void panel_inspector() {
             }
             if (laid_out) {
                 begin_row("Placement");
-                ImGui::TextDisabled("Arranged by the parent layout");
+                ImGui::TextDisabled(ed_text("%s"),ed_text("Arranged by the parent layout"));
                 if (vec2_row("Size (px)", &u.size.x, 0.5f, 100, "%.0f")) ed_mark_edited();
             }
             if (!laid_out) {
@@ -755,7 +755,7 @@ void panel_inspector() {
                 }
                 bool st = u.anchor == Z_ANCHOR_STRETCH;
                 if (st) ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.24f, 0.55f, 1.0f, 1));
-                if (ImGui::Button("Stretch", ImVec2(96, 22))) { u.anchor = Z_ANCHOR_STRETCH; ed_mark_edited(); }
+                if (ImGui::Button(ed_label("Stretch"), ImVec2(96, 22))) { u.anchor = Z_ANCHOR_STRETCH; ed_mark_edited(); }
                 if (st) ImGui::PopStyleColor();
             }
             if (u.anchor == Z_ANCHOR_STRETCH) {
@@ -769,7 +769,7 @@ void panel_inspector() {
             {   // layout of this element's children
                 begin_row("Child Layout");
                 const char *layouts[] = {"None", "Vertical", "Horizontal", "Grid", "Flex Row", "Flex Column"};
-                if (ImGui::Combo("##uilay", &u.layout, layouts, 6)) ed_mark_edited();
+                if (ed_combo("##uilay", &u.layout, layouts, 6)) ed_mark_edited();
                 if (u.layout != Z_LAYOUT_NONE) {
                     begin_row("Spacing");
                     if (ImGui::DragFloat("##uisp", &u.spacing, 0.2f, 0, 200, "%.0f px")) ed_mark_edited();
@@ -781,9 +781,9 @@ void panel_inspector() {
                     } else if (u.layout >= Z_LAYOUT_FLEX_ROW) {
                         begin_row("Flex Wrap"); if(ImGui::Checkbox("##uifwrap",&u.flex_wrap)) ed_mark_edited();
                         const char *justify[]={"Start","Center","End","Space Between","Space Around"};
-                        begin_row("Justify"); if(ImGui::Combo("##uijustify",&u.justify,justify,5)) ed_mark_edited();
+                        begin_row("Justify"); if(ed_combo("##uijustify",&u.justify,justify,5)) ed_mark_edited();
                         const char *align[]={"Start","Center","End","Stretch"};
-                        begin_row("Align"); if(ImGui::Combo("##uialign",&u.cross_align,align,4)) ed_mark_edited();
+                        begin_row("Align"); if(ed_combo("##uialign",&u.cross_align,align,4)) ed_mark_edited();
                     } else {
                         begin_row("Children Fill Width");
                         if (ImGui::Checkbox("##uifit", &u.fit_children)) ed_mark_edited();
@@ -834,7 +834,7 @@ void panel_inspector() {
                 if (ImGui::DragFloat("##uifs", &u.font_size, 0.2f, 6, 64, "%.0f px")) ed_mark_edited();
                 begin_row("Align");
                 const char *aligns[] = {"Left", "Center", "Right"};
-                if (ImGui::Combo("##uialign", &u.align, aligns, 3)) ed_mark_edited();
+                if (ed_combo("##uialign", &u.align, aligns, 3)) ed_mark_edited();
             }
             if (u.type == Z_UI_IMAGE || u.type == Z_UI_PANEL || u.type == Z_UI_BUTTON) {
                 begin_row("Image");
@@ -873,7 +873,7 @@ void panel_inspector() {
         if (component_header("Tilemap", &remove_tilemap, Icon::Tilemap, Z_COMP_TILEMAP) && begin_props("##tilemap")) {
             ZTilemap &tm = d->tilemap;
             begin_row("Projection");
-            { const char *pr[] = {"Orthogonal", "Isometric (2:1)", "Hexagonal"}; if (ImGui::Combo("##tmproj", &tm.projection, pr, 3)) ed_mark_edited(); }
+            { const char *pr[] = {"Orthogonal", "Isometric (2:1)", "Hexagonal"}; if (ed_combo("##tmproj", &tm.projection, pr, 3)) ed_mark_edited(); }
             begin_row("Tileset");
             std::string nm = tm.tileset[0] ? std::filesystem::path(tm.tileset).filename().string() : "None";
             if (ImGui::Button(nm.c_str(), ImVec2(-FLT_MIN, 0))) ImGui::OpenPopup("##tileset");
@@ -906,7 +906,7 @@ void panel_inspector() {
             ImGui::SetNextItemWidth(half);
             ImGui::DragInt("##mh", &new_h, 0.2f, 1, 1024, "H %d");
             ImGui::SameLine();
-            if (ImGui::Button("Resize") && (new_w != tm.width || new_h != tm.height)) { z_tilemap_resize(&tm, new_w, new_h); ed_mark_edited(); }
+            if (ImGui::Button(ed_label("Resize")) && (new_w != tm.width || new_h != tm.height)) { z_tilemap_resize(&tm, new_w, new_h); ed_mark_edited(); }
             begin_row("Layer");
             if (ImGui::DragInt("##tl", &tm.layer, 0.2f, -1000, 1000)) ed_mark_edited();
             begin_row("Collide");
@@ -918,14 +918,14 @@ void panel_inspector() {
             // palette
             const ZTexture *tex = z_texture_cache_get(tm.tileset);
             if (!tex || tm.tile_w <= 0) {
-                ImGui::TextDisabled("Pick a tileset image to paint with.");
+                ImGui::TextDisabled(ed_text("%s"),ed_text("Pick a tileset image to paint with."));
             } else {
                 int cols = tex->width / tm.tile_w, rows = tex->height / tm.tile_h;
                 if (cols < 1) cols = 1;
                 if (rows < 1) rows = 1;
                 float avail = ImGui::GetContentRegionAvail().x;
                 float cell = std::min(40.0f, avail / (float)cols);
-                ImGui::TextDisabled("PALETTE - click a tile, then paint in the Scene view (T)");
+                ImGui::TextDisabled(ed_text("%s"),ed_text("PALETTE - click a tile, then paint in the Scene view (T)"));
                 ImVec2 o = ImGui::GetCursorScreenPos();
                 ImDrawList *dl = ImGui::GetWindowDrawList();
                 dl->AddRectFilled(o, ImVec2(o.x + cell * (float)cols, o.y + cell * (float)rows), IM_COL32(30, 31, 35, 255));
@@ -946,11 +946,11 @@ void panel_inspector() {
                 ImVec2 a(o.x + (float)(sel % cols) * cell, o.y + (float)(sel / cols) * cell);
                 dl->AddRect(a, ImVec2(a.x + cell, a.y + cell), IM_COL32(255, 220, 70, 255), 0.0f, 2.0f);
                 bool solid = z_tilemap_is_solid(&tm, sel);
-                if (ImGui::Checkbox("Selected tile is solid (green outline)", &solid)) { z_tilemap_set_solid(&tm, sel, solid); ed_mark_edited(); }
+                if (ImGui::Checkbox(ed_label("Selected tile is solid (green outline)"), &solid)) { z_tilemap_set_solid(&tm, sel, solid); ed_mark_edited(); }
             }
-            if (tex && ImGui::TreeNode("Auto-tiling terrains")) {
+            if (tex && ImGui::TreeNode(ed_label("Auto-tiling terrains"))) {
                 int cols = std::max(1, tex->width / std::max(1, tm.tile_w));
-                ImGui::TextWrapped("A terrain picks one of 16 tiles per cell from its neighbours (N=1, E=2, S=4, W=8). Select the top-left tile of a 4x4 block in the palette and press Assign; the 16 tiles are read row by row in mask order 0..15.");
+                ImGui::TextWrapped(ed_text("%s"),ed_text("A terrain picks one of 16 tiles per cell from its neighbours (N=1, E=2, S=4, W=8). Select the top-left tile of a 4x4 block in the palette and press Assign; the 16 tiles are read row by row in mask order 0..15."));
                 for (int k = 0; k < Z_TERRAIN_COUNT; k++) {
                     ZTerrain &tr = tm.terrains[k];
                     ImGui::PushID(k);
@@ -962,10 +962,10 @@ void panel_inspector() {
                     ImGui::SameLine();
                     bool sel_t = ed.terrain_selected == k && ed.tile_tool == TileTool::Terrain;
                     if (sel_t) ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.24f, 0.55f, 1.0f, 1));
-                    if (ImGui::SmallButton("Paint")) { ed.terrain_selected = k; ed.tile_tool = TileTool::Terrain; ed.tool = Tool::Paint; }
+                    if (ImGui::SmallButton(ed_label("Paint"))) { ed.terrain_selected = k; ed.tile_tool = TileTool::Terrain; ed.tool = Tool::Paint; }
                     if (sel_t) ImGui::PopStyleColor();
                     ImGui::SameLine();
-                    if (ImGui::SmallButton("Assign")) {
+                    if (ImGui::SmallButton(ed_label("Assign"))) {
                         int sx = ed.tile_selected % cols, sy = ed.tile_selected / cols;
                         for (int i = 0; i < 16; i++) tr.tiles[i] = (int16_t)((sy + i / 4) * cols + sx + i % 4);
                         tr.enabled = true;
@@ -988,10 +988,10 @@ void panel_inspector() {
                     }
                     ImGui::PopID();
                 }
-                if (ImGui::Button("Re-tile whole map", ImVec2(-FLT_MIN, 0))) { z_tilemap_refresh_terrains(&tm); ed_mark_edited(); }
+                if (ImGui::Button(ed_label("Re-tile whole map"), ImVec2(-FLT_MIN, 0))) { z_tilemap_refresh_terrains(&tm); ed_mark_edited(); }
                 ImGui::TreePop();
             }
-            if (ImGui::Button("Clear Map", ImVec2(-FLT_MIN, 0))) {
+            if (ImGui::Button(ed_label("Clear Map"), ImVec2(-FLT_MIN, 0))) {
                 for (int i = 0; i < tm.width * tm.height; i++) tm.tiles[i] = Z_TILE_EMPTY;
                 ed_mark_edited();
             }
@@ -1007,13 +1007,13 @@ void panel_inspector() {
                 ImGui::EndCombo();
             }
             begin_row("Preview");
-            if (ImGui::Button("Restart")) z_particles_restart(&ed.scene, ed.selected);
+            if (ImGui::Button(ed_label("Restart"))) z_particles_restart(&ed.scene, ed.selected);
             ImGui::SameLine();
-            if (ImGui::Button(ps.playing ? "Stop" : "Play")) { ps.playing = !ps.playing; ed_mark_edited(); }
+            if (ImGui::Button(ed_label(ps.playing ? "Stop" : "Play"))) { ps.playing = !ps.playing; ed_mark_edited(); }
             ImGui::SameLine();
-            if (ImGui::Button("Burst")) z_particles_burst(&ed.scene, ed.selected, std::max(1, ps.burst ? ps.burst : 30));
+            if (ImGui::Button(ed_label("Burst"))) z_particles_burst(&ed.scene, ed.selected, std::max(1, ps.burst ? ps.burst : 30));
             ImGui::SameLine();
-            ImGui::TextDisabled("%d alive", z_particles_count(ed.selected));
+            ImGui::TextDisabled(ed_text("%d alive"), z_particles_count(ed.selected));
             begin_row("Playing");
             if (ImGui::Checkbox("##pl", &ps.playing)) ed_mark_edited();
             begin_row(ed_text("Loop"));
@@ -1030,11 +1030,11 @@ void panel_inspector() {
                 begin_row("  Gravity Z");
                 if (ImGui::DragFloat("##pgz", &ps.gravity_z, 0.05f, -50, 50)) ed_mark_edited();
                 ImGui::TableNextRow(); ImGui::TableSetColumnIndex(1);
-                ImGui::TextDisabled("Cone around the entity's local +Y axis; billboards in the 3D view.");
+                ImGui::TextDisabled(ed_text("%s"),ed_text("Cone around the entity's local +Y axis; billboards in the 3D view."));
             }
             begin_row("Sub-Emitter On Death");
             if (ImGui::BeginCombo("##psub", ps.sub_emitter[0] ? ps.sub_emitter : "None")) {
-                if (ImGui::Selectable("None", !ps.sub_emitter[0])) { ps.sub_emitter[0] = 0; ed_mark_edited(); }
+                if (ImGui::Selectable(ed_label("None"), !ps.sub_emitter[0])) { ps.sub_emitter[0] = 0; ed_mark_edited(); }
                 Z_SCENE_FOREACH(&ed.scene, se) {
                     const ZEntityData *sd = z_entity_get_const(&ed.scene, se);
                     if ((sd->mask & Z_COMP_PARTICLES) && se != ed.selected && ImGui::Selectable(sd->name, !strcmp(sd->name, ps.sub_emitter))) { snprintf(ps.sub_emitter, sizeof ps.sub_emitter, "%s", sd->name); ed_mark_edited(); }
@@ -1105,7 +1105,7 @@ void panel_inspector() {
                 }
                 ed_rescan_assets(false);
                 if (ImGui::BeginPopup("##ptex")) {
-                    if (ImGui::Selectable("None (square)")) { ps.texture[0] = 0; ed_mark_edited(); }
+                    if (ImGui::Selectable(ed_label("None (square)"))) { ps.texture[0] = 0; ed_mark_edited(); }
                     for (auto &a : ed.image_assets)
                         if (ImGui::Selectable(a.c_str(), a == ps.texture)) { snprintf(ps.texture, sizeof ps.texture, "%s", a.c_str()); ed_mark_edited(); }
                     ImGui::EndPopup();
@@ -1119,10 +1119,10 @@ void panel_inspector() {
             ZJoint &j = d->joint;
             begin_row("Type");
             const char *types[] = {"Distance / Spring", "Rope", "Pin (hinge)"};
-            if (ImGui::Combo("##jt", &j.type, types, 3)) ed_mark_edited();
+            if (ed_combo("##jt", &j.type, types, 3)) ed_mark_edited();
             begin_row("Connected To");
             if (ImGui::BeginCombo("##jtarget", j.target[0] ? j.target : "World point")) {
-                if (ImGui::Selectable("World point", !j.target[0])) { j.target[0] = 0; ed_mark_edited(); }
+                if (ImGui::Selectable(ed_label("World point"), !j.target[0])) { j.target[0] = 0; ed_mark_edited(); }
                 Z_SCENE_FOREACH(&ed.scene, te) {
                     const ZEntityData *td = z_entity_get_const(&ed.scene, te);
                     if (te != ed.selected && ImGui::Selectable(td->name, !strcmp(td->name, j.target))) { snprintf(j.target, sizeof j.target, "%s", td->name); ed_mark_edited(); }
@@ -1170,7 +1170,7 @@ void panel_inspector() {
             ZCollider3D &c = d->collider3d;
             begin_row("Shape");
             const char *shapes[] = {"Box", "Sphere", "Capsule"};
-            if (ImGui::Combo("##c3shape", &c.shape, shapes, 3)) ed_mark_edited();
+            if (ed_combo("##c3shape", &c.shape, shapes, 3)) ed_mark_edited();
             if (c.shape == Z_SHAPE3_BOX) { begin_row("Size"); if (ImGui::DragFloat3("##c3size", &c.size.x, 0.02f, 0.01f, 1000)) ed_mark_edited(); }
             else {
                 begin_row("Radius"); if (ImGui::DragFloat("##c3rad", &c.radius, 0.01f, 0.01f, 1000)) ed_mark_edited();
@@ -1195,7 +1195,7 @@ void panel_inspector() {
             begin_row("Body Type");
             const char *types[] = {"Static", "Dynamic", "Kinematic"};
             int t = (int)bd.type;
-            if (ImGui::Combo("##b3type", &t, types, 3)) { bd.type = (ZBodyType)t; ed_mark_edited(); }
+            if (ed_combo("##b3type", &t, types, 3)) { bd.type = (ZBodyType)t; ed_mark_edited(); }
             begin_row("Mass");
             if (ImGui::DragFloat("##b3m", &bd.mass, 0.05f, 0.01f, 10000)) ed_mark_edited();
             begin_row("Gravity Scale");
@@ -1204,9 +1204,9 @@ void panel_inspector() {
             float dr[2] = {bd.linear_drag, bd.angular_drag};
             if (ImGui::DragFloat2("##b3d", dr, 0.01f, 0, 50)) { bd.linear_drag = dr[0]; bd.angular_drag = dr[1]; ed_mark_edited(); }
             begin_row("Freeze Rotation");
-            if (ImGui::Checkbox("X##b3fx", &bd.freeze_rot[0])) ed_mark_edited();
-            ImGui::SameLine(); if (ImGui::Checkbox("Y##b3fy", &bd.freeze_rot[1])) ed_mark_edited();
-            ImGui::SameLine(); if (ImGui::Checkbox("Z##b3fz", &bd.freeze_rot[2])) ed_mark_edited();
+            if (ImGui::Checkbox(ed_label("X##b3fx"), &bd.freeze_rot[0])) ed_mark_edited();
+            ImGui::SameLine(); if (ImGui::Checkbox(ed_label("Y##b3fy"), &bd.freeze_rot[1])) ed_mark_edited();
+            ImGui::SameLine(); if (ImGui::Checkbox(ed_label("Z##b3fz"), &bd.freeze_rot[2])) ed_mark_edited();
             ImGui::EndTable();
         }
     }
@@ -1220,9 +1220,9 @@ void panel_inspector() {
             if (ImGui::DragFloat("##th", &t.height, 0.1f, 0.1f, 1000)) ed_mark_edited();
             begin_row("Resolution");
             { const char *rs[] = {"33", "65", "129", "257", "513"}; int vals[] = {33, 65, 129, 257, 513}; int ri = 2; for (int i = 0; i < 5; i++) if (t.res == vals[i]) ri = i;
-              if (!t.heightmap[0] && ImGui::Combo("##tres", &ri, rs, 5)) { t.res = vals[ri]; ed_mark_edited(); } else if (t.heightmap[0]) ImGui::TextDisabled("%d (from file)", t.res); }
+              if (!t.heightmap[0] && ed_combo("##tres", &ri, rs, 5)) { t.res = vals[ri]; ed_mark_edited(); } else if (t.heightmap[0]) ImGui::TextDisabled(ed_text("%d (from file)"), t.res); }
             begin_row("Heightmap File");
-            ImGui::TextDisabled("%s", t.heightmap[0] ? t.heightmap : "procedural noise");
+            ImGui::TextDisabled(ed_text("%s"), t.heightmap[0] ? t.heightmap : "procedural noise");
             if (!t.heightmap[0]) {
                 begin_row("Seed / Octaves");
                 int so[2] = {t.seed, t.octaves};
@@ -1232,7 +1232,7 @@ void panel_inspector() {
                 if (ImGui::DragFloat2("##tnoise", np, 0.02f, 0.1f, 50)) { t.noise_scale = np[0]; t.persistence = np[1]; regen = true; }
             } else {
                 begin_row("Detach");
-                if (ImGui::Button("Back To Noise", ImVec2(-FLT_MIN, 0))) { t.heightmap[0] = 0; ed_mark_edited(); }
+                if (ImGui::Button(ed_label("Back To Noise"), ImVec2(-FLT_MIN, 0))) { t.heightmap[0] = 0; ed_mark_edited(); }
             }
             begin_row("Sand / Grass");
             if (ImGui::ColorEdit3("##tcs", &t.color_sand.r) | ImGui::ColorEdit3("##tcg", &t.color_grass.r)) ed_mark_edited();
@@ -1246,16 +1246,16 @@ void panel_inspector() {
             begin_row("Roughness");
             if (ImGui::SliderFloat("##tro", &t.roughness, 0, 1)) ed_mark_edited();
             begin_row("Detail Texture");
-            ImGui::TextDisabled("%s", t.texture[0] ? t.texture : "none");
-            if (ImGui::BeginPopupContextItem("##tdet")) { for (auto &a : ed.image_assets) if (ImGui::Selectable(a.c_str())) { snprintf(t.texture, sizeof t.texture, "%s", a.c_str()); ed_mark_edited(); } if (ImGui::Selectable("None")) { t.texture[0] = 0; ed_mark_edited(); } ImGui::EndPopup(); }
+            ImGui::TextDisabled(ed_text("%s"), t.texture[0] ? t.texture : "none");
+            if (ImGui::BeginPopupContextItem("##tdet")) { for (auto &a : ed.image_assets) if (ImGui::Selectable(a.c_str())) { snprintf(t.texture, sizeof t.texture, "%s", a.c_str()); ed_mark_edited(); } if (ImGui::Selectable(ed_label("None"))) { t.texture[0] = 0; ed_mark_edited(); } ImGui::EndPopup(); }
             begin_row("Baked Lightmap");
             if (ImGui::InputText("##tlmap", t.lightmap, sizeof t.lightmap)) { ed_mark_edited(); z_render3d_invalidate_lighting(); }
             begin_row("Bake Terrain");
             static int terrain_atlas = 256, terrain_samples = 64;
-            ImGui::InputInt("Atlas Size##terrain", &terrain_atlas); ImGui::InputInt("Samples##terrain", &terrain_samples);
+            ImGui::InputInt(ed_label("Atlas Size##terrain"), &terrain_atlas); ImGui::InputInt(ed_label("Samples##terrain"), &terrain_samples);
             terrain_samples = std::clamp(terrain_samples, 16, 4096);
             static std::string terrain_bake_result;
-            if (ImGui::Button("Bake Terrain Lightmap", ImVec2(-FLT_MIN, 0))) {
+            if (ImGui::Button(ed_label("Bake Terrain Lightmap"), ImVec2(-FLT_MIN, 0))) {
                 ZLightingBakeOptions options; z_lighting_bake_defaults(&options); options.atlas_size = terrain_atlas; options.samples = terrain_samples;
                 std::string path = t.lightmap[0] ? t.lightmap : "Assets/Lighting/terrain_" + std::to_string(ed.selected) + ".zlm";
                 std::error_code error; auto parent = std::filesystem::path(path).parent_path();
@@ -1264,9 +1264,9 @@ void panel_inspector() {
                     terrain_bake_result = "Terrain lightmap baked. Save the scene."; ed_mark_edited(); z_render3d_invalidate_lighting();
                 } else terrain_bake_result = "Bake failed. Use a power-of-two atlas (32..2048); check the log.";
             }
-            if (!terrain_bake_result.empty()) ImGui::TextWrapped("%s", terrain_bake_result.c_str());
+            if (!terrain_bake_result.empty()) ImGui::TextWrapped(ed_text("%s"), terrain_bake_result.c_str());
             begin_row("Sculpt");
-            ImGui::TextDisabled("Paint tool (T) in the 3D view: LMB raise, Shift+LMB lower");
+            ImGui::TextDisabled(ed_text("%s"),ed_text("Paint tool (T) in the 3D view: LMB raise, Shift+LMB lower"));
             begin_row("Brush Radius / Strength");
             if (ImGui::DragFloat2("##tbrush", &ed.brush3_radius, 0.05f, 0.1f, 100)) {}
             ImGui::EndTable();
@@ -1306,22 +1306,22 @@ void panel_inspector() {
             begin_row("Step Height");
             if (ImGui::DragFloat("##nvst", &nm.step_height, 0.01f, 0, 3)) ed_mark_edited();
             begin_row("Bake");
-            if (ImGui::Button("Bake Now", ImVec2(-FLT_MIN, 0))) { z_navmesh_invalidate(); z_navmesh_for(&ed.scene, ed.selected); ed.show_nav = true; }
-            ImGui::TextDisabled("The mesh is baked from Collider 3D / Terrain shapes; scripts use the Move Along Nav Mesh node.");
+            if (ImGui::Button(ed_label("Bake Now"), ImVec2(-FLT_MIN, 0))) { z_navmesh_invalidate(); z_navmesh_for(&ed.scene, ed.selected); ed.show_nav = true; }
+            ImGui::TextDisabled(ed_text("%s"),ed_text("The mesh is baked from Collider 3D / Terrain shapes; scripts use the Move Along Nav Mesh node."));
             begin_row("Polygon Navmesh Asset");
             static char nav_output[256]="Assets/Navigation.znav";
             ImGui::InputText("##polygonnavfile",nav_output,sizeof nav_output);
             begin_row("Recast Bake");
             static std::string nav_result;
-            if(ImGui::Button("Bake Polygon Asset",ImVec2(-FLT_MIN,0))){
+            if(ImGui::Button(ed_label("Bake Polygon Asset"),ImVec2(-FLT_MIN,0))){
                 ZNavBuild config=z_poly_nav_defaults();config.cell=nm.cell;config.height=nm.agent_height;config.radius=nm.agent_radius;config.climb=nm.step_height;config.slope=nm.max_slope;
                 ZPolyNav *nav=z_poly_nav_build_scene(&ed.scene,config);
                 if(nav&&z_poly_nav_save(nav,nav_output))nav_result="Saved "+std::to_string(z_poly_nav_tiles(nav))+" tiles ("+std::to_string(z_poly_nav_bytes(nav))+" bytes)";
                 else nav_result="Bake/save failed: check static geometry, settings and output path";
                 z_poly_nav_free(nav);
             }
-            ImGui::TextWrapped("%s",nav_result.c_str());
-            ImGui::TextDisabled("Polygon bake uses static world meshes/terrain. Assign the asset to an AI Agent.");
+            ImGui::TextWrapped(ed_text("%s"),nav_result.c_str());
+            ImGui::TextDisabled(ed_text("%s"),ed_text("Polygon bake uses static world meshes/terrain. Assign the asset to an AI Agent."));
             ImGui::EndTable();
         }
     }
@@ -1330,8 +1330,8 @@ void panel_inspector() {
         if (component_header("Light Probe (3D)", &remove_probe, Icon::Light, Z_COMP_LIGHT_PROBE) && begin_props("##probe3d")) {
             begin_row("Radius"); if (ImGui::DragFloat("##prad", &d->light_probe.radius, 0.1f, 0.1f, 1000)) ed_mark_edited();
             begin_row("Intensity"); if (ImGui::DragFloat("##pint", &d->light_probe.intensity, 0.02f, 0, 100)) ed_mark_edited();
-            begin_row("Status"); ImGui::TextUnformatted(d->light_probe.baked ? "Baked" : "Not baked");
-            ImGui::EndTable(); ImGui::TextWrapped("Bake probes in Project Settings > Scene Lighting 3D. Rebake after moving a probe or static geometry.");
+            begin_row("Status"); ImGui::TextUnformatted(ed_text(d->light_probe.baked ? "Baked" : "Not baked"));
+            ImGui::EndTable(); ImGui::TextWrapped(ed_text("%s"),ed_text("Bake probes in Project Settings > Scene Lighting 3D. Rebake after moving a probe or static geometry."));
         }
         if (remove_probe) { d->mask &= ~Z_COMP_LIGHT_PROBE; ed_mark_edited(); }
     }
@@ -1340,7 +1340,7 @@ void panel_inspector() {
             ZLight &l = d->light;
             begin_row("Type");
             const char *types[] = {"Point", "Spot", "Global (ambient)", "Directional (3D)"};
-            if (ImGui::Combo("##ltype", &l.type, types, 4)) ed_mark_edited();
+            if (ed_combo("##ltype", &l.type, types, 4)) ed_mark_edited();
             begin_row("Color");
             if (ImGui::ColorEdit3("##lcol", &l.color.r)) ed_mark_edited();
             begin_row("Intensity");
@@ -1351,7 +1351,7 @@ void panel_inspector() {
                 begin_row("Casts Shadows");
                 if (ImGui::Checkbox("##ldsh", &l.shadows)) ed_mark_edited();
                 ImGui::TableNextRow(); ImGui::TableSetColumnIndex(1);
-                ImGui::TextDisabled("Shines along its -Z axis (rotate the entity).");
+                ImGui::TextDisabled(ed_text("%s"),ed_text("Shines along its -Z axis (rotate the entity)."));
             } else if (l.type != Z_LIGHT_GLOBAL) {
                 begin_row("Radius");
                 if (ImGui::DragFloat("##lrad", &l.radius, 0.05f, 0.1f, 200, "%.2f")) ed_mark_edited();
@@ -1373,8 +1373,8 @@ void panel_inspector() {
                 }
             }
             ImGui::EndTable();
-            if (l.type == Z_LIGHT_GLOBAL) ImGui::TextDisabled("Global lights add up to the ambient colour of the scene.");
-            else if (l.shadows) ImGui::TextDisabled("3D: mesh shadow maps; directional lights use 4 cascades. 2D: collider and tilemap shadows.");
+            if (l.type == Z_LIGHT_GLOBAL) ImGui::TextDisabled(ed_text("%s"),ed_text("Global lights add up to the ambient colour of the scene."));
+            else if (l.shadows) ImGui::TextDisabled(ed_text("%s"),ed_text("3D: mesh shadow maps; directional lights use 4 cascades. 2D: collider and tilemap shadows."));
         }
     }
     if (d->mask & Z_COMP_TIMELINE) {
@@ -1391,13 +1391,13 @@ void panel_inspector() {
                 ImGui::EndDragDropTarget();
             }
             ImGui::SameLine();
-            if (ImGui::Button(ed_text("Edit")) && tp.asset[0]) ed_open_timeline(tp.asset);
+            if (ImGui::Button(ed_label("Edit")) && tp.asset[0]) ed_open_timeline(tp.asset);
             ed_rescan_assets(false);
             if (ImGui::BeginPopup("##pickTl")) {
-                if (ImGui::Selectable("None")) { tp.asset[0] = 0; ed_mark_edited(); }
+                if (ImGui::Selectable(ed_label("None"))) { tp.asset[0] = 0; ed_mark_edited(); }
                 for (auto &a : ed.timeline_assets)
                     if (ImGui::Selectable(a.c_str(), a == tp.asset)) { snprintf(tp.asset, sizeof tp.asset, "%s", a.c_str()); ed_mark_edited(); }
-                if (ed.timeline_assets.empty()) ImGui::TextDisabled("No timelines yet: Content Browser > + Add > Timeline");
+                if (ed.timeline_assets.empty()) ImGui::TextDisabled(ed_text("%s"),ed_text("No timelines yet: Content Browser > + Add > Timeline"));
                 ImGui::EndPopup();
             }
             begin_row("Speed");
@@ -1421,13 +1421,13 @@ void panel_inspector() {
                 ImGui::EndDragDropTarget();
             }
             ImGui::SameLine();
-            if (ImGui::Button(ed_text("Edit")) && an.clip[0]) ed_open_clip(an.clip);
+            if (ImGui::Button(ed_label("Edit")) && an.clip[0]) ed_open_clip(an.clip);
             ed_rescan_assets(false);
             if (ImGui::BeginPopup("##pickclip")) {
-                if (ImGui::Selectable("None")) { an.clip[0] = 0; ed_mark_edited(); }
+                if (ImGui::Selectable(ed_label("None"))) { an.clip[0] = 0; ed_mark_edited(); }
                 for (auto &a : ed.anim_assets)
                     if (ImGui::Selectable(a.c_str(), a == an.clip)) { snprintf(an.clip, sizeof an.clip, "%s", a.c_str()); an.time = 0; ed_mark_edited(); }
-                if (ed.anim_assets.empty()) ImGui::TextDisabled("No clips yet: Content Browser > + Add > Animation Clip");
+                if (ed.anim_assets.empty()) ImGui::TextDisabled(ed_text("%s"),ed_text("No clips yet: Content Browser > + Add > Animation Clip"));
                 ImGui::EndPopup();
             }
             begin_row("Controller");
@@ -1443,12 +1443,12 @@ void panel_inspector() {
                     ImGui::EndDragDropTarget();
                 }
                 ImGui::SameLine();
-                if (ImGui::Button("Edit##ctrl") && an.controller[0]) ed_open_ctrl(an.controller);
+                if (ImGui::Button(ed_label("Edit##ctrl")) && an.controller[0]) ed_open_ctrl(an.controller);
                 if (ImGui::BeginPopup("##pickctrl")) {
-                    if (ImGui::Selectable("None")) { an.controller[0] = 0; an.ctrl_init = false; ed_mark_edited(); }
+                    if (ImGui::Selectable(ed_label("None"))) { an.controller[0] = 0; an.ctrl_init = false; ed_mark_edited(); }
                     for (auto &a : ed.ctrl_assets)
                         if (ImGui::Selectable(a.c_str(), a == an.controller)) { snprintf(an.controller, sizeof an.controller, "%s", a.c_str()); an.ctrl_init = false; ed_mark_edited(); }
-                    if (ed.ctrl_assets.empty()) ImGui::TextDisabled("Content Browser > + Add > Animator Controller");
+                    if (ed.ctrl_assets.empty()) ImGui::TextDisabled(ed_text("%s"),ed_text("Content Browser > + Add > Animator Controller"));
                     ImGui::EndPopup();
                 }
                 if (an.controller[0] && ed.play != PlayState::Edit) { begin_row("State"); ImGui::TextUnformatted(z_animator_state_name(&an)); }
@@ -1474,13 +1474,13 @@ void panel_inspector() {
                 ImGui::EndDragDropTarget();
             }
             ImGui::SameLine();
-            if (ImGui::Button(ed_text("Play")) && au.clip[0]) z_audio_play(z_audio_clip_get(au.clip), au.volume, 1.0f, false);
+            if (ImGui::Button(ed_label("Play")) && au.clip[0]) z_audio_play(z_audio_clip_get(au.clip), au.volume, 1.0f, false);
             ed_rescan_assets(false);
             if (ImGui::BeginPopup("##pickaudio")) {
-                if (ImGui::Selectable("None")) { au.clip[0] = 0; ed_mark_edited(); }
+                if (ImGui::Selectable(ed_label("None"))) { au.clip[0] = 0; ed_mark_edited(); }
                 for (auto &a : ed.audio_assets)
                     if (ImGui::Selectable(a.c_str(), a == au.clip)) { snprintf(au.clip, sizeof au.clip, "%s", a.c_str()); ed_mark_edited(); }
-                if (ed.audio_assets.empty()) ImGui::TextDisabled("Put .wav / .ogg files into Assets/");
+                if (ed.audio_assets.empty()) ImGui::TextDisabled(ed_text("%s"),ed_text("Put .wav / .ogg files into Assets/"));
                 ImGui::EndPopup();
             }
             begin_row("Inherit clip defaults");
@@ -1489,7 +1489,7 @@ void panel_inspector() {
             if (ImGui::SliderFloat("##vol", &au.volume, 0, 1, "%.2f")) ed_mark_edited();
             ImGui::BeginDisabled(au.use_asset_defaults);
             begin_row("Bus");
-            { const char *buses[] = {"SFX", "Music", "UI", "Voice"}; if (ImGui::Combo("##bus", &au.bus, buses, 4)) ed_mark_edited(); }
+            { const char *buses[] = {"SFX", "Music", "UI", "Voice"}; if (ed_combo("##bus", &au.bus, buses, 4)) ed_mark_edited(); }
             begin_row("Streaming WAV/OGG");
             if(ImGui::Checkbox("##streaming",&au.streaming))ed_mark_edited();
             ImGui::EndDisabled();
@@ -1525,13 +1525,13 @@ void panel_inspector() {
                 ImGui::EndDragDropTarget();
             }
             ImGui::SameLine();
-            if (ImGui::Button(ed_text("Edit")) && sc.graph[0]) ed_open_graph(sc.graph);
+            if (ImGui::Button(ed_label("Edit")) && sc.graph[0]) ed_open_graph(sc.graph);
             ed_rescan_assets(false);
             if (ImGui::BeginPopup("##pickgraph")) {
-                if (ImGui::Selectable("None")) { sc.graph[0] = 0; ed_mark_edited(); }
+                if (ImGui::Selectable(ed_label("None"))) { sc.graph[0] = 0; ed_mark_edited(); }
                 for (auto &g : ed.graph_assets)
                     if (ImGui::Selectable(g.c_str(), g == sc.graph)) { snprintf(sc.graph, sizeof sc.graph, "%s", g.c_str()); ed_mark_edited(); }
-                if (ed.graph_assets.empty()) ImGui::TextDisabled("No graphs yet: Content Browser > + Add > Visual Script");
+                if (ed.graph_assets.empty()) ImGui::TextDisabled(ed_text("%s"),ed_text("No graphs yet: Content Browser > + Add > Visual Script"));
                 ImGui::EndPopup();
             }
             ImGui::EndTable();
@@ -1541,7 +1541,7 @@ void panel_inspector() {
                     ZValue value=resolved.vars[i].value;if(value.type==Z_VALUE_FLOAT)value.number[0]=resolved.vars[i].def;
                     int override=-1;for(int j=0;j<sc.exposed_count;j++)if(!strcmp(sc.exposed[j].name,resolved.vars[i].name)){override=j;if(sc.exposed[j].typed)value=sc.exposed[j].data;else value.number[0]=sc.exposed[j].value;}
                     int type=value.type;if(value_widget(value)){if(value.type!=type)Z_WARN("Instance variable type is defined by Actor class");else if(z_actor_value_override(&ed.scene,ed.selected,resolved.vars[i].name,&value))ed_mark_edited();}
-                    if(override>=0&&ImGui::Button("Reset to class default")){memmove(&sc.exposed[override],&sc.exposed[override+1],(--sc.exposed_count-override)*sizeof sc.exposed[0]);ed_mark_edited();}ImGui::TreePop();
+                    if(override>=0&&ImGui::Button(ed_label("Reset to class default"))){memmove(&sc.exposed[override],&sc.exposed[override+1],(--sc.exposed_count-override)*sizeof sc.exposed[0]);ed_mark_edited();}ImGui::TreePop();
                 }ImGui::PopID();
             }z_graph_free(&local);z_graph_free(&resolved);
         }
@@ -1569,18 +1569,18 @@ void panel_inspector() {
     ImGui::Separator();
     ImGui::Spacing();
     float bw = ImGui::GetContentRegionAvail().x;
-    if (ImGui::Button(ed_text("Add Component"), ImVec2(bw, 28))) ImGui::OpenPopup("##addcomp");
+    if (ImGui::Button(ed_label("Add Component"), ImVec2(bw, 28))) ImGui::OpenPopup("##addcomp");
     ImGui::SetNextWindowSizeConstraints(ImVec2(bw, 0), ImVec2(bw, 400));
     if (ImGui::BeginPopup("##addcomp")) {
-        if (ImGui::MenuItem("Light Probe (3D)", nullptr, false, !(d->mask & Z_COMP_LIGHT_PROBE))) { z_entity_add_light_probe(d); ed_mark_edited(); }
-        if (ImGui::MenuItem("Sprite Renderer", nullptr, false, !(d->mask & Z_COMP_SPRITE))) {
+        if (ImGui::MenuItem(ed_label("Light Probe (3D)"), nullptr, false, !(d->mask & Z_COMP_LIGHT_PROBE))) { z_entity_add_light_probe(d); ed_mark_edited(); }
+        if (ImGui::MenuItem(ed_label("Sprite Renderer"), nullptr, false, !(d->mask & Z_COMP_SPRITE))) {
             d->mask |= Z_COMP_SPRITE;
             d->sprite.color = Z_COLOR_WHITE;
             d->sprite.pixels_per_unit = 64;
             snprintf(d->sprite.texture, sizeof d->sprite.texture, "Assets/Sprites/square.png");
             ed_mark_edited();
         }
-        if (ImGui::MenuItem("Camera", nullptr, false, !(d->mask & Z_COMP_CAMERA))) {
+        if (ImGui::MenuItem(ed_label("Camera"), nullptr, false, !(d->mask & Z_COMP_CAMERA))) {
             bool first = !z_scene_primary_camera(&ed.scene);
             d->mask |= Z_COMP_CAMERA;
             d->camera = {};
@@ -1591,63 +1591,63 @@ void panel_inspector() {
             ed_mark_edited();
         }
         ImGui::Separator();
-        if (ImGui::MenuItem("Rigidbody 2D", nullptr, false, !(d->mask & Z_COMP_RIGIDBODY))) { z_entity_add_rigidbody(d); ed_mark_edited(); }
-        if (ImGui::MenuItem("Collider 2D", nullptr, false, !(d->mask & Z_COMP_COLLIDER))) {
+        if (ImGui::MenuItem(ed_label("Rigidbody 2D"), nullptr, false, !(d->mask & Z_COMP_RIGIDBODY))) { z_entity_add_rigidbody(d); ed_mark_edited(); }
+        if (ImGui::MenuItem(ed_label("Collider 2D"), nullptr, false, !(d->mask & Z_COMP_COLLIDER))) {
             z_entity_add_collider(d);
             if (d->mask & Z_COMP_SPRITE) d->collider.size = z_sprite_size(&d->sprite);
             ed_mark_edited();
         }
-        if (ImGui::MenuItem("Script (Visual)", nullptr, false, !(d->mask & Z_COMP_SCRIPT))) { d->mask |= Z_COMP_SCRIPT; d->script.graph[0] = 0; ed_mark_edited(); }
-        if (ImGui::BeginMenu("Mesh Renderer (3D)", !(d->mask & Z_COMP_MESH))) {
+        if (ImGui::MenuItem(ed_label("Script (Visual)"), nullptr, false, !(d->mask & Z_COMP_SCRIPT))) { d->mask |= Z_COMP_SCRIPT; d->script.graph[0] = 0; ed_mark_edited(); }
+        if (ImGui::BeginMenu(ed_label("Mesh Renderer (3D)"), !(d->mask & Z_COMP_MESH))) {
             for (int i = 0; i < z_mesh_primitive_count(); i++)
                 if (ImGui::MenuItem(z_mesh_primitive_name(i))) { z_entity_add_mesh(d, (std::string("primitive:") + z_mesh_primitive_name(i)).c_str()); ed_mark_edited(); }
             ImGui::EndMenu();
         }
-        if (ImGui::BeginMenu("Collider 3D", !(d->mask & Z_COMP_COLLIDER3D))) {
-            if (ImGui::MenuItem("Box")) { z_entity_add_collider3d(d, Z_SHAPE3_BOX); ed_mark_edited(); }
-            if (ImGui::MenuItem("Sphere")) { z_entity_add_collider3d(d, Z_SHAPE3_SPHERE); ed_mark_edited(); }
-            if (ImGui::MenuItem("Capsule")) { z_entity_add_collider3d(d, Z_SHAPE3_CAPSULE); ed_mark_edited(); }
+        if (ImGui::BeginMenu(ed_label("Collider 3D"), !(d->mask & Z_COMP_COLLIDER3D))) {
+            if (ImGui::MenuItem(ed_label("Box"))) { z_entity_add_collider3d(d, Z_SHAPE3_BOX); ed_mark_edited(); }
+            if (ImGui::MenuItem(ed_label("Sphere"))) { z_entity_add_collider3d(d, Z_SHAPE3_SPHERE); ed_mark_edited(); }
+            if (ImGui::MenuItem(ed_label("Capsule"))) { z_entity_add_collider3d(d, Z_SHAPE3_CAPSULE); ed_mark_edited(); }
             ImGui::EndMenu();
         }
-        if (ImGui::MenuItem("Rigidbody 3D", nullptr, false, !(d->mask & Z_COMP_BODY3D))) { z_entity_add_body3d(d); ed_mark_edited(); }
-        if (ImGui::MenuItem("Terrain", nullptr, false, !(d->mask & Z_COMP_TERRAIN))) { z_entity_add_terrain(d); ed_mark_edited(); }
-        if(ImGui::MenuItem("AI Agent",nullptr,false,!(d->mask&Z_COMP_AI))){z_entity_add_ai(d);ed_mark_edited();}
-        if (ImGui::MenuItem("Navigation Mesh", nullptr, false, !(d->mask & Z_COMP_NAVMESH))) { z_entity_add_navmesh(d); ed_mark_edited(); }
-        if (ImGui::BeginMenu("Joint 2D", !(d->mask & Z_COMP_JOINT))) {
-            if (ImGui::MenuItem("Distance / Spring")) { z_entity_add_joint(d, Z_JOINT_DISTANCE); ed_mark_edited(); }
-            if (ImGui::MenuItem("Rope")) { z_entity_add_joint(d, Z_JOINT_ROPE); ed_mark_edited(); }
-            if (ImGui::MenuItem("Pin (hinge)")) { z_entity_add_joint(d, Z_JOINT_PIN); ed_mark_edited(); }
+        if (ImGui::MenuItem(ed_label("Rigidbody 3D"), nullptr, false, !(d->mask & Z_COMP_BODY3D))) { z_entity_add_body3d(d); ed_mark_edited(); }
+        if (ImGui::MenuItem(ed_label("Terrain"), nullptr, false, !(d->mask & Z_COMP_TERRAIN))) { z_entity_add_terrain(d); ed_mark_edited(); }
+        if(ImGui::MenuItem(ed_label("AI Agent"),nullptr,false,!(d->mask&Z_COMP_AI))){z_entity_add_ai(d);ed_mark_edited();}
+        if (ImGui::MenuItem(ed_label("Navigation Mesh"), nullptr, false, !(d->mask & Z_COMP_NAVMESH))) { z_entity_add_navmesh(d); ed_mark_edited(); }
+        if (ImGui::BeginMenu(ed_label("Joint 2D"), !(d->mask & Z_COMP_JOINT))) {
+            if (ImGui::MenuItem(ed_label("Distance / Spring"))) { z_entity_add_joint(d, Z_JOINT_DISTANCE); ed_mark_edited(); }
+            if (ImGui::MenuItem(ed_label("Rope"))) { z_entity_add_joint(d, Z_JOINT_ROPE); ed_mark_edited(); }
+            if (ImGui::MenuItem(ed_label("Pin (hinge)"))) { z_entity_add_joint(d, Z_JOINT_PIN); ed_mark_edited(); }
             ImGui::EndMenu();
         }
-        if (ImGui::BeginMenu("Light 2D", !(d->mask & Z_COMP_LIGHT))) {
-            if (ImGui::MenuItem("Point")) { z_entity_add_light(d, Z_LIGHT_POINT); ed_mark_edited(); }
-            if (ImGui::MenuItem("Spot")) { z_entity_add_light(d, Z_LIGHT_SPOT); ed_mark_edited(); }
-            if (ImGui::MenuItem("Global (ambient)")) { z_entity_add_light(d, Z_LIGHT_GLOBAL); ed_mark_edited(); }
+        if (ImGui::BeginMenu(ed_label("Light 2D"), !(d->mask & Z_COMP_LIGHT))) {
+            if (ImGui::MenuItem(ed_label("Point"))) { z_entity_add_light(d, Z_LIGHT_POINT); ed_mark_edited(); }
+            if (ImGui::MenuItem(ed_label("Spot"))) { z_entity_add_light(d, Z_LIGHT_SPOT); ed_mark_edited(); }
+            if (ImGui::MenuItem(ed_label("Global (ambient)"))) { z_entity_add_light(d, Z_LIGHT_GLOBAL); ed_mark_edited(); }
             ImGui::EndMenu();
         }
-        if (ImGui::MenuItem("Timeline Player", nullptr, false, !(d->mask & Z_COMP_TIMELINE))) { z_entity_add_timeline(d); ed_mark_edited(); }
-        if (ImGui::MenuItem("Tilemap", nullptr, false, !(d->mask & Z_COMP_TILEMAP))) {
+        if (ImGui::MenuItem(ed_label("Timeline Player"), nullptr, false, !(d->mask & Z_COMP_TIMELINE))) { z_entity_add_timeline(d); ed_mark_edited(); }
+        if (ImGui::MenuItem(ed_label("Tilemap"), nullptr, false, !(d->mask & Z_COMP_TILEMAP))) {
             z_entity_add_tilemap(d, 20, 12);
             snprintf(d->tilemap.tileset, sizeof d->tilemap.tileset, "Assets/Sprites/tileset.png");
             for (int i = 0; i < 7; i++) z_tilemap_set_solid(&d->tilemap, i, true);
             ed_mark_edited();
         }
-        if (ImGui::MenuItem("Particle System", nullptr, false, !(d->mask & Z_COMP_PARTICLES))) {
+        if (ImGui::MenuItem(ed_label("Particle System"), nullptr, false, !(d->mask & Z_COMP_PARTICLES))) {
             z_entity_add_particles(d);
             snprintf(d->particles.texture, sizeof d->particles.texture, "Assets/Sprites/particle.png");
             ed_mark_edited();
         }
-        if (ImGui::BeginMenu("UI Element", !(d->mask & Z_COMP_UI))) {
-            if (ImGui::MenuItem("Panel")) { z_entity_add_ui(d, Z_UI_PANEL); ed_mark_edited(); }
-            if (ImGui::MenuItem("Text")) { z_entity_add_ui(d, Z_UI_TEXT); ed_mark_edited(); }
-            if (ImGui::MenuItem("Button")) { z_entity_add_ui(d, Z_UI_BUTTON); ed_mark_edited(); }
-            if (ImGui::MenuItem("Image")) { z_entity_add_ui(d, Z_UI_IMAGE); ed_mark_edited(); }
+        if (ImGui::BeginMenu(ed_label("UI Element"), !(d->mask & Z_COMP_UI))) {
+            if (ImGui::MenuItem(ed_label("Panel"))) { z_entity_add_ui(d, Z_UI_PANEL); ed_mark_edited(); }
+            if (ImGui::MenuItem(ed_label("Text"))) { z_entity_add_ui(d, Z_UI_TEXT); ed_mark_edited(); }
+            if (ImGui::MenuItem(ed_label("Button"))) { z_entity_add_ui(d, Z_UI_BUTTON); ed_mark_edited(); }
+            if (ImGui::MenuItem(ed_label("Image"))) { z_entity_add_ui(d, Z_UI_IMAGE); ed_mark_edited(); }
             ImGui::EndMenu();
         }
-        if (ImGui::MenuItem("Animator", nullptr, false, !(d->mask & Z_COMP_ANIMATOR))) { z_entity_add_animator(d); ed_mark_edited(); }
-        if (ImGui::MenuItem("Audio Source", nullptr, false, !(d->mask & Z_COMP_AUDIO))) { z_entity_add_audio(d); ed_mark_edited(); }
+        if (ImGui::MenuItem(ed_label("Animator"), nullptr, false, !(d->mask & Z_COMP_ANIMATOR))) { z_entity_add_animator(d); ed_mark_edited(); }
+        if (ImGui::MenuItem(ed_label("Audio Source"), nullptr, false, !(d->mask & Z_COMP_AUDIO))) { z_entity_add_audio(d); ed_mark_edited(); }
         ImGui::BeginDisabled();
-        ImGui::TextDisabled("Coming soon: joints, lights");
+        ImGui::TextDisabled(ed_text("%s"),ed_text("Coming soon: joints, lights"));
         ImGui::EndDisabled();
         ImGui::EndPopup();
     }

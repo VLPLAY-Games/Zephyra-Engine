@@ -102,14 +102,14 @@ void content_preview_poll() {
 void content_audio_controls() {
     if (audio_path.empty()) return;
     ImGui::SetNextItemWidth(110);
-    if (ImGui::SliderFloat("Preview volume", &volume, 0, 1, "%.2f"))
+    if (ImGui::SliderFloat(ed_label("Preview volume"), &volume, 0, 1, "%.2f"))
         z_audio_set_bus_volume(Z_BUS_EDITOR, volume);
     if (!audio_path.empty()) {
         ImGui::SameLine();
-        ImGui::Text("%s: %s (%.2f s)", z_audio_voice_playing(voice) ? "Playing" : "Stopped",
+        ImGui::Text(ed_text("%s: %s (%.2f s)"), z_audio_voice_playing(voice) ? "Playing" : "Stopped",
                     fs::path(audio_path).filename().string().c_str(), duration);
         ImGui::SameLine();
-        if (ImGui::SmallButton("Stop preview"))
+        if (ImGui::SmallButton(ed_label("Stop preview")))
             stop_audio();
     }
 }
@@ -143,35 +143,35 @@ void content_preview_panel() {
     if (!visible)
         return;
     ImGui::SetNextWindowSize(ImVec2(760, 560), ImGuiCond_FirstUseEver);
-    if (!ImGui::Begin("Asset Preview", &visible)) {
+    if (!ImGui::Begin(ed_label("Asset Preview"), &visible)) {
         ImGui::End();
         return;
     }
     ImGui::TextUnformatted(path.c_str());
     if (font_mode) {
         ImGui::SetNextItemWidth(100);
-        ImGui::InputInt("Size", &requested_size);
+        ImGui::InputInt(ed_label("Size"), &requested_size);
         ImGui::SameLine();
-        if (ImGui::Button("Apply size"))
+        if (ImGui::Button(ed_label("Apply size")))
             font_size = std::clamp(requested_size, 6, 128);
-        ImGui::InputTextMultiline("Sample", sample, sizeof sample, ImVec2(-1, 115));
+        ImGui::InputTextMultiline(ed_label("Sample"), sample, sizeof sample, ImVec2(-1, 115));
         ZFont *font = z_font_get(path.c_str(), float(font_size));
         if (!font)
-            ImGui::TextWrapped("Cannot load this face (unsupported/corrupt font, or the runtime font cache is full).");
+            ImGui::TextWrapped(ed_text("%s"),ed_text("Cannot load this face (unsupported/corrupt font, or the runtime font cache is full)."));
         else {
             char family[256] = "Unknown", style[256] = "Unknown";
             z_font_face_name(font, false, family, sizeof family);
             z_font_face_name(font, true, style, sizeof style);
-            ImGui::Text("Family: %s | Available face in file: %s", family, style);
-            ImGui::Text("Selected face: %s | %d glyphs | %d px", fs::path(path).filename().string().c_str(),
+            ImGui::Text(ed_text("Family: %s | Available face in file: %s"), family, style);
+            ImGui::Text(ed_text("Selected face: %s | %d glyphs | %d px"), fs::path(path).filename().string().c_str(),
                         z_font_glyph_total(font), font_size);
             ImGui::Text(
                 "Primary coverage: Latin A %s, CJK U+4E2D %s, Arabic U+0627 %s, Hebrew U+05D0 %s",
                 z_font_has_codepoint(font, 'A') ? "yes" : "no", z_font_has_codepoint(font, 0x4e2d) ? "yes" : "no",
                 z_font_has_codepoint(font, 0x627) ? "yes" : "no", z_font_has_codepoint(font, 0x5d0) ? "yes" : "no");
             for (int i = 1; z_font_face_path(font, i); ++i)
-                ImGui::Text("Fallback %d: %s", i, z_font_face_path(font, i));
-            ImGui::TextDisabled("One face per TTF/OTF file. Use a .zfont asset to select fallback faces.");
+                ImGui::Text(ed_text("Fallback %d: %s"), i, z_font_face_path(font, i));
+            ImGui::TextDisabled(ed_text("%s"),ed_text("One face per TTF/OTF file. Use a .zfont asset to select fallback faces."));
             int w = std::clamp((int)ImGui::GetContentRegionAvail().x, 64, 2048), h = 256;
             ZTextLayout *layout = z_text_layout(font, sample, float(w - 24));
             if (layout) {
@@ -181,7 +181,7 @@ void content_preview_panel() {
                     missing += g[i].glyph == 0;
                     fallback += g[i].font > 0;
                 }
-                ImGui::Text("Shaped glyphs: %d | missing: %d | substituted by fallback: %d", z_text_glyph_count(layout),
+                ImGui::Text(ed_text("Shaped glyphs: %d | missing: %d | substituted by fallback: %d"), z_text_glyph_count(layout),
                             missing, fallback);
                 if (!font_target.fbo)
                     z_rt_create(&font_target, w, h);
@@ -201,14 +201,14 @@ void content_preview_panel() {
             }
         }
     } else if (!error.empty())
-        ImGui::TextWrapped("%s", error.c_str());
+        ImGui::TextWrapped(ed_text("%s"), error.c_str());
     else if (image.id) {
-        ImGui::Text("%s | %d x %d | %zu bytes", fs::path(path).extension().string().c_str(), image.width, image.height,
+        ImGui::Text(ed_text("%s | %d x %d | %zu bytes"), fs::path(path).extension().string().c_str(), image.width, image.height,
                     bytes.size());
         if (!frames.empty()) {
             int old = frame;
             ImGui::SetNextItemWidth(200);
-            if (ImGui::BeginCombo("ICO frame", std::to_string(frame + 1).c_str())) {
+            if (ImGui::BeginCombo(ed_label("ICO frame"), std::to_string(frame + 1).c_str())) {
                 for (int i = 0; i < (int)frames.size(); ++i) {
                     std::string label = std::to_string(i + 1) + ": " + std::to_string(frames[i].width) + " x " +
                                         std::to_string(frames[i].height);
@@ -220,19 +220,19 @@ void content_preview_panel() {
             if (old != frame)
                 load_image();
         }
-        if (ImGui::Button("Fit"))
+        if (ImGui::Button(ed_label("Fit")))
             fit = true;
         ImGui::SameLine();
-        if (ImGui::Button("1:1")) {
+        if (ImGui::Button(ed_label("1:1"))) {
             fit = false;
             zoom = 1;
         }
         ImGui::SameLine();
         ImGui::SetNextItemWidth(180);
-        if (ImGui::SliderFloat("Zoom", &zoom, .05f, 16, "%.2fx"))
+        if (ImGui::SliderFloat(ed_label("Zoom"), &zoom, .05f, 16, "%.2fx"))
             fit = false;
-        ImGui::TextDisabled("Mouse wheel: zoom | middle mouse drag: pan");
-        ImGui::BeginChild("Image canvas", ImVec2(0, 0), ImGuiChildFlags_Borders, ImGuiWindowFlags_HorizontalScrollbar);
+        ImGui::TextDisabled(ed_text("%s"),ed_text("Mouse wheel: zoom | middle mouse drag: pan"));
+        ImGui::BeginChild(ed_label("Image canvas"), ImVec2(0, 0), ImGuiChildFlags_Borders, ImGuiWindowFlags_HorizontalScrollbar);
         ImVec2 avail = ImGui::GetContentRegionAvail();
         if (fit)
             zoom = std::max(.01f, std::min(avail.x / image.width, avail.y / image.height));
