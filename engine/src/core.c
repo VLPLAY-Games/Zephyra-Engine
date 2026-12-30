@@ -1,11 +1,13 @@
 #include "zephyra/core.h"
 #include "zephyra/assets.h"
 #include "zephyra/diagnostics.h"
+#include "zephyra/package_protection.h"
 
 #include <stdarg.h>
 #include <stdio.h>
 #include <limits.h>
 #include <time.h>
+#include <stdatomic.h>
 
 #ifdef _WIN32
 #define WIN32_LEAN_AND_MEAN
@@ -14,21 +16,51 @@
 
 static ZLogCallback g_log_cb;
 static void *g_log_user;
+static ZLogRecordCallback g_record_cb;
+static void *g_record_user;
+static atomic_uint_fast64_t g_log_sequence;
+void z_log_set_record_callback(ZLogRecordCallback cb, void *user) { g_record_cb=cb; g_record_user=user; }
+static bool log_tag(const char *text,const char *tag) {
+    if(!text)return false;
+    for(const char *p=text;*p;++p) {
+        size_t i=0;
+        while(tag[i]&&p[i]){char c=p[i];if(c>='A'&&c<='Z')c+='a'-'A';if(c!=tag[i])break;++i;}
+        if(!tag[i])return true;
+    }
+    return false;
+}
+ZLogLevel z_log_effective_level(ZLogLevel level,const char *text) {
+    if(level<Z_LOG_TRACE||level>Z_LOG_ERROR||level==Z_LOG_ERROR||log_tag(text,"[error]"))return Z_LOG_ERROR;
+    if(level==Z_LOG_WARN||log_tag(text,"[warn]")||log_tag(text,"[warning]"))return Z_LOG_WARN;
+    if(level==Z_LOG_TRACE||log_tag(text,"[trace]")||log_tag(text,"[debug]"))return Z_LOG_TRACE;
+    return Z_LOG_INFO;
+}
 
 void z_log_set_callback(ZLogCallback cb, void *user) {
     g_log_cb = cb;
     g_log_user = user;
 }
 
-void z_log(ZLogLevel level, const char *fmt, ...) {
+static void log_record(ZLogLevel level, const char *origin, const char *subsystem, const char *context, const char *fmt, va_list ap) {
     static const char *names[] = {"TRACE", "INFO", "WARN", "ERROR"};
     char msg[1024];
-    va_list ap;
-    va_start(ap, fmt);
+    if (level < Z_LOG_TRACE || level > Z_LOG_ERROR || !fmt) return;
     vsnprintf(msg, sizeof msg, fmt, ap);
-    va_end(ap);
-    fprintf(level >= Z_LOG_WARN ? stderr : stdout, "[%s] %s\n", names[level], msg);
-    if (g_log_cb) g_log_cb(level, msg, g_log_user);
+    level=z_log_effective_level(level,msg);
+    const char *base=subsystem ? subsystem : "core";
+    for (const char *p=base; *p; ++p) if (*p=='/' || *p=='\\') base=p+1;
+    ZLogRecord record={level,atomic_fetch_add(&g_log_sequence,1)+1,z_time_now(),origin?origin:"engine",base,context?context:"",msg};
+    char formatted[1408];
+    snprintf(formatted,sizeof formatted,"[%s][%s][%s]%s%s%s %s",names[level],record.origin,base,*record.context?"[":"",record.context,*record.context?"]":"",msg);
+    fprintf(level >= Z_LOG_WARN ? stderr : stdout, "%s\n", formatted);
+    if (g_record_cb) g_record_cb(&record,g_record_user);
+    if (g_log_cb) g_log_cb(level, formatted, g_log_user);
+}
+void z_log_at(ZLogLevel level,const char *origin,const char *subsystem,const char *context,const char *fmt,...) {
+    va_list ap; va_start(ap,fmt); log_record(level,origin,subsystem,context,fmt,ap); va_end(ap);
+}
+void z_log(ZLogLevel level,const char *fmt,...) {
+    va_list ap; va_start(ap,fmt); log_record(level,"engine","core","",fmt,ap); va_end(ap);
 }
 
 void *z_alloc(size_t size) {
@@ -61,9 +93,10 @@ void z_free(void *p) {
 /* ------------------------------------------------------------- asset archives */
 
 typedef struct PakEntry { char *name; uint64_t offset, size; } PakEntry;
-typedef struct Pak { char path[1024]; FILE *f; PakEntry *entries; uint32_t seed, count; } Pak;
+typedef struct Pak { char path[1024]; FILE *f; PakEntry *entries; uint32_t seed, count; bool temporary; } Pak;
 static Pak g_paks[4];
 static int g_pak_count;
+static bool g_pak_cleanup_registered;
 
 static void put_u32(unsigned char *b, uint32_t v) { for (int i = 0; i < 4; i++) b[i] = (unsigned char)(v >> (8 * i)); }
 static void put_u64(unsigned char *b, uint64_t v) { for (int i = 0; i < 8; i++) b[i] = (unsigned char)(v >> (8 * i)); }
@@ -99,7 +132,7 @@ static void mask_bytes(unsigned char *data, size_t size, uint32_t seed, uint64_t
     }
 }
 
-bool z_pak_mount(const char *pak_path) {
+static bool pak_mount_plain(const char *pak_path) {
     if (g_pak_count >= (int)Z_ARRAY_LEN(g_paks)) return false;
     FILE *f = fopen(pak_path, "rb");
     if (!f) return false;
@@ -147,11 +180,38 @@ bad:
     return false;
 }
 
+bool z_pak_mount_key(const char *path,const uint8_t key[32]) {
+    if(!path)return false;
+    FILE *f=fopen(path,"rb");if(!f)return false;
+    char magic[4];bool encrypted=fread(magic,1,4,f)==4&&!memcmp(magic,"ZPKE",4);fclose(f);
+    if(!encrypted)return pak_mount_plain(path);
+    if(!key){Z_ERROR("[Package] Encrypted archive needs a 256-bit package key.");return false;}
+    if(g_pak_count>=(int)Z_ARRAY_LEN(g_paks))return false;
+    char temp[1024];
+    if(!z_package_open(path,key,temp,sizeof temp))return false;
+    if(!pak_mount_plain(temp)){remove(temp);return false;}
+    if(!g_pak_cleanup_registered){atexit(z_pak_unmount_all);g_pak_cleanup_registered=true;}
+    g_paks[g_pak_count-1].temporary=true;return true;
+}
+bool z_pak_mount(const char *path) {
+    if(!path)return false;
+    FILE *f=fopen(path,"rb");if(!f)return false;
+    char magic[4];bool encrypted=fread(magic,1,4,f)==4&&!memcmp(magic,"ZPKE",4);fclose(f);
+    if(!encrypted)return pak_mount_plain(path);
+    uint8_t key[32]={0};
+    const char *env=getenv("ZEPHYRA_PACKAGE_KEY");
+    char sidecar[1100];snprintf(sidecar,sizeof sidecar,"%s.key",path);
+    bool loaded=env?z_package_key_parse(key,env):z_package_key_load(key,sidecar);
+    if(!loaded){z_package_key_clear(key);Z_ERROR("[Package] Missing/invalid package key; supply ZEPHYRA_PACKAGE_KEY or the archive .key sidecar.");return false;}
+    bool ok=z_pak_mount_key(path,key);z_package_key_clear(key);return ok;
+}
+
 void z_pak_unmount_all(void) {
     for (int i = 0; i < g_pak_count; i++) {
         for (uint32_t k = 0; k < g_paks[i].count; k++) z_free(g_paks[i].entries[k].name);
         z_free(g_paks[i].entries);
         if (g_paks[i].f) fclose(g_paks[i].f);
+        if (g_paks[i].temporary) remove(g_paks[i].path);
     }
     memset(g_paks, 0, sizeof g_paks);
     g_pak_count = 0;
@@ -192,7 +252,16 @@ FILE *z_asset_fopen_section(const char *path, uint64_t *length) {
     return f;
 }
 
-struct ZPakWriter { FILE *f; PakEntry *entries; uint32_t count, cap, seed; uint64_t pos; };
+struct ZPakWriter { FILE *f; PakEntry *entries; uint32_t count, cap, seed; uint64_t pos; char plain[1024],destination[1024]; uint8_t key[32]; bool encrypted; };
+
+ZPakWriter *z_pak_begin_encrypted(const char *path,const uint8_t key[32]) {
+    if(!path||!key||strlen(path)>=1024)return NULL;
+    char temp[1024];if(!z_package_temporary(temp,sizeof temp))return NULL;
+    ZPakWriter *w=z_pak_begin(temp);
+    if(!w){remove(temp);return NULL;}
+    w->encrypted=true;memcpy(w->key,key,32);
+    snprintf(w->plain,sizeof w->plain,"%s",temp);snprintf(w->destination,sizeof w->destination,"%s",path);return w;
+}
 
 ZPakWriter *z_pak_begin(const char *out_path) {
     return z_pak_begin_masked(out_path, 0);
@@ -214,9 +283,11 @@ ZPakWriter *z_pak_begin_masked(const char *out_path, uint32_t seed) {
 }
 
 bool z_pak_add(ZPakWriter *w, const char *name, const void *data, size_t size) {
+    if(!w||!name)return false;
     char norm[512];
     const char *n = pak_name(name, norm, sizeof norm);
     if (!n || !*n || (size && !data)) return false;
+    for(uint32_t i=0;i<w->count;++i)if(!strcmp(w->entries[i].name,n))return false;
     if (w->count == w->cap) { w->cap = w->cap ? w->cap * 2 : 64; w->entries = z_realloc(w->entries, sizeof(PakEntry) * w->cap); }
     PakEntry *e = &w->entries[w->count++];
     e->name = z_alloc(strlen(n) + 1);
@@ -238,6 +309,7 @@ bool z_pak_add(ZPakWriter *w, const char *name, const void *data, size_t size) {
 }
 
 bool z_pak_end(ZPakWriter *w) {
+    if(!w)return false;
     bool ok = true;
     uint64_t index_at = w->pos;
     for (uint32_t i = 0; i < w->count; i++) {
@@ -256,9 +328,20 @@ bool z_pak_end(ZPakWriter *w) {
     fseek(w->f, 0, SEEK_SET);
     ok &= fwrite(h, 1, PAK_HEADER, w->f) == PAK_HEADER;
     ok &= fclose(w->f) == 0;
+    if(w->encrypted){
+        if(ok)ok=z_package_seal(w->plain,w->destination,w->key);
+        remove(w->plain);z_package_key_clear(w->key);
+    }
     z_free(w->entries);
     z_free(w);
     return ok;
+}
+void z_pak_abort(ZPakWriter *w) {
+    if(!w)return;
+    if(w->f)fclose(w->f);
+    for(uint32_t i=0;i<w->count;++i)z_free(w->entries[i].name);
+    if(w->encrypted){remove(w->plain);z_package_key_clear(w->key);}
+    z_free(w->entries);z_free(w);
 }
 
 char *z_read_file(const char *path, size_t *out_size) {
@@ -320,11 +403,12 @@ bool z_file_exists(const char *path) {
 
 double z_time_now(void) {
 #ifdef _WIN32
-    static LARGE_INTEGER freq;
+    static atomic_uint_fast64_t frequency;
+    uint64_t freq=atomic_load_explicit(&frequency,memory_order_relaxed);
     LARGE_INTEGER t;
-    if (!freq.QuadPart) QueryPerformanceFrequency(&freq);
+    if(!freq){LARGE_INTEGER value;if(!QueryPerformanceFrequency(&value)||value.QuadPart<=0)return 0;freq=(uint64_t)value.QuadPart;atomic_store_explicit(&frequency,freq,memory_order_relaxed);}
     QueryPerformanceCounter(&t);
-    return (double)t.QuadPart / (double)freq.QuadPart;
+    return (double)t.QuadPart / (double)freq;
 #else
     struct timespec ts;
     clock_gettime(CLOCK_MONOTONIC, &ts);

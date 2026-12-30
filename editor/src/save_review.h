@@ -16,3 +16,4 @@ void draw_save_review();
 bool save_selected(std::vector<PendingSave> &rows, std::string &error);
 
 bool save_review_active();
+void save_review_smoke_input();

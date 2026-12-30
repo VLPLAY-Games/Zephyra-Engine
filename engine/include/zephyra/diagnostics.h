@@ -9,6 +9,7 @@ typedef struct ZMemorySnapshot {
     size_t live_bytes, peak_bytes, allocations;
 } ZMemorySnapshot;
 ZMemorySnapshot z_memory_snapshot(void);
+bool z_memory_tracking_enabled(void);
 void z_memory_tag(const char *tag); /* current thread; literal must outlive allocation */
 int z_memory_tag_count(void);
 const char *z_memory_tag_at(int index, ZMemorySnapshot *snapshot);
@@ -42,7 +43,7 @@ void z_debug_query(int kind, ZVec3 origin, ZVec3 end, int hits);
 int z_debug_query_count(void);
 ZDebugQuery z_debug_query_at(int index);
 /* Shared command registry. Editor supplies explicit context; runtime Debug only. */
-enum { Z_STAT_FPS=1, Z_STAT_RENDER=2, Z_STAT_MEMORY=4, Z_STAT_ALL=7 };
+enum { Z_STAT_FPS=1, Z_STAT_RENDER=2, Z_STAT_MEMORY=4, Z_STAT_CPU=8, Z_STAT_GPU=16, Z_STAT_ALL=31 };
 typedef struct ZCommandContext {
     ZScene *scene;
     ZRuntime *runtime;
@@ -54,6 +55,7 @@ typedef struct ZCommandContext {
 int z_command_count(void);
 const char *z_command_name(int index);
 const char *z_command_help(int index);
+int z_command_suggest(const char *input, int *indices, int capacity, bool *arguments);
 bool z_command_execute(ZCommandContext *context, const char *line, char *output, size_t capacity);
 #ifdef __cplusplus
 }

@@ -1,4 +1,5 @@
 #include "zephyra/graph.h"
+#include "graph_validation.h"
 #include "zephyra/platform.h"
 
 #include <ctype.h>
@@ -972,17 +973,17 @@ static char *graph_to_c_flat(const ZGraph *g, const char *ident) {
     return sb.s;
 }
 
-char *z_graph_compile(const ZGraph *g, const char *ident, int *problem_node, char *error, size_t capacity) {
+bool z_graph_resolve_checked(const ZGraph *g,ZGraph *out,int *problem_node,char *error,size_t capacity) {
     if (problem_node) *problem_node = -1;
     if (error && capacity) error[0] = 0;
-    if (!g || !ident || !ident[0]) return NULL;
+    if (!g || !out) return false;
     for (int i = 0; i < g->var_count; ++i) {
         bool invalid = !g->vars[i].name[0];
         for (int j = 0; j < i; ++j)
             if (!strcmp(g->vars[j].name, g->vars[i].name)) invalid = true;
         if (invalid) {
             if (error && capacity) snprintf(error, capacity, "Variable %d needs a unique, non-empty name", i+1);
-            return NULL;
+            return false;
         }
     }
     for (int i = 0; i < g->node_count; ++i) {
@@ -990,7 +991,7 @@ char *z_graph_compile(const ZGraph *g, const char *ident, int *problem_node, cha
         if (node->type == ZN_CALL_PARENT && !g->parent[0]) {
             if (problem_node) *problem_node = node->id;
             if (error && capacity) snprintf(error, capacity, "Node %d calls a parent but no parent graph is set", node->id);
-            return NULL;
+            return false;
         }
     }
     ZGraph resolved;
@@ -998,7 +999,7 @@ char *z_graph_compile(const ZGraph *g, const char *ident, int *problem_node, cha
     if (!z_graph_resolve(g, &resolved)) {
         z_graph_free(&resolved);
         if (error && capacity) snprintf(error, capacity, "Cannot resolve graph inheritance. Check parent paths, cycles and overrides.");
-        return NULL;
+        return false;
     }
     // Revalidate existing links after changes to variable types.
     for (int i = 0; i < resolved.link_count; ++i) {
@@ -1009,9 +1010,18 @@ char *z_graph_compile(const ZGraph *g, const char *ident, int *problem_node, cha
             if (problem_node && !g->parent[0]) *problem_node = link->to_node;
             if (error && capacity) snprintf(error, capacity, "Invalid pin connection from node %d to node %d", link->from_node, link->to_node);
             z_graph_free(&resolved);
-            return NULL;
+            return false;
         }
     }
+    z_graph_free(out);*out=resolved;return true;
+}
+
+char *z_graph_compile(const ZGraph *g, const char *ident, int *problem_node, char *error, size_t capacity) {
+    if(problem_node)*problem_node=-1;
+    if(error&&capacity)error[0]=0;
+    if(!ident||!*ident)return NULL;
+    ZGraph resolved;z_graph_init(&resolved,"");
+    if(!z_graph_resolve_checked(g,&resolved,problem_node,error,capacity)){z_graph_free(&resolved);return NULL;}
     char *text = graph_to_c_flat(&resolved, ident);
     z_graph_free(&resolved);
     return text;

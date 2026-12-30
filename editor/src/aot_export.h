@@ -8,6 +8,8 @@
 
 // The optional AOT kit belongs to a particular host, target and player ABI.
 static std::string verify_aot(const fs::path &dir, const std::string &target) try {
+    std::ifstream package_abi(dir/"package.abi");std::string package_version;
+    if(!(package_abi>>package_version)||package_version!="3")return "Install a freshly rebuilt package ABI 3 SDK.";
 #ifdef _WIN32
     if(target=="native" || target=="windows") return native_windows_kit_check(dir);
     return windows_kit_check(dir,target);

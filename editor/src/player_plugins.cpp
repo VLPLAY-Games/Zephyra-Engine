@@ -17,7 +17,7 @@ const char *player(const std::string &target) {
     return target == "windows" ? "zephyra_player.exe" : "zephyra_player";
 }
 std::vector<fs::path> files(const std::string &target) {
-    return {player(target), "player.manifest", "script.abi", "LICENSE", "third_party/recast/License.txt",
+    return {player(target), "player.manifest", "script.abi", "package.abi", "LICENSE", "third_party/monocypher/LICENCE.md", "third_party/recast/License.txt",
             "third_party/harfbuzz/COPYING", "third_party/sheenbidi/LICENSE", "third_party/unibreak/LICENCE"};
 }
 bool local_file(const fs::path &root, const fs::path &relative) {
@@ -43,6 +43,8 @@ std::string verify_player_package(const fs::path &folder, const std::string &tar
         platform != target || arch != "x64" || profile != expected_profile ||
         digest.size() != 64 || manifest >> extra)
         return "Expected a " + target + " x64 " + expected_profile + " package for Zephyra " ZEPHYRA_VERSION_STRING;
+    std::ifstream package_abi(folder/"package.abi");std::string package_version;
+    if(!(package_abi>>package_version)||package_version!="3")return "Incompatible package ABI; install a freshly rebuilt runtime SDK.";
     std::ifstream script_abi(folder/"script.abi");
     std::string script_version,script_extra;
     if(!(script_abi>>script_version)||script_version!="2"||script_abi>>script_extra)return "Incompatible script ABI; install a freshly rebuilt runtime SDK.";

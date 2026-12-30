@@ -10,7 +10,5 @@ inline bool console_log_contains(const std::string &text, const std::string &tag
     }) != text.end();
 }
 inline ZLogLevel console_log_severity(ZLogLevel level, const std::string &text) {
-    if (level == Z_LOG_ERROR || console_log_contains(text, "[error]")) return Z_LOG_ERROR;
-    if (level == Z_LOG_WARN || console_log_contains(text, "[warn]") || console_log_contains(text, "[warning]")) return Z_LOG_WARN;
-    return level;
+    return z_log_effective_level(level,text.c_str());
 }

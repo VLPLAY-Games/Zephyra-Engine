@@ -85,7 +85,7 @@ void panel_console() {
         auto a = ImGui::GetItemRectMin(), b = ImGui::GetItemRectMax();
         smoke.button = ImVec2((a.x+b.x)*.5f, (a.y+b.y)*.5f);
     }
-    static bool info = true, warn = true, error = true, scroll = true;
+    static bool info = true, warn = true, error = true, trace=true, scroll = true;
     static char filter[128];
     ImGui::SameLine();
     if (ImGui::Button("Clear")) {
@@ -97,6 +97,7 @@ void panel_console() {
     ImGui::Checkbox("Warn", &warn);
     ImGui::SameLine();
     ImGui::Checkbox("Error", &error);
+    ImGui::SameLine();ImGui::Checkbox("Debug",&trace);
     ImGui::SameLine();
     ImGui::Checkbox("Auto-scroll", &scroll);
     ImGui::SameLine();
@@ -105,7 +106,7 @@ void panel_console() {
         for (auto &l : ed.log)
             if ((!*filter || content_search_contains(l.text, filter)) &&
                 ((l.level == Z_LOG_ERROR && error) || (l.level == Z_LOG_WARN && warn) ||
-                 (l.level <= Z_LOG_INFO && info)))
+                 (l.level == Z_LOG_INFO && info) || (l.level==Z_LOG_TRACE&&trace)))
                 all += l.text + "\n";
         ImGui::SetClipboardText(all.c_str());
     }
@@ -122,7 +123,7 @@ void panel_console() {
     for (size_t i = 0; i < ed.log.size(); i++) {
         auto &l = ed.log[i];
         if ((l.level == Z_LOG_ERROR && !error) || (l.level == Z_LOG_WARN && !warn) ||
-            (l.level <= Z_LOG_INFO && !info) || (*filter && !content_search_contains(l.text, filter)))
+            (l.level == Z_LOG_INFO && !info) || (l.level==Z_LOG_TRACE&&!trace) || (*filter && !content_search_contains(l.text, filter)))
             continue;
         ImGui::PushID((int)i);
         ImVec4 color = l.level == Z_LOG_ERROR  ? ImVec4(1, .45f, .45f, 1)
@@ -178,11 +179,16 @@ void panel_console() {
         else if (!ok) Z_WARN("> %s: %s", command, output);
         else Z_INFO("> %s: %s", command, output);
         if (ok) {
-            if (!strcmp(command, "pause") && ed.play == PlayState::Playing)
+            std::string verb=command;
+            auto first=verb.find_first_not_of(" \t");
+            if(first!=std::string::npos)verb.erase(0,first);
+            verb.resize(verb.find_first_of(" \t")==std::string::npos?verb.size():verb.find_first_of(" \t"));
+            for(char &ch:verb)if(ch>='A'&&ch<='Z')ch+='a'-'A';
+            if (verb=="pause" && ed.play == PlayState::Playing)
                 ed_pause_toggle();
-            else if (!strcmp(command, "resume") && ed.play == PlayState::Paused)
+            else if (verb=="resume" && ed.play == PlayState::Paused)
                 ed_pause_toggle();
-            else if (ed.play == PlayState::Edit && !strncmp(command, "render.set", 10))
+            else if (ed.play == PlayState::Edit && verb=="render.set")
                 ed_mark_edited();
         }
         command[0] = 0;
@@ -300,17 +306,27 @@ void scene_stats_overlay(ImVec2 origin, bool three_d) {
             snprintf(line,sizeof line,"Last 2D batch  |  %d draws  |  %d triangles",r.draw_calls,r.triangles+2*r.quads);
         }
         row(line);
+    }
+    if(overlay & Z_STAT_GPU) {
         auto *frame = z_debug_frame();
         if (three_d && frame && frame->gpu_ready && z_debug_capturing()) {
             double ms = 0;
             for (int i=0; i<frame->graph.pass_count; ++i) ms += frame->gpu_ms[i];
-            snprintf(line,sizeof line,"Captured GPU passes  |  %.2f ms",ms);
+            snprintf(line,sizeof line,"Last captured 3D view GPU passes  |  %.2f ms",ms);
             row(line);
-        }
+        } else row(three_d?"GPU timing pending/unavailable":"GPU pass timing unavailable for the 2D preview");
+    }
+    if(overlay & Z_STAT_CPU) {
+        if(z_prof_enabled()&&z_prof_scope_count()) {
+            snprintf(line,sizeof line,"Profiled work frame  |  %.2f ms wall",z_prof_frame_ms());row(line);
+        }else row("CPU scope timing unavailable");
     }
     if (overlay & Z_STAT_MEMORY) {
+        if(!z_memory_tracking_enabled())row("Tracked CPU allocations unavailable in the linked runtime");
+        else {
         auto m = z_memory_snapshot();
         snprintf(line,sizeof line,"Tracked CPU  |  %.2f MiB  |  peak %.2f MiB",m.live_bytes/1048576.,m.peak_bytes/1048576.);
         row(line);
+        }
     }
 }

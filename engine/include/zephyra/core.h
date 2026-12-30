@@ -29,11 +29,25 @@ typedef void (*ZLogCallback)(ZLogLevel level, const char *message, void *user);
 
 void z_log(ZLogLevel level, const char *fmt, ...);
 void z_log_set_callback(ZLogCallback cb, void *user);
+typedef struct ZLogRecord {
+    ZLogLevel level;
+    uint64_t sequence;
+    double time;
+    const char *origin, *subsystem, *context, *message;
+} ZLogRecord;
+typedef void (*ZLogRecordCallback)(const ZLogRecord *record, void *user);
+/* Configure callbacks before starting workers; records are valid during callback only. */
+void z_log_set_record_callback(ZLogRecordCallback cb, void *user);
+ZLogLevel z_log_effective_level(ZLogLevel level,const char *message);
+void z_log_at(ZLogLevel level, const char *origin, const char *subsystem, const char *context, const char *fmt, ...);
 
-#define Z_TRACE(...) z_log(Z_LOG_TRACE, __VA_ARGS__)
-#define Z_INFO(...)  z_log(Z_LOG_INFO, __VA_ARGS__)
-#define Z_WARN(...)  z_log(Z_LOG_WARN, __VA_ARGS__)
-#define Z_ERROR(...) z_log(Z_LOG_ERROR, __VA_ARGS__)
+#ifndef Z_LOG_ORIGIN
+#define Z_LOG_ORIGIN "engine"
+#endif
+#define Z_TRACE(...) z_log_at(Z_LOG_TRACE, Z_LOG_ORIGIN, __FILE__, "", __VA_ARGS__)
+#define Z_INFO(...)  z_log_at(Z_LOG_INFO, Z_LOG_ORIGIN, __FILE__, "", __VA_ARGS__)
+#define Z_WARN(...)  z_log_at(Z_LOG_WARN, Z_LOG_ORIGIN, __FILE__, "", __VA_ARGS__)
+#define Z_ERROR(...) z_log_at(Z_LOG_ERROR, Z_LOG_ORIGIN, __FILE__, "", __VA_ARGS__)
 
 /* ------------------------------------------------------------------- memory */
 
@@ -51,7 +65,7 @@ bool  z_file_exists(const char *path);
 /* Asset archives (.zpak). Once mounted, z_read_file / z_file_exists look into the archives before the disk, so a
  * shipped game can keep every asset in one file. Names are paths such as "Assets/Sprites/hero.png". */
 bool z_pak_mount(const char *pak_path);
-void z_pak_unmount_all(void);
+void z_pak_unmount_all(void); /* close all decoder/scene stream readers first */
 int  z_pak_mounted_count(void);
 
 typedef struct ZPakWriter ZPakWriter;
@@ -60,6 +74,7 @@ ZPakWriter *z_pak_begin_masked(const char *path, uint32_t seed);
 ZPakWriter *z_pak_begin(const char *out_path);                                   /* NULL if the file cannot be created */
 bool z_pak_add(ZPakWriter *w, const char *name, const void *data, size_t size);
 bool z_pak_end(ZPakWriter *w);                                                   /* writes the index and closes */
+void z_pak_abort(ZPakWriter *w); /* discard an incomplete writer and its private temporary data */
 
 /* ------------------------------------------------------------------- timing */
 

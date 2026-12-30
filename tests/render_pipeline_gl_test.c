@@ -69,6 +69,20 @@ int main(void) {
     z_postfx_defaults(&d->camera.fx); d->camera.fx.enabled=true; d->camera.fx.bloom=true;
     z_rt_bind(&target,128,128); z_scene_render_final(&s,cam,128,128);
     CHECK(z_render3d_stats().passes==11); CHECK(glGetError()==0); CHECK(errors==0);
+    /* Diagnostic policies are view local and work through the same render graph.
+     * Verify the actual pixels and absence of expensive shadow/temporal passes. */
+    ZScene diagnostic;z_scene_init(&diagnostic,"Diagnostic views");diagnostic.lighting3d.environment_intensity=0;
+    ZEntity mesh=z_entity_create(&diagnostic,"Cost cube",0);ZEntityData *cost=z_entity_get(&diagnostic,mesh);
+    z_entity_add_mesh(cost,"primitive:cube");cost->mesh.color=(ZColor){.8f,.1f,.05f,1};
+    ZMeshRenderer original=cost->mesh;ZRenderPipelineSettings policy=diagnostic.render_settings;
+    ZRenderPipeline preview;z_render_pipeline_init(&preview);preview.settings.shadows=preview.settings.ssao=preview.settings.bloom=false;preview.settings.post.aa=Z_AA_NONE;
+    ZRenderView3D debug=v;debug.pipeline=&preview;debug.sky=debug.default_light=false;debug.history_id=0;
+    for(int mode=1;mode<=3;++mode){debug.debug_view=mode;z_rt_bind(&target,128,128);z_render3d_scene(&diagnostic,&debug,128,128);pixel(64,64,p);
+        CHECK(p[3]>250);if(mode==1)CHECK(p[0]>p[1]+20);if(mode==2)CHECK(p[2]>p[0]+20);if(mode==3)CHECK(p[1]>p[0]+20);
+        CHECK(z_render3d_stats().shadow_maps==0&&!z_render3d_stats().temporal_history_used);CHECK(glGetError()==0);
+    }
+    debug.debug_view=0;z_render3d_scene(&diagnostic,&debug,128,128);pixel(64,64,p);CHECK(p[0]<5&&p[1]<5&&p[2]<5);
+    CHECK(!memcmp(&cost->mesh,&original,sizeof original));CHECK(!memcmp(&diagnostic.render_settings,&policy,sizeof policy));z_scene_free(&diagnostic);
     /* Zero dimensions leave the caller target and viewport intact. */
     z_render3d_scene(&s,&v,0,0); glGetIntegerv(GL_VIEWPORT,viewport); CHECK(viewport[2]==128);
     z_scene_free(&s); z_rt_destroy(&target); z_postfx_shutdown(); z_render3d_shutdown(); z_renderer_shutdown(); z_window_destroy(window);

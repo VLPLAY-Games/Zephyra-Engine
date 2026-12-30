@@ -9,6 +9,7 @@ static void check(bool ok, const char *why) {
 int main() {
     namespace fs = std::filesystem;
     const auto dir = fs::current_path() / "selection-fixture";
+    fs::remove_all(dir);
     check(fs::create_directory(dir), "test folder already exists");
     auto file = dir/"main.zscene";
     bool writable = false;
@@ -36,6 +37,12 @@ int main() {
     rows.back().selected=false;
     rows.push_back({"other.zscene",save});
     check(save_selected(rows,error) && writes==2 && rows.size()==3,"independent save");
+    rows={{"throwing.zgraph",[]{throw std::runtime_error("disk unavailable");return false;}}};
+    check(!save_selected(rows,error)&&rows.size()==1&&rows[0].selected&&error.find("disk unavailable")!=std::string::npos,"save exception preserves dirty selection");
+#ifdef _WIN32
+    rows={{"Пример.zgraph",save},{"ПРИМЕР.zgraph",save}};
+    check(!save_selected(rows,error)&&writes==2,"Windows Unicode case aliases cannot overwrite each other");
+#endif
     RendererNeeds needs;
     needs.scan(dir);
     check(needs.profile(0)=="3D" && needs.profile(1).empty(),"3D-only");

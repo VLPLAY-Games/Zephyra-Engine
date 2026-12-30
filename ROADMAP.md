@@ -50,10 +50,10 @@ This document distinguishes completed work from future requirements. S/M/L indic
 - [x] 5.6. Native auxiliary editor windows and tabbed documents (implementation; hardware gates below)
 - [x] 5.7. Scene-owned scripts
 - [x] 5.8. Asset property editors and discoverable Content Browser menus
-- [ ] 5.9. Console, logs and Scene diagnostic view modes
-- [ ] 5.10. In-editor visual-script compilation and selective Save All
+- [x] 5.9. Console, logs and Scene diagnostic view modes
+- [x] 5.10. In-editor visual-script compilation and selective Save All
 - [ ] 5.11. Object references, widgets and richer visual-script data
-- [ ] 5.12. Optional packaged-content protection
+- [x] 5.12. Optional packaged-content protection
 - [ ] 5.13. Built-in Russian and Japanese localization
 - [ ] 5.14. OpenXR backend and VR lifecycle
 - [ ] 5.15. XR rig, actions and interaction
@@ -443,10 +443,10 @@ Give each scene a dedicated visual script analogous to a level Blueprint, access
 
 - [x] Fix Console **Fullscreen** while retaining the original compact docked window. Linux and Windows under Wine pass two real-click Fullscreen/Restore cycles and main-window resizing. Native Windows hardware confirmation remains open.
 - [x] Fix Console log rendering and category colors. Errors are red, warnings amber, import teal and build violet. Explicit severity tags feed filters and counters, and `##` remains visible in literal text. Inspect Linux/Wine screenshots and include console reports/screenshots in Native Release CI artifacts.
-- [ ] Expand Scene preview settings and matching visual-script nodes for post-processing, shadow quality, anti-aliasing, lighting, exposure and draw distance. Verify live changes from an exported game's settings menu and consistent preview behavior.
+- [x] Expand Scene preview settings and matching visual-script nodes for post-processing, shadow quality, anti-aliasing, lighting, exposure and draw distance. Linux and Windows/Wine encrypted game exports pass live menu changes to AA, exposure, shadows and draw distance. View-local diagnostics retain the render graph and saved materials.
 
-- [x] Shared clear/stat commands with registry tests, editor suggestions and initial severity styling (Windows color regression open), Debug console hints and counters. Scene modes include Unlit, Normals and per-mesh triangle cost. Linux CPU and GL suite passed 60/60.
-- [ ] Complete structured attribution, runtime suggestion selection and interactive validation across platforms.
+- [x] Shared clear/stat commands with registry tests, editor suggestions and initial severity styling, Debug console hints and counters. Scene modes include Unlit, Normals and per-mesh triangle cost. Linux CPU and GL suite passed 60/60.
+- [x] Structured origin/subsystem/context records, thread-safe bounded delivery, selectable runtime/editor suggestions, Unicode input and grapheme deletion. CPU/GPU/memory availability is explicit; Linux and Wine event/GL/UI checks pass. Physical hardware remains in 5.18.
 - [x] Support quoted Actor/variable names in console get/set. Reject trailing arguments before modifying render settings or variables, reject non-finite variable writes, and validate no-argument host/statistics commands. Linux and Wine regression tests pass.
 - [x] Queue background editor logs before updating UI-owned history. Bound pending messages and line lengths, report overflow, and clear pending output with the console. Concurrent-producer and overflow tests plus Linux console delivery checks pass.
 - [x] Keep command help visible while entering arguments. Tab preserves existing arguments and history navigation remains available. Hide uppercase metadata sidecars and hidden service directories consistently in browsing and native import; wrap category buttons in narrow panels.
@@ -460,19 +460,21 @@ Give each scene a dedicated visual script analogous to a level Blueprint, access
 
 ### 5.10. In-editor visual-script compilation and selective Save All — M
 
-The editor now routes exit, project switching and window close through Save All. Content Browser has a Save All button. Compile previews track document revisions and external source timestamps. Tests cover partial writes, retry and companion path conflicts. Full UI undo and scene integration remain open.
+The editor now routes exit, project switching and window close through Save All. Content Browser has a Save All button. Compile previews track live document revisions and dependency contents, including timestamp-preserving edits. Tests cover partial writes, retry and companion path conflicts. Scene scripts, content-based dependency invalidation and close review are integrated. See [console, graph and package workflows](docs/CONSOLE_GRAPH_AND_PACKAGE_WORKFLOWS.md).
 
-- [ ] Route both the window close button and **File → Exit** through one dirty-document dialog listing every modified scene, Actor and other asset, including inactive tabs. Offer **Save Selected**, **Save All**, **Don't Save** and **Cancel**. Confirm before discarding unchecked changes. Cancel or failed writes must keep the editor open with unsaved work intact.
+- [x] Route both the window close button and **File → Exit** through one dirty-document dialog listing every modified scene, Actor and other asset, including inactive tabs. Offer **Save Selected**, **Save All**, **Don't Save** and **Cancel**. Confirm before discarding unchecked changes. Cancel or failed writes must keep the editor open with unsaved work intact.
 
 - [x] Visual Script and Actor graph Compile action with shared export validation, C11 generation, diagnostics and last successful preview. Compile does not invoke the native compiler.
 - [x] File → Save All (Ctrl+Alt+S) lists dirty scenes, graphs, Actors, materials, animation documents, timelines, project settings and input actions. Companion files are grouped. Build checks outstanding documents and save failures.
-- [ ] Finish scene-script integration, dependency invalidation on external edits and undo, close prompts, and targeted UI checks for failed writes, partial save and reopen.
+- [x] Scene Compile action, live graph/Undo invalidation and parent content fingerprints (including unchanged timestamps), last-valid output retention, unsaved-parent guard and disabled compilation during Play. Real Save All/close button checks cover Cancel, selected scene saves, discard Back, partial failure, retry and persisted scene-script reopen on Linux and Wine. Windows Unicode destination aliases are rejected.
 
-Checkpoint after 82b7660: Linux CPU and OpenGL tests passed 60/60, the Content Browser interaction test passed and the MinGW Windows editor linked. Native Windows confirmation remains open. The stage 4 checkpoint supersedes the earlier input, lighting and Windows CI failures. Stages 4 and 5 remain in progress.
+Historical checkpoint after 82b7660: Linux CPU and OpenGL tests passed 60/60, the Content Browser interaction test passed and the MinGW Windows editor linked. Native Windows confirmation remains open. The stage 4 checkpoint supersedes the earlier input, lighting and Windows CI failures. Stages 4 and 5 remain in progress.
 
 Provide a visible Compile action/status in the visual-script/Actor/scene editors to validate and compile graphs directly, with node-linked errors/warnings and clear dirty/out-of-date/success indicators. Use the same resolver/type checking/code generation as exported games; preserve the last valid result on failure and do not require a full game export merely to check a graph. Define safe Play interaction and dependent-graph invalidation.
 
 Add **Save All** opening a review dialog listing every dirty scene/Actor/graph/asset/settings document, with per-file selection, select-all/none and save/cancel. Save only selected files, retain unselected dirty state, report failures accurately and respect dependencies/shared files without silently discarding edits. Integrate shortcuts, native tabs and close/build prompts. Test partial save/failure and reopen persisted results.
+
+Shared 5.9 / 5.10 / 5.12 checkpoint: Linux Release **72/72** and Debug **67/67** CPU/OpenGL checks pass. Windows/MinGW is built with fatal warnings and validated under Wine; the shared batch includes **60 CPU checks**, diagnostic GL modes, real Save All/close buttons and encrypted game exports. Linux/Windows archives are read by the opposite runtime. Switch Debug/Release builds and host NRO layout checks pass. Native Windows hardware and physical Switch remain in 5.18. Current package/temporary-storage/key limitations are documented in [the workflow guide](docs/CONSOLE_GRAPH_AND_PACKAGE_WORKFLOWS.md). GitHub Actions verification follows the push; local validation is distinct from native hardware certification.
 
 ### 5.11. Object references, widgets and richer visual-script data — L
 
@@ -484,7 +486,11 @@ Add Content Browser **Struct** and **Enum** asset creation/editing. Support type
 
 ### 5.12. Optional packaged-content protection — M
 
-Implemented [ZPAK v2 obfuscation](docs/PACKAGE_OBFUSCATION.md) for archive names and regular payloads. The v1 reader remains available. Direct stream payloads and native outputs have explicit exclusions.
+Completed optional authenticated `ZPKE 1` envelopes with unmodified Monocypher 4.0.2, distinct from [legacy ZPAK v2 obfuscation](docs/PACKAGE_OBFUSCATION.md). Encryption covers the whole archive, including streams, graph assets and localization. v1/v2 readers remain available. Generated/native outputs stay outside the archive. See [key, storage, compatibility and validation policy](docs/CONSOLE_GRAPH_AND_PACKAGE_WORKFLOWS.md#encrypted-packages).
+
+- [x] Project Settings key entry/generation/rotation, project-local Git exclusions, optional offline key shipping or host-supplied key, atomic restricted-permission key writes and secret-free diagnostics.
+- [x] Chunked authenticated I/O, full verification before mounting, bounded working memory and private temporary archive cleanup. Missing/wrong keys, corruption, truncation, unknown envelopes and temporary storage failures have diagnostics.
+- [x] Package ABI 3 capability gates and SDK/license propagation, Linux/Windows cross-reader checks and actual encrypted game exports with live graphics-menu changes. Turning encryption off restores v1 packaging and removes stale offline keys. Physical Switch validation stays in 5.18; compilation and NRO checks are tracked in the shared batch report.
 
 Add optional encryption/obfuscation of `data.zpak` and packaged compiled `.zgraph`/text localization data, configured with a project-specific key in Project Settings. Define exactly which build outputs are covered: source graph assets, generated/intermediate/native outputs and runtime localization representations have different packaging paths. Clearly distinguish encryption from obfuscation and document client-distributed key limitations without claiming absolute extraction prevention.
 

@@ -1061,7 +1061,8 @@ bool ed_save_graph() {
 }
 
 bool ed_open_graph(const std::string &path) {
-    if (ed.graph_open && ed.graph_dirty) ed_save_graph();
+    if(ed.graph_open && path==ed.graph.path){ed.show_graph=true;ed.focus_graph_tab=true;return true;}
+    if(ed.graph_open && ed.graph_dirty){request_save_review();return false;}
     ZGraph g;
     z_graph_init(&g, "Graph");
     if (!z_graph_load(&g, path.c_str())) { z_graph_free(&g); return false; }
@@ -1097,7 +1098,7 @@ bool ed_save_timeline() {
 }
 
 bool ed_open_timeline(const std::string &path) {
-    if (ed.timeline_open && ed.timeline_dirty) ed_save_timeline();
+    if(ed.timeline_open && ed.timeline_dirty){request_save_review();return false;}
     ed_timeline_preview_end();
     if (!ed.timeline) ed.timeline = (ZTimeline *)z_alloc(sizeof(ZTimeline));
     ZTimeline *t = (ZTimeline *)z_alloc(sizeof(ZTimeline));
@@ -1145,7 +1146,7 @@ bool ed_save_clip() {
 }
 
 bool ed_open_clip(const std::string &path) {
-    if (ed.clip_open && ed.clip_dirty) ed_save_clip();
+    if(ed.clip_open && ed.clip_dirty){request_save_review();return false;}
     ZAnimClip c;
     if (!z_anim_clip_load(&c, path.c_str())) { Z_ERROR("Cannot open animation %s", path.c_str()); return false; }
     ed.clip = c;
@@ -1176,7 +1177,7 @@ bool ed_save_ctrl() {
 }
 
 bool ed_open_ctrl(const std::string &path) {
-    if (ed.ctrl_open && ed.ctrl_dirty) ed_save_ctrl();
+    if(ed.ctrl_open && ed.ctrl_dirty){request_save_review();return false;}
     ZAnimController c;
     if (!z_anim_ctrl_load(&c, path.c_str())) { Z_ERROR("Cannot open animator controller %s", path.c_str()); return false; }
     ed.ctrl = c;
@@ -1205,9 +1206,9 @@ void ed_play() {
     const double play_begin = z_time_now();
     ed_timeline_preview_end();
     ed_commit_if_idle();
-    if (ed.graph_open && ed.graph_dirty) ed_save_graph();
-    if (ed.clip_open && ed.clip_dirty) ed_save_clip();
-    if (ed.ctrl_open && ed.ctrl_dirty) ed_save_ctrl();
+    if((ed.graph_open&&ed.graph_dirty)||(ed.clip_open&&ed.clip_dirty)||(ed.ctrl_open&&ed.ctrl_dirty)||!actor_editor_documents_clean()) {
+        request_save_review();Z_WARN("Save graph/Actor/animation documents before Play; live graph recompilation is disabled during Play.");return;
+    }
     z_script_cache_clear();   // re-read graphs from disk so the latest edits run
     z_anim_cache_clear();
     z_timeline_cache_clear();

@@ -51,6 +51,8 @@ bool z_project_settings_load(ZProjectSettings *s, const char *path) {
             unsigned value;
             if (sscanf(line + 13, "%u", &value) == 1) s->package_seed = value;
         }
+        else if (!strncmp(line, "encrypt_package ", 16) && sscanf(line+16,"%d",&c)==1) s->encrypt_package=c!=0;
+        else if (!strncmp(line, "ship_package_key ", 17) && sscanf(line+17,"%d",&c)==1) s->ship_package_key=c!=0;
         else if (!strncmp(line, "pack ", 5) && sscanf(line + 5, "%d", &c) == 1) s->pack_assets = c != 0;
         else if (!strncmp(line, "localization ", 13)) quoted(line, s->localization, sizeof s->localization);
         else if (!strncmp(line, "language ", 9)) quoted(line, s->language, sizeof s->language);
@@ -81,6 +83,7 @@ bool z_project_settings_save(const ZProjectSettings *s, const char *path) {
     fprintf(f, "window %d %d\nfullscreen %d\nresizable %d\nvsync %d\nfpscap %d\n", s->width, s->height, s->fullscreen, s->resizable, s->vsync, s->fps_cap);
     if (s->package_seed) fprintf(f, "package_seed %u\n", (unsigned)s->package_seed);
     fprintf(f, "pack %d\n", s->pack_assets);
+    if(s->encrypt_package)fprintf(f,"encrypt_package 1\nship_package_key %d\n",s->ship_package_key);
     if (s->localization[0]) fprintf(f, "localization \"%s\"\nlanguage \"%s\"\n", s->localization, s->language);
     fprintf(f, "gravity %g %g\nphysics %d %g\nsaveslot %d\nautosave %d\n", s->gravity.x, s->gravity.y, s->physics_iterations, s->physics_step, s->default_slot, s->autosave_on_quit);
     fclose(f);

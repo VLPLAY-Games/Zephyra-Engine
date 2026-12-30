@@ -1,5 +1,9 @@
 # Optional archive obfuscation
 
+Authenticated encryption is a separate optional mode, documented in
+[package protection workflows](CONSOLE_GRAPH_AND_PACKAGE_WORKFLOWS.md#encrypted-packages).
+The exclusions below apply to legacy obfuscation, not encrypted envelopes.
+
 In Project Settings → Build, enable Pack Assets and enter a nonzero unsigned
 32-bit Obfuscation key. Save before building. Zero keeps the original ZPAK
 version 1 encoding. A nonzero setting requires packed output and produces

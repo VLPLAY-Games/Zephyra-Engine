@@ -52,6 +52,7 @@ add_executable(zephyra_editor
   src/panel_console.cpp)
 find_package(Threads REQUIRED)
 target_link_libraries(zephyra_editor PRIVATE zephyra imgui Threads::Threads)
+target_compile_definitions(zephyra_editor PRIVATE Z_LOG_ORIGIN="editor")
 target_compile_definitions(zephyra_editor PRIVATE ZEPHYRA_SOURCE_DIR="${CMAKE_SOURCE_DIR}" ZEPHYRA_CMAKE="${CMAKE_COMMAND}")
 target_include_directories(zephyra_editor PRIVATE src ${CMAKE_SOURCE_DIR}/third_party ${CMAKE_SOURCE_DIR}/third_party/stb)
 if(WIN32)

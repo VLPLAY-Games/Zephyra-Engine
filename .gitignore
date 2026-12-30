@@ -24,5 +24,9 @@ __pycache__/
 *.pyc
 
 .zephyra-jobs.lock
+.zephyra-package.key
+.zephyra-package.key.new
+*.zpak.key
+*.zpak.key.*
 Library.before-move
 Library.next

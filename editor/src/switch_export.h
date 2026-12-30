@@ -7,6 +7,8 @@ constexpr auto switch_host = "linux", nacp_binary = "nacptool", nro_binary = "el
 #endif
 
 static std::string switch_check(const fs::path &sdk) {
+    std::ifstream package_abi(sdk/"package.abi");std::string package_version;
+    if(!(package_abi>>package_version)||package_version!="3")return "Install a freshly rebuilt package ABI 3 SDK.";
     std::ifstream abi(sdk/"script.abi");std::string version_abi;
     if(!(abi>>version_abi)||version_abi!="2")return "Install a rebuilt Switch SDK with scene-script ABI 2.";
     std::ifstream input(sdk / "player.manifest");
@@ -40,6 +42,8 @@ static bool switch_export(const fs::path &sdk, const std::string &exe, const ZPr
         fs::copy_file("Build/game.zproject", romfs / "game.zproject", ec);
     if (!ec)
         fs::copy(fs::path("Build") / data, romfs / data, fs::copy_options::recursive, ec);
+    if(!ec && st.encrypt_package && st.ship_package_key)
+        fs::copy_file("Build/data.zpak.key",romfs/"data.zpak.key",ec);
     if (!ec)
         copy_output(sdk / "third_party/switch-tools/COPYING", "Build/licenses/switch-tools.txt",
                     ec);

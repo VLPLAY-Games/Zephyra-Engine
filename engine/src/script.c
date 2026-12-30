@@ -2,6 +2,7 @@
 #include "zephyra/ui_runtime.h"
 #include "zephyra/ai.h"
 #include "zephyra/script.h"
+#include "graph_validation.h"
 #include "zephyra/scene_stream.h"
 #include "zephyra/runtime_settings.h"
 #include "zephyra/audio.h"
@@ -78,7 +79,7 @@ void z_sapi_nav_move3(ZGraphCtx *c, float tx, float ty, float tz, float speed) {
 void z_sapi_play_model_anim(ZGraphCtx *c, const char *name, float speed) {
     ZEntityData *d = self_data(c);
     if (!d || !(d->mask & Z_COMP_MESH)) return;
-    if (!name || strlen(name) >= sizeof d->mesh.anim) { Z_WARN("Invalid model animation name"); return; }
+    if (!name || strlen(name) >= sizeof d->mesh.anim) { z_log_at(Z_LOG_WARN,"game","script",d->name,"Invalid model animation name"); return; }
     if (strcmp(d->mesh.anim, name) != 0) { snprintf(d->mesh.anim, sizeof d->mesh.anim, "%s", name); d->mesh.anim_time = 0; }
     d->mesh.anim_speed = speed; d->mesh.anim_playing = true; d->mesh.anim_loop = true;
 }
@@ -298,7 +299,7 @@ void z_sapi_set_camera_zoom(ZGraphCtx *c, float size) {
 }
 void z_sapi_set_camera_target(ZGraphCtx *c, const char *name) {
     ZEntityData *d = z_entity_get(c->scene, z_scene_primary_camera(c->scene));
-    if (!name || strlen(name) >= sizeof d->camera.follow) { Z_WARN("Invalid camera target name"); return; }
+    if (!name || strlen(name) >= sizeof d->camera.follow) { z_log_at(Z_LOG_WARN,"game","script",d->name,"Invalid camera target name"); return; }
     if (d) snprintf(d->camera.follow, sizeof d->camera.follow, "%s", name);
 }
 void z_sapi_set_light_intensity(ZGraphCtx *c, const char *target, float v) {
@@ -342,7 +343,7 @@ float z_sapi_divide(float a, float b) { return b != 0.0f ? a / b : 0.0f; }
 float z_sapi_sqrt(float v) { return v > 0 ? sqrtf(v) : 0; }
 void z_sapi_print(ZGraphCtx *c, const char *label, float value) {
     const ZEntityData *d = self_data(c);
-    Z_INFO("[%s] %s%s%g", d ? d->name : "?", label, label[0] ? ": " : "", value);
+    z_log_at(Z_LOG_INFO,"game","script",d ? d->name : "Scene", "%s%s%g",label,label[0] ? ": " : "",value);
 }
 
 /* ---------------------------------------------------------- interpreter */
@@ -591,6 +592,7 @@ static int g_compiled_count;
 typedef struct CacheEntry { char path[256]; ZGraph graph; bool ok; } CacheEntry;
 static CacheEntry *g_cache[128];
 static int g_cache_count;
+static bool g_cache_overflow;
 
 void z_script_register(const ZScriptVTable *vt) {
     if (g_compiled_count < (int)Z_ARRAY_LEN(g_compiled)) g_compiled[g_compiled_count++] = vt;
@@ -600,6 +602,7 @@ void z_script_cache_clear(void) {
     z_prefab_cache_clear();
     for (int i = 0; i < g_cache_count; i++) { z_graph_free(&g_cache[i]->graph); z_free(g_cache[i]); }
     g_cache_count = 0;
+    g_cache_overflow=false;
 }
 
 static const ZScriptVTable *find_compiled(const char *path) {
@@ -610,15 +613,21 @@ static const ZScriptVTable *find_compiled(const char *path) {
 }
 
 static const ZGraph *find_graph(const char *path) {
+    if(!path||!*path)return NULL;
     for (int i = 0; i < g_cache_count; i++) if (strcmp(g_cache[i]->path, path) == 0) return g_cache[i]->ok ? &g_cache[i]->graph : NULL;
-    if (g_cache_count >= (int)Z_ARRAY_LEN(g_cache)) return NULL;
+    if (g_cache_count >= (int)Z_ARRAY_LEN(g_cache)) {
+        if(!g_cache_overflow){z_log_at(Z_LOG_ERROR,"game","script",path,"Graph cache capacity (128) reached; reduce live graph variants or use compiled scripts.");g_cache_overflow=true;}
+        return NULL;
+    }
     CacheEntry *e = z_alloc(sizeof *e);
     snprintf(e->path, sizeof e->path, "%s", path);
     z_graph_init(&e->graph, "");
     ZGraph local;z_graph_init(&local,"");
-    e->ok = z_graph_load(&local, path) && z_graph_resolve(&local,&e->graph);
+    char diagnostic[512]={0};int problem=-1;
+    e->ok = z_graph_load(&local, path) && z_graph_resolve_checked(&local,&e->graph,&problem,diagnostic,sizeof diagnostic);
     z_graph_free(&local);
     g_cache[g_cache_count++] = e;
+    if(!e->ok)z_log_at(Z_LOG_ERROR,"game","script",path,"Cannot load/validate graph (node %d): %s. Check Compile diagnostics; failure is cached until reload.",problem,*diagnostic?diagnostic:"missing or malformed graph");
     return e->ok ? &e->graph : NULL;
 }
 

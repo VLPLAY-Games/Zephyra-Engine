@@ -1,4 +1,5 @@
 #include "codec_notices.h"
+#include "zephyra/package_protection.h"
 #include "renderer_profile.h"
 #include "save_review.h"
 #include "player_plugins.h"
@@ -434,13 +435,29 @@ bool build_project(const std::string &start_override, LogFn log, void *user) {
     fs::path assets_out = build / "Assets";
     fs::remove_all(assets_out, ec);
     fs::remove(build / "data.zpak", ec);
-    if (st.package_seed && !st.pack_assets) {
+    fs::remove(build / "data.zpak.key",ec);
+    if ((st.package_seed || st.encrypt_package) && !st.pack_assets) {
         log("Enable Pack Assets or reset the obfuscation key to zero.", user);
         return false;
     }
     if (st.pack_assets) {
+        uint8_t key[32]={0};
+        if(st.encrypt_package) {
+            if(nx&&!st.ship_package_key){log("The standard Switch player needs Ship offline key enabled for encrypted RomFS. Environment-key injection requires a custom host.",user);return false;}
+            if(st.package_seed){log("Choose encryption or legacy obfuscation; reset the obfuscation key to zero.",user);return false;}
+            if(portable) {
+                std::ifstream abi(sdk_for(options)/"package.abi");std::string version;
+                if(!(abi>>version)||version!="3"){log("Encrypted packages require package ABI 3. Reinstall a freshly rebuilt player/AOT SDK in Hub.",user);return false;}
+            }
+            const char *environment=getenv("ZEPHYRA_PACKAGE_KEY");
+            bool loaded=environment?z_package_key_parse(key,environment):z_package_key_load(key,".zephyra-package.key");
+            if(!loaded){z_package_key_clear(key);log("Missing/invalid local package key. Configure it in Project Settings -> Build or supply ZEPHYRA_PACKAGE_KEY.",user);return false;}
+        }
         log("[3/4] Packing data.zpak", user);
-        ZPakWriter *pw = z_pak_begin_masked((build / "data.zpak").string().c_str(), st.package_seed);
+        ZPakWriter *pw = st.encrypt_package?z_pak_begin_encrypted((build/"data.zpak").string().c_str(),key):z_pak_begin_masked((build / "data.zpak").string().c_str(), st.package_seed);
+        bool key_written=!st.encrypt_package||!st.ship_package_key||z_package_key_save(key,(build/"data.zpak.key").string().c_str());
+        z_package_key_clear(key);
+        if(!key_written){z_pak_abort(pw);log("Cannot write the requested offline package key.",user);return false;}
         if (!pw) {
             log("Cannot create data.zpak", user);
             return false;
@@ -454,7 +471,7 @@ bool build_project(const std::string &start_override, LogFn log, void *user) {
             char *data = z_read_file(p.c_str(), &sz);
             if (!data) {
                 log(("Cannot read " + p).c_str(), user);
-                z_pak_end(pw);
+                z_pak_abort(pw);
                 return false;
             }
             std::string logical = fs::relative(it->path(), cooked).generic_string();
@@ -462,7 +479,7 @@ bool build_project(const std::string &start_override, LogFn log, void *user) {
             z_free(data);
             if (!added) {
                 log(("Cannot pack " + logical).c_str(), user);
-                z_pak_end(pw);
+                z_pak_abort(pw);
                 return false;
             }
             packed++;
@@ -489,6 +506,7 @@ bool build_project(const std::string &start_override, LogFn log, void *user) {
         return false;
     }
     const std::pair<const char *, const char *> runtime_notices[] = {
+        {"third_party/monocypher/LICENCE.md", "Monocypher.txt"},
         {"LICENSE", "Zephyra.txt"},
         {"third_party/recast/License.txt", "Recast.txt"},
         {"third_party/harfbuzz/COPYING", "HarfBuzz.txt"},

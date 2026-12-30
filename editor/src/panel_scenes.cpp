@@ -142,6 +142,12 @@ void panel_scenes() {
     ImGui::BeginDisabled(ed.play != PlayState::Edit || ed.timeline_preview);
     if(ImGui::CollapsingHeader("Scene visual script",ImGuiTreeNodeFlags_DefaultOpen)) {
         if(ImGui::InputText("Graph asset",ed.scene.scene_script,sizeof ed.scene.scene_script))ed_mark_edited();
+        ImGui::BeginDisabled(!ed.scene.scene_script[0] || ed.play!=PlayState::Edit);
+        if(ImGui::Button("Compile Scene Script")) {
+            ed_open_graph(ed.scene.scene_script);
+            if(ed.graph_open && !strcmp(ed.graph.path,ed.scene.scene_script))ed_compile_open_graph();
+        }
+        ImGui::EndDisabled();
         bool can_create=ed.scene.scene_script[0] || (ed.scene_path.rfind("Assets/",0)==0);
         ImGui::BeginDisabled(!can_create);
         if(ImGui::Button("Create / Open Scene Script")) {

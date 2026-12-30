@@ -81,6 +81,13 @@ ZMemorySnapshot z_memory_snapshot() {
     return {};
 #endif
 }
+bool z_memory_tracking_enabled() {
+#ifndef NDEBUG
+    return true;
+#else
+    return false;
+#endif
+}
 static std::map<std::string, ZMemorySnapshot> tags() {
     std::map<std::string, ZMemorySnapshot> result;
 #ifndef NDEBUG

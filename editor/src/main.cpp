@@ -387,6 +387,7 @@ int main(int argc, char **argv) {
         ImGui_ImplOpenGL3_NewFrame();
         content_browser_smoke_input();
         console_smoke_input();
+        save_review_smoke_input();
         ImGui::NewFrame();
         ed_flush_logs();
         imgui_platform_apply_cursor();

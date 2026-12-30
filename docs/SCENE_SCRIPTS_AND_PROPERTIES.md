@@ -59,6 +59,9 @@ this engine; stale compiler kits are rejected through `script.abi`. Desktop
 module layout versions were advanced as well. This changes binary SDK
 compatibility, not project asset compatibility.
 
+The later console/Compile/package checkpoint adds package ABI 3 and desktop
+module ABI Linux 8 / Windows 9. See [current workflows and validation](CONSOLE_GRAPH_AND_PACKAGE_WORKFLOWS.md).
+
 ## Property documents
 
 Content Browser **Properties**, or double-clicking a supported property asset,

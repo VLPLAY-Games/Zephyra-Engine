@@ -35,6 +35,8 @@ typedef struct ZProjectSettings {
     /* saves */
     int default_slot;
     bool autosave_on_quit;
+    bool encrypt_package;       /* ZPKE 1; key lives outside the shared project file */
+    bool ship_package_key;      /* local/offline games; a client key is extractable */
 } ZProjectSettings;
 
 void z_project_settings_default(ZProjectSettings *s);

@@ -59,6 +59,20 @@ documents with validation, Undo and Save All; other registered formats expose
 dedicated editors or honest source/metadata inspection. See
 [scene scripts, property capabilities and warning CI](docs/SCENE_SCRIPTS_AND_PROPERTIES.md).
 
+## Console, Compile and protected packages
+
+Scene/Game statistics include frame, draw, memory and available CPU/GPU timing
+overlays. Console suggestions support selection and completion; structured logs
+identify engine/editor/game context. Graphics graph nodes share validated quality
+settings with the previews. Compile preserves the last successful C11 result and
+tracks parent/source changes. Save All and close review preserve unchecked or
+failed documents for retry.
+
+Project Settings -> Build offers optional authenticated package encryption with
+a local project key, separately from legacy obfuscation. Client-shipped keys and
+temporary plaintext storage have explicit limits. Rebuild old SDKs for package
+ABI 3. See [console, graph and package workflows](docs/CONSOLE_GRAPH_AND_PACKAGE_WORKFLOWS.md).
+
 ## Build
 
 Install CMake, Ninja and a C/C++ toolchain. For an extracted Linux package, run `./install-desktop.sh` beside the executable to add a per-user application menu entry. Rerun it after moving the folder.

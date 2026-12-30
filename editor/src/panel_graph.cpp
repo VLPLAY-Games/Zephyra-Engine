@@ -1,23 +1,22 @@
 // Visual Script panel: Blueprint-style node graph editor.
 #include "editor.h"
 #include "value_widget.h"
+#include "graph_preview.h"
 
 #include <algorithm>
 #include <map>
 #include <filesystem>
 #include <chrono>
+#include <fstream>
+#include "zephyra/runtime_settings.h"
+bool actor_editor_graph_dirty(const char *path);
 
 namespace {
 
 const float kNodeW = 224, kTitleH = 24, kRowH = 24, kParamH = 30, kPinR = 5.5f;
 
 struct LinkDrag {bool active=false;int node=0,pin=0;bool from_output=true;};
-struct GraphUI {
-    std::string generated, issue;
-    int problem = -1;
-    bool stale = true;
-    uint64_t compiled_revision = 0;
-    std::vector<std::pair<std::string, std::filesystem::file_time_type>> dependencies;
+struct GraphUI : GraphPreview {
     double check_after = 0;
     LinkDrag link,pending;ImVec2 pan{40,40},context{};int drag=-1;bool pan_moved=false,open_context=false,show_code=false;char search[48]{};};
 GraphUI default_ui;GraphUI*ui=&default_ui;
@@ -223,6 +222,13 @@ void draw_node_widgets(ZGraph &g, ZGraphNode &n, const NodeBox &b, const ZNodeDe
             }
             ImGui::SetNextItemWidth(w);
             if(ImGui::InputTextWithHint("##persistent", "Source persistent ID",n.text,sizeof n.text))mark();
+        } else if(n.type==ZN_RENDER_SET||n.type==ZN_RENDER_GET) {
+            ImGui::SetNextItemWidth(w);
+            if(ImGui::BeginCombo("##renderkey",n.text[0]?n.text:"Graphics setting")) {
+                for(int i=0;i<z_runtime_render_key_count();++i){const char *key=z_runtime_render_key(i);
+                    if(ImGui::Selectable(key,!strcmp(key,n.text))){snprintf(n.text,sizeof n.text,"%s",key);mark();}}
+                ImGui::EndCombo();
+            }
         } else if (d->params & ZP_TEXT) {
             bool two = (d->params & ZP_TEXT2) != 0;
             float cw = two ? (w - 6) / 2 : w;
@@ -258,54 +264,18 @@ void draw_node_widgets(ZGraph &g, ZGraphNode &n, const NodeBox &b, const ZNodeDe
 
 }  // namespace
 
-// Undo, tab replacement and external reloads can bypass the panel's mark().
-// Ignore allocator addresses and capacity when comparing the live document.
-static uint64_t graph_revision(const ZGraph &g) {
-    uint64_t hash = 14695981039346656037ULL;
-    auto append = [&](const void *data, size_t bytes) {
-        auto p = static_cast<const unsigned char *>(data);
-        for (size_t i = 0; i < bytes; ++i) hash = (hash ^ p[i]) * 1099511628211ULL;
-    };
-    append(g.name, strlen(g.name) + 1);
-    append(g.parent, strlen(g.parent) + 1);
-    append(g.nodes, sizeof *g.nodes * g.node_count);
-    append(g.links, sizeof *g.links * g.link_count);
-    append(g.vars, sizeof *g.vars * g.var_count);
-    return hash;
+static void compile_preview(ZGraph &graph) {
+    bool ok=ui->compile(graph,[](const std::string &path){return actor_editor_graph_dirty(path.c_str());});
+    if(ok)Z_INFO("[Graph] Generated C11 for %s",graph.path);
+    else Z_ERROR("[Graph] %s: %s",graph.path,ui->issue.c_str());
 }
 
-static void compile_preview(ZGraph &graph) {
-    char issue[512]{};
-    char *text = z_graph_compile(&graph, "preview", &ui->problem, issue, sizeof issue);
-    ui->issue = issue;
-    ui->stale = false;
-    ui->compiled_revision = graph_revision(graph);
-    ui->dependencies.clear();
-    if (*graph.path) {
-        std::error_code ec;
-        auto time = std::filesystem::last_write_time(graph.path, ec);
-        if (!ec) ui->dependencies.emplace_back(graph.path, time);
-    }
-    if (!text) {
-        Z_ERROR("[Graph] %s: %s", graph.path, issue);
-        return;
-    }
-    ui->generated = text;
-    z_free(text);
-    std::string path = graph.parent;
-    for (int depth = 0; !path.empty() && depth < 16; ++depth) {
-        std::error_code ec;
-        auto time = std::filesystem::last_write_time(path, ec);
-        if (ec) { ui->stale = true; break; }
-        ui->dependencies.emplace_back(path, time);
-        ZGraph parent;
-        z_graph_init(&parent, "");
-        bool loaded = z_graph_load(&parent, path.c_str());
-        path = parent.parent;
-        z_graph_free(&parent);
-        if (!loaded) { ui->stale = true; break; }
-    }
-    Z_INFO("[Graph] Generated C11 for %s", graph.path);
+bool ed_compile_open_graph() {
+    if(!ed.graph_open || ed.play!=PlayState::Edit)return false;
+    GraphSession session(false);
+    compile_preview(ed.graph);
+    ed.show_graph=true;
+    return ui->issue.empty()&&!ui->stale;
 }
 
 void panel_graph(bool embedded) {
@@ -358,14 +328,10 @@ void panel_graph(bool embedded) {
 
     if (!ui->stale && z_time_now() >= ui->check_after) {
         ui->check_after = z_time_now() + 0.5;
-        if (ui->compiled_revision != graph_revision(g)) ui->stale = true;
-        for (auto &dep : ui->dependencies) {
-            std::error_code ec;
-            if (std::filesystem::last_write_time(dep.first, ec) != dep.second || ec) ui->stale = true;
-        }
+        ui->refresh(g,[](const std::string &path){return actor_editor_graph_dirty(path.c_str());});
     }
     if (ui->stale) ImGui::TextDisabled("%s", ed_text("Compile to validate current graph"));
-    else if (!ui->issue.empty()) {
+    if (!ui->issue.empty()) {
         ImGui::TextColored(ImVec4(1,.4f,.4f,1), "%s", ui->issue.c_str());
         if (auto *n = z_graph_find_node(&g, ui->problem)) {
             ImGui::SameLine();
@@ -374,7 +340,7 @@ void panel_graph(bool embedded) {
                 g_pan = ImVec2(48-n->x, 48-n->y);
             }
         }
-    } else ImGui::TextColored(ImVec4(.42f,.9f,.62f,1), "Validated and generated C11");
+    } else if(!ui->stale) ImGui::TextColored(ImVec4(.42f,.9f,.62f,1), "Validated and generated C11");
 
     // Variables sidebar
     ImGui::BeginChild("##vars", ImVec2(220, 0), ImGuiChildFlags_Borders);

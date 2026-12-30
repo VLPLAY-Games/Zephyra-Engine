@@ -19,9 +19,10 @@ file(WRITE "${dir}/player.manifest" "ZPLAYER 1 ${version} ${TARGET_OS} x64 Relea
 file(COPY "${root}/LICENSE" DESTINATION "${dir}")
 include("${root}/cmake/CodecNotices.cmake")
 write_codec_notices("${dir}/third_party/stb")
-foreach(notice recast/License.txt harfbuzz/COPYING sheenbidi/LICENSE unibreak/LICENCE)
+foreach(notice monocypher/LICENCE.md recast/License.txt harfbuzz/COPYING sheenbidi/LICENSE unibreak/LICENCE)
   get_filename_component(component "${notice}" DIRECTORY)
   file(COPY "${root}/third_party/${notice}" DESTINATION "${dir}/third_party/${component}")
 endforeach()
 
 file(WRITE "${dir}/script.abi" "2\n")
+file(WRITE "${dir}/package.abi" "3\n")

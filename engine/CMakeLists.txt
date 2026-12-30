@@ -16,6 +16,8 @@ if(DEFINED ZEPHYRA_GAME_RENDERERS)
 endif()
 add_library(zephyra STATIC
   src/core.c
+  src/package_protection.c
+  ../third_party/monocypher/monocypher.c
   src/value.c
   src/diagnostics.cpp
   src/commands.cpp

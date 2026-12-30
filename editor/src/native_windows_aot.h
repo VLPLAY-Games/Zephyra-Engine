@@ -3,7 +3,7 @@ static std::string native_windows_kit_check(const fs::path &dir) {
     std::ifstream in(dir/"kit.manifest");
     std::string header; std::getline(in,header);
     if(header != "ZAOT 4 windows native 0.13.0 zig.exe") return "Install the Windows native AOT kit in Hub.";
-    std::set<std::string> required{"script.abi","zig.exe","player.o","player-debug.o","libzephyra.a","libzephyra-debug.a","libzephyra-debug-2d.a","libzephyra-debug-3d.a","include/zephyra/script.h","sysroot/_mingw.h","target/crt2.o","target/libmingw32.a","target/libgcc.a","target/libstdc++.a"};
+    std::set<std::string> required{"package.abi","script.abi","zig.exe","player.o","player-debug.o","libzephyra.a","libzephyra-debug.a","libzephyra-debug-2d.a","libzephyra-debug-3d.a","include/zephyra/script.h","sysroot/_mingw.h","target/crt2.o","target/libmingw32.a","target/libgcc.a","target/libstdc++.a"};
     std::set<std::string> seen;
     std::string hash,name;
     while(in>>hash) {

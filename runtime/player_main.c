@@ -2,6 +2,10 @@
  * Built by the editor's "Build Game" command together with generated/registry.c.
  * Window, physics and save settings come from game.zproject next to the executable. */
 #include <stdio.h>
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#endif
 
 #include "zephyra/zephyra.h"
 #include "debug_console.h"
@@ -42,6 +46,9 @@ int main(void) {
 #endif
     if (z_file_exists("data.zpak") && !z_pak_mount("data.zpak")) {
         Z_ERROR("Cannot mount data.zpak. Check archive integrity and player version.");
+#ifdef _WIN32
+        MessageBoxW(NULL,L"Cannot open data.zpak. Check the archive and player version.\n\nEncrypted packages also require the matching data.zpak.key or ZEPHYRA_PACKAGE_KEY, writable temporary storage and enough free disk space.",L"Zephyra package startup error",MB_OK|MB_ICONERROR);
+#endif
         return 1;
     }
     z_assets_load("Assets/.zassets");
@@ -97,10 +104,15 @@ int main(void) {
     Z_INFO("Scene loaded: %s", st.start_scene);
 #endif
     bool running = true;
+    const bool graphics_smoke=getenv("ZEPHYRA_GRAPHICS_SMOKE")!=NULL;
+    unsigned graphics_frame=0;
     double last = z_time_now();
     while (running) {
+#ifndef NDEBUG
+        z_prof_frame_begin();
+#endif
         double now = z_time_now();
-        float dt = (float)(now - last);
+        float frame_dt = (float)(now - last), dt=frame_dt;
         last = now;
         if (dt > 0.1f) dt = 0.1f;
 
@@ -128,6 +140,7 @@ int main(void) {
             rt.mouse_wheel = in->scroll_y;
         }
         input_system.deadzone=actions.deadzone;
+        if(graphics_smoke){++graphics_frame;rt.mouse=z_v2(20,20);rt.mouse_down=graphics_frame==10;}
         if(modern_input) z_input_system_update(&input_system);
         z_input_map_update(&actions);
 #ifndef NDEBUG
@@ -162,8 +175,19 @@ int main(void) {
         z_rt_bind(NULL, w, h);
         Z_PROF("render") z_scene_render_cameras(&scene, w, h);
         z_ui_render(&scene, w, h);
+        if(graphics_smoke&&graphics_frame==14) {
+            bool ok=z_runtime_render_get(&scene,"aa",-1)==Z_AA_FXAA && z_runtime_render_get(&scene,"exposure",0)==1.5f &&
+                z_runtime_render_get(&scene,"shadow_resolution",0)==512 && z_runtime_render_get(&scene,"draw_distance",0)==300;
+#ifndef ZEPHYRA_NO_3D_RENDERER
+            ok=ok&&z_render3d_stats().shadow_maps>0&&z_render3d_stats().post_passes>0;
+#endif
+            if(!ok){Z_ERROR("Graphics menu smoke failed: live UI graph/render policy mismatch");return 2;}
+            Z_INFO("Graphics menu smoke passed: live UI graph, AA, exposure, shadows, draw distance and render passes");
+            running=false;
+        }
 #ifndef NDEBUG
-        debug_console_draw(w,h,dt);
+        z_prof_frame_end();
+        debug_console_draw(w,h,frame_dt);
 #endif
         z_window_swap(win);
 #ifdef ZEPHYRA_NX_TRACE

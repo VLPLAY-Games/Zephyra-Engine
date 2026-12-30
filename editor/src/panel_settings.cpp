@@ -2,6 +2,9 @@
 bool auxiliary_workspace_can_edit();
 // Project Settings: identity, display, physics and save options, plus a viewer for the save data.
 #include "editor.h"
+#include "zephyra/package_protection.h"
+#include "zephyra/runtime_settings.h"
+#include "package_key_policy.h"
 
 #include <algorithm>
 #include <filesystem>
@@ -135,6 +138,10 @@ void panel_settings() {
             ImGui::EndDragDropTarget();
         }
         row(ed_text("Environment Intensity")); if (ImGui::DragFloat("##leint", &l.environment_intensity, 0.02f, 0, 100)) ed_mark_edited();
+        float distance=z_runtime_render_get(&ed.scene,"draw_distance",-1);
+        row("Camera Draw Distance");ImGui::BeginDisabled(distance<0);
+        if(ImGui::DragFloat("##drawdistance",&distance,1,.1f,100000) && z_runtime_render_set(&ed.scene,"draw_distance",distance))ed_mark_edited();
+        ImGui::EndDisabled();ImGui::SetItemTooltip("Updates all scene cameras and the Scene preview. Runtime nodes use the draw_distance key.");
         row(ed_text("Environment Rotation")); if (ImGui::DragFloat("##lerot", &l.environment_rotation, 0.5f, -360, 360)) ed_mark_edited();
         row(ed_text("Environment Sky")); if (ImGui::Checkbox("##lesky", &l.environment_sky)) ed_mark_edited();
         row(ed_text("Shadow Resolution"));
@@ -290,6 +297,33 @@ void panel_settings() {
         if (ImGui::InputScalar("##package_seed", ImGuiDataType_U32, &st.package_seed)) changed();
         ImGui::SetItemTooltip("0 disables obfuscation. Requires packed assets and a compatible player. "
                               "Audio and streamed scenes stay readable. This is not encryption.");
+        row("Encrypt package (ZPKE 1)");
+        if(ImGui::Checkbox("##encryptpackage",&st.encrypt_package))changed();
+        if(st.encrypt_package) {
+            row("Ship offline key");if(ImGui::Checkbox("##shipkey",&st.ship_package_key))changed();
+            ImGui::SetItemTooltip("Copies data.zpak.key beside the game. A client-distributed key can be extracted. Leave off when the host supplies ZEPHYRA_PACKAGE_KEY.");
+            row("Local package key");
+            static char key_text[65];static std::string key_status;
+            ImGui::InputTextWithHint("##keyhex","64 hexadecimal digits",key_text,sizeof key_text,ImGuiInputTextFlags_Password);
+            if(ImGui::Button("Store key")) {
+                uint8_t key[32]={0};
+                bool ok=z_package_key_parse(key,key_text)&&ensure_package_key_ignore(std::filesystem::path("."))&&z_package_key_save(key,".zephyra-package.key");
+                z_package_key_clear(key);memset(key_text,0,sizeof key_text);
+                key_status=ok?"Local key stored outside project settings.":"Use 64 hex digits and writable project .gitignore/key paths.";
+            }
+            ImGui::SameLine();
+            if(ImGui::Button("Generate / rotate key"))ImGui::OpenPopup("Rotate package key?");
+            if(ImGui::BeginPopupModal("Rotate package key?",nullptr,ImGuiWindowFlags_AlwaysAutoResize)) {
+                ImGui::TextUnformatted("Keep a private backup of the old key if old packages must remain usable.");
+                if(ImGui::Button("Generate and replace")) {
+                    uint8_t key[32]={0};bool ok=z_package_key_generate(key)&&ensure_package_key_ignore(std::filesystem::path("."))&&z_package_key_save(key,".zephyra-package.key");
+                    z_package_key_clear(key);key_status=ok?"Random local key stored. Rebuild the package and redeploy its key together.":"Cannot generate/store key or update project ignore rules.";ImGui::CloseCurrentPopup();
+                }
+                ImGui::SameLine();if(ImGui::Button("Cancel"))ImGui::CloseCurrentPopup();ImGui::EndPopup();
+            }
+            ImGui::TextWrapped("%s",key_status.c_str());
+            ImGui::TextWrapped("Requires Pack Assets and a current package ABI 3 player. Uses a private temporary plaintext archive during play; temporary storage must fit the archive. Key: .zephyra-package.key or ZEPHYRA_PACKAGE_KEY. Source assets and native/generated code are not encrypted.");
+        }
         ImGui::EndTable();
     }
     if (section(ed_text("Localization")) && begin_table("##loc")) {

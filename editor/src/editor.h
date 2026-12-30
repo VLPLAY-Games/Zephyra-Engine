@@ -1,5 +1,6 @@
 // Zephyra Editor - shared editor state and panel entry points.
 #pragma once
+bool ed_compile_open_graph();
 
 #include <atomic>
 #include <string>

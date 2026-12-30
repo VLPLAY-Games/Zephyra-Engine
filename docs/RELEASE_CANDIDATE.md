@@ -11,6 +11,8 @@ These are candidate contracts. The 1.0.0 format freeze, platform certification a
 | ZGRAPH 1 | Nodes, links, variables and inheritance. Reject unknown headers before replacing a graph. Generated C is disposable. |
 | ZINPUT and ZPIPELINE | Read versions 1 and 2. Convert legacy bindings to the default context and initialize missing render settings through the existing readers. Explicit save writes version 2. |
 | ZPAK 1 and 2 | Binary header with a 32-bit version, 64-bit index offset and 32-bit count. Version 2 supports optional obfuscation. Regenerate from source assets. |
+| ZPKE 1 | Optional authenticated envelope around a complete ZPAK archive. Requires package ABI 3; old readers reject the magic. Key handling and temporary storage are documented in [package workflows](CONSOLE_GRAPH_AND_PACKAGE_WORKFLOWS.md#encrypted-packages). |
+| ZQUALITY 1 | Transactionally validated runtime quality preset: pipeline, lighting, camera draw distance and LUT reference. Older ZPIPELINE presets remain readable. |
 | ZASSETS, ZSCENES, ZOVERRIDES, ZSAVE, ZLOC | Version 1 records. Keep source paths and IDs independent of cache paths. |
 | ZANIM, ZANIM3D, ZRETARGET3D, ZCTRL, ZTIMELINE, ZBEHAVIOR, ZAUDIOEVENT | Version 1 authoring records. |
 | ZTIMELINE 1 validation | Reject unknown versions, empty files, non-finite numbers, invalid interpolation/track types and capacity overflow. Failed loads preserve the previously loaded Timeline. |

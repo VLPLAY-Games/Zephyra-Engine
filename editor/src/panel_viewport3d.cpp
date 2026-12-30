@@ -42,7 +42,11 @@ Cam make_cam(ImVec2 origin, ImVec2 size) {
     ZVec3 f = ed_cam3_forward();
     c.eye = ed.cam3.pos;
     c.view = z_mat4_look_at(c.eye, z_v3_add(c.eye, f), z_v3(0, 1, 0));
-    c.proj = z_mat4_perspective(60 * Z_DEG2RAD, size.y > 0 ? size.x / size.y : 1.0f, 0.05f, 2000.0f);
+    float far_clip=2000;
+    for(int i=0;i<ed.scene.count;++i)if(ed.scene.slots[i].alive&&(ed.scene.slots[i].mask&Z_COMP_CAMERA)) {
+        far_clip=ed.scene.slots[i].camera.far_clip;break;
+    }
+    c.proj = z_mat4_perspective(60 * Z_DEG2RAD, size.y > 0 ? size.x / size.y : 1.0f, 0.05f, fmaxf(.1f,far_clip));
     c.vp = z_mat4_mul(c.proj, c.view);
     c.inv_vp = z_mat4_inverse(c.vp);
     return c;
@@ -408,8 +412,14 @@ void panel_scene_view_3d() {
     ImGui::PopStyleVar();
     if (!open) { ImGui::End(); return; }
     ImGui::SetNextItemWidth(110); ImGui::Combo("##viewmode",&ed.viewport_mode,"Lit\0Wireframe\0Unlit\0Normals\0Triangles\0");
-    ImGui::SameLine(); ImGui::SetNextItemWidth(110); ImGui::Combo("##quality",&ed.viewport_quality,"Low\0Medium\0High\0");
-    ImGui::SameLine(); ImGui::Checkbox("Surface snap",&ed.surface_snap);
+    auto next_control=[&](float width){if(ImGui::GetItemRectMax().x+width+ImGui::GetStyle().ItemSpacing.x<ImGui::GetWindowPos().x+ImGui::GetWindowSize().x-12)ImGui::SameLine();};
+    next_control(ImGui::CalcTextSize("Graphics / Quality").x+20);
+    if(ImGui::Button("Graphics / Quality")){ed.show_settings=true;ed.focus_settings=true;}
+    next_control(110); ImGui::SetNextItemWidth(110); ImGui::Combo("##quality",&ed.viewport_quality,"Low\0Medium\0Full\0");
+    next_control(110); ImGui::Checkbox("Surface snap",&ed.surface_snap);
+    if(ed.viewport_mode==4)ImGui::TextWrapped("Triangles per visible mesh after LOD: green <1k, amber 1k-10k, red >=10k. Geometry cost per instance, not overdraw or GPU time.");
+    else if(ed.viewport_mode==3)ImGui::TextWrapped("Surface world normals: red = X, green = Y, blue = Z (mapped from -1..1 to 0..1).");
+    else if(ed.viewport_mode==2)ImGui::TextWrapped("Unlit: surface colour and emission; realtime lighting is bypassed.");
     ImVec2 avail = ImGui::GetContentRegionAvail();
     int w = (int)avail.x, h = (int)avail.y;
     if (w < 8 || h < 8) { ImGui::End(); return; }
@@ -430,6 +440,7 @@ void panel_scene_view_3d() {
         if (v.debug_view) v.history_id = 0;
         ZRenderPipeline pipeline; z_render_pipeline_init(&pipeline);
         pipeline.settings = ed.scene.render_settings;
+        if(ed.scene.render_pipeline[0])z_render_pipeline_load(&pipeline.settings,ed.scene.render_pipeline);
         if (ed.viewport_quality < 2) { pipeline.settings.ssao=false; pipeline.settings.bloom=false; }
         if (ed.viewport_quality == 0) { pipeline.settings.shadows=false; z_post3d_defaults(&pipeline.settings.post); pipeline.settings.post.aa=Z_AA_NONE; }
         if (v.debug_view) {

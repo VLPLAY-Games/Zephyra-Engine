@@ -46,6 +46,7 @@ jobs:
             build/release-ci/workspace-graph.png
             build/release-ci/editor.png
             build/release-ci/editor/codec_notices.h
+            build/release-ci/SaveClose/saveclose-smoke.txt
             build/release-ci/dist/licenses/Codecs.txt
             build/release-ci/Demo*/Build/licenses/Codecs.txt
       - uses: actions/upload-artifact@v4

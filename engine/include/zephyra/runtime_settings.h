@@ -6,6 +6,8 @@ extern "C" {
 #endif
 /* Validated CPU policy; renderer reallocates view-sized/MSAA targets at the next frame boundary. */
 bool z_runtime_render_set(ZScene *scene, const char *key, float value);
+int z_runtime_render_key_count(void);
+const char *z_runtime_render_key(int index);
 float z_runtime_render_get(const ZScene *scene, const char *key, float fallback);
 bool z_runtime_lut_set(ZScene *scene, const char *path, float strength);
 bool z_runtime_render_save(const ZScene *scene, const char *path);

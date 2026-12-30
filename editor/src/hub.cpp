@@ -1,5 +1,6 @@
 #include "window_chrome.h"
 #include "project.h"
+#include "package_key_policy.h"
 #ifdef _WIN32
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -86,6 +87,8 @@ bool project_create(const std::string &parent, const std::string &name, const st
     }
     std::string text = "ZPROJECT 1\nname \"" + name + "\"\ntemplate \"" + tmpl + "\"\nengine \"" ZEPHYRA_VERSION_STRING "\"\n";
     std::ofstream(root / (name + ".zproject")) << text;
+    std::ofstream(root/".gitignore")<<"/Build/\n/Library/\n";
+    if(!ensure_package_key_ignore(root)){error="Cannot create project key ignore rules.";return false;}
     out_path = root.generic_string();
     return true;
 }

@@ -215,6 +215,10 @@ void append_actor_saves(std::vector<PendingSave> &rows) {
         }, doc->graph_open && doc->path != doc->graph.path ? doc->graph.path : ""});
     }
 }
+bool actor_editor_graph_dirty(const char *path) {
+    for(auto &doc:docs)if(doc->dirty && (doc->path==path || (doc->graph_open&&path==std::string(doc->graph.path))))return true;
+    return false;
+}
 void actor_editor_open(const std::string &p) {
     auxiliary_actor_opened();
     if (ed.play != PlayState::Edit)

@@ -78,3 +78,4 @@ if(NOT TARGET_OS STREQUAL "switch" AND EXISTS "${BUILD}/profile_player_debug${ex
 endif()
 
 file(WRITE "${destination}/script.abi" "2\n")
+file(WRITE "${destination}/package.abi" "3\n")
