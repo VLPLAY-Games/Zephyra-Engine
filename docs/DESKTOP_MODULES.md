@@ -64,7 +64,7 @@ Current comparative measurements are recorded below under
 
 MinGW ABI 2 gives OpenGL loader pointers distinct linker names. Install
 the full Windows package in a clean directory when moving from ABI 1.
-The current contract uses Windows ABI 11 and Linux ABI 10,
+The current contract uses Windows ABI 12 and Linux ABI 11,
 with generated script ABI 3 and package ABI 3. Rebuild portable players and AOT kits together;
 see [package capability and key handling](CONSOLE_GRAPH_AND_PACKAGE_WORKFLOWS.md#encrypted-packages).
 see [scene scripts and properties](SCENE_SCRIPTS_AND_PROPERTIES.md).

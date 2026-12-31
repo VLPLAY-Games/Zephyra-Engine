@@ -1,3 +1,4 @@
+#include "editor_xr.h"
 #include "content_search.h"
 bool auxiliary_workspace_can_edit();
 // Project Settings: identity, display, physics and save options, plus a viewer for the save data.
@@ -59,6 +60,7 @@ void panel_settings() {
     if (ImGui::Button(ed_label("Revert"))) ed_load_settings();
     ImGui::Separator();
 
+    if(section("OpenXR"))ed_xr_settings();
     if(section(ed_text("Render Pipeline (SRP)"))&&begin_table("##renderpipeline")) {
         static char path[256]="Assets/RenderPipeline.zpipeline";
         static std::string loaded_path; static ZRenderPipelineSettings asset_policy; static std::string result;

@@ -212,7 +212,9 @@ typedef void GLvoid;
 
 /* MinGW otherwise resolves imported pointer variables to OpenGL32 function
  * thunks in DLL consumers. Keep the loader lookup strings unchanged. */
-#ifdef __MINGW32__
+#if defined(__GNUC__) || defined(__clang__)
+/* Keep dispatch variables out of the native GL symbol namespace. XR runtimes
+ * and GLX/WGL may link the real GL functions in the same process. */
 #define Z_GL_DECLARE(ret, name, args) extern ret (*name) args __asm__("z_" #name);
 #else
 #define Z_GL_DECLARE(ret, name, args) extern ret (*name) args;

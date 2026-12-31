@@ -55,10 +55,10 @@ This document distinguishes completed work from future requirements. S/M/L indic
 - [x] 5.11. Object references, widgets and richer visual-script data (implementation; hardware gates in 5.18)
 - [x] 5.12. Optional packaged-content protection
 - [x] 5.13. Built-in Russian and Japanese localization (implementation; native IME/hardware gates in 5.18)
-- [ ] 5.14. OpenXR backend and VR lifecycle
-- [ ] 5.15. XR rig, actions and interaction
-- [ ] 5.16. Stereo render graph and VR quality
-- [ ] 5.17. XR editor, builds and examples
+- [x] 5.14. OpenXR backend and VR lifecycle (optional C API; hardware acceptance in 5.18)
+- [x] 5.15. XR rig, actions and interaction (controller baseline; hardware acceptance in 5.18)
+- [ ] 5.16. Stereo render graph and VR quality (two-pass implementation complete; expanded quality validation remains)
+- [ ] 5.17. XR editor, builds and examples (editor/SDK/demo implemented; actual XR AOT kit matrix remains)
 - [ ] 5.18. Compatibility baseline, hardware validation and release 1.0.0
 
 ## Existing foundation
@@ -517,7 +517,7 @@ Use established cryptographic libraries and supported formats for encryption; de
 
 - [x] Persistent language selectors and initial English/Russian/Japanese interface tables.
 - [x] Translate package-key controls and their result messages; retain language-independent stored status text so switching language updates the displayed result.
-- [x] Shared built-in catalog with 1,399 stable-key English/Russian/Japanese rows, translated static captions/node titles/combos, stable ImGui IDs, placeholder checks and complete catalog glyph coverage in the licensed compact font subset.
+- [x] Shared built-in catalog with 1,441 stable-key English/Russian/Japanese rows, translated static captions/node titles/combos, stable ImGui IDs, placeholder checks and complete catalog glyph coverage in the licensed compact font subset.
 - [x] Shared static and rendered diagnostic/caption coverage, safe substitution of filenames/values, language-independent stored results and defined English fallback for external/unregistered messages.
 - [x] Bundled catalog glyphs, expanding captions, Cyrillic/Japanese composition/commit bridge and language persistence checks across editor and native Hub. Native OS IME and hardware visual acceptance remain in 5.18.
 
@@ -529,6 +529,13 @@ Bundle appropriately licensed fonts with Cyrillic and Japanese glyph coverage; r
 
 ### 5.14. OpenXR backend and VR lifecycle — L
 
+- [x] Optional `zephyra_xr` C API with pinned official headers/license, dynamic loader and available-extension discovery; ordinary builds have no XR dependency.
+- [x] Desktop WGL/GLX bindings, actual GL requirements, HMD/system, stereo swapchains, LOCAL/VIEW/optional STAGE spaces and clear desktop fallback diagnostics.
+- [x] State events, predicted wait/begin/end, located views/head/hands, image ownership/retry, focus/tracking release, scheduled reference changes and teardown/recreation contract.
+- [x] Linux/Windows compilation, dispatch/failure fixtures and published coverage matrix. Physical runtime/headset acceptance stays in 5.18; stereo presentation stays in 5.16.
+
+Implementation and limits: [OpenXR backend and rig](docs/OPENXR_BACKEND_AND_RIG.md).
+
 Use the [OpenXR standard](https://www.khronos.org/openxr/) and [loader contract](https://registry.khronos.org/OpenXR/specs/1.1/loader.html). Verify header/loader versions, licenses and actual OS/runtime/graphics bindings before implementation. Application support is not an XR-runtime implementation or conformance claim.
 
 Optional C-API module: runtime/extensions discovery → instance/system/graphics requirements → session/reference spaces (view/local/stage where available) → swapchains/state events. Implement wait/begin/end frame, predicted display time, located views/poses/tracking validity, focus/session loss/pause/resume/shutdown/restart. Check required GL version/binding explicitly: not every runtime accepts GL 3.3. Unsupported configurations need clear diagnostics/desktop fallback without forcing a new backend on ordinary games.
@@ -537,17 +544,44 @@ Start with available Windows/Linux desktop VR hardware and publish the tested ma
 
 ### 5.15. XR rig, actions and interaction — L
 
+- [x] Meter-based origin/head/grip/aim rig, head-pivot snap/smooth turn, recenter and reference-change continuity with explicit Actor/physics ownership.
+- [x] Controller actions/profiles, existing Input Actions remap/deadzone/haptic adapter, reconnect/one-hand assignment and released input on focus/tracking loss.
+- [x] Reachable-navmesh teleport, comfort/fade requests, full-transform grabs with body restoration, physics rays and independent controller UI capture.
+- [x] Actual world-space Canvas rendering with depth/state checks and one head-local spatial-audio/HRTF listener adapter.
+- [x] Joint lifecycle/rig/Canvas tests. Physical profiles/haptics/seated/standing/long-session checks remain in 5.18. Optional hand-tracking/vendor extensions remain capability-gated follow-up work.
+
+Implementation and limits: [OpenXR backend and rig](docs/OPENXR_BACKEND_AND_RIG.md).
+
 XR origin/head/hands, meters/coordinate conventions, recenter/reference-space changes, grip/aim/pose/buttons/axes/interaction profiles and released actions on focus/tracking loss. Integrate existing maps/remapping/haptics through an adapter without confusing tracked poses with Actor/physics/root motion.
 
 Provide navmesh teleport, comfort settings/snap/smooth turn, grab/interact, ray/controller UI selection and world-space UI. Drive the spatial-audio listener from the head once, avoiding double rotation/HRTF. Hand tracking/extra haptics require extensions and controller fallback. Verify hands/profile changes/hot-plug/seated/standing/tracking loss, retaining desktop controls in the same project.
 
 ### 5.16. Stereo render graph and VR quality — L
 
+- [x] Runtime eye images, off-axis projections/poses, acquire/wait/render/release and projection-layer submission, plus desktop mirror.
+- [x] Independent eye framebuffers/depth/temporal histories/occlusion resources, shared head-centred LOD choice and independent lighting/shadow preparation.
+- [x] Existing HDR/depth/shadow/opaque/transparent/post graph, per-eye MSAA/FXAA/TAA and effect fixtures, runtime-owned distortion/reprojection and composited comfort fade.
+- [x] Application CPU/GPU timing, refresh budget, budget overruns and predicted-display gap diagnostics. No headset performance claim is made from synthetic/mirror figures.
+- [ ] Complete the explicit stereo image/comfort matrix, including LUT/camera-cut cases, and measure defaults/latency/missed frames on declared headsets in 5.18. Multiview/foveation stay gated on separate capability implementations.
+
+Current implementation and stop-boundary evidence: [OpenXR backend and rig](docs/OPENXR_BACKEND_AND_RIG.md).
+
 Per-eye views/projections/runtime swapchains; acquire/wait/render/release, composition layers and desktop mirror. Integrate HDR/depth/shadows/transparent/post passes, per-eye temporal history/previous poses/aspect/viewports/color space/near-far and stereo-aware culling. Share lighting/shadow preparation only where valid; never reuse a single desktop TAA history for stereo.
 
 Validate AA/SSR/AO/DoF/motion blur/fog/LUT under stereo/head movement. Set measured comfort/performance defaults with optional effects. Establish correct two-pass stereo before capability-gated multiview/instanced stereo/foveation. Runtime compositor owns reprojection/distortion. Measure CPU/GPU budgets/missed frames/latency against headset refresh; mirror FPS is not proof of 90/120 Hz VR.
 
 ### 5.17. XR editor, builds and examples — M
+
+- [x] Optional ZXR 1 project settings, runtime/GL preflight, XR Play/Game mirror, Stop/input/audio/vsync restoration and pose/controller/session/timing diagnostics.
+- [x] Separate ordinary/XR Release/Debug players, SDK capability/manifest checks, optional source linking, packed export/fallback and OpenXR license propagation.
+- [x] XR AOT entry/archive staging and compiler adapters implemented without adding XR code to ordinary entry objects.
+- [x] Editable desktop/VR example: locomotion, teleport, grab, controller proxies, world-space localized UI, spatial audio and persistent input/quality/volume/language preferences.
+- [x] Linux 80/80 and Windows/Wine 78/78 combined suites, including joint XR export/editor/GL checks; warning-clean Linux/MinGW builds. Final affected XR reruns are recorded in the implementation report.
+- [ ] Validate actual XR AOT kit installation/link/run for the supported host/target/profile matrix and integrate any remaining packaging corrections. Fixture coverage does not replace this acceptance.
+- [ ] Add an explicit configurable GL context request if needed by the accepted runtime matrix. Current windows request GL 3.3; XR checks the actual version and provides clear desktop fallback when requirements are unmet.
+- [ ] Native runtime/headset/driver reproduction and installation matrix, haptics/reconnect/long-session acceptance: finish with physical checks in 5.18.
+
+Current implementation and stop-boundary evidence: [OpenXR backend and rig](docs/OPENXR_BACKEND_AND_RIG.md), [example](examples/xr/README.md).
 
 Project XR enable/capabilities/rig; XR Play mirror/safe Stop/input restore; pose/controller/session diagnostics and frame timing. Include optional XR dependencies only in XR builds; ordinary games/editor launch without XR runtime. Preflight missing runtimes/bindings where detectable.
 

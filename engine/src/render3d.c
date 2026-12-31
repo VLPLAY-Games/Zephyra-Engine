@@ -185,6 +185,7 @@ typedef struct RenderSurface {
     float previous_time;
     PreviousItem *previous_items; int previous_count;
     unsigned long last_use;
+    GLuint *occlusion_queries;int occlusion_capacity;
 } RenderSurface;
 
 typedef struct EnvironmentGPU { char path[256]; ZColor sky; ZEnvironment3D cpu; GLuint cube, panorama; bool used; unsigned long stamp; } EnvironmentGPU;
@@ -203,7 +204,7 @@ typedef struct StaticBatch { uint64_t hash; ZMesh *mesh; unsigned long frame; } 
 static struct {
     bool ready;
     ZMesh *impostor_quad;
-    GLuint occlusion_program, occlusion_queries[4096]; int occlusion_capacity;
+    GLuint occlusion_program;
     char pipeline_error[256];
     GLuint mesh, depth, sky, vao, bill, bill_vao, bill_vbo;
     GLuint shadow_array, shadow_fbo, ssao, ao_blur, brdf, probes;
@@ -279,7 +280,7 @@ void z_render3d_shutdown(void) {
     if (!R3.ready) return;
     z_texture_stream_clear();
     z_mesh_free(R3.impostor_quad);
-    glDeleteProgram(R3.occlusion_program);glDeleteQueries(R3.occlusion_capacity,R3.occlusion_queries);
+    glDeleteProgram(R3.occlusion_program);
     material_cache_free(); z_texture_destroy(&R3.white);
     for (int i = 0; i < R3.tex_count; i++) z_texture_destroy(&R3.tex[i].tex);
     z_free(R3.tex);
@@ -289,6 +290,7 @@ void z_render3d_shutdown(void) {
     glDeleteProgram(R3.ssao); glDeleteProgram(R3.ao_blur);
     for (int i = 0; i < MAX_RENDER_SURFACES; i++) {
         RenderSurface *p=&R3.surfaces[i];
+        glDeleteQueries(p->occlusion_capacity,p->occlusion_queries);z_free(p->occlusion_queries);
         z_rt_destroy(&p->effects); z_rt_destroy(&p->history);
         glDeleteTextures(1,&p->normal); glDeleteTextures(1,&p->motion); glDeleteTextures(3,p->ms_color); glDeleteTextures(1,&p->ms_depth); glDeleteFramebuffers(1,&p->ms_fbo); for(int j=0;j<p->previous_count;j++) z_free(p->previous_items[j].bones); z_free(p->previous_items);
         z_rt_destroy(&R3.surfaces[i].hdr);
@@ -1219,7 +1221,7 @@ void z_render3d_scene(const ZScene *s, const ZRenderView3D *v, int w, int h) {
     if (f->bloom && (!hdr_target(&f->surface->bloom[0],w > 1 ? w/2 : 1,h > 1 ? h/2 : 1,false) || !hdr_target(&f->surface->bloom[1],w > 1 ? w/2 : 1,h > 1 ? h/2 : 1,false))) goto restore;
     for(int i=0;i<f->pipeline.pass_count;i++) if((f->pipeline.passes[i].reads|f->pipeline.passes[i].writes)&Z_RENDER_SCRATCH) { if(!hdr_target(&f->surface->scratch,w,h,false)) goto restore; break; }
     z_texture_stream_begin();
-    f->n = collect(s,v->eye,&f->items);
+    f->n = collect(s,v->stable_detail_eye?v->detail_eye:v->eye,&f->items);
     select_detail(f);
     prepare_materials(f);
     gather_lights(s, &f->lights);

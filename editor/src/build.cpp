@@ -171,9 +171,12 @@ static bool windows_target(const BuildOptions &options) {
     return options.target == "windows" || (options.target == "native" && std::string(host) == "Windows");
 }
 
+#include "xr_build_support.h"
+
 static fs::path sdk_base(const BuildOptions &options) { return fs::u8path(ed.exe_dir) / "sdk" / options.target; }
 static fs::path sdk_for(const BuildOptions &options) {
     auto root = sdk_base(options);
+    if(xr_project_enabled()){root/="xr";if(options.profile=="Debug")root/="debug";return root;}
     if (options.renderer_mode == 1 || options.renderer_mode == 2)
         root /= options.renderer_mode == 1 ? "profiles/2D" : "profiles/3D";
     if (options.profile == "Debug") root /= "debug";
@@ -186,6 +189,7 @@ static fs::path runtime_for(const BuildOptions &options) {
 }
 
 static std::string verify_player(const BuildOptions &options) {
+    if(xr_project_enabled())return verify_player_package(sdk_for(options),options.target=="native"?(std::string(host)=="Windows"?"windows":"linux"):options.target,options.profile);
     if (options.renderer_mode == 1 || options.renderer_mode == 2) {
         std::ifstream descriptor(sdk_for(options)/"renderer.profile");
         std::string magic, version, dimension, extra;
@@ -225,6 +229,8 @@ static std::string verify_renderer_archives(const BuildOptions &options) {
 static std::string verify_tools(const BuildOptions &options) {
     if (options.target != "native" && options.target != "windows" && options.target != "linux" && options.target != "switch")
         return "Unsupported player package: " + options.target;
+    auto xr_issue=xr_export_check(options,sdk_for(options),options.target!="native"||fs::exists(native_sdk()));
+    if(!xr_issue.empty())return xr_issue;
     std::error_code ec;
     auto space = fs::space(".", ec);
     if (ec || space.available < 32ull*1024*1024) return "Free at least 32 MiB on the project drive.";
@@ -235,7 +241,11 @@ static std::string verify_tools(const BuildOptions &options) {
         tools = {runtime_for(options), fs::u8path(ed.exe_dir)/assets_name};
         auto issue = verify_player(options);
         if (issue.empty() && options.aot) issue = verify_aot(sdk_base(options)/"aot",options.target);
-        if (issue.empty() && options.aot && (options.renderer_mode == 1 || options.renderer_mode == 2)) issue = verify_renderer_archives(options);
+        if(issue.empty()&&options.aot&&xr_project_enabled()){
+            auto kit=sdk_base(options)/"aot";const char *entry=options.profile=="Debug"?"player-xr-debug.o":"player-xr.o";
+            if(!fs::is_regular_file(kit/entry)||!fs::is_regular_file(kit/"libzephyra_xr.a")||!fs::is_regular_file(kit/"xr.abi"))issue="Install a matching XR AOT kit (XR entry and archive are missing).";
+        }
+        if (issue.empty() && options.aot && !xr_project_enabled() && (options.renderer_mode == 1 || options.renderer_mode == 2)) issue = verify_renderer_archives(options);
         if (issue.empty()) issue = sdk_check(tools[1], ASSETS_SHA256);
         if (!issue.empty()) return issue;
     } else {
@@ -354,7 +364,7 @@ bool build_project(const std::string &start_override, LogFn log, void *user) {
         return false;
     }
     if (portable) {
-        if (options.renderer_mode == 0 && renderer_profile != "Mixed") {
+        if (!xr_project_enabled() && options.renderer_mode == 0 && renderer_profile != "Mixed") {
             BuildOptions candidate = options;
             candidate.renderer_mode = renderer_profile == "2D" ? 1 : 2;
             if (fs::is_regular_file(runtime_for(candidate))) options = candidate;
@@ -364,7 +374,7 @@ bool build_project(const std::string &start_override, LogFn log, void *user) {
         if (!issue.empty()) { log(issue.c_str(), user); return false; }
         log(("SDK renderer profile: " + std::string(options.renderer_mode == 1 ? "2D" : options.renderer_mode == 2 ? "3D" : "Mixed")).c_str(), user);
     }
-    const std::string selected_renderer = portable ? (options.renderer_mode == 1 ? "2D" : options.renderer_mode == 2 ? "3D" : "Mixed") : renderer_profile;
+    const std::string selected_renderer = xr_project_enabled()?std::string("Mixed"):portable ? (options.renderer_mode == 1 ? "2D" : options.renderer_mode == 2 ? "3D" : "Mixed") : renderer_profile;
     const bool interpreted = portable && !options.aot;
     log(interpreted ? "[2/4] Validating interpreted graphs" : "[2/4] Generating C11 from visual scripts", user);
     std::vector<std::string> idents;
@@ -426,7 +436,7 @@ bool build_project(const std::string &start_override, LogFn log, void *user) {
         log("[2/4] Compiling C11 and linking the target runtime",user);
         auto runtime = options.renderer_mode == 1 || options.renderer_mode == 2 ? sdk_for(options) : fs::path{};
         if(options.profile=="Debug" && !runtime.empty()) runtime=runtime.parent_path();
-        if(!compile_aot(sdk_base(options)/"aot",nx,idents,log,user,runtime,options.target,options.profile=="Debug"))return false;
+        if(!compile_aot(sdk_base(options)/"aot",nx,idents,log,user,runtime,options.target,options.profile=="Debug",xr_project_enabled()))return false;
     }
 
     if (cancelled)
@@ -521,6 +531,10 @@ bool build_project(const std::string &start_override, LogFn log, void *user) {
         }
     }
 
+    if(xr_project_enabled()){
+        copy_output(fs::path(src)/"third_party/openxr/LICENSE",build/"licenses/OpenXR.txt",ec);
+        if(ec){log("Cannot copy OpenXR license",user);return false;}
+    }
     if (portable) {
         log(nx?"[4/4] Creating Switch metadata and .nro":options.aot?"[4/4] Installing compiled player":"[4/4] Installing target player (interpreted scripts)", user);
         if (start_scene.size() >= sizeof st.start_scene) {
@@ -546,7 +560,7 @@ bool build_project(const std::string &start_override, LogFn log, void *user) {
     } else {
         std::string cm = "cmake_minimum_required(VERSION 3.16)\nproject(Game C CXX)\nset(CMAKE_CXX_STANDARD "
                          "17)\nset(CMAKE_C_STANDARD 11)\n";
-        auto profile = needs.profile(options.renderer_mode);
+        auto profile = xr_project_enabled()?std::string("Mixed"):needs.profile(options.renderer_mode);
         if (profile.empty()) {
             log("Renderer override conflicts with packaged assets. Select Auto or Mixed.", user);
             return false;
@@ -563,6 +577,10 @@ bool build_project(const std::string &start_override, LogFn log, void *user) {
         cm += "  target_include_directories(game PRIVATE \"" + src + "/runtime\")\n  target_link_options(game PRIVATE -static)\nendif()\n";
         cm += "set_target_properties(game PROPERTIES OUTPUT_NAME \"" + exe + "\")\n";
         cm += "target_link_libraries(game PRIVATE zephyra)\n";
+        if(xr_project_enabled()){
+            cm += "set(ZEPHYRA_XR_ROOT \""+src+"\")\ninclude(\""+src+"/cmake/OpenXRLibrary.cmake\")\n";
+            cm += "target_compile_definitions(game PRIVATE ZEPHYRA_HAS_XR)\ntarget_link_libraries(game PRIVATE zephyra_xr)\n";
+        }
         cm += "if(NOT MSVC AND NOT APPLE)\n  target_link_options(game PRIVATE -Wl,-Map=renderer.map)\nendif()\n";
         cm += "target_compile_definitions(game PRIVATE ZG_START_SCENE=\"" + start_scene + "\")\n";
         cm += "set_target_properties(game PROPERTIES RUNTIME_OUTPUT_DIRECTORY \"${CMAKE_CURRENT_SOURCE_DIR}\"\n";

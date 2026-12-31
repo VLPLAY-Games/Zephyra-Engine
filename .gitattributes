@@ -1,0 +1,2 @@
+# Preserve the checksum-pinned Khronos generated header, including its upstream blank line.
+third_party/openxr/include/openxr/openxr.h whitespace=-blank-at-eol

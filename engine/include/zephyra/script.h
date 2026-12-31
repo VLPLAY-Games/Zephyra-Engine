@@ -131,6 +131,8 @@ struct ZProjectSettings;
 void z_runtime_apply_settings(ZRuntime *rt, const struct ZProjectSettings *settings);   /* gravity, solver, step */
 void z_runtime_free(ZRuntime *rt);
 void z_runtime_update(ZRuntime *rt, float dt);
+/* External pointer/controller UI activation uses the same graph/AOT event. */
+void z_runtime_ui_activate(ZRuntime *,ZEntity);
 /* Call after the host swapped the scene contents (load scene): drops timers, spawns, contacts, particles. */
 void z_runtime_scene_will_change(ZRuntime *rt); /* before freeing/replacing the old scene */
 uint64_t z_runtime_scene_request(ZRuntime *rt,const char *path);

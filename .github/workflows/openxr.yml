@@ -1,0 +1,31 @@
+name: Optional OpenXR module
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  xr:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y ninja-build libx11-dev libgl-dev libcurl4-openssl-dev libgl1-mesa-dri xvfb xauth
+      - if: runner.os == 'Windows'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          install: mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-ninja mingw-w64-ucrt-x86_64-cmake mingw-w64-ucrt-x86_64-mesa
+      - if: runner.os == 'Linux'
+        run: |
+          cmake -S . -B build-xr -G Ninja -DCMAKE_BUILD_TYPE=Release -DZEPHYRA_BUILD_EDITOR=OFF -DZEPHYRA_BUILD_XR=ON -DZEPHYRA_WARNINGS_AS_ERRORS=ON
+          cmake --build build-xr --target xr_rig_test xr_lifecycle_test xr_canvas_gl_test xr_stereo_gl_test xr_settings_test xr_example -j4
+          xvfb-run -a ctest --test-dir build-xr -R '^xr_' --output-on-failure
+      - if: runner.os == 'Windows'
+        shell: msys2 {0}
+        run: |
+          cmake -S . -B build-xr -G Ninja -DCMAKE_BUILD_TYPE=Release -DZEPHYRA_BUILD_EDITOR=OFF -DZEPHYRA_BUILD_XR=ON -DZEPHYRA_WARNINGS_AS_ERRORS=ON
+          cmake --build build-xr --target xr_rig_test xr_lifecycle_test xr_canvas_gl_test xr_stereo_gl_test xr_settings_test xr_example -j4
+          ctest --test-dir build-xr -R '^xr_' -E '_gl$' --output-on-failure

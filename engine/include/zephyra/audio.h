@@ -8,6 +8,10 @@
 extern "C" {
 #endif
 
+struct ZScene;
+/* Owner-thread listener override, scoped to one scene. NULL clears it. */
+void z_audio_listener_set(const struct ZScene *,ZVec3 position,ZVec3 right,ZVec3 up);
+bool z_audio_listener_get(const struct ZScene *,ZVec3 *position,ZVec3 *right,ZVec3 *up);
 typedef struct ZAudioClip {
     char path[256];
     float *samples;     /* interleaved stereo float at the mixer sample rate */

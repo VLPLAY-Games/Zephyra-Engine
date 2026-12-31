@@ -9,6 +9,9 @@
 
 #include "zephyra/zephyra.h"
 #include "debug_console.h"
+#ifdef ZEPHYRA_HAS_XR
+#include "zephyra/xr_app.h"
+#endif
 
 #ifndef ZG_START_SCENE
 #define ZG_START_SCENE "Assets/Scenes/Main.zscene"
@@ -100,6 +103,16 @@ int main(void) {
     if(modern_input) z_input_map_attach(&actions,&input_system,0);
     rt.actions = &actions;
 
+#ifdef ZEPHYRA_HAS_XR
+    ZXrApp *xr_app=NULL;ZXrSettings xr_settings;z_xr_settings_defaults(&xr_settings);
+    char xr_error[512]={0};
+    if(z_file_exists(Z_XR_PROJECT_PATH)){
+        if(!z_xr_settings_load(&xr_settings,Z_XR_PROJECT_PATH,xr_error,sizeof xr_error)){Z_ERROR("%s",xr_error);return 1;}
+        if(xr_settings.enabled){char path[600];snprintf(path,sizeof path,"%s/xr-controls",save_dir);xr_app=z_xr_app_create(win,&xr_settings,path,xr_error,sizeof xr_error);
+            if(!xr_app){Z_WARN("XR unavailable: %s",xr_error);if(xr_settings.required)return 1;}else z_window_set_vsync(win,false);}
+    }
+#endif
+
 #ifdef ZEPHYRA_NX_TRACE
     Z_INFO("Scene loaded: %s", st.start_scene);
 #endif
@@ -143,14 +156,24 @@ int main(void) {
         if(graphics_smoke){++graphics_frame;rt.mouse=z_v2(20,20);rt.mouse_down=graphics_frame==10;}
         if(modern_input) z_input_system_update(&input_system);
         z_input_map_update(&actions);
+#ifdef ZEPHYRA_HAS_XR
+        if(xr_app&&!z_xr_app_tick(xr_app,&rt,dt,false)){Z_WARN("%s",z_xr_app_diagnostic(xr_app));z_xr_app_destroy(xr_app);xr_app=NULL;z_window_set_vsync(win,st.vsync);if(xr_settings.required)running=false;}
+#endif
 #ifndef NDEBUG
         ZInput blocked={0};const ZInput*normal=rt.input;ZInputMap*map=rt.actions;
         bool capture_input=debug_console.open||debug_console.release_input;
         if(capture_input){rt.input=&blocked;rt.actions=NULL;rt.mouse_down=false;rt.mouse_wheel=0;}
-        if(!debug_console.paused)z_runtime_update(&rt,dt);
+        if(!debug_console.paused
+#ifdef ZEPHYRA_HAS_XR
+            &&!z_xr_app_should_pause(xr_app)
+#endif
+        )z_runtime_update(&rt,dt);
         rt.input=normal;rt.actions=map;
         if(debug_console.release_input&&!debug_console.open){bool held=false;for(int key=0;key<Z_KEY_COUNT;key++)held|=normal->key_down[key];for(int button=0;button<Z_MOUSE_COUNT;button++)held|=normal->mouse_down[button];for(int action=0;action<actions.count;action++)held|=actions.actions[action].down;if(!held)debug_console.release_input=false;}
 #else
+#ifdef ZEPHYRA_HAS_XR
+        if(!z_xr_app_should_pause(xr_app))
+#endif
         z_runtime_update(&rt, dt);
 #endif
         if (rt.quit_requested) running = false;
@@ -160,6 +183,9 @@ int main(void) {
             ZScene next;
             z_scene_init(&next, "Game");
             if (z_scene_load(&next, rt.pending_scene)) {
+#ifdef ZEPHYRA_HAS_XR
+                z_xr_app_scene_will_change(xr_app);
+#endif
                 z_runtime_scene_will_change(&rt);
                 z_scene_free(&scene);
                 scene = next;
@@ -173,8 +199,15 @@ int main(void) {
         int w, h;
         z_window_size(win, &w, &h);
         z_rt_bind(NULL, w, h);
-        Z_PROF("render") z_scene_render_cameras(&scene, w, h);
-        z_ui_render(&scene, w, h);
+        bool xr_rendered=false;
+#ifdef ZEPHYRA_HAS_XR
+        if(xr_app)xr_rendered=z_xr_app_render(xr_app,&scene,(float)now,w,h)&&xr_settings.mirror;
+#endif
+        if(!xr_rendered){Z_PROF("render") z_scene_render_cameras(&scene,w,h);z_ui_render(&scene,w,h);}
+#ifdef ZEPHYRA_HAS_XR
+        static unsigned xr_smoke_frames;
+        if(getenv("ZEPHYRA_XR_SMOKE")&&++xr_smoke_frames==24){Z_INFO("XR player smoke passed: project, rendering and desktop fallback");running=false;}
+#endif
         if(graphics_smoke&&graphics_frame==14) {
             bool ok=z_runtime_render_get(&scene,"aa",-1)==Z_AA_FXAA && z_runtime_render_get(&scene,"exposure",0)==1.5f &&
                 z_runtime_render_get(&scene,"shadow_resolution",0)==512 && z_runtime_render_get(&scene,"draw_distance",0)==300;
@@ -199,7 +232,11 @@ int main(void) {
         if (++frames == 30 && getenv("ZEPHYRA_DEMO_SMOKE")) running = false;
 #endif
 
-        if (st.fps_cap > 0) {   /* frame limiter on top of (or instead of) vsync */
+        if (st.fps_cap > 0
+#ifdef ZEPHYRA_HAS_XR
+            && !xr_app
+#endif
+        ) {   /* frame limiter on top of (or instead of) vsync */
             double spent = z_time_now() - now, target = 1.0 / (double)st.fps_cap;
             if (spent < target) z_sleep_ms((int)((target - spent) * 1000.0));
         }
@@ -207,6 +244,9 @@ int main(void) {
 
     if (st.autosave_on_quit && z_save_dirty()) z_save_flush();
     z_save_shutdown();
+#ifdef ZEPHYRA_HAS_XR
+    z_xr_app_destroy(xr_app);
+#endif
     z_runtime_free(&rt);
     z_input_map_free(&actions);
     z_input_system_free(&input_system);

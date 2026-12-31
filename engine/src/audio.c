@@ -1168,6 +1168,7 @@ void z_audio_stream_close(ZAudioStream *s) {
 }
 size_t z_audio_stream_buffer_bytes(void) { return sizeof(((ZAudioStream *)0)->ring); }
 void z_audio_shutdown(void) {
+    z_audio_listener_set(NULL,z_v3(0,0,0),z_v3(1,0,0),z_v3(0,1,0));
     if (A.device)
         z_audio_device_close();
     A.device = false;
@@ -1180,4 +1181,14 @@ void z_audio_shutdown(void) {
     g_cache = NULL;
     g_cache_cap = 0;
     memset(&A, 0, sizeof A);
+}
+
+static const struct ZScene *listener_scene;
+static ZVec3 listener_position,listener_right,listener_up;
+void z_audio_listener_set(const struct ZScene *scene,ZVec3 position,ZVec3 right,ZVec3 up){
+    listener_scene=scene;listener_position=position;listener_right=z_v3_norm(right);listener_up=z_v3_norm(up);
+}
+bool z_audio_listener_get(const struct ZScene *scene,ZVec3 *position,ZVec3 *right,ZVec3 *up){
+    if(!scene||scene!=listener_scene||!position||!right||!up)return false;
+    *position=listener_position;*right=listener_right;*up=listener_up;return true;
 }

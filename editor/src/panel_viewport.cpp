@@ -1,3 +1,4 @@
+#include "editor_xr.h"
 // Scene view (editor camera, grid, picking, gizmos) and Game view.
 #include "editor.h"
 
@@ -553,8 +554,10 @@ void panel_game_view() {
     z_rt_resize(&ed.game_rt, w, h);
     z_rt_bind(&ed.game_rt, w, h);
     ZEntity cam = z_scene_primary_camera(&ed.scene);
-    Z_PROF("render game") z_scene_render_cameras(&ed.scene, w, h);
-    Z_PROF("ui") z_ui_render(&ed.scene, w, h);
+    if(!ed_xr_render(w,h)){
+        Z_PROF("render game") z_scene_render_cameras(&ed.scene, w, h);
+        Z_PROF("ui") z_ui_render(&ed.scene, w, h);
+    }
     ZRenderStats gs = z_renderer_stats();
     ed.game_view_w = w; ed.game_view_h = h;
     int ww, wh;

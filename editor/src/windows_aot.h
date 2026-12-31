@@ -57,7 +57,7 @@ static std::string windows_kit_check(const fs::path &dir, const std::string &tar
     return {};
 }
 static bool windows_aot(const fs::path &dir, bool nx, const std::vector<std::string> &ids, LogFn log,
-                        void *user, const fs::path &renderer = {}) {
+                        void *user, const fs::path &renderer = {},bool xr = false) {
     auto root = fs::absolute(dir).generic_u8string() + "/";
     auto target = root + "target/";
     auto zig = root + "zig.exe";
@@ -106,11 +106,12 @@ static bool windows_aot(const fs::path &dir, bool nx, const std::vector<std::str
             return false;
         link.push_back(base + ".o");
     }
-    if (renderer.empty()) link.insert(link.end(), {root + "player.o", "--start-group", root + "libzephyra.a"});
+    if (renderer.empty()) link.insert(link.end(), {root + (xr?"player-xr.o":"player.o"), "--start-group", root + "libzephyra.a"});
     else {
         link.insert(link.end(), {(renderer/"player.o").generic_u8string(), "--start-group", (renderer/"lib/libzephyra.a").generic_u8string()});
         link.push_back((renderer/"lib"/(renderer.filename() == "2D" ? "libzephyra_2d.a" : "libzephyra_3d.a")).generic_u8string());
     }
+    if(xr)link.push_back(root+"libzephyra_xr.a");
     if (nx)
         for (auto lib : {"EGL", "glapi", "drm_nouveau", "nx", "stdc++", "m", "c", "sysbase", "gcc"})
             link.push_back(target + "lib" + lib + ".a");

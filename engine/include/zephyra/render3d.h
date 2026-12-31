@@ -12,6 +12,8 @@ extern "C" {
 typedef struct ZRenderView3D {
     ZMat4 view, proj;
     ZVec3 eye;
+    ZVec3 detail_eye; /* stereo centre for shared LOD/impostor selection */
+    bool stable_detail_eye;
     ZColor clear;           /* horizon colour of the sky */
     bool sky;               /* draw the gradient sky instead of a flat clear colour */
     bool wireframe;

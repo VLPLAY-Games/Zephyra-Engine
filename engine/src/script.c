@@ -831,10 +831,12 @@ void z_runtime_update(ZRuntime *rt, float dt) {
     }
     {   /* positional sources follow the listener (primary camera) */
         ZEntity cam = z_scene_primary_camera(s);
-        if (cam) {
-            ZMat4 cm = z_entity_world_matrix(s, cam);
-            bool three_d = z_scene_is_3d(s);
-            ZVec3 lpos = z_v3(cm.m[12], cm.m[13], cm.m[14]), lright = z_v3_norm(z_mat4_dir3(cm, z_v3(1, 0, 0)));
+        ZVec3 override_pos,override_right,override_up;
+        bool overridden=z_audio_listener_get(s,&override_pos,&override_right,&override_up);
+        if (cam||overridden) {
+            ZMat4 cm = cam?z_entity_world_matrix(s, cam):z_mat4_identity();
+            bool three_d = overridden||z_scene_is_3d(s);
+            ZVec3 lpos = overridden?override_pos:z_v3(cm.m[12], cm.m[13], cm.m[14]), lright = overridden?override_right:z_v3_norm(z_mat4_dir3(cm, z_v3(1, 0, 0)));
             for (int i = 0; i < s->count; i++) {
                 ZEntityData *d = &s->slots[i];
                 if (!d->alive || !(d->mask & Z_COMP_AUDIO) || !d->audio.spatial || !d->audio.voice) continue;
@@ -844,7 +846,7 @@ void z_runtime_update(ZRuntime *rt, float dt) {
                 else z_audio_spatial(z_v2(cm.m[12], cm.m[13]), z_v2(sm.m[12], sm.m[13]), d->audio.min_dist, d->audio.max_dist, &vol, &pan);
                 z_audio_voice_set_volume(d->audio.voice, d->audio.volume * d->audio.asset_gain * vol);
                 z_audio_voice_set_pan(d->audio.voice, pan);
-                if(three_d&&d->audio.hrtf){ZVec3 delta=z_v3_sub(z_v3(sm.m[12],sm.m[13],sm.m[14]),lpos);ZVec3 up=z_v3_norm(z_mat4_dir3(cm,z_v3(0,1,0))),back=z_v3_norm(z_mat4_dir3(cm,z_v3(0,0,1)));
+                if(three_d&&d->audio.hrtf){ZVec3 delta=z_v3_sub(z_v3(sm.m[12],sm.m[13],sm.m[14]),lpos);ZVec3 up=overridden?override_up:z_v3_norm(z_mat4_dir3(cm,z_v3(0,1,0))),back=overridden?z_v3_cross(lright,up):z_v3_norm(z_mat4_dir3(cm,z_v3(0,0,1)));
                     z_audio_voice_direction(d->audio.voice,z_v3(z_v3_dot(delta,lright),z_v3_dot(delta,up),z_v3_dot(delta,back)),true); }
             }
         }
@@ -921,3 +923,5 @@ void z_runtime_update(ZRuntime *rt, float dt) {
     flush_destroys(rt);
     scene_programs_unloads(rt);
 }
+
+void z_runtime_ui_activate(ZRuntime *rt,ZEntity entity){if(rt&&rt->scene&&z_entity_valid(rt->scene,entity))dispatch(rt,entity,EV_UI_CLICK,Z_NULL_ENTITY,0);}

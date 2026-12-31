@@ -1,3 +1,4 @@
+#include "editor_xr.h"
 #include "content_browser.h"
 #include "asset_properties.h"
 bool auxiliary_workspace_editing();
@@ -548,6 +549,7 @@ void ed_init() {
 }
 
 void ed_shutdown() {
+    ed_xr_stop();
     asset_properties_shutdown();
     ed_history_reset();
     z_input_map_free(&ed.actions);
@@ -1236,6 +1238,7 @@ void ed_play() {
 }
 
 void ed_stop() {
+    ed_xr_stop();
     if (ed.play == PlayState::Edit) return;
     if (ed.rt_active) { z_runtime_free(&ed.rt); ed.rt_active = false; }
     ed_debug_install(false);
@@ -1326,8 +1329,9 @@ void ed_tick(float dt) {
         float step = ed.step_requested ? 1.0f / 60.0f : (dt > 0.1f ? 0.1f : dt);
         ed.rt.view_w = ed.game_view_w; ed.rt.view_h = ed.game_view_h;
         z_input_map_update(&ed.actions);
+        ed_xr_tick(step);
         ed.rt.mouse = ed.game_mouse; ed.rt.mouse_down = ed.game_mouse_down; ed.rt.mouse_wheel = ed.game_wheel;
-        z_runtime_update(&ed.rt, step);
+        if(!ed_xr_should_pause())z_runtime_update(&ed.rt, step);
         if (ed.rt.quit_requested) { Z_INFO("Quit Game requested by a script: leaving play mode"); ed_stop(); return; }
         if (ed.rt.pending_scene[0]) {
             std::string path = ed.rt.pending_scene;
@@ -1335,6 +1339,7 @@ void ed_tick(float dt) {
             ZScene next;
             z_scene_init(&next, "next");
             if (z_scene_load(&next, path.c_str())) {
+                ed_xr_scene_change();
                 z_runtime_scene_will_change(&ed.rt);
                 z_script_cache_clear();
                 z_scene_free(&ed.scene);
@@ -1350,6 +1355,7 @@ void ed_tick(float dt) {
         // an entity destroyed by a script must not stay selected
         if (!z_entity_valid(&ed.scene, ed.selected)) ed.selected = Z_NULL_ENTITY;
     }
+    if(!run&&ed.play!=PlayState::Edit)ed_xr_tick(dt);
     ed.step_requested = false;
     if (ed.play == PlayState::Edit) { z_particles_update(&ed.scene, dt > 0.05f ? 0.05f : dt, false); z_models_update(&ed.scene, dt > 0.05f ? 0.05f : dt); }   // live preview of emitters
     // clear edges after scripts consumed them
@@ -1846,6 +1852,7 @@ void ed_draw_toolbar(float height) {
         ImGui::SameLine(0, 4);
         if (icon_button("##step", Icon::Step, false, ImVec2(34, 28), 0, "Step one frame") && ed.play == PlayState::Paused) ed.step_requested = true;
 
+        ed_xr_toolbar();
         // Right-aligned view toggles.
         float right_w = 4 * 30 + 3 * 3 + 130;
         ImGui::SameLine();

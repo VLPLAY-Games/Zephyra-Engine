@@ -1,3 +1,4 @@
+#include "editor_xr.h"
 #include "window_chrome.h"
 #include "save_review.h"
 void actor_editor_restore_documents();
@@ -510,6 +511,7 @@ int main(int argc, char **argv) {
         }
 
         if(autotest&&!strcmp(autotest,"interface")){if(frame_no==1&&getenv("ZEPHYRA_EDITOR_CONFIG")){for(int lang=0;lang<3;lang++){editor_preferences.language=lang;if(!editor_preferences_save())abort();editor_preferences.language=-1;editor_preferences_load();if(editor_preferences.language!=lang)abort();}Z_INFO("Interface language persistence passed: en/ru/ja");}if(frame_no<3)z_window_focus(ed.window);editor_preferences.language=((frame_no-1)/12)%3;interface_smoke_frame(frame_no-1,editor_preferences.language);if(frame_no==36)ed.want_quit=true;}
+        if(autotest&&!strcmp(autotest,"xr")&&frame_no==40)ed_xr_smoke();
         content_browser_smoke_frame();
         console_smoke_frame();
 
@@ -533,7 +535,7 @@ int main(int argc, char **argv) {
              !strcmp(autotest, "sprite2d") || !strcmp(autotest, "animation3d") || !strcmp(autotest, "aiaudio") ||
              !strcmp(autotest, "runtimeui") || !strcmp(autotest, "assetimport") || !strcmp(autotest, "content") ||
              !strcmp(autotest, "editing") || !strcmp(autotest, "leveltools") || !strcmp(autotest, "authoring") ||
-             !strcmp(autotest, "properties") || !strcmp(autotest, "store") || !strcmp(autotest, "console") || !strcmp(autotest, "workspace") || !strcmp(autotest, "widgets") || !strcmp(autotest, "play"));
+             !strcmp(autotest, "properties") || !strcmp(autotest, "store") || !strcmp(autotest, "console") || !strcmp(autotest, "workspace") || !strcmp(autotest, "widgets") || !strcmp(autotest, "play") || !strcmp(autotest,"xr"));
         if ((autotest && !strcmp(autotest,"interface") && frame_no==36) || (screenshot_mode && frame_no == 90) || (autotest && !strcmp(autotest, "contentfixes") && ed.want_quit)) {
             const char *path = getenv("ZEPHYRA_SMOKE_SCREENSHOT");
             if (path) {
@@ -547,7 +549,8 @@ int main(int argc, char **argv) {
         }
         z_prof_frame_end();
         static int applied_vsync = -1;
-        if (applied_vsync != int(ed.settings.vsync)) { z_window_set_vsync(ed.window, ed.settings.vsync); applied_vsync = int(ed.settings.vsync); }
+        const bool desired_vsync=ed_xr_active()?false:ed.settings.vsync;
+        if (applied_vsync != int(desired_vsync)) { z_window_set_vsync(ed.window, desired_vsync); applied_vsync = int(desired_vsync); }
         z_window_swap(ed.window);
     }
 

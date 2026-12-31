@@ -466,3 +466,17 @@ Asset search/tags/references, transactional moves/deletion, extensible creation 
 Windows native AOT, Debug portable players and the Hub 0.3.0 desktop UX checkpoint are described in [the desktop test guide](docs/WINDOWS_UX21.md). These remain TEST ONLY development packages.
 
 Rich script data, function frames, interface translations and Hub recovery are described in [the workflow and compatibility notes](docs/RICH_SCRIPT_DATA_AND_INTERFACE.md).
+
+## Optional OpenXR backend and interaction rig
+
+The optional Windows/WGL and Linux/GLX C API now includes lifecycle, tracking,
+controller actions, locomotion/grabs, world UI/audio and two-pass stereo
+presentation. XR-enabled editor builds expose Project Settings → OpenXR and XR
+Play; optional Release/Debug players and an editable desktop/VR example use the
+same adapter. Ordinary players remain separate. Enable `ZEPHYRA_BUILD_XR` and
+build `zephyra_xr_sdk` when preparing an XR-capable desktop SDK.
+
+5.14/5.15 implementation is complete; 5.16/5.17 have the implementation described
+above with remaining stereo-quality/AOT-matrix checks tracked in the roadmap.
+Physical headset acceptance remains 5.18. See [contracts, limitations and checks](docs/OPENXR_BACKEND_AND_RIG.md)
+and the [example](examples/xr/README.md).

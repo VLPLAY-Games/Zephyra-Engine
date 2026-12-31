@@ -74,8 +74,11 @@ static void issue_occlusion(Frame3D *f) {
             float w=vp.m[3]*p.x+vp.m[7]*p.y+vp.m[11]*p.z+vp.m[15];if(z<=-w||w<=0)crosses=true;
         }
         if(crosses)continue;
-        if(used==R3.occlusion_capacity){glGenQueries(1,&R3.occlusion_queries[used]);R3.occlusion_capacity++;}
-        it->query=R3.occlusion_queries[used++];
+        RenderSurface *surface=f->surface;
+        if(used==surface->occlusion_capacity){int count=surface->occlusion_capacity?surface->occlusion_capacity*2:32;
+            surface->occlusion_queries=z_realloc(surface->occlusion_queries,(size_t)count*sizeof(GLuint));
+            glGenQueries(count-surface->occlusion_capacity,surface->occlusion_queries+surface->occlusion_capacity);surface->occlusion_capacity=count;}
+        it->query=surface->occlusion_queries[used++];
         ZVec3 centre=z_v3_mul(z_v3_add(lo,hi),.5f),size=z_v3_sub(hi,lo);
         set_mat(R3.occlusion_program,"uModel",z_mat4_trs3(centre,z_v3(0,0,0),size));
         glBeginQuery(GL_ANY_SAMPLES_PASSED,it->query);z_mesh_draw(cube);glEndQuery(GL_ANY_SAMPLES_PASSED);

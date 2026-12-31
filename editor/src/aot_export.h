@@ -61,10 +61,10 @@ static std::string verify_aot(const fs::path &dir, const std::string &target) tr
     return e.what();
 }
 
-static bool compile_aot(const fs::path &dir, bool nx, const std::vector<std::string> &ids, LogFn log, void *user, const fs::path &renderer = {}, const std::string &target = {}, bool debug = false) {
+static bool compile_aot(const fs::path &dir, bool nx, const std::vector<std::string> &ids, LogFn log, void *user, const fs::path &renderer = {}, const std::string &target = {}, bool debug = false,bool xr = false) {
 #ifdef _WIN32
-    if(target=="native" || target=="windows") return native_windows_aot(dir,ids,debug,log,user,renderer);
-    return windows_aot(dir,nx,ids,log,user,renderer);
+    if(target=="native" || target=="windows") return native_windows_aot(dir,ids,debug,log,user,xr?fs::path{}:renderer,xr);
+    return windows_aot(dir,nx,ids,log,user,xr?fs::path{}:renderer,xr);
 #else
     const auto root = dir.generic_u8string();
     std::vector<std::string> command = {
@@ -81,7 +81,8 @@ static bool compile_aot(const fs::path &dir, bool nx, const std::vector<std::str
     command.push_back("Build/generated/registry.c");
     for (auto &id : ids)
         command.push_back("Build/generated/" + id + ".c");
-    if (renderer.empty()) command.insert(command.end(), {root + "/player.o", root + "/libzephyra.a"});
+    if(xr){command.insert(command.end(),{root+(debug?"/player-xr-debug.o":"/player-xr.o"),"-Wl,--start-group",root+"/libzephyra_xr.a",root+"/libzephyra.a","-Wl,--end-group"});}
+    else if (renderer.empty()) command.insert(command.end(), {root + "/player.o", root + "/libzephyra.a"});
     else {
         command.push_back((renderer/"player.o").generic_u8string());
         command.push_back("-Wl,--start-group");

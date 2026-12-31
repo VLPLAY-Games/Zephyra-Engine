@@ -2,7 +2,7 @@
 
 ## Compatibility
 
-Rich graphs are written as `ZGRAPH 2`; legacy graphs remain `ZGRAPH 1` and both versions are readable. A graph uses version 2 when it declares function scopes, new value types or new nodes. Existing source projects remain readable. Binary player/AOT SDKs must be rebuilt: script ABI 3, desktop module ABI 10 (Linux) / 11 (MinGW). Package ABI remains 3.
+Rich graphs are written as `ZGRAPH 2`; legacy graphs remain `ZGRAPH 1` and both versions are readable. A graph uses version 2 when it declares function scopes, new value types or new nodes. Existing source projects remain readable. Binary player/AOT SDKs must be rebuilt: script ABI 3, desktop module ABI 11 (Linux) / 12 (MinGW). Package ABI remains 3.
 
 ## References and widgets
 
@@ -36,6 +36,6 @@ Atomic metadata replacement uses `MoveFileExW(REPLACE_EXISTING | WRITE_THROUGH)`
 
 The common acceptance batch passed 73/73 Linux CPU/OpenGL tests, 61/61 Windows CPU tests plus the render-pipeline OpenGL regression under Wine, and 4/4 Hub catalog/package/recovery/UX fixtures on each host. It covers C11/interpreter parity, nested serialization/migration and encoded-reference moves. Script parity includes widget creation, string/int64 multi-output returns, typed arrays of Struct parameters/results, chained member reads and identical execution-budget termination. The data regression covers 4096 entity-slot reuses, scene reset, explicit migrations, recursive-schema rejection, transactional budget failures, named parameter bindings and catalog placeholders.
 
-The built-in catalog contains 1,399 English/Russian/Japanese rows. Font inspection reports zero missing catalog codepoints across the merged interface fonts. Opt-in `ZEPHYRA_AUTOTEST=interface` (editor, isolated `ZEPHYRA_EDITOR_CONFIG`) and `--smoke-interface` (native Hub) exercise actual bundled glyphs, expanded captions and Cyrillic/Japanese composition/commit events in all three languages. Editor configuration reload and fresh Hub library instances verify language persistence.
+The built-in catalog contains 1,441 English/Russian/Japanese rows. Font inspection reports zero missing catalog codepoints across the merged interface fonts. Opt-in `ZEPHYRA_AUTOTEST=interface` (editor, isolated `ZEPHYRA_EDITOR_CONFIG`) and `--smoke-interface` (native Hub) exercise actual bundled glyphs, expanded captions and Cyrillic/Japanese composition/commit events in all three languages. Editor configuration reload and fresh Hub library instances verify language persistence.
 
 Native Windows input-method candidates, physical Switch and platform accessibility/visual review remain hardware acceptance in 5.18. Synthetic composition/commit tests do not claim validation of an installed Japanese IME. Complete matching engine/Hub packages are required after the ABI changes. No stable release is published by this work.
